@@ -18,7 +18,7 @@ apps/web/             — lightbird.vercel.app
 
 ## Commit Messages
 
-This project uses **Conventional Commits** and **semantic-release**. Your PR title determines whether a new version is published to npm.
+This project uses **Conventional Commits** and **semantic-release**. The final squash commit title and any breaking-change footer determine the version bump.
 
 ### PR title format
 
@@ -32,20 +32,42 @@ This project uses **Conventional Commits** and **semantic-release**. Your PR tit
 |------|----------------------|---------|
 | `feat:` | Yes (minor bump) | `feat: add chapter navigation UI` |
 | `fix:` | Yes (patch bump) | `fix: subtitle offset not persisted` |
-| `feat!:` | Yes (major bump) | `feat!: remove legacy player API` |
+| `perf:` | Yes (patch bump) | `perf: lazy-load FFmpeg worker` |
+| `feat!:` or `fix!:` | Yes (major bump) | `fix(player)!: remove legacy player API` |
+| `BREAKING CHANGE:` footer | Yes (major bump) | `BREAKING CHANGE: migrate to the new player API` |
 | `docs:` | No | `docs: update installation guide` |
 | `chore:` | No | `chore: update dependencies` |
 | `refactor:` | No | `refactor: simplify MKV remuxing` |
 | `test:` | No | `test: add playlist edge cases` |
 | `ci:` | No | `ci: fix publish workflow` |
 | `style:` | No | `style: align control bar icons` |
-| `perf:` | No | `perf: lazy-load FFmpeg worker` |
 
 ### Important
 
-- Only use `feat:` or `fix:` when the change affects the published npm packages (`@lightbird/core`, `@lightbird/player-react`, or `@lightbird/player`)
+- Use `feat:`, `fix:`, and `perf:` for changes to the published npm packages (`@lightbird/core`, `@lightbird/player-react`, or `@lightbird/player`).
 - Changes only to the web app (docs page, landing page) should use `docs:` or `chore:`
-- Breaking changes add `!` after the type: `feat!:` or `fix!:`
+- Put `!` before the colon in a breaking PR title, after the scope if present. Use a `BREAKING CHANGE:` footer in the final squash commit to explain what changed and how to migrate. Either marker triggers a major bump.
+
+## Stability & Versioning
+
+Starting with 1.0, the public exports and documented integration points of all
+three packages follow [Semantic Versioning](https://semver.org/). Move
+incompatible changes to stable APIs to a major release. APIs marked
+`@experimental` may change or be removed in a minor release.
+
+LightBird releases all three packages together from `master`. The highest bump
+requested by commits since the last release tag sets one shared version for all
+three packages. Commit scopes describe what changed and do not select packages.
+The release workflow updates the package manifests and creates one shared
+`vX.Y.Z` tag per release.
+
+The `@lightbird/ui` to `@lightbird/player-react` rename shipped in `0.11.0`
+during the 0.x series. The renamed package reached `1.0.0` with the other two
+packages. Renaming a published package or removing a stable import path after
+1.0 requires a major release across the workspace.
+
+From a clean `master` checkout with GitHub push access, run
+`pnpm exec semantic-release --dry-run --no-ci` to preview the next version and release notes.
 
 ## Development Workflow
 
@@ -74,7 +96,7 @@ New features require new tests:
 
 - CI runs tests on every push and PR
 - When merged to `master`, semantic-release analyzes the commit message
-- If it's a `feat:` or `fix:`, a new version is automatically published to npm
+- If the commits qualify for a release, the workflow publishes all three packages at the shared version
 - A GitHub release is created with auto-generated changelog
 
 ## License

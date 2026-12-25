@@ -15,6 +15,10 @@ LightBird is a modern, lightweight, browser-based video player built as a **pnpm
 - `@lightbird/player-react` — Drop-in styled React components (Tailwind + Radix + Lucide)
 - `@lightbird/player` — Framework-agnostic `<lightbird-player>` Web Component (no React dependency)
 
+Since 1.0, all three packages share a release version and follow SemVer for
+stable public APIs. The release analyzer and release notes use the same
+Conventional Commits preset. See the [release policy](../CONTRIBUTING.md#stability--versioning).
+
 ---
 
 ## Architecture

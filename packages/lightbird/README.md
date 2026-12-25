@@ -52,6 +52,16 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 
 Full API reference, examples, and integration guides at **[lightbird.vercel.app/docs](https://lightbird.vercel.app/docs)**
 
+## Stability & Versioning
+
+From 1.0 onward, public exports from `@lightbird/core` and its documented
+subpaths follow SemVer. Breaking changes to stable APIs require a major version.
+Exports marked `@experimental` may change or be removed in a minor version.
+
+All three LightBird packages share one release version. Mark breaking commits
+with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
+[release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
+
 ## License
 
 MIT
