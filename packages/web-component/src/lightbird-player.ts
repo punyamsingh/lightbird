@@ -233,6 +233,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   /* ----------------------------- properties ---------------------------- */
 
+  /** The media URL reflected by the `src` attribute. */
   get src(): string {
     return this.getAttribute('src') ?? '';
   }
@@ -290,6 +291,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (this.isSetUp) this.renderSubtitleTracks();
   }
 
+  /** Current playback position in seconds. Assign a value to seek. */
   get currentTime(): number {
     return this.video.currentTime;
   }
@@ -330,10 +332,12 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   /* ------------------------------ methods ------------------------------ */
 
+  /** Start playback, returning the browser's playback promise. */
   play(): Promise<void> {
     return Promise.resolve(this.video.play());
   }
 
+  /** Pause the underlying video element. */
   pause(): void {
     this.video.pause();
   }

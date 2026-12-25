@@ -54,6 +54,7 @@ Starting with 1.0, the public exports and documented integration points of all
 three packages follow [Semantic Versioning](https://semver.org/). Move
 incompatible changes to stable APIs to a major release. APIs marked
 `@experimental` may change or be removed in a minor release.
+See the [public API inventory](./docs/public-api.md) for the supported entry points.
 
 LightBird releases all three packages together from `master`. The highest bump
 requested by commits since the last release tag sets one shared version for all

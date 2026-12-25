@@ -1,3 +1,9 @@
+/**
+ * Stable 1.0 entry point for the player engine. Compatible additions are
+ * allowed. Removing exports or changing stable signatures requires a major release.
+ * @see docs/public-api.md
+ */
+
 // Configuration
 export { configureLightBird } from './config'
 export type { LightBirdConfig } from './config'

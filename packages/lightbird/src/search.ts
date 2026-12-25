@@ -1,5 +1,6 @@
 /**
- * `@lightbird/core/search` — online subtitle search.
+ * `@lightbird/core/search` — stable 1.0 online subtitle search API.
+ * Compatible additions are allowed. Breaking changes require a major release.
  *
  * A separate entry point on purpose. The base `@lightbird/core` bundle carries
  * a gzipped size budget (issue #54) that exists to keep the "lightweight"

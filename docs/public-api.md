@@ -1,0 +1,76 @@
+# LightBird 1.0 public API
+
+The entry points below are the supported import paths. TypeScript declarations
+shipped with each entry point define the signatures and types. Compatible
+additions are allowed in minor releases. Breaking changes to stable APIs require
+a major release. See the [release policy](../CONTRIBUTING.md#stability--versioning).
+
+## Core engine
+
+| Entry point | API group | Public surface |
+| --- | --- | --- |
+| `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel` |
+| `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
+| `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
+| `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
+| `@lightbird/core` | Validation and errors | `parseMediaError`, `validateFile`, `ParsedMediaError`, `MediaErrorType` |
+| `@lightbird/core` | Frame capture and export | `captureVideoThumbnail`, `captureFrameAt`, `exportVideoFrame`, `downloadDataUrl`, `frameExportFilename`, `ExportFrameOptions` |
+| `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
+| `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
+| `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
+| `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
+
+`createVideoPlayer` selects a player from a local `File` or an HLS URL. The
+`VideoPlayer` interface defines initialization, teardown, and track selection.
+Engine-specific capabilities, such as HLS quality selection and MKV cancellation,
+are exposed on the corresponding player classes. Subtitle search runtime exports
+live in `@lightbird/core/search` to keep them outside the base bundle.
+
+## React
+
+| Entry point | API group | Public surface |
+| --- | --- | --- |
+| `@lightbird/core/react` | Playback, filters, and progress | `useVideoPlayback`, `useVideoFilters`, `useProgressPersistence`, `useSmoothProgress`, `useABLoop`, `ABLoopState`, `useSeekPreview`, `SeekPreviewState`, `UseSeekPreviewOptions` |
+| `@lightbird/core/react` | Subtitles and online search | `useSubtitles`, `UseSubtitlesOptions`, `useSubtitleSearch`, `UseSubtitleSearchOptions`, `UseSubtitleSearchReturn`, `SubtitleSearchStatus`, `SubtitleSearchMode`, `SubtitleSearchRequest`, `SubtitleSearchSource` |
+| `@lightbird/core/react` | Input and browser integration | `useKeyboardShortcuts`, `ShortcutHandlers`, `useFullscreen`, `usePictureInPicture`, `useMediaSession`, `UseMediaSessionOptions`, `useTouchGestures`, `TouchGestureHandlers`, `TouchGestureFeedback`, `UseTouchGesturesOptions`, `TouchGesturesState` |
+| `@lightbird/core/react` | Playlist, metadata, and source selection | `usePlaylist`, `useVideoInfo`, `useHlsQuality`, `UseHlsQualityReturn`, `useChapters`, `useMagnet`, `UseMagnetReturn` |
+| `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
+| `@lightbird/player-react` | Player feedback and settings | `PlayerErrorDisplay`, `PlayerErrorBoundary`, `SubtitleSearchPanel`, `SubtitleSearchPanelProps`, `ShortcutSettingsDialog`, `Toaster`, `FeatureFlagsProvider` |
+| `@lightbird/player-react/styles.css`, `@lightbird/player-react/responsive.css` | Stylesheets | Precompiled player styles and standalone responsive styles |
+
+The exported components' declared props are part of their contract. They can
+be inferred with `React.ComponentProps<typeof Component>` where a package does
+not export a named props type.
+
+## Web Component
+
+`@lightbird/player` exports `LightBirdPlayerElement`, `register`,
+`SubtitleSource`, `LightBirdEventDetail`, and `PlaylistItem`. Importing the
+package registers `<lightbird-player>` in a browser. `register(tagName?)` allows
+registration under another name.
+
+- Attributes include `src`, `sources`, `controls`, `nativecontrols`, `autoplay`,
+  `muted`, `poster`, and `subtitles`. The `sources` attribute accepts JSON playlist
+  entries and `subtitles` accepts JSON subtitle tracks.
+- Read/write properties include `src`, `controls`, `nativeControls`, `autoplay`,
+  `muted`, `poster`, `subtitles`, `currentTime`, `volume`, and `playbackRate`.
+  `duration`, `paused`, `ended`, and `mediaElement` are read-only. `play()` returns
+  a `Promise<void>` and `pause()` returns `void`.
+- Events include `loadedmetadata`, `loadeddata`, `canplay`, `play`, `playing`,
+  `pause`, `timeupdate`, `seeking`, `seeked`, `waiting`, `ended`, `ratechange`,
+  `volumechange`, `durationchange`, and `error`. Each `CustomEvent` carries
+  `LightBirdEventDetail`. It includes a playback snapshot and an optional error
+  message. See the [element README](../packages/web-component/README.md) for usage.
+
+## Audit notes
+
+- The package `exports` maps define the entry points for ESM, CommonJS, and
+  TypeScript consumers. Worker messages, control helpers, adapters, tests, and
+  build chunks remain internal.
+- Low-level helpers such as `resetFFmpeg`, `getWebTorrentClient`,
+  `DISCLAIMER_KEY`, and `ProgressEstimator` are already exported in 1.0 and
+  remain supported. Review their usage before any future major-version removal.
+  The exported magnet API is available independently of the UI flag.
+- The current exports follow the stable 1.0 policy. Future experimental
+  additions should carry an explicit `@experimental` JSDoc tag.

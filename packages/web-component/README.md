@@ -64,7 +64,7 @@ Read-only / live properties: `duration`, `paused`, `ended`. Read-write:
 ## Events
 
 The element re-dispatches the standard media events as `CustomEvent`s:
-`loadedmetadata`, `canplay`, `play`, `playing`, `pause`, `timeupdate`,
+`loadedmetadata`, `loadeddata`, `canplay`, `play`, `playing`, `pause`, `timeupdate`,
 `seeking`, `seeked`, `waiting`, `ended`, `ratechange`, `volumechange`,
 `durationchange`, and `error`.
 
