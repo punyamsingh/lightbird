@@ -94,6 +94,7 @@ function Sidebar({ active }: { active: string }) {
             )}
           </li>
         ))}
+        <li><a href="/docs/migration" className="docs-nav-link block py-1.5 text-sm text-muted-foreground hover:text-foreground">Migration guide</a></li>
       </ul>
 
       <div className="mt-10 pt-6 border-t border-white/[0.06] space-y-2">
@@ -157,6 +158,7 @@ function MobileNav({ active }: { active: string }) {
                 </a>
               </li>
             ))}
+            <li><a href="/docs/migration" className="docs-nav-link block py-1.5 text-sm text-muted-foreground hover:text-foreground">Migration guide</a></li>
           </ul>
         </div>
       )}

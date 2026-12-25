@@ -63,6 +63,10 @@ import '@lightbird/player-react/styles.css'
 
 Full API reference at **[lightbird.vercel.app/docs](https://lightbird.vercel.app/docs)**
 
+## Migrating from 0.x
+
+See the [LightBird 1.0 migration guide](https://lightbird.vercel.app/docs/migration) for the React package rename, CSS imports, and custom player changes.
+
 ## Stability & Versioning
 
 From 1.0 onward, public exports and documented integration points in

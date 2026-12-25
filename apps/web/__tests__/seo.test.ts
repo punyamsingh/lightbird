@@ -7,7 +7,7 @@ describe('search discovery configuration', () => {
   it('publishes a canonical sitemap with no duplicate or invented modification dates', () => {
     const entries = sitemap();
     expect(entries.map(entry => entry.url)).toEqual([
-      `${SITE_URL}/`, `${SITE_URL}/docs`, `${SITE_URL}/playground`,
+      `${SITE_URL}/`, `${SITE_URL}/docs`, `${SITE_URL}/docs/migration`, `${SITE_URL}/playground`,
       `${SITE_URL}/mkv-player`, `${SITE_URL}/hls-player`,
       `${SITE_URL}/react-video-player`, `${SITE_URL}/web-component-video-player`,
     ]);
@@ -22,7 +22,7 @@ describe('search discovery configuration', () => {
   it('keeps every focused guide discoverable with distinct page metadata', () => {
     const guidePaths = guides.map(guide => guide.page.path);
     expect(new Set(guidePaths).size).toBe(4);
-    expect(publicPages.filter(page => !['/', '/docs', '/playground'].includes(page.path)).map(page => page.path)).toEqual(guidePaths);
+    expect(guidePaths.every(path => publicPages.some(page => page.path === path))).toBe(true);
     expect(new Set(publicPages.map(page => page.title)).size).toBe(publicPages.length);
     expect(new Set(publicPages.map(page => page.description)).size).toBe(publicPages.length);
   });

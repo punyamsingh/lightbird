@@ -425,6 +425,9 @@ export default function DocsPage() {
         <FadeSection>
           <section id="install" className="mb-20 scroll-mt-24">
             <SectionHeading id="install-heading">Installation</SectionHeading>
+            <p className="mb-6 rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
+              Upgrading from 0.x? Read the <a href="/docs/migration" className="text-primary underline">1.0 migration guide</a> for package and integration changes.
+            </p>
             <InstallTabs />
           </section>
         </FadeSection>

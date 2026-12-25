@@ -96,6 +96,10 @@ Working examples live in [`examples/`](./examples): plain HTML, Vue, and
 Svelte. Custom elements are first-class in every modern framework — bind
 attributes and listen for events exactly as you would for a `<video>`.
 
+## Migrating from 0.x
+
+See the [LightBird 1.0 migration guide](https://lightbird.vercel.app/docs/migration) for package versions and integration options.
+
 ## Stability & Versioning
 
 From 1.0 onward, public exports and the documented `<lightbird-player>` API

@@ -52,6 +52,10 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 
 Full API reference, examples, and integration guides at **[lightbird.vercel.app/docs](https://lightbird.vercel.app/docs)**
 
+## Migrating from 0.x
+
+See the [LightBird 1.0 migration guide](https://lightbird.vercel.app/docs/migration) for upgrade steps and changes to custom integrations.
+
 ## Stability & Versioning
 
 From 1.0 onward, public exports from `@lightbird/core` and its documented

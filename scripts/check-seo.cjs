@@ -48,9 +48,17 @@ const paths = ['/', '/docs', '/playground', '/mkv-player', '/hls-player', '/reac
       if (paths.indexOf(path) >= 3) assert(graph.some(node => node['@type'] === 'BreadcrumbList'), `${path} breadcrumbs`);
       console.log(`PASS SEO ${path}: server content, links, metadata, canonical, structured data`);
     }
+    const docsResponse = await page.goto(new URL('/docs', baseURL).toString());
+    assert.equal(docsResponse.status(), 200);
+    assert(await page.locator('a[href="/docs/migration"]').count(), 'docs link to the migration guide');
+    const migrationResponse = await page.goto(new URL('/docs/migration', baseURL).toString());
+    assert.equal(migrationResponse.status(), 200);
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), `${canonicalOrigin}/docs/migration`);
+    const migrationContent = await page.locator('main').innerText();
+    assert(migrationContent.includes('@lightbird/ui') && migrationContent.includes('@lightbird/player-react'), 'migration guide includes the package rename');
     const sitemap = await (await fetch(new URL('/sitemap.xml', baseURL))).text();
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
-    assert.deepEqual([...urls].sort(), paths.map(path => new URL(path, canonicalOrigin).toString()).sort(), 'sitemap coverage');
+    assert.deepEqual([...urls].sort(), [...paths, '/docs/migration'].map(path => new URL(path, canonicalOrigin).toString()).sort(), 'sitemap coverage');
     const robotsResponse = await fetch(new URL('/robots.txt', baseURL));
     assert.equal(robotsResponse.status, 200);
     const robotsText = await robotsResponse.text();

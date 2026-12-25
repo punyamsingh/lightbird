@@ -16,6 +16,11 @@ export const pages = {
     title: "Video Player Documentation for JavaScript and React | LightBird",
     description: "Install LightBird and explore its JavaScript video engine, React player, hooks, and Web Component. Find setup examples, subtitle APIs, and browser requirements.",
   },
+  migration: {
+    path: "/docs/migration",
+    title: "Upgrade the LightBird Video Player to 1.0",
+    description: "Upgrade LightBird from 0.x to 1.0, migrate React imports, and update custom playlists, HLS handling, and feature flag providers.",
+  },
   playground: {
     path: "/playground",
     title: "React and Web Component Video Player Playground | LightBird",
