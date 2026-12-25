@@ -35,6 +35,14 @@ const paths = ['/', '/docs', '/playground', '/mkv-player', '/hls-player', '/reac
       assert(image.startsWith(`${canonicalOrigin}/opengraph-image`), `${path} social image`);
       assert.equal(await page.locator('h1').count(), 1, `${path} should have one descriptive h1`);
       assert((await page.locator('main').innerText()).length > 150, `${path} needs server-rendered content`);
+      if (path === '/docs') {
+        const matrix = page.getByRole('table', { name: 'LightBird features by browser and minimum version' });
+        assert.equal(await matrix.getByRole('columnheader').count(), 7, 'six browsers and a feature column');
+        assert.equal(await matrix.getByRole('rowheader').count(), 10, 'browser support features');
+        assert.equal(await page.locator('#browser-requirements').textContent(), 'Requirements');
+        assert.equal(response.headers()['cross-origin-opener-policy'], 'same-origin');
+        assert.equal(response.headers()['cross-origin-embedder-policy'], 'require-corp');
+      }
       const robots = await page.locator('meta[name="robots"]').getAttribute('content');
       assert(!robots.includes('noindex'), `${path} production page must be indexable`);
       for (const link of ['/docs', '/mkv-player', '/hls-player', '/react-video-player', '/web-component-video-player']) {

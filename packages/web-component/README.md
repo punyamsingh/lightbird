@@ -8,6 +8,11 @@ It is built on [`@lightbird/core`](https://www.npmjs.com/package/@lightbird/core
 MP4/WebM play natively, while HLS streams and MKV files lazy-load the core
 engine (and FFmpeg.wasm, for MKV) only the first time they are needed.
 
+## Requirements
+
+See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+for custom elements, streaming, media codecs, and FFmpeg.wasm requirements.
+
 ## Install
 
 ```bash
