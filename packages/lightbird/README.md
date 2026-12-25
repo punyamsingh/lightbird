@@ -4,6 +4,11 @@ Client-side video player engine for the browser. Plays MKV, MP4, WebM, AVI, and 
 
 **[Documentation](https://lightbird.vercel.app/docs)** | **[Live Demo](https://lightbird.vercel.app)** | **[GitHub](https://github.com/punyamsingh/lightbird)**
 
+## Requirements
+
+See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+for browser versions, media codecs, and FFmpeg.wasm requirements.
+
 ## Install
 
 ```bash

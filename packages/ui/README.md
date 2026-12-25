@@ -53,11 +53,13 @@ import '@lightbird/player-react/styles.css'
 - `<PlaylistPanel />` — Standalone playlist sidebar
 - `<Toaster />` — Toast notification provider
 
-## Requires
+## Requirements
 
 - `@lightbird/core` (included as dependency)
 - `react` ^18.0.0 || ^19.0.0
 - `react-dom` ^18.0.0 || ^19.0.0
+- See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+  for browser versions and feature requirements.
 
 ## Documentation
 

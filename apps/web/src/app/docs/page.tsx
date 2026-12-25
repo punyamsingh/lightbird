@@ -1,5 +1,6 @@
 import { pageMetadata, pages } from "@/lib/site";
 import { DiscoveryLinks } from "@/components/discovery-links";
+import { BrowserSupport } from "./browser-support";
 import { CodeBlock } from "./code-block";
 import { DocsNav } from "./docs-nav";
 import { FadeSection } from "./fade-section";
@@ -340,17 +341,6 @@ function BundleSizeTable() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Browser support                                                    */
-/* ------------------------------------------------------------------ */
-
-const BROWSERS = [
-  ["Chrome", "90+", "Full support"],
-  ["Firefox", "90+", "Full support"],
-  ["Safari", "15+", "No MKV (no SharedArrayBuffer)"],
-  ["Edge", "90+", "Full support"],
-];
-
-/* ------------------------------------------------------------------ */
 /*  Page (server component)                                            */
 /* ------------------------------------------------------------------ */
 
@@ -522,40 +512,7 @@ export default function DocsPage() {
         <FadeSection>
           <section id="browser-support" className="mb-20 scroll-mt-24">
             <SectionHeading id="browser-support-heading">Browser Support</SectionHeading>
-            <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">
-                    <th className="text-left p-4 font-semibold text-foreground">Browser</th>
-                    <th className="text-left p-4 font-semibold text-foreground">Version</th>
-                    <th className="text-left p-4 font-semibold text-foreground">Notes</th>
-                  </tr>
-                </thead>
-                <tbody className="text-muted-foreground">
-                  {BROWSERS.map(([browser, version, notes], i) => (
-                    <tr
-                      key={browser}
-                      className={i < BROWSERS.length - 1 ? "border-b border-white/[0.04]" : ""}
-                    >
-                      <td className="p-4 text-foreground">{browser}</td>
-                      <td className="p-4">{version}</td>
-                      <td className="p-4">{notes}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-sm text-muted-foreground mt-4">
-              MKV playback requires{" "}
-              <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">
-                Cross-Origin-Opener-Policy: same-origin
-              </code>{" "}
-              and{" "}
-              <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">
-                Cross-Origin-Embedder-Policy: require-corp
-              </code>{" "}
-              headers.
-            </p>
+            <BrowserSupport />
           </section>
         </FadeSection>
 
