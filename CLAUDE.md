@@ -106,31 +106,30 @@ The memory bank lives in `memory-bank/`. It is the single source of truth for th
 |------|-------------|---------|
 | `feat:` | **Minor version bump** (0.1.6 → 0.2.0) + npm publish | `feat: add HLS streaming support` |
 | `fix:` | **Patch version bump** (0.1.6 → 0.1.7) + npm publish | `fix: subtitle sync offset not applied` |
-| `feat!:` | **Major version bump** (0.1.6 → 1.0.0) + npm publish | `feat!: redesign VideoPlayer API` |
+| `perf:` | **Patch version bump** + npm publish | `perf: lazy-load FFmpeg worker` |
+| `feat!:` or `fix!:` | **Major version bump** + npm publish | `fix(player)!: remove legacy player API` |
+| `BREAKING CHANGE:` footer | **Major version bump** + npm publish | `BREAKING CHANGE: migrate to the new player API` |
 | `docs:` | No release, no publish | `docs: update API reference in /docs` |
 | `chore:` | No release, no publish | `chore: update dependencies` |
 | `ci:` | No release, no publish | `ci: fix test workflow` |
 | `refactor:` | No release, no publish | `refactor: extract subtitle parser` |
 | `test:` | No release, no publish | `test: add MKV player edge cases` |
 | `style:` | No release, no publish | `style: fix button alignment` |
-| `perf:` | No release, no publish | `perf: lazy-load FFmpeg worker` |
 
 ### Rules
 
 1. **PR titles matter most.** When a PR is squash-merged, the PR title becomes the commit message. Use the correct type prefix.
-2. **`feat:` and `fix:` trigger npm releases.** Only use these when the change affects the published packages (`@lightbird/core` or `@lightbird/player-react`). UI changes to the web app only (e.g., docs page redesign) should use `docs:` or `chore:`.
-3. **Breaking changes** use `!` after the type: `feat!:` or `fix!:`. This triggers a major version bump.
+2. **`feat:`, `fix:`, and `perf:` trigger npm releases.** Use these for changes to `@lightbird/core`, `@lightbird/player-react`, or `@lightbird/player`. Web-app-only changes should use `docs:` or `chore:`.
+3. **Breaking changes** use `!` before the colon in the PR title (`feat!:` or `fix(player)!:`). Include a `BREAKING CHANGE:` footer in the final squash commit with migration instructions. Either marker triggers a major bump.
 4. **Keep descriptions concise.** One line, lowercase start, no period at end.
 5. **Scope is optional** but useful: `feat(subtitles): add SSA format support`, `fix(player): handle missing audio track`.
 
 ### What happens on merge to master
 
-```
-PR merged with "feat: ..." → semantic-release bumps minor → creates GitHub release → publishes to npm
-PR merged with "fix: ..."  → semantic-release bumps patch → creates GitHub release → publishes to npm
-PR merged with "docs: ..." → semantic-release skips → no release, no publish
-PR merged with "chore: ..." → semantic-release skips → no release, no publish
-```
+Semantic-release looks at commits since the last release tag and applies the
+highest requested bump to all three packages. Stable public APIs follow SemVer
+starting at 1.0. Exports marked `@experimental` may change in a minor release.
+See [Stability & Versioning](./CONTRIBUTING.md#stability--versioning).
 
 ### Common mistakes to avoid
 

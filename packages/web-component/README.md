@@ -96,6 +96,16 @@ Working examples live in [`examples/`](./examples): plain HTML, Vue, and
 Svelte. Custom elements are first-class in every modern framework — bind
 attributes and listen for events exactly as you would for a `<video>`.
 
+## Stability & Versioning
+
+From 1.0 onward, public exports and the documented `<lightbird-player>` API
+follow SemVer. Breaking changes to stable APIs require a major version. Exports
+marked `@experimental` may change or be removed in a minor version.
+
+All three LightBird packages share one release version. Mark breaking commits
+with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
+[release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
+
 ## License
 
 MIT
