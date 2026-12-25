@@ -4,9 +4,20 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Latest master release tag to publish, such as v1.0.0
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -24,20 +35,49 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
 
       - run: pnpm install --frozen-lockfile
+        if: github.event_name == 'push'
 
       - name: Build packages
+        if: github.event_name == 'push'
         run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
 
       - name: Test
+        if: github.event_name == 'push'
         run: pnpm turbo test
 
       - name: Release
+        if: github.event_name == 'push'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npx semantic-release
+        run: pnpm exec semantic-release
+
+      - name: Publish packages from existing tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ||
+                "$RELEASE_TAG" != "$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)" ]]; then
+            echo "Choose the latest version tag on master."
+            exit 1
+          fi
+
+          release_script="$PWD/scripts/publish-packages.sh"
+          git worktree add --detach "$RUNNER_TEMP/lightbird-release" "refs/tags/$RELEASE_TAG"
+          cd "$RUNNER_TEMP/lightbird-release"
+          pnpm install --frozen-lockfile
+          bash "$release_script" "$PWD" "${RELEASE_TAG#v}"
+
+      - name: Create the GitHub release for the existing tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes
+          fi
