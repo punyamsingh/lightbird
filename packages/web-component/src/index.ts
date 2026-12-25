@@ -1,3 +1,7 @@
+/**
+ * Stable 1.0 custom element, registration function, and event and input types.
+ * Compatible additions are allowed. Breaking changes require a major release.
+ */
 import { LightBirdPlayerElement } from './lightbird-player';
 
 export { LightBirdPlayerElement } from './lightbird-player';

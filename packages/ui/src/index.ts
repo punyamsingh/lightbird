@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Stable 1.0 React components and their consumer-facing props.
+ * Compatible additions are allowed. Breaking changes require a major release.
+ */
+
 // Full drop-in player
 export { default as LightBirdPlayer } from './lightbird-player'
 

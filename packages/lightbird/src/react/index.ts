@@ -1,3 +1,7 @@
+/**
+ * Stable 1.0 React hooks and their public option and result types.
+ * Compatible additions are allowed. Breaking changes require a major release.
+ */
 export { useVideoPlayback } from './use-video-playback'
 export { useVideoFilters } from './use-video-filters'
 export { useSubtitles } from './use-subtitles'

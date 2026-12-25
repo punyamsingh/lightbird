@@ -3,16 +3,26 @@ import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
 import { HLSPlayer, isHlsUrl } from './players/hls-player';
 import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, VideoMetadata } from "./types";
 
+/** The media description returned by the selected playback engine. */
 export type ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;
 
+/** The lifecycle and track controls shared by LightBird's playback engines. */
 export interface VideoPlayer {
+  /** Attach the media source to an HTML video element and return its description. */
   initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile>;
+  /** Return the audio tracks currently known to the player. */
   getAudioTracks(): AudioTrack[];
+  /** Return the subtitle tracks currently known to the player. */
   getSubtitles(): Subtitle[];
+  /** Return chapter markers when the player supplies them. */
   getChapters?(): Chapter[];
+  /** Select an audio track by its ID. */
   switchAudioTrack(trackId: string): Promise<void>;
+  /** Select a subtitle track by its ID. */
   switchSubtitle(trackId: string): Promise<void>;
+  /** Release resources owned by this player. */
   destroy(): void;
+  /** Cancel loading or processing when the playback engine supports it. */
   cancel?(): void;
   /**
    * Resolves when track metadata is fully populated. Only meaningful for

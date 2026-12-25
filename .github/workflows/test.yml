@@ -28,6 +28,9 @@ jobs:
       - name: Bundle size budget
         run: node scripts/check-core-bundle.js
 
+      - name: Public package exports
+        run: node apps/web/scripts/check-public-api.mjs
+
       - name: Typecheck
         run: pnpm turbo typecheck
 
