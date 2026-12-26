@@ -79,7 +79,7 @@ The shortcuts in `keyboard-shortcuts.ts` work wherever focus is, except in a tex
 - **Arrow keys on a focused slider acted twice.** An arrow key on the volume slider changed the volume by two steps, and the left and right arrows also moved the video. The shortcut handler now skips a key that the focused control has already handled.
 - **The seek slider moved a twentieth of a second per key press.** It now moves 5 seconds per arrow key, 30 seconds with Shift, and 60 seconds with Page Up and Page Down. Home and End go to the start and the end.
 
-The Web Component registers no document-level shortcuts. Every control in it is a native button or range input, so the browser's own keys apply.
+The Web Component registers no document-level shortcuts. Its custom seek slider uses the same keyboard steps as the React player, so a single arrow press changes the reported position on short clips. Its other buttons and range inputs use native keyboard behavior.
 
 ## Focus
 
