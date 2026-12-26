@@ -271,7 +271,7 @@
       "const hash = await computeOpenSubtitlesHash(file);"
     ],
     "isHashable": [
-      "Check whether a source has enough bytes and supports slicing.",
+      "Check whether the source is large enough to fingerprint.",
       "const canHash = isHashable(file);"
     ],
     "fileNameToSearchQuery": [

@@ -100,15 +100,24 @@ export function ElementReference() {
       </p>
       <ReferenceCode>{`import type { LightBirdEventDetail } from '@lightbird/player';
 
-player.addEventListener('timeupdate', (event) => {
+const player = document.querySelector('lightbird-player')!;
+
+function logPlayback(event: Event) {
   const { currentTime, duration } = (event as CustomEvent<LightBirdEventDetail>).detail;
   console.log(currentTime, duration);
-});`}</ReferenceCode>
+}
+
+player.addEventListener('timeupdate', logPlayback);`}</ReferenceCode>
       <dl className="divide-y divide-white/[0.08] rounded-xl border border-white/[0.08]">
         {events.map(([name, description]) => (
           <div key={name} className="grid grid-cols-1 gap-1 px-4 py-2 sm:grid-cols-[10rem_1fr]">
             <dt className="text-foreground"><code>{name}</code></dt>
-            <dd>{description}</dd>
+            <dd>
+              <p>{description}</p>
+              <code className="mt-1 block break-words text-xs text-foreground">
+                {`player.addEventListener('${name}', logPlayback);`}
+              </code>
+            </dd>
           </div>
         ))}
       </dl>
