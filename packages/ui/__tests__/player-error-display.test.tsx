@@ -70,6 +70,7 @@ describe("PlayerErrorDisplay — accessibility", () => {
 
   it("hides the decorative icon", () => {
     const { container } = render(<PlayerErrorDisplay error={networkError} />);
-    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    // Jest renders each icon as a span with data-icon.
+    expect(container.querySelector("[data-icon]")).toHaveAttribute("aria-hidden", "true");
   });
 });

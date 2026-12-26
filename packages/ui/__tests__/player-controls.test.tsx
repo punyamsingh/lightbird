@@ -562,7 +562,8 @@ describe('PlayerControls — accessibility', () => {
     const { container } = render(
       <PlayerControls {...defaultProps} chapters={chapters} onTogglePlaylist={jest.fn()} />,
     );
-    const icons = container.querySelectorAll('svg');
+    // Jest renders each icon as a span with data-icon.
+    const icons = container.querySelectorAll('[data-icon]');
     expect(icons.length).toBeGreaterThan(0);
     for (const icon of icons) expect(icon).toHaveAttribute('aria-hidden', 'true');
   });
