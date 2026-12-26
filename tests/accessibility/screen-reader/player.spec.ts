@@ -48,7 +48,10 @@ async function hear(
  */
 async function hearFocus(screenReader: ScreenReaderPlaywright, label: string, action: () => Promise<unknown>): Promise<string> {
   const { spoken, item } = await listen(screenReader, label, action);
-  return process.platform === 'darwin' ? `${spoken} ${item}`.trim() : spoken;
+  if (process.platform !== 'darwin') return spoken;
+  // The capture can come back with the hint and no item. Ask VoiceOver what its cursor is on.
+  const current = item || clean(await screenReader.itemText());
+  return `${spoken} ${current}`.trim();
 }
 
 /**
@@ -150,21 +153,36 @@ test.describe('React player', () => {
     });
 
     await test.step('says Playing and Paused when the button is used', async () => {
+      // The sample is eight seconds long and VoiceOver takes several seconds to
+      // report each change. Looping keeps the video from ending, and so from
+      // pausing itself, before the next key press.
+      const setLoop = (loop: boolean) => video.evaluate((element: HTMLVideoElement, value) => {
+        element.loop = value;
+        element.currentTime = 0;
+      }, loop);
+      const paused = () => video.evaluate((element: HTMLVideoElement) => element.paused);
+      await setLoop(true);
+
       await hearFocus(screenReader, 'focus on Play', () => page.getByRole('button', { name: 'Play', exact: true }).focus());
       // NVDA also reads the button's new name. VoiceOver does not, so the status message is what both share.
+      let pausedAfterPlay = true;
       const started = await hear(screenReader, 'Enter on Play', async () => {
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+        pausedAfterPlay = await paused();
       }, { settle: 1500 });
-      expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+      expect(pausedAfterPlay).toBe(false);
       expectSpeech(started, 'Enter on Play', /\bplaying\b/);
 
+      let pausedAfterPause = false;
       const stopped = await hear(screenReader, 'Enter on Pause', async () => {
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+        pausedAfterPause = await paused();
       }, { settle: 1500 });
-      expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
+      expect(pausedAfterPause).toBe(true);
       expectSpeech(stopped, 'Enter on Pause', /\bpaused\b/);
+      await setLoop(false);
     });
 
     await test.step('reads the speed choices from their radio group', async () => {
