@@ -507,7 +507,7 @@
   },
   "@lightbird/player-react": {
     "LightBirdPlayer": {
-      "signature": "declare const LightBirdPlayer: () => react_jsx_runtime.JSX.Element;",
+      "signature": "declare const LightBirdPlayer: ({ emptyStateIcon }?: LightBirdPlayerProps) => react_jsx_runtime.JSX.Element;\n\ninterface LightBirdPlayerProps {\n    /** Decorative illustration shown before a video is loaded. */\n    emptyStateIcon?: React$1.ReactNode;\n}",
       "typeOnly": false
     },
     "PlayerControls": {

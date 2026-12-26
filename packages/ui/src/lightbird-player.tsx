@@ -56,7 +56,12 @@ import { Film, ListVideo, FilePlus, Link as LinkIcon } from "lucide-react";
 
 const MAX_RETRIES = 3;
 
-const LightBirdPlayer = () => {
+interface LightBirdPlayerProps {
+  /** Decorative illustration shown before a video is loaded. */
+  emptyStateIcon?: React.ReactNode;
+}
+
+const LightBirdPlayer = ({ emptyStateIcon }: LightBirdPlayerProps = {}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout(containerRef);
@@ -1064,10 +1069,13 @@ const LightBirdPlayer = () => {
           <div className="lb-empty-state absolute inset-0 flex items-center justify-center px-4 py-16 overflow-y-auto">
             <div className="flex flex-col items-center text-center max-w-sm">
               <div
-                aria-hidden
-                className="lb-empty-illustration flex h-16 w-16 items-center justify-center rounded-full bg-accent/10 ring-1 ring-accent/30"
+                aria-hidden="true"
+                className={cn(
+                  "flex h-16 w-16 items-center justify-center",
+                  emptyStateIcon == null && "rounded-full bg-accent/10 ring-1 ring-accent/30",
+                )}
               >
-                <Film aria-hidden="true" className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />
+                {emptyStateIcon ?? <Film className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />}
               </div>
               <p className="mt-5 text-lg font-medium text-foreground">No video loaded</p>
               <p className="mt-1 text-sm text-muted-foreground">

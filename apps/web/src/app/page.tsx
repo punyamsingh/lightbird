@@ -51,9 +51,11 @@ export default function Home() {
           </nav>
         </details>
       </header>
-      <div className="lb-site-player flex-1 min-h-0 min-w-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden">
         <PlayerErrorBoundary>
-          <LightBirdPlayer />
+          <LightBirdPlayer
+            emptyStateIcon={<Image src="/lightbird-logo.png" alt="" width={64} height={64} unoptimized />}
+          />
         </PlayerErrorBoundary>
       </div>
       </section>
