@@ -489,13 +489,14 @@ describe('PlayerControls — accessibility', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
   });
 
-  it('names the mute button after what it will do, matching its icon at zero volume', () => {
+  it('names the mute button after what pressing it will do', () => {
     const { rerender } = render(<PlayerControls {...defaultProps} />);
     expect(screen.getByRole('button', { name: 'Mute' })).toBeInTheDocument();
     rerender(<PlayerControls {...defaultProps} isMuted />);
     expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+    // At zero volume and not muted, pressing the button mutes.
     rerender(<PlayerControls {...defaultProps} volume={0} />);
-    expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeInTheDocument();
   });
 
   it('speaks the volume as a percentage', () => {

@@ -641,16 +641,22 @@ describe('control bar — accessibility', () => {
       .requestPictureInPicture = jest.fn().mockResolvedValue(undefined);
 
     try {
+      const exitPip = jest.fn().mockResolvedValue(undefined);
+      (document as unknown as { exitPictureInPicture: unknown }).exitPictureInPicture = exitPip;
       const el = mount({ controls: '' });
       const pip = el.shadowRoot!.querySelector('.lb-pip') as HTMLButtonElement;
       expect(pip.getAttribute('aria-pressed')).toBe('false');
-      Object.defineProperty(document, 'pictureInPictureElement', {
-        value: el.mediaElement,
-        configurable: true,
-      });
+      // As in a browser: the document reports the host, never the inner video.
+      Object.defineProperty(document, 'pictureInPictureElement', { value: el, configurable: true });
       el.mediaElement.dispatchEvent(new Event('enterpictureinpicture'));
       expect(pip.getAttribute('aria-pressed')).toBe('true');
+      expect(pip.classList.contains('lb-active')).toBe(true);
+      pip.click();
+      expect(exitPip).toHaveBeenCalledTimes(1);
+      el.mediaElement.dispatchEvent(new Event('leavepictureinpicture'));
+      expect(pip.getAttribute('aria-pressed')).toBe('false');
     } finally {
+      delete (document as unknown as { exitPictureInPicture?: unknown }).exitPictureInPicture;
       delete (HTMLVideoElement.prototype as unknown as { requestPictureInPicture?: unknown })
         .requestPictureInPicture;
       Object.defineProperty(document, 'pictureInPictureElement', { value: null, configurable: true });

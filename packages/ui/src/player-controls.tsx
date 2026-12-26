@@ -480,8 +480,8 @@ export const PlayerControls = React.memo(function PlayerControls({
             </Tooltip>
             <div className="lb-volume flex items-center gap-2 ml-1">
               <Tooltip>
-                <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</Button></TooltipTrigger>
-                <TooltipContent><p>{isMuted || volume === 0 ? "Unmute" : "Mute"} (M)</p></TooltipContent>
+                <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</Button></TooltipTrigger>
+                <TooltipContent><p>{isMuted ? "Unmute" : "Mute"} (M)</p></TooltipContent>
               </Tooltip>
               <Slider
                 value={[isMuted ? 0 : volume]}

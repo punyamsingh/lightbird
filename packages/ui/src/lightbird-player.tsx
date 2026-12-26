@@ -165,6 +165,15 @@ const LightBirdPlayer = () => {
   // polite live region. Buttons and sliders already speak for themselves.
   const { message: announcement, announce } = useAnnouncer();
 
+  // Fullscreen can be refused, so the shortcut only asks for an announcement.
+  // The effect makes it once the browser reports the change.
+  const announceFullscreenRef = useRef(false);
+  useEffect(() => {
+    if (!announceFullscreenRef.current) return;
+    announceFullscreenRef.current = false;
+    announce(fullscreen.isFullscreen ? "Fullscreen" : "Exited fullscreen");
+  }, [fullscreen.isFullscreen, announce]);
+
   const shortcutHandlers = useMemo(() => {
     const seekBy = (seconds: number) => {
       const el = videoRef.current;
@@ -183,8 +192,14 @@ const LightBirdPlayer = () => {
     return {
     'play-pause': () => {
       const el = videoRef.current;
-      if (el) announce(el.paused ? "Playing" : "Paused");
-      playback.togglePlay();
+      if (!el) return;
+      if (el.paused) {
+        // play() rejects for an unplayable source. Say "Playing" only once it starts.
+        void Promise.resolve(el.play()).then(() => announce("Playing"), () => {});
+      } else {
+        el.pause();
+        announce("Paused");
+      }
     },
     'seek-forward-5': () => seekBy(5),
     'seek-backward-5': () => seekBy(-5),
@@ -198,7 +213,7 @@ const LightBirdPlayer = () => {
       playback.toggleMute();
     },
     'fullscreen': () => {
-      if (fullscreen.isSupported) announce(fullscreen.isFullscreen ? "Exited fullscreen" : "Fullscreen");
+      announceFullscreenRef.current = true;
       fullscreen.toggle();
     },
     'next-item': () => handleNext(),
@@ -237,7 +252,7 @@ const LightBirdPlayer = () => {
     'ab-loop-cycle': () => abLoopCycleRef.current(),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playback.togglePlay, playback.seek, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, fullscreen.isFullscreen, fullscreen.isSupported, chapters, currentChapter, announce]);
+  }, [playback.seek, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, chapters, currentChapter, announce]);
 
   useKeyboardShortcuts(shortcuts, shortcutHandlers);
 
@@ -708,13 +723,19 @@ const LightBirdPlayer = () => {
   }, [toast]);
 
   const handleABLoopCycle = useCallback(() => {
-    const at = spokenTime(videoRef.current?.currentTime ?? 0);
+    const now = videoRef.current?.currentTime ?? 0;
+    const at = spokenTime(now);
     if (abLoop.pointA === null) {
       abLoop.setPointA();
       announce(`A-B loop start set at ${at}`);
     } else if (abLoop.pointB === null) {
-      abLoop.setPointB();
-      announce(`A-B loop end set at ${at}`);
+      // setPointB() ignores a position that is not after the start.
+      if (now > abLoop.pointA) {
+        abLoop.setPointB();
+        announce(`A-B loop end set at ${at}`);
+      } else {
+        announce("Move past the loop start to set the end");
+      }
     } else {
       abLoop.clear();
       announce("A-B loop cleared");

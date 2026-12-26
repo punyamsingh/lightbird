@@ -56,8 +56,7 @@ Defects fixed in the audit:
 
 - Loop and the A-B loop had keyboard shortcuts and no control. Both are now buttons in Settings.
 - The volume slider and the brightness, contrast, saturation, hue, and zoom sliders reported raw numbers such as `0.55`. They now report `55%` or `90 degrees`.
-- The Web Component showed picture-in-picture state by color alone. The button now sets `aria-pressed`.
-- The mute button could show the muted icon while still being named Mute, at zero volume.
+- The Web Component showed picture-in-picture state by color alone. The button now sets `aria-pressed`. It also never detected the state, because `document.pictureInPictureElement` reports the host element for a video inside a shadow root. It now follows the video's own enter and leave events.
 - The Previous and Next tooltips showed each other's shortcut key.
 - The loading overlay and the playback error were silent. The loading message is now a status region, the processing bar is a `progressbar`, and the error is an alert.
 - The video element had no name. It now takes the name of the playing item.
@@ -84,7 +83,7 @@ Focus stays on a control when its state changes. Unit tests cover play to pause 
 
 ## Screen readers
 
-Keyboard shortcuts change playback without moving focus, so before the audit a screen reader said nothing after one. The React player now has a polite status region that reports each shortcut: Playing, Paused, Muted, Unmuted, the new volume, the new position after a seek, the chapter, loop state, A-B loop points, and fullscreen. Buttons and sliders announce their own changes and do not use the region.
+Keyboard shortcuts change playback without moving focus, so before the audit a screen reader said nothing after one. The React player now has a polite status region that reports each shortcut: Playing, Paused, Muted, Unmuted, the new volume, the new position after a seek, the chapter, loop state, A-B loop points, and fullscreen. Playing and fullscreen are announced once the browser confirms them, so a refused request is not reported as a success. Buttons and sliders announce their own changes and do not use the region.
 
 Quality, subtitle, audio track, and speed changes are made in labeled radio groups, which announce the selection themselves.
 

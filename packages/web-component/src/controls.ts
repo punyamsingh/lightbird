@@ -439,8 +439,10 @@ export function createControlBar(
   };
 
   const isFullscreen = (): boolean => document.fullscreenElement === host;
-  const isPip = (): boolean =>
-    typeof document !== 'undefined' && (document as Document).pictureInPictureElement === video;
+  // Tracked from the video's own events. `document.pictureInPictureElement`
+  // reports the host for a video inside a shadow root, so it never equals it.
+  let pipActive = false;
+  const isPip = (): boolean => pipActive;
   const anyMenuOpen = (): boolean => menus.some((m) => m.dataset.open === '1');
 
   const refreshShow = (): void => {
@@ -820,7 +822,14 @@ export function createControlBar(
     fsBtn.innerHTML = isFullscreen() ? ICONS.exitFs : ICONS.enterFs;
     fsBtn.setAttribute('aria-label', isFullscreen() ? 'Exit fullscreen' : 'Fullscreen');
   };
-  const onPipChange = syncPip;
+  const onEnterPip = (): void => {
+    pipActive = true;
+    syncPip();
+  };
+  const onLeavePip = (): void => {
+    pipActive = false;
+    syncPip();
+  };
 
   video.addEventListener('play', onPlay);
   video.addEventListener('pause', onPause);
@@ -829,8 +838,8 @@ export function createControlBar(
   video.addEventListener('loadedmetadata', onDuration);
   video.addEventListener('volumechange', onVol);
   video.addEventListener('ratechange', onRate);
-  video.addEventListener('enterpictureinpicture', onPipChange);
-  video.addEventListener('leavepictureinpicture', onPipChange);
+  video.addEventListener('enterpictureinpicture', onEnterPip);
+  video.addEventListener('leavepictureinpicture', onLeavePip);
   document.addEventListener('fullscreenchange', onFsChange);
 
   const trackList = video.textTracks;
@@ -925,8 +934,8 @@ export function createControlBar(
     video.removeEventListener('loadedmetadata', onDuration);
     video.removeEventListener('volumechange', onVol);
     video.removeEventListener('ratechange', onRate);
-    video.removeEventListener('enterpictureinpicture', onPipChange);
-    video.removeEventListener('leavepictureinpicture', onPipChange);
+    video.removeEventListener('enterpictureinpicture', onEnterPip);
+    video.removeEventListener('leavepictureinpicture', onLeavePip);
     document.removeEventListener('fullscreenchange', onFsChange);
     document.removeEventListener('pointerdown', onDocPointerDown, true);
     trackList.removeEventListener?.('addtrack', syncCc);
