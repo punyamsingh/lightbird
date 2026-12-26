@@ -4,6 +4,10 @@
 
 @layer base {
   :root {
+    --site-header-padding-block: 0.375rem;
+    --site-header-padding-inline: 0.75rem;
+    --site-header-padding-top: max(var(--site-header-padding-block), env(safe-area-inset-top));
+    --site-header-height: calc(2.75rem + var(--site-header-padding-top) + var(--site-header-padding-block) + 1px);
     --background: 0 0% 100%;
     --foreground: 0 0% 3.9%;
     --card: 0 0% 100%;
@@ -86,6 +90,23 @@
   }
   ::-webkit-scrollbar-corner {
     background: transparent;
+  }
+}
+
+@layer components {
+  .site-header {
+    height: var(--site-header-height);
+    padding-top: var(--site-header-padding-top);
+    padding-bottom: var(--site-header-padding-block);
+    padding-left: max(var(--site-header-padding-inline), env(safe-area-inset-left));
+    padding-right: max(var(--site-header-padding-inline), env(safe-area-inset-right));
+  }
+
+  @screen sm {
+    :root {
+      --site-header-padding-block: 0.75rem;
+      --site-header-padding-inline: 1.5rem;
+    }
   }
 }
 

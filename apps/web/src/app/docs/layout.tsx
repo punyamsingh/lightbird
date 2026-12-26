@@ -4,7 +4,7 @@ export default function DocsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       {children}
     </div>
   );

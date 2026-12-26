@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "../../../../packages/ui/src/styles/responsive.css";
+import { SiteHeader } from "@/components/site-header";
 import { StructuredData } from "@/components/structured-data";
 import { isPreviewDeployment, pageMetadata, pages, projectStructuredData, SITE_URL } from "@/lib/site";
 import { Toaster, FeatureFlagsProvider } from "@lightbird/player-react";
@@ -29,9 +30,10 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="font-body antialiased">
+      <body className="min-h-dvh font-body antialiased">
         <StructuredData data={projectStructuredData} />
         <FeatureFlagsProvider>
+          <SiteHeader />
           {children}
           <Toaster />
         </FeatureFlagsProvider>
