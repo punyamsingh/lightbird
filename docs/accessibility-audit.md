@@ -24,7 +24,7 @@ Each axis below has one of three verdicts:
 
 The React player reads cues from the `TextTrack` API and renders them as text in the page, so WebVTT and SRT captions are real text that assistive technology and browser zoom can reach. The Web Component adds native `<track>` elements and the browser draws the cues.
 
-CI checks captions in three engines: Chromium, Firefox, and WebKit. Each check loads a file with two cues and a gap between them.
+CI checks captions in three engines. In Chromium, the Test workflow loads one WebVTT cue into the React player and checks that its text appears. In Firefox and WebKit, a fuller suite runs. Each of its checks loads a file with two cues and a gap between them.
 
 - **React player, WebVTT and SRT.** The first cue shows during its time and the second does not. The second shows during its time. Neither shows in the gap. Choosing Off hides a cue that is due.
 - **Web Component.** The browser draws these cues, so the check reads the active cue of the track the browser is showing. It covers a WebVTT track, an SRT track that the component converts, switching between them from the Subtitles menu, and Off.
@@ -105,7 +105,7 @@ CI runs both players under NVDA in Firefox on Windows, and under VoiceOver in We
 - **Errors.** A file that cannot play is announced with its message.
 - **Web Component.** The shadow-root controls are read with name and role. A `role` and `aria-label` on the host are read on entry, as "Demo player, region, Play, button". A selected menu item is read as "Normal, toggle button, pressed", with no check mark.
 
-**VoiceOver.** The same checks run under VoiceOver, and the full set has not yet passed there. In the runs so far VoiceOver read the control names and roles, the slider values, each shortcut announcement, the speed and subtitle radio buttons, and the playback error. Two things have not yet been heard under VoiceOver: "Playing" and "Paused" from the Play button after its fix, and the Web Component controls. The `Screen readers and captions` workflow shows the current result.
+**VoiceOver.** The same checks run under VoiceOver, and the full set has not yet passed there. In the runs so far VoiceOver read the control names and roles, the slider values, each shortcut announcement, the speed and subtitle radio buttons, and the playback error. Two things have not yet been heard under VoiceOver: "Playing" and "Paused" from the Play button after its fix, and the Web Component controls. Under VoiceOver a control's name is accepted from the item under its cursor as well as from speech, because a usage hint can replace the spoken phrase. The `Screen readers and captions` workflow shows the current result.
 
 The checks found two defects, both fixed: the Play button was silent under VoiceOver, and the Web Component read the check mark on a selected menu item.
 
@@ -156,7 +156,7 @@ To run the caption checks locally, build the web app first. Then:
 ```bash
 cd tests/accessibility
 pnpm install --ignore-workspace
-pnpm exec playwright install firefox webkit
+pnpm exec playwright install chromium firefox webkit
 pnpm test:captions
 ```
 

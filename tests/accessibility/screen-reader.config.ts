@@ -14,6 +14,7 @@ const browsers = process.platform === 'win32'
 // withGuidepup runs one test at a time in a headed browser, which a screen reader needs.
 export default withGuidepup({
   testDir: './screen-reader',
+  outputDir: './test-results/screen-reader',
   timeout: 3 * 60_000,
   // Starting a screen reader and reading its speech back is not fully steady.
   retries: 2,

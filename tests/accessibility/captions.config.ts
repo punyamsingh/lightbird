@@ -6,6 +6,7 @@ const viewport = { width: 1600, height: 900 };
 
 export default defineConfig({
   testDir: './captions',
+  outputDir: './test-results/captions',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',

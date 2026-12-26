@@ -21,32 +21,34 @@ async function listen(screenReader: ScreenReaderPlaywright, label: string, actio
   return { spoken: clean(spokenPhrase), item: clean(itemText) };
 }
 
-/** What the screen reader said after an action that changes something without moving focus. */
+/**
+ * What the screen reader said after an action that changes something without
+ * moving focus. With `settle`, the capture stays open for a moment after the
+ * action, so a status message that follows the first phrase is still heard.
+ */
 async function hear(
   screenReader: ScreenReaderPlaywright,
   label: string,
   action: () => Promise<unknown>,
-  awaited?: RegExp,
+  { settle = 0 }: { settle?: number } = {},
 ): Promise<string> {
-  let { spoken } = await listen(screenReader, label, action);
-  // A status message can follow the first phrase. Give it a few seconds to be spoken.
-  for (let attempt = 0; awaited && !awaited.test(spoken) && attempt < 12; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    const latest = clean(await screenReader.lastSpokenPhrase());
-    if (latest && !spoken.endsWith(latest)) spoken = `${spoken} ${latest}`.trim();
-  }
-  if (awaited) console.log(`[speech] ${label}, after waiting: ${JSON.stringify(spoken)}`);
+  const { spoken } = await listen(screenReader, label, async () => {
+    await action();
+    if (settle) await new Promise((resolve) => setTimeout(resolve, settle));
+  });
   return spoken;
 }
 
 /**
- * What the screen reader said when focus moved to a control. VoiceOver can
- * replace the phrase with a usage hint, so this adds the text of the item its
- * cursor is on.
+ * What the screen reader said when focus moved to a control.
+ *
+ * NVDA: the speech alone. VoiceOver: the speech, plus the text of the item its
+ * cursor is on, because a usage hint can replace the phrase. So under VoiceOver
+ * a name can come from the item text and not from speech.
  */
 async function hearFocus(screenReader: ScreenReaderPlaywright, label: string, action: () => Promise<unknown>): Promise<string> {
   const { spoken, item } = await listen(screenReader, label, action);
-  return `${spoken} ${item}`.trim();
+  return process.platform === 'darwin' ? `${spoken} ${item}`.trim() : spoken;
 }
 
 /**
@@ -153,14 +155,14 @@ test.describe('React player', () => {
       const started = await hear(screenReader, 'Enter on Play', async () => {
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
-      }, /\bplaying\b/);
+      }, { settle: 1500 });
       expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
       expectSpeech(started, 'Enter on Play', /\bplaying\b/);
 
       const stopped = await hear(screenReader, 'Enter on Pause', async () => {
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
-      }, /\bpaused\b/);
+      }, { settle: 1500 });
       expect(await video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
       expectSpeech(stopped, 'Enter on Pause', /\bpaused\b/);
     });
