@@ -992,7 +992,7 @@ const LightBirdPlayer = () => {
             <div className="flex flex-col items-center text-center max-w-sm">
               <div
                 aria-hidden
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-accent/10 ring-1 ring-accent/30"
+                className="lb-empty-illustration flex h-16 w-16 items-center justify-center rounded-full bg-accent/10 ring-1 ring-accent/30"
               >
                 <Film className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />
               </div>
