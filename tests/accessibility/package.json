@@ -1,0 +1,14 @@
+{
+  "name": "lightbird-accessibility-checks",
+  "private": true,
+  "description": "Browser caption checks and screen reader checks. Not part of the pnpm workspace, so the main install and CI do not pay for them.",
+  "scripts": {
+    "test:captions": "playwright test --config captions.config.ts",
+    "test:screen-reader": "playwright test --config screen-reader.config.ts"
+  },
+  "devDependencies": {
+    "@guidepup/guidepup": "0.41.1",
+    "@guidepup/playwright": "0.22.0",
+    "@playwright/test": "1.62.1"
+  }
+}

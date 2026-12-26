@@ -220,7 +220,7 @@ export function SubtitleSearchPanel({
                   disabled={downloadingId !== null}
                   className={cn(
                     "w-full text-left rounded-sm px-2 py-1.5 text-xs transition-colors",
-                    "hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none",
+                    "hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     "disabled:opacity-50 disabled:cursor-not-allowed"
                   )}
                 >

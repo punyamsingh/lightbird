@@ -113,12 +113,32 @@ with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 
 ## Accessibility
 
-The custom controls are available inside the shadow root. Settings and track
-pickers take keyboard focus on open and return it to the trigger when dismissed
-with Escape or after choosing a track. Give the host a label for its context,
-for example `role="region" aria-label="Product demo"`. Chromium CI checks the
-playground and the settings dialog’s keyboard focus. Provide a WebVTT track
-through `subtitles` to make captions selectable.
+The custom controls are native buttons and range inputs inside an open shadow
+root, so assistive technology reaches them. This is tested:
+
+- Every control has an accessible name and its icon is hidden. Menu triggers
+  set `aria-expanded`, and the selected track, playlist entry, and speed set
+  `aria-pressed`. So does picture-in-picture.
+- Settings and track pickers take keyboard focus on open, wrap Tab, close with
+  Escape, and return focus to their trigger.
+- The seek and volume sliders report readable values, such as `1:05 of 10:00`
+  and `55%`.
+- A `role` and `aria-label` on the host apply, for example
+  `role="region" aria-label="Product demo"`. Give the host a label for its
+  context.
+
+Unit tests cover these, and CI runs axe-core in Chromium against the playground
+and the Settings dialog. A second workflow reads the controls back under NVDA in
+Firefox, and checks that subtitle tracks show, switch, and turn off in Firefox
+and WebKit. The same workflow runs the controls under VoiceOver, where they have
+not yet passed.
+
+The element registers no document-level keyboard shortcuts. Provide a WebVTT
+track through `subtitles` to make captions selectable.
+
+Not verified: Safari itself. The element has no status region, so pressing Play
+likely says nothing under VoiceOver. See the
+[accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

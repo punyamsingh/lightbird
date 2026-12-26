@@ -69,10 +69,18 @@ with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 
 ## Accessibility
 
-Applications using the engine own the player controls and accessible names.
-Use WebVTT for selectable caption tracks. ASS/SSA rendering draws text onto a
-canvas and is visual only.
-Provide a matching WebVTT track or transcript when offering styled captions.
+Applications using the engine own the player controls and their accessible
+names.
+
+- Use WebVTT or SRT for captions. Both become `TextTrack` cues that the page can
+  render as text.
+- `ASSRenderer` draws ASS/SSA text onto a canvas and is visual only. Provide a
+  matching WebVTT track or a transcript when offering styled captions.
+- `useKeyboardShortcuts` leaves Space and Enter to a control that has keyboard
+  focus, and skips a key that the focused control already handled. Unit tests
+  cover both.
+
+See the [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

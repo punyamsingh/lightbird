@@ -1,6 +1,6 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2026-08-07
+> **Last updated:** 2026-12-26
 > **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79).
 
 ---
@@ -20,6 +20,40 @@ stable public APIs. The release analyzer and release notes use the same
 Conventional Commits preset. See the [release policy](../CONTRIBUTING.md#stability--versioning).
 The [public API inventory](../docs/public-api.md) records the shipped entry
 points and CI checks that both declaration formats match it.
+
+### Accessibility (issue #76)
+
+The [accessibility audit](../docs/accessibility-audit.md) holds the verdict for
+each axis: captions, ARIA, keyboard, focus, screen readers, and the Web
+Component. Decisions that later work must keep:
+
+- `useKeyboardShortcuts` skips a key when `event.defaultPrevented` is set, and
+  leaves Space and Enter to a control that got focus from the keyboard. After a
+  mouse click on a control, Space still plays and pauses. A widget that handles
+  its own keys must call `preventDefault()`, as `SeekBar` does.
+- `SeekBar` seeks 5 seconds per arrow key, 30 with Shift, and 60 with Page Up
+  and Page Down.
+- `LightBirdPlayer` announces keyboard shortcuts through a polite
+  `role="status"` region (`hooks/use-announcer.ts`). Add an `announce()` call
+  to any new shortcut. Sliders announce themselves and do not use the region.
+- Loop and the A-B loop are buttons in the Settings popover as well as
+  shortcuts.
+- Every control icon carries `aria-hidden="true"`. A unit test enforces it.
+- `scripts/check-accessibility.cjs` runs axe-core and keyboard checks in CI on
+  `/docs`, `/playground`, and `/` with a video loaded.
+- `tests/accessibility` is a standalone Playwright project, outside the pnpm
+  workspace, with its own lockfile. The `Screen readers and captions` workflow
+  runs it on Windows and macOS runners for pull requests that touch the player
+  sources. It checks captions in Firefox and WebKit, and reads speech back from
+  NVDA and VoiceOver through Guidepup (issue #95). Keep it out of the workspace
+  and out of the Test workflow.
+- The Play button announces through the status region, because VoiceOver does
+  not read a focused button's new name.
+- WebKit cannot play the WebM sample. `responsive.mp4` is the same clip for it.
+
+Still open: checks in Safari itself, and the announcements the sample video
+cannot exercise (chapters, fullscreen, quality, audio tracks). ASS/SSA canvas
+rendering is documented as visual only.
 
 ---
 

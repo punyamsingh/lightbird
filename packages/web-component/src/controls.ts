@@ -224,7 +224,9 @@ export const CONTROL_STYLES = `
     opacity: 0;
   }
   .lb-menu-item.lb-checked { color: var(--lb-accent); }
-  .lb-menu-item.lb-checked::before { content: "✓"; opacity: 1; font-size: 12px; }
+  /* The second declaration gives the mark empty alt text, so it stays out of the
+     item's accessible name. Browsers without that syntax keep the first. */
+  .lb-menu-item.lb-checked::before { content: "✓"; content: "✓" / ""; opacity: 1; font-size: 12px; }
   .lb-menu-divider { height: 1px; margin: 5px 4px; background: rgba(255,255,255,.12); }
   .lb-filter { padding: 5px 8px 7px; }
   .lb-filter > span { display: flex; justify-content: space-between; font-size: 12px; opacity: .85; margin-bottom: 5px; }
@@ -276,6 +278,11 @@ const FILTERS: FilterSpec[] = [
   { key: 'saturate', label: 'Saturation', min: 0, max: 200, unit: '%', def: 100 },
   { key: 'hue', label: 'Hue', min: 0, max: 360, unit: '°', def: 0 },
 ];
+
+/** A filter value with its unit spelled out, for `aria-valuetext`. */
+function spokenFilterValue(spec: FilterSpec, value: number): string {
+  return spec.key === 'hue' ? `${value} degrees` : `${value}%`;
+}
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -434,8 +441,10 @@ export function createControlBar(
   };
 
   const isFullscreen = (): boolean => document.fullscreenElement === host;
-  const isPip = (): boolean =>
-    typeof document !== 'undefined' && (document as Document).pictureInPictureElement === video;
+  // Tracked from the video's own events. `document.pictureInPictureElement`
+  // reports the host for a video inside a shadow root, so it never equals it.
+  let pipActive = false;
+  const isPip = (): boolean => pipActive;
   const anyMenuOpen = (): boolean => menus.some((m) => m.dataset.open === '1');
 
   const refreshShow = (): void => {
@@ -532,6 +541,7 @@ export function createControlBar(
     muteBtn.innerHTML = muted ? ICONS.muted : ICONS.volume;
     muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
     volume.value = String(muted ? 0 : video.volume);
+    volume.setAttribute('aria-valuetext', `${Math.round(Number(volume.value) * 100)}%`);
     paintRange(volume);
   };
 
@@ -549,6 +559,8 @@ export function createControlBar(
   const syncPip = (): void => {
     pipBtn.hidden = !has('pip') || !pipSupported(video);
     pipBtn.classList.toggle('lb-active', isPip());
+    // The accent colour alone does not tell a screen reader the state.
+    pipBtn.setAttribute('aria-pressed', String(isPip()));
   };
 
   /** Rebuild the subtitle picker from the current text-track list. */
@@ -752,6 +764,7 @@ export function createControlBar(
       input.addEventListener('input', () => {
         filterValues[spec.key] = Number(input.value);
         value.textContent = `${input.value}${spec.unit}`;
+        input.setAttribute('aria-valuetext', spokenFilterValue(spec, Number(input.value)));
         paintRange(input);
         applyFilters();
       });
@@ -784,6 +797,7 @@ export function createControlBar(
       if (!entry) continue;
       entry.input.value = String(filterValues[spec.key]);
       entry.value.textContent = `${filterValues[spec.key]}${spec.unit}`;
+      entry.input.setAttribute('aria-valuetext', spokenFilterValue(spec, filterValues[spec.key]));
       paintRange(entry.input);
     }
   }
@@ -810,7 +824,14 @@ export function createControlBar(
     fsBtn.innerHTML = isFullscreen() ? ICONS.exitFs : ICONS.enterFs;
     fsBtn.setAttribute('aria-label', isFullscreen() ? 'Exit fullscreen' : 'Fullscreen');
   };
-  const onPipChange = syncPip;
+  const onEnterPip = (): void => {
+    pipActive = true;
+    syncPip();
+  };
+  const onLeavePip = (): void => {
+    pipActive = false;
+    syncPip();
+  };
 
   video.addEventListener('play', onPlay);
   video.addEventListener('pause', onPause);
@@ -819,8 +840,8 @@ export function createControlBar(
   video.addEventListener('loadedmetadata', onDuration);
   video.addEventListener('volumechange', onVol);
   video.addEventListener('ratechange', onRate);
-  video.addEventListener('enterpictureinpicture', onPipChange);
-  video.addEventListener('leavepictureinpicture', onPipChange);
+  video.addEventListener('enterpictureinpicture', onEnterPip);
+  video.addEventListener('leavepictureinpicture', onLeavePip);
   document.addEventListener('fullscreenchange', onFsChange);
 
   const trackList = video.textTracks;
@@ -915,8 +936,8 @@ export function createControlBar(
     video.removeEventListener('loadedmetadata', onDuration);
     video.removeEventListener('volumechange', onVol);
     video.removeEventListener('ratechange', onRate);
-    video.removeEventListener('enterpictureinpicture', onPipChange);
-    video.removeEventListener('leavepictureinpicture', onPipChange);
+    video.removeEventListener('enterpictureinpicture', onEnterPip);
+    video.removeEventListener('leavepictureinpicture', onLeavePip);
     document.removeEventListener('fullscreenchange', onFsChange);
     document.removeEventListener('pointerdown', onDocPointerDown, true);
     trackList.removeEventListener?.('addtrack', syncCc);

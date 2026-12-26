@@ -127,6 +127,78 @@ describe("useKeyboardShortcuts", () => {
     document.body.removeChild(ta);
   });
 
+  describe("focused controls", () => {
+    let button: HTMLButtonElement;
+
+    beforeEach(() => {
+      button = document.createElement("button");
+      document.body.appendChild(button);
+    });
+
+    afterEach(() => {
+      document.body.removeChild(button);
+    });
+
+    it("leaves Space to a button that was focused with Tab", () => {
+      const handlers = makeHandlers();
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+      fireKey("Tab");
+      button.focus();
+      const event = fireKey(" ");
+      expect(handlers["play-pause"]).not.toHaveBeenCalled();
+      // The browser must still be free to click the button.
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("keeps Space as play-pause after a button is clicked with the mouse", () => {
+      const handlers = makeHandlers();
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+      button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      button.focus();
+      fireKey(" ");
+      expect(handlers["play-pause"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("remembers mouse focus when the handlers change", () => {
+      const first = makeHandlers();
+      const second = makeHandlers();
+      const { rerender } = renderHook(
+        ({ handlers }) => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers),
+        { initialProps: { handlers: first } }
+      );
+      button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      button.focus();
+      rerender({ handlers: second });
+      fireKey(" ");
+      expect(second["play-pause"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("still runs letter shortcuts while a button has keyboard focus", () => {
+      const handlers = makeHandlers();
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+      fireKey("Tab");
+      button.focus();
+      fireKey("m");
+      expect(handlers.mute).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("skips a key that a focused widget already handled", () => {
+    const handlers = makeHandlers();
+    renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+    const slider = document.createElement("span");
+    slider.setAttribute("role", "slider");
+    slider.tabIndex = 0;
+    slider.addEventListener("keydown", (e) => e.preventDefault());
+    document.body.appendChild(slider);
+    slider.focus();
+    slider.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })
+    );
+    expect(handlers["seek-forward-5"]).not.toHaveBeenCalled();
+    document.body.removeChild(slider);
+  });
+
   it("removes event listener on unmount", () => {
     const handlers = makeHandlers();
     const { unmount } = renderHook(() =>

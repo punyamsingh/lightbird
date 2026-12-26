@@ -62,6 +62,41 @@ export const SeekBar = React.memo(function SeekBar({
     onSeekHover?.(time);
   };
 
+  // The slider's own key step is a twentieth of a second, far too fine to
+  // seek with. Move in the same amounts as the player's seek shortcuts instead.
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (duration <= 0) return;
+    const current = videoRef?.current?.currentTime ?? progress;
+    let target: number;
+    switch (e.key) {
+      case "ArrowRight":
+      case "ArrowUp":
+        target = current + (e.shiftKey ? 30 : 5);
+        break;
+      case "ArrowLeft":
+      case "ArrowDown":
+        target = current - (e.shiftKey ? 30 : 5);
+        break;
+      case "PageUp":
+        target = current + 60;
+        break;
+      case "PageDown":
+        target = current - 60;
+        break;
+      case "Home":
+        target = 0;
+        break;
+      case "End":
+        target = duration;
+        break;
+      default:
+        return;
+    }
+    // Stops the slider's fine step and the document-level seek shortcut.
+    e.preventDefault();
+    onSeek(Math.max(0, Math.min(duration, target)));
+  };
+
   const handleSeekLeave = () => {
     setSeekHover(null);
     setIsHovering(false);
@@ -105,6 +140,7 @@ export const SeekBar = React.memo(function SeekBar({
         max={duration || 0}
         step={0.05}
         onValueChange={([val]) => onSeek(val)}
+        onKeyDown={handleKeyDown}
         onPointerDown={() => setIsScrubbing(true)}
         onPointerUp={() => setIsScrubbing(false)}
         onLostPointerCapture={() => setIsScrubbing(false)}
