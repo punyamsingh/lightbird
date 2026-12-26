@@ -1071,8 +1071,8 @@ const LightBirdPlayer = ({ emptyStateIcon }: LightBirdPlayerProps = {}) => {
               <div
                 aria-hidden="true"
                 className={cn(
-                  "flex h-16 w-16 items-center justify-center",
-                  emptyStateIcon == null && "rounded-full bg-accent/10 ring-1 ring-accent/30",
+                  "flex items-center justify-center",
+                  emptyStateIcon == null && "h-16 w-16 rounded-full bg-accent/10 ring-1 ring-accent/30",
                 )}
               >
                 {emptyStateIcon ?? <Film className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />}

@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LightBirdLogo } from "@/components/lightbird-logo";
 import { pages, REPOSITORY_URL } from "@/lib/site";
 
 const links = [
@@ -26,7 +26,7 @@ export function SiteHeader() {
         aria-label="LightBird home"
         className="inline-flex min-w-0 items-center gap-1.5 font-headline text-base font-black tracking-widest text-accent sm:text-xl"
       >
-        <Image src="/lightbird-logo.png" alt="" width={40} height={40} unoptimized className="size-[2em] shrink-0" />
+        <LightBirdLogo size="2em" />
         <span className="truncate">LIGHTBIRD</span>
       </Link>
       <nav
