@@ -1,5 +1,7 @@
 import { pageMetadata, pages } from "@/lib/site";
 import { DiscoveryLinks } from "@/components/discovery-links";
+import { ApiEntries } from "./api-reference";
+import { ElementReference } from "./element-reference";
 import { BrowserSupport } from "./browser-support";
 import { CodeBlock } from "./code-block";
 import { DocsNav } from "./docs-nav";
@@ -175,55 +177,6 @@ function FeatureTable() {
 /*  API Reference                                                      */
 /* ------------------------------------------------------------------ */
 
-const CORE_API = `// Player factory
-createVideoPlayer(
-  file: File,
-  subtitleFiles?: File[],
-  onProgress?: (n: number) => void
-): VideoPlayer
-
-interface VideoPlayer {
-  initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile>
-  getAudioTracks(): AudioTrack[]
-  getSubtitles(): Subtitle[]
-  getChapters?(): Chapter[]
-  switchAudioTrack(trackId: string): Promise<void>
-  switchSubtitle(trackId: string): Promise<void>
-  destroy(): void
-  cancel?(): void
-  tracksReady?: Promise<void>
-}
-
-// Utilities
-validateFile(file: File): { valid: boolean; reason?: string }
-parseMediaError(error: MediaError): ParsedMediaError
-configureLightBird({ ffmpegCDN: string }): void`;
-
-const HOOKS_DATA = [
-  ["useVideoPlayback(videoRef)", "Play/pause, seek, volume, rate, loop"],
-  ["useSubtitles(options?)", "Subtitle management with onError callback"],
-  ["usePlaylist()", "Playlist state, file parsing, reorder"],
-  ["useVideoFilters(videoRef)", "CSS video filters (brightness, contrast, etc.)"],
-  ["useFullscreen(containerRef)", "Fullscreen API wrapper"],
-  ["usePictureInPicture(videoRef)", "PiP API wrapper"],
-  ["useChapters(videoRef, playerRef)", "Chapter navigation"],
-  ["useKeyboardShortcuts(shortcuts, handlers)", "Keyboard event binding"],
-  ["useMediaSession(options)", "OS media controls"],
-  ["useProgressPersistence(videoRef, name)", "localStorage resume"],
-  ["useVideoInfo(videoRef, file)", "Video metadata extraction"],
-];
-
-const UI_DATA = [
-  ["<LightBirdPlayer />", "Full player — drop in and done"],
-  ["<PlayerControls />", "Standalone control bar"],
-  ["<PlaylistPanel />", "Standalone playlist sidebar"],
-  ["<Toaster />", "Toast notification provider"],
-];
-
-/* ------------------------------------------------------------------ */
-/*  Web Component                                                      */
-/* ------------------------------------------------------------------ */
-
 const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
 <script type="module">
   import '@lightbird/player';
@@ -235,48 +188,6 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
   controls
   poster="cover.jpg"
 ></lightbird-player>`;
-
-const WC_DATA = [
-  ["src", "Video URL — .m3u8 → HLS, .mkv → MKV, otherwise native"],
-  ["controls / autoplay / muted", "Boolean playback attributes"],
-  ["poster", "Poster image shown before playback"],
-  ["subtitles", "JSON array of { src, label, srclang } tracks"],
-  ["CustomEvents", "play, pause, timeupdate, ended, error, and more"],
-];
-
-function ApiTable({
-  headers,
-  rows,
-}: {
-  headers: [string, string];
-  rows: string[][];
-}) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">
-            <th className="text-left p-4 font-semibold text-foreground">{headers[0]}</th>
-            <th className="text-left p-4 font-semibold text-foreground">{headers[1]}</th>
-          </tr>
-        </thead>
-        <tbody className="text-muted-foreground">
-          {rows.map(([col1, col2], i) => (
-            <tr
-              key={col1}
-              className={i < rows.length - 1 ? "border-b border-white/[0.04]" : ""}
-            >
-              <td className="p-4 font-mono text-xs text-foreground whitespace-nowrap">
-                {col1}
-              </td>
-              <td className="p-4">{col2}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /*  Bundle size                                                         */
@@ -436,21 +347,37 @@ export default function DocsPage() {
               <SectionHeading id="api-core-heading" sub>
                 Core &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core</code>
               </SectionHeading>
-              <CodeBlock>{CORE_API}</CodeBlock>
+              <ApiEntries entryPoint="@lightbird/core" />
+            </div>
+
+            <div id="api-search" className="scroll-mt-24 mb-12">
+              <SectionHeading id="api-search-heading" sub>
+                Subtitle Search &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core/search</code>
+              </SectionHeading>
+              <ApiEntries entryPoint="@lightbird/core/search" />
             </div>
 
             <div id="api-hooks" className="scroll-mt-24 mb-12">
               <SectionHeading id="api-hooks-heading" sub>
                 React Hooks &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core/react</code>
               </SectionHeading>
-              <ApiTable headers={["Hook", "Purpose"]} rows={HOOKS_DATA} />
+              <p className="mb-4 text-sm text-muted-foreground">
+                Call these hooks inside a React component. Pass a ref attached to your video or player container
+                where the signature calls for one.
+              </p>
+              <ApiEntries entryPoint="@lightbird/core/react" />
             </div>
 
             <div id="api-ui" className="scroll-mt-24">
               <SectionHeading id="api-ui-heading" sub>
                 UI Components &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/player-react</code>
               </SectionHeading>
-              <ApiTable headers={["Component", "Description"]} rows={UI_DATA} />
+              <ApiEntries entryPoint="@lightbird/player-react" />
+              <p className="mt-4 text-sm text-muted-foreground">
+                Import <code>@lightbird/player-react/styles.css</code> for the precompiled player styles.
+                Import <code>@lightbird/player-react/responsive.css</code> for the responsive styles alone.
+              </p>
+              <CodeBlock className="mt-3">{"import '@lightbird/player-react/styles.css';"}</CodeBlock>
             </div>
           </section>
         </FadeSection>
@@ -479,9 +406,9 @@ export default function DocsPage() {
               is first encountered.
             </p>
             <CodeBlock>{WC_USAGE}</CodeBlock>
-            <div className="mt-6">
-              <ApiTable headers={["Attribute / API", "Description"]} rows={WC_DATA} />
-            </div>
+            <ElementReference />
+            <h3 className="mt-8 mb-4 text-lg font-bold text-foreground">Package exports</h3>
+            <ApiEntries entryPoint="@lightbird/player" />
           </section>
         </FadeSection>
 

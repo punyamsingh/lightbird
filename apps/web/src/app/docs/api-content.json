@@ -1,0 +1,532 @@
+{
+  "@lightbird/core": {
+    "configureLightBird": [
+      "Set the CDN used to load FFmpeg assets.",
+      "configureLightBird({ ffmpegCDN: '/ffmpeg' });"
+    ],
+    "LightBirdConfig": [
+      "Configuration passed to configureLightBird."
+    ],
+    "createVideoPlayer": [
+      "Select a player for a local file or an HLS URL.",
+      "const player = createVideoPlayer('/live.m3u8');\nawait player.initialize(video);"
+    ],
+    "VideoPlayer": [
+      "Shared contract for initializing a player, selecting tracks, and cleaning up."
+    ],
+    "ProcessedFile": [
+      "Metadata returned by initialization across the three player engines."
+    ],
+    "SimplePlayer": [
+      "Play browser-supported local files and attach external subtitles.",
+      "const player = new SimplePlayer(file);\nawait player.initialize(video);"
+    ],
+    "SimplePlayerFile": [
+      "Initialization result from SimplePlayer."
+    ],
+    "MKVPlayer": [
+      "Process a local MKV with FFmpeg and play it through a video element.",
+      "const player = new MKVPlayer(file);\nawait player.initialize(video);"
+    ],
+    "MKVPlayerFile": [
+      "Initialization result from MKVPlayer with available media and tracks."
+    ],
+    "CancellationError": [
+      "Error thrown when MKV processing is cancelled.",
+      "if (error instanceof CancellationError) console.log(error.message);"
+    ],
+    "HLSPlayer": [
+      "Play HLS and expose available quality levels.",
+      "const player = new HLSPlayer('/live.m3u8');\nawait player.initialize(video);\nconsole.log(player.getQualityLevels());"
+    ],
+    "HLSPlayerFile": [
+      "Initialization result from HLSPlayer."
+    ],
+    "isHlsUrl": [
+      "Identify URLs with an HLS playlist extension.",
+      "const hls = isHlsUrl('/live.m3u8');"
+    ],
+    "parseHlsCodec": [
+      "Convert an HLS codec string to a display name.",
+      "const codec = parseHlsCodec('avc1.64001f');"
+    ],
+    "QualityLevel": [
+      "A stream rendition that HLSPlayer can select."
+    ],
+    "UniversalSubtitleManager": [
+      "Attach, select, retime, and search subtitle tracks.",
+      "const manager = new UniversalSubtitleManager(video);\nawait manager.addSubtitleFiles([file]);"
+    ],
+    "SubtitleConverter": [
+      "Convert subtitle content between supported player formats.",
+      "const vtt = await SubtitleConverter.convertSrtToVtt(srtText);"
+    ],
+    "applyOffsetToVtt": [
+      "Shift WebVTT cue timestamps by a number of seconds.",
+      "const delayed = applyOffsetToVtt(vttText, 2);"
+    ],
+    "createOffsetVttUrl": [
+      "Fetch a VTT track and create an object URL with shifted cues.",
+      "const url = await createOffsetVttUrl('/captions.vtt', 2);\n// Revoke the object URL when the track is removed."
+    ],
+    "ASSRenderer": [
+      "Render styled ASS subtitles onto a canvas.",
+      "const renderer = new ASSRenderer(canvas);\nrenderer.load(assText);\nrenderer.start(video);"
+    ],
+    "Subtitle": [
+      "A subtitle track and its playback metadata."
+    ],
+    "SubtitleCue": [
+      "A timed subtitle text cue."
+    ],
+    "SubtitleSearchResult": [
+      "A result returned by the subtitle provider."
+    ],
+    "SubtitleSearchQuery": [
+      "A subtitle lookup by video fingerprint or text, with optional language filters."
+    ],
+    "parseChaptersFromFFmpegLog": [
+      "Extract chapter markers from FFmpeg probe output.",
+      "const chapters = parseChaptersFromFFmpegLog(log, video.duration);"
+    ],
+    "parseChaptersFromVtt": [
+      "Read chapter markers from WebVTT content.",
+      "const chapters = parseChaptersFromVtt(vttText);"
+    ],
+    "exportPlaylist": [
+      "Download the supplied entries as an M3U playlist.",
+      "exportPlaylist(items);"
+    ],
+    "parseM3U8": [
+      "Parse M3U playlist text into entries without generated IDs.",
+      "const entries = parseM3U8(playlistText);"
+    ],
+    "extractNativeMetadata": [
+      "Read available metadata from an HTML video element and optional source file.",
+      "const metadata = extractNativeMetadata(video, file);"
+    ],
+    "getLanguageName": [
+      "Look up a display name for a language code.",
+      "const language = getLanguageName('en');"
+    ],
+    "Chapter": [
+      "A titled time range in the video."
+    ],
+    "PlaylistItem": [
+      "A playable entry in the core playlist."
+    ],
+    "AudioTrack": [
+      "An audio track available for selection."
+    ],
+    "VideoFilters": [
+      "Filter settings applied to video output."
+    ],
+    "VideoMetadata": [
+      "Video and track metadata shown in the media information panel."
+    ],
+    "AudioTrackMeta": [
+      "Technical metadata for an audio stream."
+    ],
+    "SubtitleTrackMeta": [
+      "Technical metadata for a subtitle stream."
+    ],
+    "isMagnetUri": [
+      "Recognize a magnet URI.",
+      "const valid = isMagnetUri(uri);"
+    ],
+    "isVideoFile": [
+      "Recognize video files by extension.",
+      "const playable = isVideoFile('movie.webm');"
+    ],
+    "getVideoFiles": [
+      "Return the video files from a WebTorrent torrent.",
+      "const videos = getVideoFiles(torrent);"
+    ],
+    "hasAcceptedDisclaimer": [
+      "Read the saved magnet playback disclaimer preference.",
+      "const accepted = hasAcceptedDisclaimer();"
+    ],
+    "acceptDisclaimer": [
+      "Save acceptance of the magnet playback disclaimer.",
+      "acceptDisclaimer();"
+    ],
+    "getWebTorrentClient": [
+      "Get or initialize the shared WebTorrent client.",
+      "const client = await getWebTorrentClient();"
+    ],
+    "destroyWebTorrentClient": [
+      "Dispose of the shared WebTorrent client.",
+      "destroyWebTorrentClient();"
+    ],
+    "VIDEO_EXTENSIONS": [
+      "File extensions recognized as video.",
+      "console.log(VIDEO_EXTENSIONS);"
+    ],
+    "DEFAULT_TRACKERS": [
+      "Default tracker URLs for magnet playback.",
+      "console.log(DEFAULT_TRACKERS);"
+    ],
+    "DISCLAIMER_KEY": [
+      "Storage key for magnet playback disclaimer acceptance.",
+      "console.log(DISCLAIMER_KEY);"
+    ],
+    "FLAG_MAGNET_LINK": [
+      "Feature flag name for magnet playback.",
+      "console.log(FLAG_MAGNET_LINK);"
+    ],
+    "LIGHTBIRD_FEATURE_DOMAIN": [
+      "Feature flag namespace used by LightBird.",
+      "console.log(LIGHTBIRD_FEATURE_DOMAIN);"
+    ],
+    "initFeatureFlags": [
+      "Initialize the LightBird feature flag client.",
+      "await initFeatureFlags();"
+    ],
+    "TorrentStatus": [
+      "Download state and progress for the active torrent."
+    ],
+    "parseMediaError": [
+      "Turn an HTML media error into a categorized message.",
+      "const error = parseMediaError(video.error);"
+    ],
+    "validateFile": [
+      "Check whether a file is suitable for the video player.",
+      "const result = validateFile(file);"
+    ],
+    "ParsedMediaError": [
+      "A categorized media error with display text."
+    ],
+    "MediaErrorType": [
+      "The categories used to report playback errors."
+    ],
+    "captureVideoThumbnail": [
+      "Capture a thumbnail from a video element.",
+      "const thumbnail = await captureVideoThumbnail(video);"
+    ],
+    "captureFrameAt": [
+      "Capture a frame at a specific playback time, optionally resizing it.",
+      "const frame = await captureFrameAt(video, 12);"
+    ],
+    "exportVideoFrame": [
+      "Encode the current frame with optional sizing and format settings.",
+      "const dataUrl = exportVideoFrame(video);"
+    ],
+    "downloadDataUrl": [
+      "Download the contents of a data URL under a filename.",
+      "downloadDataUrl(dataUrl, 'frame.png');"
+    ],
+    "frameExportFilename": [
+      "Build a timestamped filename for a captured frame.",
+      "const name = frameExportFilename('png');"
+    ],
+    "ExportFrameOptions": [
+      "Output options for encoding a captured frame."
+    ],
+    "loadShortcuts": [
+      "Read saved keyboard mappings, using defaults when needed.",
+      "const bindings = loadShortcuts();"
+    ],
+    "saveShortcuts": [
+      "Persist keyboard mappings.",
+      "saveShortcuts(bindings);"
+    ],
+    "matchesShortcut": [
+      "Check whether a keyboard event matches a binding.",
+      "const matches = matchesShortcut(event, binding);"
+    ],
+    "isInteractiveElement": [
+      "Identify event targets where playback shortcuts should be skipped.",
+      "const interactive = isInteractiveElement(event.target);"
+    ],
+    "formatShortcutKey": [
+      "Format a key binding for display.",
+      "const label = formatShortcutKey(binding);"
+    ],
+    "DEFAULT_SHORTCUTS": [
+      "Built-in keyboard bindings.",
+      "console.log(DEFAULT_SHORTCUTS);"
+    ],
+    "ShortcutBinding": [
+      "A key combination and its associated playback action."
+    ],
+    "ShortcutAction": [
+      "The names of assignable keyboard actions."
+    ],
+    "ProgressEstimator": [
+      "Estimate processing speed and remaining time from progress updates.",
+      "const estimator = new ProgressEstimator(file.size);\nestimator.update(10);\nconsole.log(estimator.getEstimate());"
+    ],
+    "getFFmpeg": [
+      "Get or initialize the shared FFmpeg instance.",
+      "const ffmpeg = await getFFmpeg();"
+    ],
+    "resetFFmpeg": [
+      "Release the shared FFmpeg instance so the next call loads a fresh one.",
+      "resetFFmpeg();"
+    ]
+  },
+  "@lightbird/core/search": {
+    "computeOpenSubtitlesHash": [
+      "Compute the OpenSubtitles file fingerprint from the first and last chunks.",
+      "const hash = await computeOpenSubtitlesHash(file);"
+    ],
+    "isHashable": [
+      "Check whether a source has enough bytes and supports slicing.",
+      "const canHash = isHashable(file);"
+    ],
+    "fileNameToSearchQuery": [
+      "Turn a filename into a title query for text lookup.",
+      "const title = fileNameToSearchQuery('Example.Movie.2024.mkv');"
+    ],
+    "HASH_CHUNK_SIZE": [
+      "Number of bytes read from each end of the file.",
+      "console.log(HASH_CHUNK_SIZE);"
+    ],
+    "MIN_HASHABLE_SIZE": [
+      "Minimum byte length needed for fingerprinting.",
+      "const largeEnough = file.size >= MIN_HASHABLE_SIZE;"
+    ],
+    "HashableSource": [
+      "A sized source that can return Blob slices for hashing."
+    ],
+    "searchSubtitles": [
+      "Query the subtitle proxy for available tracks.",
+      "const results = await searchSubtitles({ text: 'Example Movie' });"
+    ],
+    "downloadSubtitle": [
+      "Download and decode a selected subtitle file via the proxy.",
+      "const subtitle = await downloadSubtitle(result);"
+    ],
+    "normalizeSearchResults": [
+      "Convert provider response data into the public result format.",
+      "const results = normalizeSearchResults(payload);"
+    ],
+    "buildSearchParams": [
+      "Encode a subtitle query as URL parameters.",
+      "const params = buildSearchParams({ text: 'Example Movie' });"
+    ],
+    "SubtitleSearchError": [
+      "Search error with a machine-readable failure kind.",
+      "if (error instanceof SubtitleSearchError) console.log(error.kind);"
+    ],
+    "DEFAULT_SEARCH_ENDPOINT": [
+      "Default relative path to the subtitle proxy.",
+      "const endpoint = new URL(DEFAULT_SEARCH_ENDPOINT, window.location.origin);"
+    ],
+    "SubtitleSearchOptions": [
+      "Configuration for requests to the subtitle proxy."
+    ],
+    "SubtitleSearchErrorKind": [
+      "The categories of subtitle proxy errors."
+    ],
+    "DownloadedSubtitle": [
+      "Decoded subtitle content and its metadata."
+    ],
+    "SubtitleSearchResult": [
+      "A result returned by the subtitle provider."
+    ],
+    "SubtitleSearchQuery": [
+      "A subtitle lookup by video fingerprint or text, with optional language filters."
+    ]
+  },
+  "@lightbird/core/react": {
+    "useVideoPlayback": [
+      "Track playback state and control a video element.",
+      "const { togglePlay, progress } = useVideoPlayback(videoRef);"
+    ],
+    "useVideoFilters": [
+      "Apply video filters and zoom through a video ref.",
+      "const { filters, setFilters, resetFilters } = useVideoFilters(videoRef);"
+    ],
+    "useProgressPersistence": [
+      "Restore and save playback position by video name.",
+      "useProgressPersistence(videoRef, 'movie.mp4');"
+    ],
+    "useSmoothProgress": [
+      "Track playback time smoothly for a seek bar.",
+      "const time = useSmoothProgress(videoRef, { isPlaying: true, fallback: 0 });"
+    ],
+    "useABLoop": [
+      "Set two points and repeat the range between them.",
+      "const abLoop = useABLoop(videoRef);"
+    ],
+    "ABLoopState": [
+      "Loop points, state, and controls returned by useABLoop."
+    ],
+    "useSeekPreview": [
+      "Load thumbnail previews for seek positions.",
+      "const preview = useSeekPreview(videoRef);"
+    ],
+    "SeekPreviewState": [
+      "The preview state and controls returned by useSeekPreview."
+    ],
+    "UseSeekPreviewOptions": [
+      "Configuration for seek thumbnail generation."
+    ],
+    "useSubtitles": [
+      "Manage selectable subtitles and subtitle search for playback.",
+      "const subtitles = useSubtitles();"
+    ],
+    "UseSubtitlesOptions": [
+      "Inputs used to connect subtitle management to the player."
+    ],
+    "useSubtitleSearch": [
+      "Look up and apply online subtitle files.",
+      "const { status, results } = useSubtitleSearch();"
+    ],
+    "UseSubtitleSearchOptions": [
+      "Configuration for the online subtitle search hook."
+    ],
+    "UseSubtitleSearchReturn": [
+      "Search state and actions returned by useSubtitleSearch."
+    ],
+    "SubtitleSearchStatus": [
+      "The current online search status."
+    ],
+    "SubtitleSearchMode": [
+      "The lookup mode used to produce the current results."
+    ],
+    "SubtitleSearchRequest": [
+      "The lookup strategy requested by a caller."
+    ],
+    "SubtitleSearchSource": [
+      "Source data used to fingerprint a video or derive a query."
+    ],
+    "useKeyboardShortcuts": [
+      "Dispatch playback actions from matching keyboard shortcuts.",
+      "useKeyboardShortcuts(bindings, { 'play-pause': togglePlay });"
+    ],
+    "ShortcutHandlers": [
+      "Callbacks associated with keyboard shortcut actions."
+    ],
+    "useFullscreen": [
+      "Read and toggle fullscreen state for a player container.",
+      "const fullscreen = useFullscreen(containerRef);"
+    ],
+    "usePictureInPicture": [
+      "Read and toggle Picture-in-Picture state for a video.",
+      "const pip = usePictureInPicture(videoRef);"
+    ],
+    "useMediaSession": [
+      "Expose media metadata and actions to operating system controls.",
+      "useMediaSession({\n  title: 'Example Movie', onPlay, onPause, onNext, onPrev,\n  onSeekForward, onSeekBackward,\n});"
+    ],
+    "UseMediaSessionOptions": [
+      "Metadata and action callbacks for the operating system media session."
+    ],
+    "useTouchGestures": [
+      "Handle touch gestures and expose feedback state.",
+      "const gestures = useTouchGestures(containerRef, {});"
+    ],
+    "TouchGestureHandlers": [
+      "Callbacks for recognized player touch gestures."
+    ],
+    "TouchGestureFeedback": [
+      "Feedback to display for a touch gesture."
+    ],
+    "UseTouchGesturesOptions": [
+      "Configuration for the player touch gesture hook."
+    ],
+    "TouchGesturesState": [
+      "Touch interaction state and feedback returned by useTouchGestures."
+    ],
+    "usePlaylist": [
+      "Manage a playlist and the current item.",
+      "const playlist = usePlaylist();"
+    ],
+    "useVideoInfo": [
+      "Read metadata from the active video and optional local file.",
+      "const info = useVideoInfo(videoRef, null);"
+    ],
+    "useHlsQuality": [
+      "Read HLS renditions and select a quality level.",
+      "const { qualityLevels, setLevel } = useHlsQuality(playerRef);"
+    ],
+    "UseHlsQualityReturn": [
+      "Available HLS renditions, active level, and quality selection callback."
+    ],
+    "useChapters": [
+      "Read chapters and seek to a chapter using the media and player refs.",
+      "const { chapters, goToChapter } = useChapters(videoRef, playerRef);"
+    ],
+    "useMagnet": [
+      "Add a magnet link and turn its video files into playlist entries.",
+      "const { addMagnet, torrentStatus } = useMagnet();"
+    ],
+    "UseMagnetReturn": [
+      "Torrent status and lifecycle actions returned by useMagnet."
+    ]
+  },
+  "@lightbird/player-react": {
+    "LightBirdPlayer": [
+      "Render the complete React player with its built-in controls and playlist.",
+      "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer />"
+    ],
+    "PlayerControls": [
+      "Render transport, track selection, and playback controls for a custom player.",
+      "<PlayerControls {...controlsProps} />"
+    ],
+    "PlaylistPanel": [
+      "Display playlist entries and actions for choosing and managing media.",
+      "<PlaylistPanel {...playlistProps} />"
+    ],
+    "VideoOverlay": [
+      "Display loading progress while the player prepares media.",
+      "<VideoOverlay isLoading loadingMessage=\"Opening video…\" />"
+    ],
+    "SubtitleOverlay": [
+      "Render the active subtitle overlay above a video element.",
+      "<SubtitleOverlay videoRef={videoRef} activeSubtitle={subtitleId} />"
+    ],
+    "VideoInfoPanel": [
+      "Show media and track metadata.",
+      "<VideoInfoPanel metadata={metadata} onClose={close} />"
+    ],
+    "PlayerErrorDisplay": [
+      "Display a playback error with optional recovery actions.",
+      "<PlayerErrorDisplay error={error} />"
+    ],
+    "PlayerErrorBoundary": [
+      "Catch React rendering errors in a player subtree.",
+      "<PlayerErrorBoundary><video controls /></PlayerErrorBoundary>"
+    ],
+    "SubtitleSearchPanel": [
+      "Render the online subtitle search form and result list.",
+      "<SubtitleSearchPanel {...searchProps} />"
+    ],
+    "SubtitleSearchPanelProps": [
+      "Props for the online subtitle search dialog."
+    ],
+    "ShortcutSettingsDialog": [
+      "Display and edit keyboard shortcuts.",
+      "<ShortcutSettingsDialog shortcuts={bindings} onSave={onSave} onClose={close} />"
+    ],
+    "Toaster": [
+      "Render toast notifications from the React player.",
+      "<Toaster />"
+    ],
+    "FeatureFlagsProvider": [
+      "Initialize feature flags for the wrapped React subtree.",
+      "<FeatureFlagsProvider><video controls /></FeatureFlagsProvider>"
+    ]
+  },
+  "@lightbird/player": {
+    "LightBirdPlayerElement": [
+      "The registered custom element for browser-based video playback.",
+      "const player = document.createElement('lightbird-player');\nplayer.src = '/movie.mp4';\nplayer.controls = true;\ndocument.body.append(player);"
+    ],
+    "register": [
+      "Register the element under the default or a custom tag name.",
+      "register('custom-video-player');"
+    ],
+    "SubtitleSource": [
+      "A subtitle URL with optional display label, language, and default selection."
+    ],
+    "LightBirdEventDetail": [
+      "Playback snapshot sent with each forwarded event, including an optional error message."
+    ],
+    "PlaylistItem": [
+      "A Web Component playlist entry with a source URL, optional title, and optional poster."
+    ]
+  }
+}

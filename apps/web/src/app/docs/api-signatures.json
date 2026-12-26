@@ -1,0 +1,584 @@
+{
+  "@lightbird/core": {
+    "configureLightBird": {
+      "signature": "declare function configureLightBird(options: LightBirdConfig): void;",
+      "typeOnly": false
+    },
+    "LightBirdConfig": {
+      "signature": "interface LightBirdConfig {\n    ffmpegCDN?: string;\n}",
+      "typeOnly": true
+    },
+    "createVideoPlayer": {
+      "signature": "declare function createVideoPlayer(source: File | string, externalSubtitles?: File[], onProgress?: (progress: number) => void): VideoPlayer;",
+      "typeOnly": false
+    },
+    "VideoPlayer": {
+      "signature": "interface VideoPlayer {\n    /** Attach the media source to an HTML video element and return its description. */\n    initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile>;\n    /** Return the audio tracks currently known to the player. */\n    getAudioTracks(): AudioTrack[];\n    /** Return the subtitle tracks currently known to the player. */\n    getSubtitles(): Subtitle[];\n    /** Return chapter markers when the player supplies them. */\n    getChapters?(): Chapter[];\n    /** Select an audio track by its ID. */\n    switchAudioTrack(trackId: string): Promise<void>;\n    /** Select a subtitle track by its ID. */\n    switchSubtitle(trackId: string): Promise<void>;\n    /** Release resources owned by this player. */\n    destroy(): void;\n    /** Cancel loading or processing when the playback engine supports it. */\n    cancel?(): void;\n    /**\n     * Resolves when track metadata is fully populated. Only meaningful for\n     * MKVPlayer on the native path (where the probe runs after initialize()).\n     * For all other players/paths this is already resolved when initialize() returns.\n     */\n    tracksReady?: Promise<void>;\n    /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */\n    getMetadata?(): Partial<VideoMetadata>;\n    /** HLS-only: subscribe to stream events that change metadata. Returns an unsubscribe fn. */\n    onMetadataChange?(callback: () => void): () => void;\n}",
+      "typeOnly": true
+    },
+    "ProcessedFile": {
+      "signature": "type ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;",
+      "typeOnly": true
+    },
+    "SimplePlayer": {
+      "signature": "declare class SimplePlayer {\n    constructor(file: File, externalSubtitles?: File[]);\n    initialize(videoElement: HTMLVideoElement): Promise<SimplePlayerFile>;\n    getAudioTracks(): AudioTrack[];\n    getSubtitles(): Subtitle[];\n    switchAudioTrack(trackId: string): Promise<void>;\n    switchSubtitle(trackId: string): Promise<void>;\n    destroy(): void;\n    static isCompatible(file: File): boolean;\n}",
+      "typeOnly": false
+    },
+    "SimplePlayerFile": {
+      "signature": "interface SimplePlayerFile {\n    name: string;\n    file: File;\n    url: string;\n    externalSubtitles?: Subtitle[];\n}",
+      "typeOnly": true
+    },
+    "MKVPlayer": {
+      "signature": "declare class MKVPlayer {\n    /**\n     * Overrideable in tests to avoid real browser playback probes.\n     * @internal\n     */\n    static _canPlayNatively: (url: string, timeoutMs?: number) => Promise<boolean>;\n    /**\n     * Overrideable factory for creating the FFmpeg worker. Tests override this\n     * to avoid `import.meta.url` (not available in CJS Jest).\n     * @internal\n     */\n    static _workerFactory: (() => Worker) | null;\n    /**\n     * Resolves when track metadata (audio + subtitle) is fully populated.\n     * On the FFmpeg path this resolves after initialize() itself. On the native\n     * path the probe runs in the background so initialize() returns first —\n     * callers that need the real track list should await this promise.\n     */\n    tracksReady: Promise<void>;\n    constructor(file: File, onProgress?: (progress: number) => void);\n    initialize(videoElement: HTMLVideoElement): Promise<MKVPlayerFile>;\n    getAudioTracks(): AudioTrack[];\n    getSubtitles(): Subtitle[];\n    getChapters(): Chapter[];\n    switchAudioTrack(trackId: string): Promise<void>;\n    switchSubtitle(trackId: string): Promise<void>;\n    getActiveAudioTrack(): string;\n    getActiveSubtitleTrack(): string;\n    cancel(): void;\n    destroy(): void;\n    static isCompatible(file: File): boolean;\n}",
+      "typeOnly": false
+    },
+    "MKVPlayerFile": {
+      "signature": "interface MKVPlayerFile {\n    name: string;\n    file: File;\n    videoUrl?: string;\n    audioTracks: AudioTrack[];\n    subtitleTracks: Subtitle[];\n    activeAudioTrack: string;\n    activeSubtitleTrack: string;\n}",
+      "typeOnly": true
+    },
+    "CancellationError": {
+      "signature": "declare class CancellationError extends Error {\n    constructor();\n}",
+      "typeOnly": false
+    },
+    "HLSPlayer": {
+      "signature": "declare class HLSPlayer implements VideoPlayer {\n    constructor(url: string);\n    initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile>;\n    getAudioTracks(): AudioTrack[];\n    getSubtitles(): Subtitle[];\n    switchAudioTrack(trackId: string): Promise<void>;\n    switchSubtitle(): Promise<void>;\n    /** Quality renditions — not on `VideoPlayer`; read directly by the quality hook. */\n    getQualityLevels(): QualityLevel[];\n    /** Pins a quality level; `-1` restores automatic (ABR) selection. */\n    setQualityLevel(levelIndex: number): void;\n    /**\n     * Index of the active rendition, or `-1` for automatic (ABR) selection /\n     * before the manifest loads / on the native-HLS path.\n     */\n    getCurrentLevel(): number;\n    /**\n     * HLS-specific metadata for the video info panel, derived from the active\n     * rendition. Returns an empty object before the manifest loads or on the\n     * native-HLS path (where hls.js is never instantiated).\n     */\n    getMetadata(): Partial<VideoMetadata>;\n    /**\n     * Subscribe to HLS events that change the info-panel metadata (manifest\n     * parsed, quality level switched, audio tracks updated). Returns an\n     * unsubscribe function. A no-op on the native-HLS path.\n     */\n    onMetadataChange(callback: () => void): () => void;\n    destroy(): void;\n    static isCompatible(url: string): boolean;\n}",
+      "typeOnly": false
+    },
+    "HLSPlayerFile": {
+      "signature": "interface HLSPlayerFile {\n    url: string;\n    qualityLevels: QualityLevel[];\n}",
+      "typeOnly": true
+    },
+    "isHlsUrl": {
+      "signature": "declare function isHlsUrl(url: string): boolean;",
+      "typeOnly": false
+    },
+    "parseHlsCodec": {
+      "signature": "declare function parseHlsCodec(codec: string | null | undefined): string | null;",
+      "typeOnly": false
+    },
+    "QualityLevel": {
+      "signature": "interface QualityLevel {\n    index: number;\n    height: number;\n    bitrate: number;\n    name: string;\n}",
+      "typeOnly": true
+    },
+    "UniversalSubtitleManager": {
+      "signature": "declare class UniversalSubtitleManager {\n    constructor(videoElement?: HTMLVideoElement);\n    setVideoElement(videoElement: HTMLVideoElement): void;\n    addSubtitleFiles(files: File[]): Promise<Subtitle[]>;\n    /**\n     * Adds a subtitle from raw text rather than a File — used by the online\n     * subtitle search, where the content arrives over the network already\n     * decoded. Behaves identically to a file drop from here on: SRT is converted\n     * to VTT, a track element is attached, and offset/search work as usual.\n     */\n    addSubtitleFromText(content: string, fileName: string, lang: string, format?: \"vtt\" | \"srt\" | \"ass\" | \"ssa\"): Promise<Subtitle>;\n    removeSubtitle(id: string): boolean;\n    switchSubtitle(id: string): void;\n    /**\n     * Sets a time offset (in seconds) for a VTT/SRT subtitle.\n     * Regenerates the blob URL with shifted timestamps and updates the track element.\n     */\n    setOffset(id: string, offsetSeconds: number): Promise<void>;\n    /** Returns parsed cue index for a subtitle (empty array for ASS/SSA). */\n    getCues(id: string): SubtitleCue[];\n    /** Returns cues for all loaded VTT/SRT subtitles merged, for global search. */\n    getAllCues(): SubtitleCue[];\n    getSubtitles(): Subtitle[];\n    clearSubtitles(): void;\n    destroy(): void;\n    importSubtitles(subtitles: Subtitle[]): void;\n}",
+      "typeOnly": false
+    },
+    "SubtitleConverter": {
+      "signature": "declare class SubtitleConverter {\n    static convertSrtToVtt(srtContent: string): Promise<string>;\n    static convertFileToVtt(file: File): Promise<File>;\n}",
+      "typeOnly": false
+    },
+    "applyOffsetToVtt": {
+      "signature": "declare function applyOffsetToVtt(vttText: string, offsetSeconds: number): string;",
+      "typeOnly": false
+    },
+    "createOffsetVttUrl": {
+      "signature": "declare function createOffsetVttUrl(originalUrl: string, offsetSeconds: number): Promise<string>;",
+      "typeOnly": false
+    },
+    "ASSRenderer": {
+      "signature": "declare class ASSRenderer {\n    constructor(canvas: HTMLCanvasElement);\n    load(assText: string): void;\n    start(videoEl: HTMLVideoElement): void;\n    stop(): void;\n    renderAt(currentTimeSec: number): void;\n}",
+      "typeOnly": false
+    },
+    "Subtitle": {
+      "signature": "interface Subtitle {\n    id: string;\n    name: string;\n    lang: string;\n    url?: string;\n    type: 'embedded' | 'external';\n    /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */\n    format?: 'vtt' | 'srt' | 'ass' | 'ssa';\n}",
+      "typeOnly": true
+    },
+    "SubtitleCue": {
+      "signature": "interface SubtitleCue {\n    startTime: number;\n    endTime: number;\n    text: string;\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchResult": {
+      "signature": "interface SubtitleSearchResult {\n    /** Provider-side file identifier used to request the download. */\n    fileId: string;\n    fileName: string;\n    /** ISO 639 language code, lowercased. */\n    language: string;\n    /** Release name the subtitle was timed against, e.g. \"Movie.2019.1080p.BluRay\". */\n    release: string;\n    downloadCount: number;\n    rating: number;\n    hearingImpaired: boolean;\n    /** True when matched by video hash — these are the ones that will be in sync. */\n    hashMatch: boolean;\n    uploadDate?: string;\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchQuery": {
+      "signature": "interface SubtitleSearchQuery {\n    /** OpenSubtitles video hash, 16 hex characters. */\n    hash?: string;\n    /** File size in bytes; the provider requires it alongside a hash. */\n    fileSize?: number;\n    /** Free-text fallback, usually derived from the filename. */\n    text?: string;\n    /** ISO 639-1 codes to filter by. Empty means all languages. */\n    languages?: string[];\n}",
+      "typeOnly": true
+    },
+    "parseChaptersFromFFmpegLog": {
+      "signature": "declare function parseChaptersFromFFmpegLog(log: string, totalDuration: number): Chapter[];",
+      "typeOnly": false
+    },
+    "parseChaptersFromVtt": {
+      "signature": "declare function parseChaptersFromVtt(vttText: string): Chapter[];",
+      "typeOnly": false
+    },
+    "exportPlaylist": {
+      "signature": "declare function exportPlaylist(items: PlaylistItem[]): void;",
+      "typeOnly": false
+    },
+    "parseM3U8": {
+      "signature": "declare function parseM3U8(text: string): Omit<PlaylistItem, \"id\">[];",
+      "typeOnly": false
+    },
+    "extractNativeMetadata": {
+      "signature": "declare function extractNativeMetadata(videoEl: HTMLVideoElement, file?: File): Partial<VideoMetadata>;",
+      "typeOnly": false
+    },
+    "getLanguageName": {
+      "signature": "declare function getLanguageName(code?: string | null): string | undefined;",
+      "typeOnly": false
+    },
+    "Chapter": {
+      "signature": "interface Chapter {\n    index: number;\n    title: string;\n    startTime: number;\n    endTime: number;\n}",
+      "typeOnly": true
+    },
+    "PlaylistItem": {
+      "signature": "interface PlaylistItem {\n    id: string;\n    name: string;\n    url: string;\n    type: 'video' | 'stream';\n    /** Set only on items added via magnet link. */\n    source?: 'torrent';\n    file?: File;\n    duration?: number;\n}",
+      "typeOnly": true
+    },
+    "AudioTrack": {
+      "signature": "interface AudioTrack {\n    id: string;\n    name: string;\n    lang: string;\n}",
+      "typeOnly": true
+    },
+    "VideoFilters": {
+      "signature": "interface VideoFilters {\n    brightness: number;\n    contrast: number;\n    saturate: number;\n    hue: number;\n}",
+      "typeOnly": true
+    },
+    "VideoMetadata": {
+      "signature": "interface VideoMetadata {\n    filename: string;\n    fileSize: number | null;\n    duration: number;\n    container: string;\n    width: number;\n    height: number;\n    frameRate: number | null;\n    videoBitrate: number | null;\n    videoCodec: string | null;\n    colorSpace: string | null;\n    audioTracks: AudioTrackMeta[];\n    subtitleTracks: SubtitleTrackMeta[];\n    /** Number of HLS/adaptive renditions, when playing an adaptive stream. */\n    streamRenditions?: number | null;\n}",
+      "typeOnly": true
+    },
+    "AudioTrackMeta": {
+      "signature": "interface AudioTrackMeta {\n    index: number;\n    codec: string | null;\n    channels: number | null;\n    sampleRate: number | null;\n    language: string | null;\n    bitrate: number | null;\n}",
+      "typeOnly": true
+    },
+    "SubtitleTrackMeta": {
+      "signature": "interface SubtitleTrackMeta {\n    index: number;\n    format: string | null;\n    language: string | null;\n}",
+      "typeOnly": true
+    },
+    "isMagnetUri": {
+      "signature": "declare function isMagnetUri(str: unknown): boolean;",
+      "typeOnly": false
+    },
+    "isVideoFile": {
+      "signature": "declare function isVideoFile(name: unknown): boolean;",
+      "typeOnly": false
+    },
+    "getVideoFiles": {
+      "signature": "declare function getVideoFiles(torrent: {\n    files: Array<{\n        name: string;\n        path: string;\n        length: number;\n    }>;\n}): Array<{\n    name: string;\n    path: string;\n    length: number;\n}>;",
+      "typeOnly": false
+    },
+    "hasAcceptedDisclaimer": {
+      "signature": "declare function hasAcceptedDisclaimer(): boolean;",
+      "typeOnly": false
+    },
+    "acceptDisclaimer": {
+      "signature": "declare function acceptDisclaimer(): void;",
+      "typeOnly": false
+    },
+    "getWebTorrentClient": {
+      "signature": "declare function getWebTorrentClient(): Promise<InstanceType<typeof WebTorrent>>;",
+      "typeOnly": false
+    },
+    "destroyWebTorrentClient": {
+      "signature": "declare function destroyWebTorrentClient(): void;",
+      "typeOnly": false
+    },
+    "VIDEO_EXTENSIONS": {
+      "signature": "declare const VIDEO_EXTENSIONS: string[];",
+      "typeOnly": false
+    },
+    "DEFAULT_TRACKERS": {
+      "signature": "declare const DEFAULT_TRACKERS: string[];",
+      "typeOnly": false
+    },
+    "DISCLAIMER_KEY": {
+      "signature": "declare const DISCLAIMER_KEY = \"lightbird_magnet_disclaimer_accepted\";",
+      "typeOnly": false
+    },
+    "FLAG_MAGNET_LINK": {
+      "signature": "declare const FLAG_MAGNET_LINK = \"magnet-link-enabled\";",
+      "typeOnly": false
+    },
+    "LIGHTBIRD_FEATURE_DOMAIN": {
+      "signature": "declare const LIGHTBIRD_FEATURE_DOMAIN = \"lightbird\";",
+      "typeOnly": false
+    },
+    "initFeatureFlags": {
+      "signature": "declare function initFeatureFlags(): Promise<void>;",
+      "typeOnly": false
+    },
+    "TorrentStatus": {
+      "signature": "interface TorrentStatus {\n    status: 'idle' | 'loading-metadata' | 'ready' | 'error';\n    torrentName: string;\n    numPeers: number;\n    downloadSpeed: number;\n    uploadSpeed: number;\n    progress: number;\n    error: string | null;\n}",
+      "typeOnly": true
+    },
+    "parseMediaError": {
+      "signature": "declare function parseMediaError(error: MediaError | null): ParsedMediaError;",
+      "typeOnly": false
+    },
+    "validateFile": {
+      "signature": "declare function validateFile(file: File): {\n    valid: boolean;\n    reason?: string;\n};",
+      "typeOnly": false
+    },
+    "ParsedMediaError": {
+      "signature": "interface ParsedMediaError {\n    type: MediaErrorType;\n    message: string;\n    recoverable: boolean;\n    retryable: boolean;\n}",
+      "typeOnly": true
+    },
+    "MediaErrorType": {
+      "signature": "type MediaErrorType = 'aborted' | 'network' | 'decode' | 'unsupported' | 'unknown';",
+      "typeOnly": true
+    },
+    "captureVideoThumbnail": {
+      "signature": "declare function captureVideoThumbnail(videoEl: HTMLVideoElement, atSeconds?: number): Promise<string | null>;",
+      "typeOnly": false
+    },
+    "captureFrameAt": {
+      "signature": "declare function captureFrameAt(videoEl: HTMLVideoElement, timeSeconds: number, width?: number, height?: number): Promise<string | null>;",
+      "typeOnly": false
+    },
+    "exportVideoFrame": {
+      "signature": "declare function exportVideoFrame(videoEl: HTMLVideoElement, options?: ExportFrameOptions): string | null;",
+      "typeOnly": false
+    },
+    "downloadDataUrl": {
+      "signature": "declare function downloadDataUrl(dataUrl: string, filename: string): void;",
+      "typeOnly": false
+    },
+    "frameExportFilename": {
+      "signature": "declare function frameExportFilename(extension?: string): string;",
+      "typeOnly": false
+    },
+    "ExportFrameOptions": {
+      "signature": "interface ExportFrameOptions {\n    /** Output image MIME type. Defaults to `\"image/png\"`. */\n    type?: string;\n    /** Quality (0–1) for lossy formats such as jpeg/webp. Ignored for png. */\n    quality?: number;\n    /**\n     * CSS `filter` string to bake into the exported image (e.g. the\n     * brightness/contrast filters applied to the video element). When omitted,\n     * the raw frame is captured.\n     */\n    filter?: string;\n}",
+      "typeOnly": true
+    },
+    "loadShortcuts": {
+      "signature": "declare function loadShortcuts(): ShortcutBinding[];",
+      "typeOnly": false
+    },
+    "saveShortcuts": {
+      "signature": "declare function saveShortcuts(bindings: ShortcutBinding[]): void;",
+      "typeOnly": false
+    },
+    "matchesShortcut": {
+      "signature": "declare function matchesShortcut(e: KeyboardEvent, binding: ShortcutBinding): boolean;",
+      "typeOnly": false
+    },
+    "isInteractiveElement": {
+      "signature": "declare function isInteractiveElement(el: EventTarget | null): boolean;",
+      "typeOnly": false
+    },
+    "formatShortcutKey": {
+      "signature": "declare function formatShortcutKey(binding: ShortcutBinding): string;",
+      "typeOnly": false
+    },
+    "DEFAULT_SHORTCUTS": {
+      "signature": "declare const DEFAULT_SHORTCUTS: ShortcutBinding[];",
+      "typeOnly": false
+    },
+    "ShortcutBinding": {
+      "signature": "interface ShortcutBinding {\n    action: ShortcutAction;\n    label: string;\n    defaultKey: string;\n    key: string;\n    modifiers?: {\n        ctrl?: boolean;\n        shift?: boolean;\n        alt?: boolean;\n    };\n}",
+      "typeOnly": true
+    },
+    "ShortcutAction": {
+      "signature": "type ShortcutAction = 'play-pause' | 'seek-forward-5' | 'seek-backward-5' | 'seek-forward-30' | 'seek-backward-30' | 'volume-up' | 'volume-down' | 'mute' | 'fullscreen' | 'next-item' | 'prev-item' | 'screenshot' | 'show-shortcuts' | 'next-chapter' | 'prev-chapter' | 'frame-step-forward' | 'frame-step-backward' | 'loop-toggle' | 'ab-loop-cycle';",
+      "typeOnly": true
+    },
+    "ProgressEstimator": {
+      "signature": "declare class ProgressEstimator {\n    constructor(fileSizeBytes: number);\n    update(progress: number): void;\n    getEstimate(): {\n        speedMBps: number;\n        etaSeconds: number | null;\n    };\n}",
+      "typeOnly": false
+    },
+    "getFFmpeg": {
+      "signature": "declare function getFFmpeg(): Promise<FFmpeg>;",
+      "typeOnly": false
+    },
+    "resetFFmpeg": {
+      "signature": "declare function resetFFmpeg(): void;",
+      "typeOnly": false
+    }
+  },
+  "@lightbird/core/search": {
+    "computeOpenSubtitlesHash": {
+      "signature": "declare function computeOpenSubtitlesHash(source: HashableSource): Promise<string>;",
+      "typeOnly": false
+    },
+    "isHashable": {
+      "signature": "declare function isHashable(source: {\n    size: number;\n}): boolean;",
+      "typeOnly": false
+    },
+    "fileNameToSearchQuery": {
+      "signature": "declare function fileNameToSearchQuery(fileName: string): string;",
+      "typeOnly": false
+    },
+    "HASH_CHUNK_SIZE": {
+      "signature": "declare const HASH_CHUNK_SIZE = 65536;",
+      "typeOnly": false
+    },
+    "MIN_HASHABLE_SIZE": {
+      "signature": "declare const MIN_HASHABLE_SIZE: number;",
+      "typeOnly": false
+    },
+    "HashableSource": {
+      "signature": "interface HashableSource {\n    size: number;\n    slice(start: number, end: number): {\n        arrayBuffer(): Promise<ArrayBuffer>;\n    };\n}",
+      "typeOnly": true
+    },
+    "searchSubtitles": {
+      "signature": "declare function searchSubtitles(query: SubtitleSearchQuery, options?: SubtitleSearchOptions): Promise<SubtitleSearchResult[]>;",
+      "typeOnly": false
+    },
+    "downloadSubtitle": {
+      "signature": "declare function downloadSubtitle(result: Pick<SubtitleSearchResult, 'fileId' | 'fileName'>, options?: SubtitleSearchOptions): Promise<DownloadedSubtitle>;",
+      "typeOnly": false
+    },
+    "normalizeSearchResults": {
+      "signature": "declare function normalizeSearchResults(payload: unknown): SubtitleSearchResult[];",
+      "typeOnly": false
+    },
+    "buildSearchParams": {
+      "signature": "declare function buildSearchParams(query: SubtitleSearchQuery): URLSearchParams;",
+      "typeOnly": false
+    },
+    "SubtitleSearchError": {
+      "signature": "declare class SubtitleSearchError extends Error {\n    readonly kind: SubtitleSearchErrorKind;\n    constructor(kind: SubtitleSearchErrorKind, message: string);\n}",
+      "typeOnly": false
+    },
+    "DEFAULT_SEARCH_ENDPOINT": {
+      "signature": "declare const DEFAULT_SEARCH_ENDPOINT = \"/api/subtitles\";",
+      "typeOnly": false
+    },
+    "SubtitleSearchOptions": {
+      "signature": "interface SubtitleSearchOptions {\n    /** Proxy prefix. Defaults to {@link DEFAULT_SEARCH_ENDPOINT}. */\n    endpoint?: string;\n    /** Aborts the in-flight request. */\n    signal?: AbortSignal;\n    /** Injectable for tests. */\n    fetchImpl?: typeof fetch;\n    /** Abort after this many ms. Defaults to {@link DEFAULT_TIMEOUT_MS}; 0 disables. */\n    timeoutMs?: number;\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchErrorKind": {
+      "signature": "type SubtitleSearchErrorKind = \n/** No proxy route deployed — the feature is not configured for this host. */\n'unavailable'\n/** Proxy is present but its API credentials were rejected. */\n | 'unauthorized'\n/** Provider rate limit or download quota exhausted. */\n | 'rate-limited'\n/** Network failure, malformed response, or an unclassified server error. */\n | 'failed';",
+      "typeOnly": true
+    },
+    "DownloadedSubtitle": {
+      "signature": "interface DownloadedSubtitle {\n    /** Raw subtitle text, already decompressed and decoded by the proxy. */\n    content: string;\n    fileName: string;\n    format: 'srt' | 'vtt' | 'ass' | 'ssa';\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchResult": {
+      "signature": "interface SubtitleSearchResult {\n    /** Provider-side file identifier used to request the download. */\n    fileId: string;\n    fileName: string;\n    /** ISO 639 language code, lowercased. */\n    language: string;\n    /** Release name the subtitle was timed against, e.g. \"Movie.2019.1080p.BluRay\". */\n    release: string;\n    downloadCount: number;\n    rating: number;\n    hearingImpaired: boolean;\n    /** True when matched by video hash — these are the ones that will be in sync. */\n    hashMatch: boolean;\n    uploadDate?: string;\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchQuery": {
+      "signature": "interface SubtitleSearchQuery {\n    /** OpenSubtitles video hash, 16 hex characters. */\n    hash?: string;\n    /** File size in bytes; the provider requires it alongside a hash. */\n    fileSize?: number;\n    /** Free-text fallback, usually derived from the filename. */\n    text?: string;\n    /** ISO 639-1 codes to filter by. Empty means all languages. */\n    languages?: string[];\n}",
+      "typeOnly": true
+    }
+  },
+  "@lightbird/core/react": {
+    "useVideoPlayback": {
+      "signature": "declare function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>): {\n    isPlaying: boolean;\n    progress: number;\n    duration: number;\n    volume: number;\n    isMuted: boolean;\n    playbackRate: number;\n    loop: boolean;\n    togglePlay: () => void;\n    seek: (t: number) => void;\n    setVolume: (v: number) => void;\n    toggleMute: () => void;\n    setPlaybackRate: (r: number) => void;\n    frameStep: (direction: \"forward\" | \"backward\") => void;\n    toggleLoop: () => void;\n};",
+      "typeOnly": false
+    },
+    "useVideoFilters": {
+      "signature": "declare function useVideoFilters(videoRef: RefObject<HTMLVideoElement | null>): {\n    filters: VideoFilters;\n    zoom: number;\n    setFilters: react.Dispatch<react.SetStateAction<VideoFilters>>;\n    setZoom: react.Dispatch<react.SetStateAction<number>>;\n    resetFilters: () => void;\n};\n\ninterface VideoFilters {\n    brightness: number;\n    contrast: number;\n    saturate: number;\n    hue: number;\n}",
+      "typeOnly": false
+    },
+    "useProgressPersistence": {
+      "signature": "declare function useProgressPersistence(videoRef: RefObject<HTMLVideoElement | null>, currentVideoName: string | null): void;",
+      "typeOnly": false
+    },
+    "useSmoothProgress": {
+      "signature": "declare function useSmoothProgress(videoRef: RefObject<HTMLVideoElement | null>, { isPlaying, fallback }: UseSmoothProgressOptions): number;\n\ninterface UseSmoothProgressOptions {\n    isPlaying: boolean;\n    fallback?: number;\n}",
+      "typeOnly": false
+    },
+    "useABLoop": {
+      "signature": "declare function useABLoop(videoRef: RefObject<HTMLVideoElement | null>): ABLoopState;",
+      "typeOnly": false
+    },
+    "ABLoopState": {
+      "signature": "interface ABLoopState {\n    /** Loop start point in seconds, or `null` when unset. */\n    pointA: number | null;\n    /** Loop end point in seconds, or `null` when unset. */\n    pointB: number | null;\n    /** True when both points are set and playback loops between them. */\n    isLooping: boolean;\n    /** Capture the current playback time as point A. */\n    setPointA: () => void;\n    /** Capture the current playback time as point B (requires A, must be after A). */\n    setPointB: () => void;\n    /** Clear both points and stop looping. */\n    clear: () => void;\n}",
+      "typeOnly": true
+    },
+    "useSeekPreview": {
+      "signature": "declare function useSeekPreview(videoRef: RefObject<HTMLVideoElement | null>, options?: UseSeekPreviewOptions): SeekPreviewState;",
+      "typeOnly": false
+    },
+    "SeekPreviewState": {
+      "signature": "interface SeekPreviewState {\n    /** Data URL of the captured frame for the hovered position, or `null`. */\n    thumbnail: string | null;\n    /** Hovered timestamp (seconds) the preview corresponds to, or `null`. */\n    time: number | null;\n    /** Request a preview at a hovered timestamp. Debounced and cached. */\n    requestPreview: (timeSeconds: number) => void;\n    /** Dismiss the preview, e.g. when the pointer leaves the seek bar. */\n    clearPreview: () => void;\n}",
+      "typeOnly": true
+    },
+    "UseSeekPreviewOptions": {
+      "signature": "interface UseSeekPreviewOptions {\n    /** Debounce window in ms before a frame is captured. Default `120`. */\n    debounceMs?: number;\n    /** Captured thumbnail width in pixels. Default `160`. */\n    width?: number;\n    /** Captured thumbnail height in pixels. Default `90`. */\n    height?: number;\n}",
+      "typeOnly": true
+    },
+    "useSubtitles": {
+      "signature": "declare function useSubtitles(options?: UseSubtitlesOptions): {\n    subtitles: Subtitle[];\n    activeSubtitle: string;\n    managerRef: react.MutableRefObject<UniversalSubtitleManager | null>;\n    initManager: (videoEl: HTMLVideoElement) => void;\n    importSubtitles: (subs: Subtitle[]) => void;\n    reset: () => void;\n    addSubtitleFiles: (files: File[]) => Promise<void>;\n    addSubtitleFromText: (content: string, fileName: string, lang: string, format?: \"vtt\" | \"srt\" | \"ass\" | \"ssa\") => Promise<Subtitle | null>;\n    removeSubtitle: (id: string) => void;\n    switchSubtitle: (id: string) => void;\n};\n\ninterface Subtitle {\n    id: string;\n    name: string;\n    lang: string;\n    url?: string;\n    type: 'embedded' | 'external';\n    /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */\n    format?: 'vtt' | 'srt' | 'ass' | 'ssa';\n}",
+      "typeOnly": false
+    },
+    "UseSubtitlesOptions": {
+      "signature": "interface UseSubtitlesOptions {\n    onError?: (message: string) => void;\n    onSuccess?: (message: string) => void;\n}",
+      "typeOnly": true
+    },
+    "useSubtitleSearch": {
+      "signature": "declare function useSubtitleSearch(options?: UseSubtitleSearchOptions): UseSubtitleSearchReturn;",
+      "typeOnly": false
+    },
+    "UseSubtitleSearchOptions": {
+      "signature": "interface UseSubtitleSearchOptions {\n    /** Proxy prefix. Defaults to `/api/subtitles`. */\n    endpoint?: string;\n    /** ISO 639-1 codes to filter by. Empty or omitted means all languages. */\n    languages?: string[];\n    onError?: (message: string) => void;\n    onSuccess?: (message: string) => void;\n}",
+      "typeOnly": true
+    },
+    "UseSubtitleSearchReturn": {
+      "signature": "interface UseSubtitleSearchReturn {\n    status: SubtitleSearchStatus;\n    results: SubtitleSearchResult[];\n    /** How the current results were found, or null before a successful search. */\n    mode: SubtitleSearchMode | null;\n    error: string | null;\n    errorKind: SubtitleSearchErrorKind | null;\n    /** fileId currently being downloaded, or null. */\n    downloadingId: string | null;\n    /**\n     * Runs a search. Defaults to `auto` (hash, then filename); pass `hash` or\n     * `text` to run exactly one, as VLSub's two buttons do.\n     */\n    search: (source: SubtitleSearchSource, request?: SubtitleSearchRequest) => Promise<void>;\n    /** Fetches a result's subtitle text. Throws with a user-facing message. */\n    download: (result: SubtitleSearchResult) => Promise<DownloadedSubtitle>;\n    reset: () => void;\n}\n\ninterface SubtitleSearchResult {\n    /** Provider-side file identifier used to request the download. */\n    fileId: string;\n    fileName: string;\n    /** ISO 639 language code, lowercased. */\n    language: string;\n    /** Release name the subtitle was timed against, e.g. \"Movie.2019.1080p.BluRay\". */\n    release: string;\n    downloadCount: number;\n    rating: number;\n    hearingImpaired: boolean;\n    /** True when matched by video hash — these are the ones that will be in sync. */\n    hashMatch: boolean;\n    uploadDate?: string;\n}\n\ntype SubtitleSearchErrorKind = \n/** No proxy route deployed — the feature is not configured for this host. */\n'unavailable'\n/** Proxy is present but its API credentials were rejected. */\n | 'unauthorized'\n/** Provider rate limit or download quota exhausted. */\n | 'rate-limited'\n/** Network failure, malformed response, or an unclassified server error. */\n | 'failed';\n\ninterface DownloadedSubtitle {\n    /** Raw subtitle text, already decompressed and decoded by the proxy. */\n    content: string;\n    fileName: string;\n    format: 'srt' | 'vtt' | 'ass' | 'ssa';\n}",
+      "typeOnly": true
+    },
+    "SubtitleSearchStatus": {
+      "signature": "type SubtitleSearchStatus = \"idle\"\n/** Reading the first and last 64 KiB to fingerprint the video. */\n | \"hashing\" | \"searching\" | \"ready\" | \"error\";",
+      "typeOnly": true
+    },
+    "SubtitleSearchMode": {
+      "signature": "type SubtitleSearchMode = \"hash\" | \"text\";",
+      "typeOnly": true
+    },
+    "SubtitleSearchRequest": {
+      "signature": "type SubtitleSearchRequest = \"auto\" | \"hash\" | \"text\";",
+      "typeOnly": true
+    },
+    "SubtitleSearchSource": {
+      "signature": "interface SubtitleSearchSource {\n    /** The video itself. Omit for remote sources — only a text search is possible. */\n    file?: Blob;\n    fileName: string;\n    /**\n     * Title to search for, overriding the one derived from `fileName`. Release\n     * filenames are often a poor query (\"Blade.Runner.2049.2160p.HDR.x265\"), so\n     * the UI lets the user correct it — the same as VLSub's editable title.\n     */\n    query?: string;\n}",
+      "typeOnly": true
+    },
+    "useKeyboardShortcuts": {
+      "signature": "declare function useKeyboardShortcuts(shortcuts: ShortcutBinding[], handlers: ShortcutHandlers): void;\n\ninterface ShortcutBinding {\n    action: ShortcutAction;\n    label: string;\n    defaultKey: string;\n    key: string;\n    modifiers?: {\n        ctrl?: boolean;\n        shift?: boolean;\n        alt?: boolean;\n    };\n}\n\ntype ShortcutAction = 'play-pause' | 'seek-forward-5' | 'seek-backward-5' | 'seek-forward-30' | 'seek-backward-30' | 'volume-up' | 'volume-down' | 'mute' | 'fullscreen' | 'next-item' | 'prev-item' | 'screenshot' | 'show-shortcuts' | 'next-chapter' | 'prev-chapter' | 'frame-step-forward' | 'frame-step-backward' | 'loop-toggle' | 'ab-loop-cycle';",
+      "typeOnly": false
+    },
+    "ShortcutHandlers": {
+      "signature": "type ShortcutHandlers = Partial<Record<ShortcutAction, () => void>>;\n\ntype ShortcutAction = 'play-pause' | 'seek-forward-5' | 'seek-backward-5' | 'seek-forward-30' | 'seek-backward-30' | 'volume-up' | 'volume-down' | 'mute' | 'fullscreen' | 'next-item' | 'prev-item' | 'screenshot' | 'show-shortcuts' | 'next-chapter' | 'prev-chapter' | 'frame-step-forward' | 'frame-step-backward' | 'loop-toggle' | 'ab-loop-cycle';",
+      "typeOnly": true
+    },
+    "useFullscreen": {
+      "signature": "declare function useFullscreen(containerRef: RefObject<HTMLDivElement | null>): {\n    isFullscreen: boolean;\n    isSupported: boolean;\n    toggle: () => void;\n};",
+      "typeOnly": false
+    },
+    "usePictureInPicture": {
+      "signature": "declare function usePictureInPicture(videoRef: RefObject<HTMLVideoElement | null>): {\n    isPiP: boolean;\n    isSupported: boolean;\n    enter: () => Promise<void>;\n    exit: () => Promise<void>;\n    toggle: () => Promise<void>;\n};",
+      "typeOnly": false
+    },
+    "useMediaSession": {
+      "signature": "declare function useMediaSession(options: UseMediaSessionOptions): void;",
+      "typeOnly": false
+    },
+    "UseMediaSessionOptions": {
+      "signature": "interface UseMediaSessionOptions {\n    title: string | null;\n    artwork?: string | null;\n    onPlay: () => void;\n    onPause: () => void;\n    onNext: () => void;\n    onPrev: () => void;\n    onSeekForward: () => void;\n    onSeekBackward: () => void;\n}",
+      "typeOnly": true
+    },
+    "useTouchGestures": {
+      "signature": "declare function useTouchGestures(targetRef: RefObject<HTMLElement | null>, handlers: TouchGestureHandlers, options?: UseTouchGesturesOptions): TouchGesturesState;",
+      "typeOnly": false
+    },
+    "TouchGestureHandlers": {
+      "signature": "interface TouchGestureHandlers {\n    /** Seek relative to the current time by a signed number of seconds. */\n    seekBy?: (seconds: number) => void;\n    /** Read the current volume as a 0..1 value. */\n    getVolume?: () => number;\n    /** Set the volume to a 0..1 value. */\n    setVolume?: (value: number) => void;\n    /** Read the current brightness as a 0..1 fraction. */\n    getBrightness?: () => number;\n    /** Set the brightness to a 0..1 fraction. */\n    setBrightness?: (value: number) => void;\n}",
+      "typeOnly": true
+    },
+    "TouchGestureFeedback": {
+      "signature": "type TouchGestureFeedback = {\n    type: \"seek\";\n    direction: \"forward\" | \"backward\";\n    seconds: number;\n} | {\n    type: \"volume\";\n    value: number;\n} | {\n    type: \"brightness\";\n    value: number;\n};",
+      "typeOnly": true
+    },
+    "UseTouchGesturesOptions": {
+      "signature": "interface UseTouchGesturesOptions {\n    /** Disable the gesture listeners entirely. Default `true` (enabled). */\n    enabled?: boolean;\n    /** Seconds to seek on a double-tap. Default `10`. */\n    seekSeconds?: number;\n    /** Time window in ms for a second tap to count as a double-tap. Default `300`. */\n    doubleTapMs?: number;\n    /** How long the feedback indicator stays visible, in ms. Default `700`. */\n    feedbackMs?: number;\n}",
+      "typeOnly": true
+    },
+    "TouchGesturesState": {
+      "signature": "interface TouchGesturesState {\n    /** The most recent gesture for a transient on-screen indicator, or `null`. */\n    feedback: TouchGestureFeedback | null;\n}",
+      "typeOnly": true
+    },
+    "usePlaylist": {
+      "signature": "declare function usePlaylist(): {\n    playlist: PlaylistItem[];\n    currentIndex: number | null;\n    currentItem: PlaylistItem | null;\n    selectItem: (index: number) => void;\n    appendItem: (item: PlaylistItem) => void;\n    removeItem: (index: number) => void;\n    reorderItems: (newPlaylist: PlaylistItem[]) => void;\n    addFiles: (files: File[]) => Promise<{\n        id: `${string}-${string}-${string}-${string}-${string}`;\n        name: string;\n        url: string;\n        type: \"video\";\n        file: File;\n        duration: number;\n    }[]>;\n    replaceWithFile: (file: File) => void;\n    nextItem: () => void;\n    prevItem: () => void;\n    parseFiles: (files: FileList) => {\n        videoFiles: File[];\n        subtitleFiles: File[];\n    };\n    setPlaylist: react.Dispatch<react.SetStateAction<PlaylistItem[]>>;\n    setCurrentIndex: react.Dispatch<react.SetStateAction<number | null>>;\n};\n\ninterface PlaylistItem {\n    id: string;\n    name: string;\n    url: string;\n    type: 'video' | 'stream';\n    /** Set only on items added via magnet link. */\n    source?: 'torrent';\n    file?: File;\n    duration?: number;\n}",
+      "typeOnly": false
+    },
+    "useVideoInfo": {
+      "signature": "declare function useVideoInfo(videoRef: RefObject<HTMLVideoElement | null>, currentFile: File | null): {\n    metadata: VideoMetadata | null;\n    enrichMetadata: (extra: Partial<VideoMetadata>) => void;\n};\n\ninterface VideoMetadata {\n    filename: string;\n    fileSize: number | null;\n    duration: number;\n    container: string;\n    width: number;\n    height: number;\n    frameRate: number | null;\n    videoBitrate: number | null;\n    videoCodec: string | null;\n    colorSpace: string | null;\n    audioTracks: AudioTrackMeta[];\n    subtitleTracks: SubtitleTrackMeta[];\n    /** Number of HLS/adaptive renditions, when playing an adaptive stream. */\n    streamRenditions?: number | null;\n}\n\ninterface AudioTrackMeta {\n    index: number;\n    codec: string | null;\n    channels: number | null;\n    sampleRate: number | null;\n    language: string | null;\n    bitrate: number | null;\n}\n\ninterface SubtitleTrackMeta {\n    index: number;\n    format: string | null;\n    language: string | null;\n}",
+      "typeOnly": false
+    },
+    "useHlsQuality": {
+      "signature": "declare function useHlsQuality(playerRef: RefObject<VideoPlayer | null>): UseHlsQualityReturn;\n\ninterface VideoPlayer {\n    /** Attach the media source to an HTML video element and return its description. */\n    initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile>;\n    /** Return the audio tracks currently known to the player. */\n    getAudioTracks(): AudioTrack[];\n    /** Return the subtitle tracks currently known to the player. */\n    getSubtitles(): Subtitle[];\n    /** Return chapter markers when the player supplies them. */\n    getChapters?(): Chapter[];\n    /** Select an audio track by its ID. */\n    switchAudioTrack(trackId: string): Promise<void>;\n    /** Select a subtitle track by its ID. */\n    switchSubtitle(trackId: string): Promise<void>;\n    /** Release resources owned by this player. */\n    destroy(): void;\n    /** Cancel loading or processing when the playback engine supports it. */\n    cancel?(): void;\n    /**\n     * Resolves when track metadata is fully populated. Only meaningful for\n     * MKVPlayer on the native path (where the probe runs after initialize()).\n     * For all other players/paths this is already resolved when initialize() returns.\n     */\n    tracksReady?: Promise<void>;\n    /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */\n    getMetadata?(): Partial<VideoMetadata>;\n    /** HLS-only: subscribe to stream events that change metadata. Returns an unsubscribe fn. */\n    onMetadataChange?(callback: () => void): () => void;\n}\n\ntype ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;\n\ninterface SimplePlayerFile {\n    name: string;\n    file: File;\n    url: string;\n    externalSubtitles?: Subtitle[];\n}\n\ninterface Subtitle {\n    id: string;\n    name: string;\n    lang: string;\n    url?: string;\n    type: 'embedded' | 'external';\n    /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */\n    format?: 'vtt' | 'srt' | 'ass' | 'ssa';\n}\n\ninterface MKVPlayerFile {\n    name: string;\n    file: File;\n    videoUrl?: string;\n    audioTracks: AudioTrack[];\n    subtitleTracks: Subtitle[];\n    activeAudioTrack: string;\n    activeSubtitleTrack: string;\n}\n\ninterface AudioTrack {\n    id: string;\n    name: string;\n    lang: string;\n}\n\ninterface HLSPlayerFile {\n    url: string;\n    qualityLevels: QualityLevel[];\n}\n\ninterface QualityLevel {\n    index: number;\n    height: number;\n    bitrate: number;\n    name: string;\n}\n\ninterface Chapter {\n    index: number;\n    title: string;\n    startTime: number;\n    endTime: number;\n}\n\ninterface VideoMetadata {\n    filename: string;\n    fileSize: number | null;\n    duration: number;\n    container: string;\n    width: number;\n    height: number;\n    frameRate: number | null;\n    videoBitrate: number | null;\n    videoCodec: string | null;\n    colorSpace: string | null;\n    audioTracks: AudioTrackMeta[];\n    subtitleTracks: SubtitleTrackMeta[];\n    /** Number of HLS/adaptive renditions, when playing an adaptive stream. */\n    streamRenditions?: number | null;\n}\n\ninterface AudioTrackMeta {\n    index: number;\n    codec: string | null;\n    channels: number | null;\n    sampleRate: number | null;\n    language: string | null;\n    bitrate: number | null;\n}\n\ninterface SubtitleTrackMeta {\n    index: number;\n    format: string | null;\n    language: string | null;\n}",
+      "typeOnly": false
+    },
+    "UseHlsQualityReturn": {
+      "signature": "interface UseHlsQualityReturn {\n    /** Available renditions. Empty unless an HLS stream with levels is loaded. */\n    qualityLevels: QualityLevel[];\n    /** Index of the active level, or -1 for automatic (ABR) selection. */\n    currentLevel: number;\n    /** Switch to a level by index (-1 = auto). No-op when not playing HLS. */\n    setLevel: (idx: number) => void;\n}\n\ninterface QualityLevel {\n    index: number;\n    height: number;\n    bitrate: number;\n    name: string;\n}",
+      "typeOnly": true
+    },
+    "useChapters": {
+      "signature": "declare function useChapters(videoRef: RefObject<HTMLVideoElement>, playerRef: RefObject<VideoPlayer | null>): {\n    chapters: Chapter[];\n    currentChapter: Chapter | null;\n    goToChapter: (index: number) => void;\n};\n\ninterface VideoPlayer {\n    /** Attach the media source to an HTML video element and return its description. */\n    initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile>;\n    /** Return the audio tracks currently known to the player. */\n    getAudioTracks(): AudioTrack[];\n    /** Return the subtitle tracks currently known to the player. */\n    getSubtitles(): Subtitle[];\n    /** Return chapter markers when the player supplies them. */\n    getChapters?(): Chapter[];\n    /** Select an audio track by its ID. */\n    switchAudioTrack(trackId: string): Promise<void>;\n    /** Select a subtitle track by its ID. */\n    switchSubtitle(trackId: string): Promise<void>;\n    /** Release resources owned by this player. */\n    destroy(): void;\n    /** Cancel loading or processing when the playback engine supports it. */\n    cancel?(): void;\n    /**\n     * Resolves when track metadata is fully populated. Only meaningful for\n     * MKVPlayer on the native path (where the probe runs after initialize()).\n     * For all other players/paths this is already resolved when initialize() returns.\n     */\n    tracksReady?: Promise<void>;\n    /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */\n    getMetadata?(): Partial<VideoMetadata>;\n    /** HLS-only: subscribe to stream events that change metadata. Returns an unsubscribe fn. */\n    onMetadataChange?(callback: () => void): () => void;\n}\n\ntype ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;\n\ninterface SimplePlayerFile {\n    name: string;\n    file: File;\n    url: string;\n    externalSubtitles?: Subtitle[];\n}\n\ninterface Subtitle {\n    id: string;\n    name: string;\n    lang: string;\n    url?: string;\n    type: 'embedded' | 'external';\n    /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */\n    format?: 'vtt' | 'srt' | 'ass' | 'ssa';\n}\n\ninterface MKVPlayerFile {\n    name: string;\n    file: File;\n    videoUrl?: string;\n    audioTracks: AudioTrack[];\n    subtitleTracks: Subtitle[];\n    activeAudioTrack: string;\n    activeSubtitleTrack: string;\n}\n\ninterface AudioTrack {\n    id: string;\n    name: string;\n    lang: string;\n}\n\ninterface HLSPlayerFile {\n    url: string;\n    qualityLevels: QualityLevel[];\n}\n\ninterface QualityLevel {\n    index: number;\n    height: number;\n    bitrate: number;\n    name: string;\n}\n\ninterface Chapter {\n    index: number;\n    title: string;\n    startTime: number;\n    endTime: number;\n}\n\ninterface VideoMetadata {\n    filename: string;\n    fileSize: number | null;\n    duration: number;\n    container: string;\n    width: number;\n    height: number;\n    frameRate: number | null;\n    videoBitrate: number | null;\n    videoCodec: string | null;\n    colorSpace: string | null;\n    audioTracks: AudioTrackMeta[];\n    subtitleTracks: SubtitleTrackMeta[];\n    /** Number of HLS/adaptive renditions, when playing an adaptive stream. */\n    streamRenditions?: number | null;\n}\n\ninterface AudioTrackMeta {\n    index: number;\n    codec: string | null;\n    channels: number | null;\n    sampleRate: number | null;\n    language: string | null;\n    bitrate: number | null;\n}\n\ninterface SubtitleTrackMeta {\n    index: number;\n    format: string | null;\n    language: string | null;\n}",
+      "typeOnly": false
+    },
+    "useMagnet": {
+      "signature": "declare function useMagnet(): UseMagnetReturn;",
+      "typeOnly": false
+    },
+    "UseMagnetReturn": {
+      "signature": "interface UseMagnetReturn {\n    torrentStatus: TorrentStatus;\n    /**\n     * Resolves with the playlist items (one per video file in the torrent).\n     * Throws an Error with a user-facing message on failure.\n     */\n    addMagnet: (uri: string) => Promise<PlaylistItem[]>;\n    /** Destroys the active torrent. */\n    destroyMagnet: () => void;\n}\n\ninterface TorrentStatus {\n    status: 'idle' | 'loading-metadata' | 'ready' | 'error';\n    torrentName: string;\n    numPeers: number;\n    downloadSpeed: number;\n    uploadSpeed: number;\n    progress: number;\n    error: string | null;\n}\n\ninterface PlaylistItem {\n    id: string;\n    name: string;\n    url: string;\n    type: 'video' | 'stream';\n    /** Set only on items added via magnet link. */\n    source?: 'torrent';\n    file?: File;\n    duration?: number;\n}",
+      "typeOnly": true
+    }
+  },
+  "@lightbird/player-react": {
+    "LightBirdPlayer": {
+      "signature": "declare const LightBirdPlayer: () => react_jsx_runtime.JSX.Element;",
+      "typeOnly": false
+    },
+    "PlayerControls": {
+      "signature": "declare const PlayerControls: React$1.NamedExoticComponent<PlayerControlsProps>;\n\ninterface PlayerControlsProps {\n    isPlaying: boolean;\n    progress: number;\n    duration: number;\n    volume: number;\n    isMuted: boolean;\n    playbackRate: number;\n    loop: boolean;\n    isFullScreen: boolean;\n    fullscreenSupported?: boolean;\n    filters: VideoFilters;\n    zoom: number;\n    subtitles: Subtitle[];\n    activeSubtitle: string;\n    audioTracks: AudioTrack[];\n    activeAudioTrack: string;\n    chapters?: Chapter[];\n    currentChapter?: Chapter | null;\n    /** HLS renditions; the quality selector is hidden unless there are 2+. */\n    qualityLevels?: QualityLevel[];\n    /** Active HLS level index, or -1 for automatic (ABR) selection. */\n    currentQualityLevel?: number;\n    onSetQualityLevel?: (idx: number) => void;\n    onPlayPause: () => void;\n    onSeek: (value: number) => void;\n    onVolumeChange: (value: number) => void;\n    onMuteToggle: () => void;\n    onPlaybackRateChange: (rate: number) => void;\n    onLoopToggle: () => void;\n    onFullScreenToggle: () => void;\n    onFrameStep: (direction: 'forward' | 'backward') => void;\n    onScreenshot: () => void;\n    onNext: () => void;\n    onPrevious: () => void;\n    onFiltersChange: (filters: VideoFilters) => void;\n    onZoomChange: (zoom: number) => void;\n    onSubtitleChange: (id: string) => void;\n    onAudioTrackChange: (id: string) => void;\n    tracksLoading?: boolean;\n    onSubtitleUpload?: () => void;\n    onSubtitleRemove?: (id: string) => void;\n    /** Online subtitle search state and handlers. Omit to hide the search UI. */\n    subtitleSearch?: SubtitleSearchPanelProps;\n    onShowInfo?: () => void;\n    onOpenShortcuts?: () => void;\n    onGoToChapter?: (index: number) => void;\n    onTogglePiP?: () => void;\n    isPiP?: boolean;\n    pipSupported?: boolean;\n    onSeekHover?: (timeSeconds: number | null) => void;\n    seekPreviewThumbnail?: string | null;\n    abLoop?: {\n        pointA: number | null;\n        pointB: number | null;\n        isLooping: boolean;\n    };\n    onABLoopCycle?: () => void;\n    videoRef?: RefObject<HTMLVideoElement | null>;\n    /** When true, the bar still renders but every control is non-interactive. */\n    isDisabled?: boolean;\n    onTogglePlaylist?: () => void;\n    playlistCount?: number;\n}",
+      "typeOnly": false
+    },
+    "PlaylistPanel": {
+      "signature": "declare const PlaylistPanel: React$1.FC<PlaylistPanelProps>;\n\ninterface PlaylistPanelProps {\n    playlist: PlaylistItem[];\n    currentVideoIndex: number | null;\n    onSelectVideo: (index: number) => void;\n    onFilesAdded: (files: FileList) => void;\n    onFolderFilesAdded: (files: File[]) => void;\n    onAddStream: (url: string, name?: string) => void;\n    /** Returns true if items were added, false if a disclaimer prompt was triggered. Throws on error. */\n    onAddMagnet: (uri: string) => Promise<boolean>;\n    torrentStatus: TorrentStatus;\n    /** When false, hides the magnet link button and input entirely. Defaults to true. */\n    showMagnet?: boolean;\n    onRemoveItem: (index: number) => void;\n    onReorder: (newPlaylist: PlaylistItem[]) => void;\n    onImportM3U: (items: Omit<PlaylistItem, \"id\">[]) => void;\n    isOpen: boolean;\n    isPinned: boolean;\n    size: PlaylistSize;\n    compact?: boolean;\n    sideSheet?: boolean;\n    focusUrl?: boolean;\n    /** Element that opened the compact dialog; focus returns here on dismissal. */\n    triggerRef?: React$1.RefObject<HTMLElement | null>;\n    onToggle: () => void;\n    onTogglePin: () => void;\n    onSizeChange: (size: PlaylistSize) => void;\n}\n\ntype PlaylistSize = \"sm\" | \"md\" | \"lg\";",
+      "typeOnly": false
+    },
+    "VideoOverlay": {
+      "signature": "declare function VideoOverlay({ isLoading, loadingMessage, processingProgress, eta, throughputMBs, onCancel }: VideoOverlayProps): react_jsx_runtime.JSX.Element | null;\n\ninterface VideoOverlayProps {\n    isLoading: boolean;\n    loadingMessage: string;\n    processingProgress?: number;\n    eta?: number | null;\n    throughputMBs?: number | null;\n    onCancel?: () => void;\n}",
+      "typeOnly": false
+    },
+    "SubtitleOverlay": {
+      "signature": "declare function SubtitleOverlay({ videoRef, activeSubtitle }: SubtitleOverlayProps): react_jsx_runtime.JSX.Element | null;\n\ninterface SubtitleOverlayProps {\n    videoRef: RefObject<HTMLVideoElement | null>;\n    activeSubtitle: string;\n}",
+      "typeOnly": false
+    },
+    "VideoInfoPanel": {
+      "signature": "declare function VideoInfoPanel({ metadata, onClose }: VideoInfoPanelProps): react_jsx_runtime.JSX.Element | null;\n\ninterface VideoInfoPanelProps {\n    metadata: VideoMetadata | null;\n    onClose: () => void;\n}",
+      "typeOnly": false
+    },
+    "PlayerErrorDisplay": {
+      "signature": "declare function PlayerErrorDisplay({ error, onRetry, onSkip, onDismiss }: Props$1): react_jsx_runtime.JSX.Element;\n\ninterface Props$1 {\n    error: ParsedMediaError;\n    onRetry?: () => void;\n    onSkip?: () => void;\n    onDismiss?: () => void;\n}",
+      "typeOnly": false
+    },
+    "PlayerErrorBoundary": {
+      "signature": "declare class PlayerErrorBoundary extends Component<Props, State> {\n    state: State;\n    static getDerivedStateFromError(): State;\n    componentDidCatch(error: Error, info: React.ErrorInfo): void;\n    render(): string | number | boolean | Iterable<ReactNode> | react_jsx_runtime.JSX.Element | null | undefined;\n}\n\ninterface Props {\n    children: ReactNode;\n}\n\ninterface State {\n    hasError: boolean;\n}",
+      "typeOnly": false
+    },
+    "SubtitleSearchPanel": {
+      "signature": "declare function SubtitleSearchPanel({ status, results, mode, error, unavailable, downloadingId, canSearch, canHash, defaultQuery, queryKey, onSearch, onApply, }: SubtitleSearchPanelProps): react_jsx_runtime.JSX.Element | null;",
+      "typeOnly": false
+    },
+    "SubtitleSearchPanelProps": {
+      "signature": "interface SubtitleSearchPanelProps {\n    status: SubtitleSearchStatus;\n    results: SubtitleSearchResult[];\n    mode: SubtitleSearchMode | null;\n    error: string | null;\n    /** True when search is unavailable on this deployment — hides the whole panel. */\n    unavailable?: boolean;\n    /** fileId currently downloading, or null. */\n    downloadingId: string | null;\n    /** False when no video is loaded, which disables the search buttons. */\n    canSearch: boolean;\n    /**\n     * False when the source has no local file to fingerprint — remote URLs and\n     * torrent-backed items. Disables the hash button rather than letting it fail.\n     */\n    canHash?: boolean;\n    /** Title to prefill the query box with, usually derived from the filename. */\n    defaultQuery?: string;\n    /**\n     * Identity of the video the query belongs to — the playlist item id. The box\n     * reseeds when this changes and keeps the user's edits while it doesn't.\n     * Defaults to `defaultQuery`, which is ambiguous when two videos derive the\n     * same title (\"video.mkv\" twice), so pass a real id where one exists.\n     */\n    queryKey?: string | null;\n    /**\n     * Receives the chosen mode and the current query text. Declared with\n     * parameters so a handler that ignores them stays assignable.\n     */\n    onSearch: (request: SubtitleSearchRequest, query: string) => void;\n    onApply: (result: SubtitleSearchResult) => void;\n}",
+      "typeOnly": true
+    },
+    "ShortcutSettingsDialog": {
+      "signature": "declare function ShortcutSettingsDialog({ shortcuts, onSave, onClose, }: ShortcutSettingsDialogProps): react_jsx_runtime.JSX.Element;\n\ninterface ShortcutSettingsDialogProps {\n    shortcuts: ShortcutBinding[];\n    onSave: (bindings: ShortcutBinding[]) => void;\n    onClose: () => void;\n}",
+      "typeOnly": false
+    },
+    "Toaster": {
+      "signature": "declare function Toaster(): react_jsx_runtime.JSX.Element;",
+      "typeOnly": false
+    },
+    "FeatureFlagsProvider": {
+      "signature": "declare function FeatureFlagsProvider({ children }: {\n    children: React$1.ReactNode;\n}): react_jsx_runtime.JSX.Element;",
+      "typeOnly": false
+    }
+  },
+  "@lightbird/player": {
+    "LightBirdPlayerElement": {
+      "signature": "declare class LightBirdPlayerElement extends HTMLElementBase {\n    static readonly tagName = \"lightbird-player\";\n    static get observedAttributes(): string[];\n    constructor();\n    connectedCallback(): void;\n    disconnectedCallback(): void;\n    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void;\n    /** The media URL reflected by the `src` attribute. */\n    get src(): string;\n    set src(value: string);\n    get controls(): boolean;\n    set controls(value: boolean);\n    /**\n     * When set alongside `controls`, the browser's built-in `<video>` controls\n     * are used instead of LightBird's styled bar.\n     */\n    get nativeControls(): boolean;\n    set nativeControls(value: boolean);\n    get autoplay(): boolean;\n    set autoplay(value: boolean);\n    get muted(): boolean;\n    set muted(value: boolean);\n    get poster(): string;\n    set poster(value: string);\n    get subtitles(): SubtitleSource[];\n    set subtitles(value: SubtitleSource[]);\n    /** Current playback position in seconds. Assign a value to seek. */\n    get currentTime(): number;\n    set currentTime(value: number);\n    get duration(): number;\n    get paused(): boolean;\n    get ended(): boolean;\n    get volume(): number;\n    set volume(value: number);\n    get playbackRate(): number;\n    set playbackRate(value: number);\n    /** The underlying `<video>` element living inside the shadow root. */\n    get mediaElement(): HTMLVideoElement;\n    /** Start playback, returning the browser's playback promise. */\n    play(): Promise<void>;\n    /** Pause the underlying video element. */\n    pause(): void;\n}",
+      "typeOnly": false
+    },
+    "register": {
+      "signature": "declare function register(tagName?: string): void;",
+      "typeOnly": false
+    },
+    "SubtitleSource": {
+      "signature": "interface SubtitleSource {\n    /**\n     * URL of the subtitle file. `.vtt` files are used directly; `.srt` files\n     * are converted to VTT on the fly via `@lightbird/core`.\n     */\n    src: string;\n    /** Human-readable label shown in the native track menu. */\n    label?: string;\n    /** BCP-47 language tag, e.g. `\"en\"`, `\"es\"`. */\n    srclang?: string;\n    /** Marks this track as the default. */\n    default?: boolean;\n}",
+      "typeOnly": true
+    },
+    "LightBirdEventDetail": {
+      "signature": "interface LightBirdEventDetail {\n    currentTime: number;\n    duration: number;\n    paused: boolean;\n    volume: number;\n    muted: boolean;\n    playbackRate: number;\n    /** Present only on the `error` event. */\n    error?: string;\n}",
+      "typeOnly": true
+    },
+    "PlaylistItem": {
+      "signature": "interface PlaylistItem {\n    /** Video URL. `.m3u8` → HLS, `.mkv` → MKV (via core), otherwise native. */\n    src: string;\n    /** Human-readable title shown in the playlist menu. */\n    title?: string;\n    /** Poster image for this entry. */\n    poster?: string;\n}",
+      "typeOnly": true
+    }
+  }
+}
