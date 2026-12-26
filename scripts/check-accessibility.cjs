@@ -93,14 +93,14 @@ async function checkReactPlayer(browser, failures) {
 
   // One arrow press on a focused slider is one step, and it is not also a seek.
   await video.evaluate((el) => { el.volume = 0.5; });
-  const volume = page.getByRole('slider', { name: 'Volume' });
   await page.waitForFunction(() => document.querySelector('.lb-volume [role="slider"]').getAttribute('aria-valuetext') === '50%');
   await tabTo('Volume');
   await page.keyboard.press('ArrowRight');
   const [level, position] = await video.evaluate((el) => [el.volume, el.currentTime]);
   assert(Math.abs(level - 0.55) < 0.001, `one arrow press is one volume step, got ${level}`);
   assert.equal(position, 0, 'an arrow key on the volume slider does not seek');
-  assert.equal(await volume.getAttribute('aria-valuetext'), '55%');
+  // The slider's text follows the video on the next render, so wait for it.
+  await page.waitForFunction(() => document.querySelector('.lb-volume [role="slider"]').getAttribute('aria-valuetext') === '55%');
 
   // The seek slider moves in useful steps and reports its position as text.
   const duration = await video.evaluate((el) => el.duration);
