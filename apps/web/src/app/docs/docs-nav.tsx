@@ -20,10 +20,9 @@ const NAV_SECTIONS = [
   { id: "web-component", label: "Web Component" },
   { id: "bundle-size", label: "Bundle Size" },
   { id: "browser-support", label: "Browser Support" },
-  { id: "playground", label: "Playground", href: "/playground" },
 ] as const;
 
-const ALL_IDS = NAV_SECTIONS.filter((s) => !("href" in s)).flatMap((s) =>
+const ALL_IDS = NAV_SECTIONS.flatMap((s) =>
   "children" in s && s.children ? [s.id, ...s.children.map((c) => c.id)] : [s.id]
 );
 
@@ -57,17 +56,12 @@ function useScrollSpy(ids: string[]) {
 
 function Sidebar({ active }: { active: string }) {
   return (
-    <nav className="hidden lg:block fixed top-0 left-0 w-64 h-screen pt-8 pb-12 pl-8 pr-6 overflow-y-auto border-r border-white/[0.06]">
-      <a href="/" className="flex items-center gap-2 mb-10 group">
-        <span className="text-lg font-headline font-black tracking-widest text-[hsl(207,100%,60%)] group-hover:text-[hsl(207,100%,70%)] transition-colors">
-          LIGHTBIRD
-        </span>
-      </a>
+    <nav aria-label="On this page" className="sticky top-0 hidden h-dvh self-start overflow-y-auto border-r border-white/[0.06] pb-12 pl-8 pr-6 pt-8 lg:block">
       <ul className="space-y-1">
         {NAV_SECTIONS.map((s) => (
           <li key={s.id}>
             <a
-              href={"href" in s ? s.href : `#${s.id}`}
+              href={`#${s.id}`}
               className={`docs-nav-link block py-1.5 text-sm transition-colors ${
                 active === s.id
                   ? "docs-nav-link-active font-medium"
@@ -100,14 +94,6 @@ function Sidebar({ active }: { active: string }) {
 
       <div className="mt-10 pt-6 border-t border-white/[0.06] space-y-2">
         <a
-          href="https://github.com/punyamsingh/lightbird"
-          className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          GitHub
-        </a>
-        <a
           href="https://www.npmjs.com/package/lightbird"
           className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
           target="_blank"
@@ -124,18 +110,15 @@ function MobileNav({ active }: { active: string }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-white/[0.06]">
-      <div className="flex items-center justify-between px-4 h-14">
-        <a href="/" className="text-sm font-headline font-black tracking-widest text-[hsl(207,100%,60%)]">
-          LIGHTBIRD
-        </a>
+    <nav aria-label="On this page" className="sticky top-0 z-20 border-b border-white/[0.06] bg-background lg:hidden">
+      <div className="px-4">
         <button
-          onClick={() => setOpen(!open)}
-          className="p-2 text-muted-foreground hover:text-foreground"
-          aria-label="Toggle navigation"
+          onClick={() => setOpen((previous) => !previous)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
           aria-expanded={open}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          On this page
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             {open ? (
               <path d="M18 6L6 18M6 6l12 12" />
             ) : (
@@ -150,7 +133,7 @@ function MobileNav({ active }: { active: string }) {
             {NAV_SECTIONS.map((s) => (
               <li key={s.id}>
                 <a
-                  href={"href" in s ? s.href : `#${s.id}`}
+                  href={`#${s.id}`}
                   onClick={() => setOpen(false)}
                   className={`block py-1.5 text-sm ${
                     active === s.id ? "text-[hsl(207,100%,60%)] font-medium" : "text-muted-foreground"
@@ -163,7 +146,7 @@ function MobileNav({ active }: { active: string }) {
           </ul>
         </div>
       )}
-    </div>
+    </nav>
   );
 }
 

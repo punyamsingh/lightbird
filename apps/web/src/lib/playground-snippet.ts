@@ -7,7 +7,7 @@
  *
  * The two targets mirror the real package APIs exactly:
  *  - `@lightbird/player-react` exports a zero-config `<LightBirdPlayer />`
- *    (its own upload UI, controls, playlist — no props).
+ *    with its own upload UI, controls, and playlist.
  *  - `@lightbird/player` is the `<lightbird-player>` custom element, which
  *    accepts `src`, `controls`, `nativecontrols`, `autoplay`, `muted`,
  *    `poster`, and `subtitles` attributes.
@@ -86,8 +86,7 @@ function escapeAttr(value: string): string {
 }
 
 function generateReact(): GeneratedSnippet {
-  // The React drop-in is self-contained and takes no props — it ships its own
-  // upload UI, controls, subtitles, and playlist. The snippet reflects that.
+  // The React drop-in includes its own upload UI, controls, subtitles, and playlist.
   const code = `import { LightBirdPlayer, Toaster } from "${REACT_PACKAGE}";
 import "${REACT_PACKAGE}/styles.css";
 

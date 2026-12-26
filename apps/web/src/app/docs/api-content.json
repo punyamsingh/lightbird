@@ -459,7 +459,7 @@
   },
   "@lightbird/player-react": {
     "LightBirdPlayer": [
-      "Render the complete React player with its built-in controls and playlist.",
+      "Render the complete React player with its built-in controls and playlist. Pass emptyStateIcon to customize the decorative illustration shown before a video is loaded.",
       "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer />"
     ],
     "PlayerControls": [

@@ -260,7 +260,7 @@ export default function DocsPage() {
     <>
       <DocsNav />
 
-      <main className="lg:ml-64 px-6 sm:px-10 lg:px-16 py-16 pt-20 lg:pt-16 max-w-4xl">
+      <main className="max-w-4xl px-6 py-16 sm:px-10 lg:px-16">
         {/* ---- Hero ---- */}
         <section id="overview" className="relative mb-24 scroll-mt-24">
           <div className="docs-hero-glow" />
