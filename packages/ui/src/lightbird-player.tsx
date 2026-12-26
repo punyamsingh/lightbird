@@ -190,6 +190,8 @@ const LightBirdPlayer = () => {
       announce(`Volume ${Math.round(next * 100)}%`);
     };
     return {
+    // The Play button uses this too. VoiceOver does not read a focused
+    // button's new name, so without the announcement pressing it is silent.
     'play-pause': () => {
       const el = videoRef.current;
       if (!el) return;
@@ -1005,7 +1007,7 @@ const LightBirdPlayer = () => {
             currentQualityLevel={currentQualityLevel}
             onSetQualityLevel={setQualityLevel}
             tracksLoading={tracksLoading}
-            onPlayPause={playback.togglePlay}
+            onPlayPause={shortcutHandlers['play-pause']}
             onSeek={playback.seek}
             onSeekHover={(t) => (t === null ? seekPreview.clearPreview() : seekPreview.requestPreview(t))}
             seekPreviewThumbnail={seekPreview.thumbnail}

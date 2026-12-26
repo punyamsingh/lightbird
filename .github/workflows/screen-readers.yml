@@ -1,0 +1,110 @@
+name: Screen readers and captions
+
+# Runs the players under NVDA and VoiceOver, and checks captions in Firefox and
+# WebKit. It is separate from the Test workflow and only starts for changes
+# that can alter what a screen reader says or how captions show.
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'packages/ui/src/**'
+      - 'packages/web-component/src/**'
+      - 'packages/lightbird/src/react/**'
+      - 'packages/lightbird/src/subtitles/**'
+      - 'tests/accessibility/**'
+      - '.github/workflows/screen-readers.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: screen-readers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Captions run in the browser each job installs anyway.
+          - name: NVDA and captions in Firefox
+            os: windows-2025
+            browsers: firefox
+          - name: VoiceOver in WebKit and Chrome, captions in WebKit
+            os: macos-15
+            browsers: webkit chromium
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            tests/accessibility/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+
+      - name: Build web application
+        run: pnpm --filter web build
+
+      - name: Install the check tools
+        working-directory: tests/accessibility
+        run: pnpm install --ignore-workspace --frozen-lockfile
+
+      - name: Install browsers
+        id: browsers
+        working-directory: tests/accessibility
+        run: pnpm exec playwright install ${{ matrix.browsers }}
+
+      - name: Caption checks
+        working-directory: tests/accessibility
+        run: pnpm exec playwright test --config captions.config.ts --project=${{ runner.os == 'Windows' && 'firefox' || 'webkit' }}
+
+      # The player's last controls sit in the corner of the screen, where the
+      # VoiceOver pointer would open Quick Note.
+      - name: Turn off macOS hot corners
+        if: runner.os == 'macOS'
+        run: |
+          for corner in tl tr bl br; do
+            defaults write com.apple.dock "wvous-$corner-corner" -int 1
+            defaults write com.apple.dock "wvous-$corner-modifier" -int 0
+          done
+          killall Dock
+
+      - name: Set up the screen reader
+        id: screen-reader
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        working-directory: tests/accessibility
+        run: |
+          npx --yes @guidepup/setup@0.30.0 setup --ci
+          npx --yes @guidepup/setup@0.30.0 install
+
+      - name: Screen reader checks
+        if: ${{ !cancelled() && steps.screen-reader.outcome == 'success' }}
+        working-directory: tests/accessibility
+        run: pnpm exec playwright test --config screen-reader.config.ts
+
+      - name: Keep traces from failed checks
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: accessibility-results-${{ runner.os }}
+          path: tests/accessibility/test-results
+          if-no-files-found: ignore
+          retention-days: 7

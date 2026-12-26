@@ -35,16 +35,25 @@ Component. Decisions that later work must keep:
   and Page Down.
 - `LightBirdPlayer` announces keyboard shortcuts through a polite
   `role="status"` region (`hooks/use-announcer.ts`). Add an `announce()` call
-  to any new shortcut. Buttons and sliders announce themselves and do not use
-  the region.
+  to any new shortcut. Sliders announce themselves and do not use the region.
 - Loop and the A-B loop are buttons in the Settings popover as well as
   shortcuts.
 - Every control icon carries `aria-hidden="true"`. A unit test enforces it.
 - `scripts/check-accessibility.cjs` runs axe-core and keyboard checks in CI on
   `/docs`, `/playground`, and `/` with a video loaded.
+- `tests/accessibility` is a standalone Playwright project, outside the pnpm
+  workspace, with its own lockfile. The `Screen readers and captions` workflow
+  runs it on Windows and macOS runners for pull requests that touch the player
+  sources. It checks captions in Firefox and WebKit, and reads speech back from
+  NVDA and VoiceOver through Guidepup (issue #95). Keep it out of the workspace
+  and out of the Test workflow.
+- The Play button announces through the status region, because VoiceOver does
+  not read a focused button's new name.
+- WebKit cannot play the WebM sample. `responsive.mp4` is the same clip for it.
 
-Still open: a manual VoiceOver and NVDA pass, and caption checks in Firefox and
-Safari. ASS/SSA canvas rendering is documented as visual only.
+Still open: checks in Safari itself, and the announcements the sample video
+cannot exercise (chapters, fullscreen, quality, audio tracks). ASS/SSA canvas
+rendering is documented as visual only.
 
 ---
 

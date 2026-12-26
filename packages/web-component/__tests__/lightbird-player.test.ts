@@ -605,6 +605,15 @@ describe('core-routed sources', () => {
 });
 
 describe('control bar — accessibility', () => {
+  it('keeps the check mark on a selected menu item out of its name', () => {
+    const el = mount({ controls: '' });
+    const css = Array.from(el.shadowRoot!.querySelectorAll('style'))
+      .map((style) => style.textContent)
+      .join('\n');
+    // Generated content is read as part of the name unless it has empty alt text.
+    expect(css).toMatch(/\.lb-checked::before\s*\{[^}]*content:\s*"✓"\s*\/\s*""/);
+  });
+
   it('speaks the volume as a percentage and follows the media element', () => {
     const el = mount({ controls: '' });
     const volume = el.shadowRoot!.querySelector('.lb-volume') as HTMLInputElement;
