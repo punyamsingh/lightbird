@@ -236,3 +236,64 @@ describe('SeekBar — smooth progress (with videoRef)', () => {
     expect(Number(slider.getAttribute('aria-valuenow'))).toBe(10);
   });
 });
+
+describe('SeekBar — keyboard seeking', () => {
+  function renderAt(progress: number, onSeek: jest.Mock, duration = 300) {
+    render(wrap(
+      <SeekBar progress={progress} duration={duration} isPlaying={false} onSeek={onSeek} />,
+    ));
+    return screen.getByRole('slider', { name: 'Seek' });
+  }
+
+  it.each([
+    ['ArrowRight', {}, 105],
+    ['ArrowLeft', {}, 95],
+    ['ArrowUp', {}, 105],
+    ['ArrowDown', {}, 95],
+    ['ArrowRight', { shiftKey: true }, 130],
+    ['ArrowLeft', { shiftKey: true }, 70],
+    ['PageUp', {}, 160],
+    ['PageDown', {}, 40],
+    ['Home', {}, 0],
+    ['End', {}, 300],
+  ])('%s %j seeks to %d seconds', (key, modifiers, expected) => {
+    const onSeek = jest.fn();
+    const slider = renderAt(100, onSeek);
+    fireEvent.keyDown(slider, { key, ...modifiers });
+    expect(onSeek).toHaveBeenCalledTimes(1);
+    expect(onSeek).toHaveBeenCalledWith(expected);
+  });
+
+  it('clamps to the start and end of the video', () => {
+    const onSeek = jest.fn();
+    const slider = renderAt(2, onSeek, 4);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(onSeek).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(onSeek).toHaveBeenLastCalledWith(4);
+  });
+
+  it('marks the key as handled so the document seek shortcut does not run too', () => {
+    const slider = renderAt(100, jest.fn());
+    // fireEvent returns false when a handler called preventDefault().
+    expect(fireEvent.keyDown(slider, { key: 'ArrowRight' })).toBe(false);
+  });
+
+  it('leaves other keys alone', () => {
+    const onSeek = jest.fn();
+    const slider = renderAt(100, onSeek);
+    expect(fireEvent.keyDown(slider, { key: 'm' })).toBe(true);
+    expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it('seeks from the live video position when a videoRef is supplied', () => {
+    installRafShim();
+    const onSeek = jest.fn();
+    const videoRef = { current: makeVideo(50) };
+    render(wrap(
+      <SeekBar progress={0} duration={300} isPlaying={false} onSeek={onSeek} videoRef={videoRef} />,
+    ));
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Seek' }), { key: 'ArrowRight' });
+    expect(onSeek).toHaveBeenCalledWith(55);
+  });
+});

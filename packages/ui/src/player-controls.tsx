@@ -10,7 +10,8 @@ import { SeekBar } from "./seek-bar";
 import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipBack, SkipForward,
   Settings2, Subtitles, Camera, AudioLines, Plus, X,
-  Info, Keyboard, List, PictureInPicture2, Loader2, Gauge, MoreHorizontal, ListVideo
+  Info, Keyboard, List, PictureInPicture2, Loader2, Gauge, MoreHorizontal, ListVideo,
+  Repeat, ArrowLeftRight
 } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "./primitives/radio-group";
 import { SubtitleSearchPanel, type SubtitleSearchPanelProps } from "./subtitle-search-panel";
@@ -84,6 +85,13 @@ const formatTime = (time: number) => {
   const timeString = date.toISOString().substr(11, 8);
   return timeString.startsWith("00:") ? timeString.substr(3) : timeString;
 };
+
+/** Slider positions as a screen reader should speak them. */
+const percent = (value: number) => `${Math.round(value)}%`;
+
+const settingsRow = "flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left";
+// The primary blue is too dark to read as text on the popover (3.67:1).
+const activeRow = "text-accent hover:text-accent-foreground";
 
 const formatBitrate = (bitsPerSecond: number) => {
   const mbps = bitsPerSecond / 1_000_000;
@@ -228,7 +236,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                       <Subtitles aria-hidden="true" />
                       {tracksLoading
                         ? <Loader2 aria-hidden="true" className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />
-                        : activeSubtitle !== '-1' && <span className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
+                        : activeSubtitle !== '-1' && <span aria-hidden="true" className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
                     </Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
@@ -312,27 +320,39 @@ export const PlayerControls = React.memo(function PlayerControls({
                     <button
                       onClick={onTogglePiP}
                       aria-label={isPiP ? "Exit picture-in-picture" : "Enter picture-in-picture"}
-                      className={cn(
-                        "flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left",
-                        isPiP && "text-primary",
-                      )}
+                      className={cn(settingsRow, isPiP && activeRow)}
                     >
                       <PictureInPicture2 aria-hidden="true" className="h-4 w-4" />
                       Picture-in-Picture
                     </button>
                   )}
-                  <button onClick={onScreenshot} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
+                  <button onClick={onLoopToggle} aria-pressed={loop} className={cn(settingsRow, loop && activeRow)}>
+                    <Repeat aria-hidden="true" className="h-4 w-4" />
+                    Loop
+                    <span aria-hidden="true" className="ml-auto text-xs text-muted-foreground">{loop ? "On" : "Off"}</span>
+                  </button>
+                  {onABLoopCycle && (
+                    <button onClick={onABLoopCycle} className={cn(settingsRow, abLoop.isLooping && activeRow)}>
+                      <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
+                      {abLoop.pointA === null
+                        ? "A-B loop: set start"
+                        : abLoop.pointB === null
+                          ? `A-B loop: set end (starts at ${formatTime(abLoop.pointA)})`
+                          : `A-B loop: clear (${formatTime(abLoop.pointA)} to ${formatTime(abLoop.pointB)})`}
+                    </button>
+                  )}
+                  <button onClick={onScreenshot} className={settingsRow}>
                     <Camera aria-hidden="true" className="h-4 w-4" />
                     Screenshot
                   </button>
                   {onShowInfo && (
-                    <button onClick={onShowInfo} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
+                    <button onClick={onShowInfo} className={settingsRow}>
                       <Info aria-hidden="true" className="h-4 w-4" />
                       Video information
                     </button>
                   )}
                   {onOpenShortcuts && (
-                    <button onClick={onOpenShortcuts} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
+                    <button onClick={onOpenShortcuts} className={settingsRow}>
                       <Keyboard aria-hidden="true" className="h-4 w-4" />
                       Keyboard shortcuts
                     </button>
@@ -344,23 +364,23 @@ export const PlayerControls = React.memo(function PlayerControls({
                   <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Display</Label>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Brightness: {filters.brightness}%</Label>
-                    <Slider aria-label="Brightness" value={[filters.brightness]} max={200} onValueChange={([val]) => onFiltersChange({...filters, brightness: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
+                    <Slider aria-label="Brightness" aria-valuetext={percent(filters.brightness)} value={[filters.brightness]} max={200} onValueChange={([val]) => onFiltersChange({...filters, brightness: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Contrast: {filters.contrast}%</Label>
-                    <Slider aria-label="Contrast" value={[filters.contrast]} max={200} onValueChange={([val]) => onFiltersChange({...filters, contrast: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
+                    <Slider aria-label="Contrast" aria-valuetext={percent(filters.contrast)} value={[filters.contrast]} max={200} onValueChange={([val]) => onFiltersChange({...filters, contrast: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Saturation: {filters.saturate}%</Label>
-                    <Slider aria-label="Saturation" value={[filters.saturate]} max={200} onValueChange={([val]) => onFiltersChange({...filters, saturate: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
+                    <Slider aria-label="Saturation" aria-valuetext={percent(filters.saturate)} value={[filters.saturate]} max={200} onValueChange={([val]) => onFiltersChange({...filters, saturate: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Hue: {filters.hue}°</Label>
-                    <Slider aria-label="Hue" value={[filters.hue]} max={360} onValueChange={([val]) => onFiltersChange({...filters, hue: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
+                    <Slider aria-label="Hue" aria-valuetext={`${filters.hue} degrees`} value={[filters.hue]} max={360} onValueChange={([val]) => onFiltersChange({...filters, hue: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Zoom: {Math.round(zoom * 100)}%</Label>
-                    <Slider aria-label="Zoom" value={[zoom]} min={1} max={3} step={0.1} onValueChange={([val]) => onZoomChange(val)} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
+                    <Slider aria-label="Zoom" aria-valuetext={percent(zoom * 100)} value={[zoom]} min={1} max={3} step={0.1} onValueChange={([val]) => onZoomChange(val)} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
                   </div>
                 </div>
               </PopoverContent>
@@ -373,7 +393,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
                       <Button variant="ghost" size="icon" aria-label="Chapters">
-                        <List className="h-4 w-4" />
+                        <List aria-hidden="true" className="h-4 w-4" />
                       </Button>
                     </PopoverTrigger>
                   </TooltipTrigger>
@@ -384,6 +404,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                     {chapters.map((chapter) => (
                       <button
                         key={chapter.index}
+                        aria-current={currentChapter?.index === chapter.index ? "true" : undefined}
                         className={cn(
                           "flex items-center justify-between px-4 py-2 text-sm hover:bg-accent transition-colors text-left",
                           currentChapter?.index === chapter.index && "bg-accent font-medium",
@@ -447,7 +468,7 @@ export const PlayerControls = React.memo(function PlayerControls({
           <div className="flex min-w-0 items-center">
             <Tooltip>
               <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Previous video" onClick={onPrevious}><SkipBack aria-hidden="true" /></Button></TooltipTrigger>
-              <TooltipContent><p>Previous (N)</p></TooltipContent>
+              <TooltipContent><p>Previous (P)</p></TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isPlaying ? "Pause" : "Play"} onClick={onPlayPause}>{isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button></TooltipTrigger>
@@ -455,12 +476,12 @@ export const PlayerControls = React.memo(function PlayerControls({
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Next video" onClick={onNext}><SkipForward aria-hidden="true" /></Button></TooltipTrigger>
-              <TooltipContent><p>Next (P)</p></TooltipContent>
+              <TooltipContent><p>Next (N)</p></TooltipContent>
             </Tooltip>
             <div className="lb-volume flex items-center gap-2 ml-1">
               <Tooltip>
                 <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</Button></TooltipTrigger>
-                <TooltipContent><p>Mute (M)</p></TooltipContent>
+                <TooltipContent><p>{isMuted ? "Unmute" : "Mute"} (M)</p></TooltipContent>
               </Tooltip>
               <Slider
                 value={[isMuted ? 0 : volume]}
@@ -468,6 +489,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                 step={0.05}
                 onValueChange={([val]) => onVolumeChange(val)}
                 aria-label="Volume"
+                aria-valuetext={percent((isMuted ? 0 : volume) * 100)}
                 className="lb-volume-slider w-24"
                 trackClassName="h-[3px]"
                 thumbClassName="h-3 w-3 border"
@@ -498,7 +520,7 @@ export const PlayerControls = React.memo(function PlayerControls({
 
             <Tooltip>
               <TooltipTrigger asChild><Button variant="ghost" size="icon" disabled={!fullscreenSupported} aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"} onClick={onFullScreenToggle}>{isFullScreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}</Button></TooltipTrigger>
-              <TooltipContent><p>Fullscreen (F)</p></TooltipContent>
+              <TooltipContent><p>{isFullScreen ? "Exit fullscreen" : "Fullscreen"} (F)</p></TooltipContent>
             </Tooltip>
           </div>
         </div>

@@ -78,11 +78,25 @@ with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 
 ## Accessibility
 
-The React player provides named controls, keyboard shortcuts, visible keyboard
-focus, and labeled settings dialogs. The seek slider reports the elapsed and
-total playback time. Chromium CI checks the React playground for accessibility.
-Manual screen-reader and browser caption validation are tracked in
-[issue #76](https://github.com/punyamsingh/lightbird/issues/76).
+The React player is tested for the following:
+
+- Every control has an accessible name, a role, and its state. Icons are hidden
+  from assistive technology.
+- Every control is a Tab stop in reading order with a visible focus ring.
+  Popovers trap focus and return it to their trigger.
+- Space and Enter activate the control that has keyboard focus. The playback
+  shortcuts work everywhere else.
+- Sliders report readable values, such as `55%` for volume and
+  `01:05 of 10:00` for the seek position.
+- A polite status region announces what each keyboard shortcut did.
+- WebVTT and SRT captions render as text in the page.
+
+Unit tests cover these, and CI runs axe-core and keyboard checks in Chromium
+against the player with a video loaded.
+
+Not yet verified: a manual pass with VoiceOver and NVDA, and caption rendering
+in Firefox and Safari. See the
+[accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

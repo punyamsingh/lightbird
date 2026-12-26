@@ -603,3 +603,87 @@ describe('core-routed sources', () => {
     expect(errors[0].detail.error).toContain('404');
   });
 });
+
+describe('control bar — accessibility', () => {
+  it('speaks the volume as a percentage and follows the media element', () => {
+    const el = mount({ controls: '' });
+    const volume = el.shadowRoot!.querySelector('.lb-volume') as HTMLInputElement;
+    expect(volume.getAttribute('aria-valuetext')).toBe('100%');
+    el.mediaElement.volume = 0.35;
+    el.mediaElement.dispatchEvent(new Event('volumechange'));
+    expect(volume.getAttribute('aria-valuetext')).toBe('35%');
+    el.mediaElement.muted = true;
+    el.mediaElement.dispatchEvent(new Event('volumechange'));
+    expect(volume.getAttribute('aria-valuetext')).toBe('0%');
+  });
+
+  it('speaks display filter values with their units', () => {
+    const el = mount({ controls: '' });
+    (el.shadowRoot!.querySelector('.lb-settings') as HTMLButtonElement).click();
+    const brightness = el.shadowRoot!.querySelector(
+      '.lb-settings-menu input[aria-label="Brightness"]',
+    ) as HTMLInputElement;
+    const hue = el.shadowRoot!.querySelector(
+      '.lb-settings-menu input[aria-label="Hue"]',
+    ) as HTMLInputElement;
+    expect(brightness.getAttribute('aria-valuetext')).toBe('100%');
+    expect(hue.getAttribute('aria-valuetext')).toBe('0 degrees');
+    hue.value = '90';
+    hue.dispatchEvent(new Event('input'));
+    expect(hue.getAttribute('aria-valuetext')).toBe('90 degrees');
+    (el.shadowRoot!.querySelector('.lb-settings-menu .lb-reset') as HTMLButtonElement).click();
+    expect(hue.getAttribute('aria-valuetext')).toBe('0 degrees');
+  });
+
+  it('exposes picture-in-picture as a pressed toggle', () => {
+    Object.defineProperty(document, 'pictureInPictureEnabled', { value: true, configurable: true });
+    (HTMLVideoElement.prototype as unknown as { requestPictureInPicture: unknown })
+      .requestPictureInPicture = jest.fn().mockResolvedValue(undefined);
+
+    try {
+      const exitPip = jest.fn().mockResolvedValue(undefined);
+      (document as unknown as { exitPictureInPicture: unknown }).exitPictureInPicture = exitPip;
+      const el = mount({ controls: '' });
+      const pip = el.shadowRoot!.querySelector('.lb-pip') as HTMLButtonElement;
+      expect(pip.getAttribute('aria-pressed')).toBe('false');
+      // As in a browser: the document reports the host, never the inner video.
+      Object.defineProperty(document, 'pictureInPictureElement', { value: el, configurable: true });
+      el.mediaElement.dispatchEvent(new Event('enterpictureinpicture'));
+      expect(pip.getAttribute('aria-pressed')).toBe('true');
+      expect(pip.classList.contains('lb-active')).toBe(true);
+      pip.click();
+      expect(exitPip).toHaveBeenCalledTimes(1);
+      el.mediaElement.dispatchEvent(new Event('leavepictureinpicture'));
+      expect(pip.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      delete (document as unknown as { exitPictureInPicture?: unknown }).exitPictureInPicture;
+      delete (HTMLVideoElement.prototype as unknown as { requestPictureInPicture?: unknown })
+        .requestPictureInPicture;
+      Object.defineProperty(document, 'pictureInPictureElement', { value: null, configurable: true });
+      Object.defineProperty(document, 'pictureInPictureEnabled', { value: false, configurable: true });
+    }
+  });
+
+  it('keeps focus on the play button when playback starts', () => {
+    const el = mount({ controls: '' });
+    const play = el.shadowRoot!.querySelector('.lb-play') as HTMLButtonElement;
+    play.focus();
+    Object.defineProperty(el.mediaElement, 'paused', { value: false, configurable: true });
+    el.mediaElement.dispatchEvent(new Event('play'));
+    expect(play.getAttribute('aria-label')).toBe('Pause');
+    expect(el.shadowRoot!.activeElement).toBe(play);
+  });
+
+  it('gives every control button an accessible name and hides its icon', () => {
+    const el = mount({
+      controls: '',
+      sources: JSON.stringify([{ src: 'a.mp4', title: 'A' }, { src: 'b.mp4', title: 'B' }]),
+    });
+    const buttons = el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.lb-row .lb-btn');
+    expect(buttons.length).toBeGreaterThan(5);
+    for (const button of buttons) {
+      expect(button.getAttribute('aria-label')).toBeTruthy();
+      expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+});
