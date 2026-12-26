@@ -30,7 +30,12 @@ export function CodeBlock({
 }) {
   return (
     <div className={`docs-code-block relative group ${className}`}>
-      <pre className="bg-[hsl(0,0%,6%)] border border-white/[0.06] rounded-xl p-5 overflow-x-auto text-sm leading-relaxed font-code">
+      <pre
+        role="group"
+        aria-label="Code example"
+        tabIndex={0}
+        className="bg-[hsl(0,0%,6%)] border border-white/[0.06] rounded-xl p-5 overflow-x-auto text-sm leading-relaxed font-code focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+      >
         <code>{children}</code>
       </pre>
       <CopyButton text={children} />

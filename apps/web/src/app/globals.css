@@ -127,7 +127,7 @@
 
 .docs-hero-glow {
   position: absolute;
-  inset: -50%;
+  inset: -50% 0;
   background: radial-gradient(
     ellipse at center,
     hsl(207 100% 50% / 0.12) 0%,

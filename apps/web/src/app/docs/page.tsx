@@ -149,7 +149,7 @@ const ALL_FEATURES = [
 
 function FeatureTable() {
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+    <div role="group" aria-label="Player features" tabIndex={0} className="overflow-x-auto rounded-xl border border-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">
@@ -225,7 +225,7 @@ const BUNDLE_SIZES = [
 
 function BundleSizeTable() {
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+    <div role="group" aria-label="Package bundle sizes" tabIndex={0} className="overflow-x-auto rounded-xl border border-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">

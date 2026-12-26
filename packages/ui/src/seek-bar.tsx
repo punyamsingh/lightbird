@@ -19,7 +19,7 @@ interface SeekBarProps {
 }
 
 const formatTime = (time: number) => {
-  if (isNaN(time)) return "00:00";
+  if (!Number.isFinite(time)) return "00:00";
   const date = new Date(0);
   date.setSeconds(time);
   const timeString = date.toISOString().substr(11, 8);
@@ -100,6 +100,7 @@ export const SeekBar = React.memo(function SeekBar({
       )}
       <Slider
         aria-label="Seek"
+        aria-valuetext={`${formatTime(displayProgress)} of ${formatTime(duration)}`}
         value={[displayProgress]}
         max={duration || 0}
         step={0.05}
@@ -118,7 +119,7 @@ export const SeekBar = React.memo(function SeekBar({
           active && "shadow-[0_0_6px_hsl(var(--primary)/0.6)]"
         )}
         thumbClassName={cn(
-          "h-3 w-3 border transition-[transform,opacity] duration-150",
+          "h-3 w-3 border transition-[transform,opacity] duration-150 focus-visible:scale-100 focus-visible:opacity-100",
           active ? "scale-100 opacity-100" : "scale-0 opacity-0",
           isScrubbing && "scale-125"
         )}

@@ -92,15 +92,27 @@ async function upload(page, count = 1) {
       const more = page.getByRole('button', { name: 'More controls', exact: true });
       if (await more.isVisible()) {
         await more.click();
-        await bounded(page.getByRole('button', { name: 'Playback speed', exact: true }), page);
-        await page.getByRole('button', { name: 'Playback speed', exact: true }).click();
-        await bounded(page.getByRole('radiogroup').locator('..'), page);
+        const speed = page.getByRole('button', { name: 'Playback speed', exact: true });
+        await bounded(speed, page);
+        await speed.click();
+        const speedDialog = page.getByRole('dialog', { name: 'Playback speed' });
+        await bounded(speedDialog, page);
+        await poll(() => speedDialog.evaluate(el => el.contains(document.activeElement)), 'focus did not enter Playback speed');
+        await page.keyboard.press('Shift+Tab');
+        assert(await speedDialog.evaluate(el => el.contains(document.activeElement)), 'focus escaped Playback speed');
         await page.getByText('4x', { exact: true }).scrollIntoViewIfNeeded();
         await bounded(page.getByText('4x', { exact: true }), page);
         await page.getByText('1.5x', { exact: true }).click();
         assert.equal(await page.locator('video').evaluate(el => el.playbackRate), 1.5);
         await page.keyboard.press('Escape');
+        await poll(() => speed.evaluate(el => el === document.activeElement), 'focus not restored to Playback speed');
+        // Restoring focus exposes the trigger's tooltip, which has its own Escape behavior.
+        const speedHint = page.getByRole('tooltip', { name: 'Playback speed' });
+        await speedHint.waitFor();
         await page.keyboard.press('Escape');
+        await speedHint.waitFor({ state: 'hidden' });
+        await page.keyboard.press('Escape');
+        await poll(() => more.evaluate(el => el === document.activeElement), 'focus not restored to More controls');
       }
       if (width < 1024) {
         // Pausing must not open a mobile playlist sheet.

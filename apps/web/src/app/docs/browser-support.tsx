@@ -103,7 +103,12 @@ export function BrowserSupport() {
         optional multithreaded core such as <code>@ffmpeg/core-mt</code>.
       </p>
       <p>The hosted app serves these response headers on all routes.</p>
-      <pre className="overflow-x-auto rounded-xl border border-white/[0.06] p-4 text-foreground">
+      <pre
+        role="group"
+        aria-label="Cross-origin response headers"
+        tabIndex={0}
+        className="overflow-x-auto rounded-xl border border-white/[0.06] p-4 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+      >
         <code>{"Cross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp"}</code>
       </pre>
       <p>
