@@ -8,7 +8,8 @@
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
     "test:responsive": "node scripts/check-responsive-ui.cjs",
-    "test:seo": "node scripts/check-seo.cjs"
+    "test:seo": "node scripts/check-seo.cjs",
+    "test:accessibility": "node scripts/check-accessibility.cjs"
   },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "^13.0.1",
@@ -17,6 +18,7 @@
     "@semantic-release/github": "^12.0.8",
     "@semantic-release/release-notes-generator": "^14.1.1",
     "@testing-library/jest-dom": "^6.9.1",
+    "axe-core": "4.12.0",
     "conventional-changelog-conventionalcommits": "9.3.0",
     "playwright": "1.62.1",
     "semantic-release": "^25.0.3",
