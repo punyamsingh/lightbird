@@ -24,14 +24,14 @@ export function SiteHeader() {
       <Link
         href={pages.home.path}
         aria-label="LightBird home"
-        className="inline-flex items-center gap-1.5 font-headline text-base font-black tracking-widest text-accent sm:text-xl"
+        className="inline-flex min-w-0 items-center gap-1.5 font-headline text-base font-black tracking-widest text-accent sm:text-xl"
       >
         <Image src="/lightbird-logo.png" alt="" width={40} height={40} unoptimized className="size-[2em] shrink-0" />
-        LIGHTBIRD
+        <span className="truncate">LIGHTBIRD</span>
       </Link>
       <nav
         aria-label="Main navigation"
-        className="hidden items-center gap-5 text-sm text-muted-foreground sm:flex [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-foreground [&_a[aria-current=page]]:text-foreground"
+        className="hidden shrink-0 items-center gap-5 text-sm text-muted-foreground [@container_site-header_(min-width:37rem)]:flex [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-foreground [&_a[aria-current=page]]:text-foreground"
       >
         {pageLinks}
         <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
@@ -40,13 +40,13 @@ export function SiteHeader() {
           </svg>
         </a>
       </nav>
-      <details key={pathname} className="relative sm:hidden">
+      <details key={pathname} className="relative shrink-0 [@container_site-header_(min-width:37rem)]:hidden">
         <summary className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border border-border px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           Menu
         </summary>
         <nav
           aria-label="Mobile navigation"
-          className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-border bg-card p-2 shadow-xl [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded [&_a]:px-3 [&_a:hover]:bg-muted [&_a[aria-current=page]]:bg-muted"
+          className="absolute right-0 top-full mt-2 w-48 max-w-[calc(100vw-var(--site-header-padding-left)-var(--site-header-padding-right))] rounded-lg border border-border bg-card p-2 shadow-xl [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded [&_a]:px-3 [&_a:hover]:bg-muted [&_a[aria-current=page]]:bg-muted"
         >
           {pageLinks}
           <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
