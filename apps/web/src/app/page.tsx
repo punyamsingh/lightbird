@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { HomeIntroduction } from "@/components/home-introduction";
 import { LightBirdPlayer, PlayerErrorBoundary } from "@lightbird/player-react";
@@ -7,7 +8,15 @@ export default function Home() {
     <main className="bg-background text-foreground">
       <section aria-label="Online video player" className="flex h-[100dvh] flex-col overflow-hidden">
       <header style={{ paddingTop: "max(.375rem, env(safe-area-inset-top))", paddingLeft: "max(.75rem, env(safe-area-inset-left))", paddingRight: "max(.75rem, env(safe-area-inset-right))" }} className="relative z-30 px-3 sm:px-6 py-1.5 sm:py-3 border-b border-border flex items-center justify-between shrink-0">
-        <Link href="/" aria-label="LightBird home" className="text-base sm:text-xl font-headline font-black tracking-widest" style={{color: 'hsl(var(--accent))'}}>LIGHTBIRD</Link>
+        <Link
+          href="/"
+          aria-label="LightBird home"
+          className="inline-flex items-center gap-1.5 text-base sm:text-xl font-headline font-black tracking-widest"
+          style={{ color: "hsl(var(--accent))" }}
+        >
+          <Image src="/lightbird-logo.png" alt="" width={20} height={20} unoptimized className="size-[1em] shrink-0" />
+          LIGHTBIRD
+        </Link>
         <nav aria-label="Main navigation" className="hidden sm:flex items-center gap-5 [&_a]:min-h-11 [&_a]:inline-flex [&_a]:items-center">
           <Link
             href="/playground"
@@ -42,7 +51,7 @@ export default function Home() {
           </nav>
         </details>
       </header>
-      <div className="flex-1 min-h-0 min-w-0 flex overflow-hidden">
+      <div className="lb-site-player flex-1 min-h-0 min-w-0 flex overflow-hidden">
         <PlayerErrorBoundary>
           <LightBirdPlayer />
         </PlayerErrorBoundary>

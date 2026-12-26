@@ -89,6 +89,15 @@
   }
 }
 
+.lb-site-player .lb-empty-illustration {
+  background: center / contain no-repeat url("/lightbird-logo.png");
+  box-shadow: none;
+}
+
+.lb-site-player .lb-empty-illustration > svg {
+  display: none;
+}
+
 /* Docs page animations */
 @keyframes docs-fade-in {
   from {
