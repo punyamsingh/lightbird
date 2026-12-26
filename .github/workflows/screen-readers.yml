@@ -31,12 +31,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: NVDA in Firefox
+          # Captions run in the browser each job installs anyway.
+          - name: NVDA and captions in Firefox
             os: windows-2025
             browsers: firefox
-          - name: VoiceOver in WebKit and Chrome, captions in Firefox and WebKit
+          - name: VoiceOver in WebKit and Chrome, captions in WebKit
             os: macos-15
-            browsers: webkit chromium firefox
+            browsers: webkit chromium
     defaults:
       run:
         shell: bash
@@ -71,10 +72,20 @@ jobs:
         working-directory: tests/accessibility
         run: pnpm exec playwright install ${{ matrix.browsers }}
 
-      - name: Caption checks in Firefox and WebKit
-        if: runner.os == 'macOS'
+      - name: Caption checks
         working-directory: tests/accessibility
-        run: pnpm exec playwright test --config captions.config.ts --project=firefox --project=webkit
+        run: pnpm exec playwright test --config captions.config.ts --project=${{ runner.os == 'Windows' && 'firefox' || 'webkit' }}
+
+      # The player's last controls sit in the corner of the screen, where the
+      # VoiceOver pointer would open Quick Note.
+      - name: Turn off macOS hot corners
+        if: runner.os == 'macOS'
+        run: |
+          for corner in tl tr bl br; do
+            defaults write com.apple.dock "wvous-$corner-corner" -int 1
+            defaults write com.apple.dock "wvous-$corner-modifier" -int 0
+          done
+          killall Dock
 
       - name: Set up the screen reader
         id: screen-reader

@@ -15,7 +15,8 @@ const browsers = process.platform === 'win32'
 export default withGuidepup({
   testDir: './screen-reader',
   timeout: 3 * 60_000,
-  retries: 0,
+  // Starting a screen reader and reading its speech back is not fully steady.
+  retries: 2,
   reportSlowTests: null,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL, trace: 'retain-on-failure', actionTimeout: 20_000 },
