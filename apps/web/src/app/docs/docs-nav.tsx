@@ -12,6 +12,7 @@ const NAV_SECTIONS = [
     label: "API Reference",
     children: [
       { id: "api-core", label: "Core" },
+      { id: "api-search", label: "Subtitle Search" },
       { id: "api-hooks", label: "React Hooks" },
       { id: "api-ui", label: "UI Components" },
     ],
@@ -19,9 +20,10 @@ const NAV_SECTIONS = [
   { id: "web-component", label: "Web Component" },
   { id: "bundle-size", label: "Bundle Size" },
   { id: "browser-support", label: "Browser Support" },
+  { id: "playground", label: "Playground", href: "/playground" },
 ] as const;
 
-const ALL_IDS = NAV_SECTIONS.flatMap((s) =>
+const ALL_IDS = NAV_SECTIONS.filter((s) => !("href" in s)).flatMap((s) =>
   "children" in s && s.children ? [s.id, ...s.children.map((c) => c.id)] : [s.id]
 );
 
@@ -65,7 +67,7 @@ function Sidebar({ active }: { active: string }) {
         {NAV_SECTIONS.map((s) => (
           <li key={s.id}>
             <a
-              href={`#${s.id}`}
+              href={"href" in s ? s.href : `#${s.id}`}
               className={`docs-nav-link block py-1.5 text-sm transition-colors ${
                 active === s.id
                   ? "docs-nav-link-active font-medium"
@@ -131,6 +133,7 @@ function MobileNav({ active }: { active: string }) {
           onClick={() => setOpen(!open)}
           className="p-2 text-muted-foreground hover:text-foreground"
           aria-label="Toggle navigation"
+          aria-expanded={open}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             {open ? (
@@ -147,7 +150,7 @@ function MobileNav({ active }: { active: string }) {
             {NAV_SECTIONS.map((s) => (
               <li key={s.id}>
                 <a
-                  href={`#${s.id}`}
+                  href={"href" in s ? s.href : `#${s.id}`}
                   onClick={() => setOpen(false)}
                   className={`block py-1.5 text-sm ${
                     active === s.id ? "text-[hsl(207,100%,60%)] font-medium" : "text-muted-foreground"

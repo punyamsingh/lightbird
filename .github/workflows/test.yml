@@ -29,7 +29,9 @@ jobs:
         run: node scripts/check-core-bundle.js
 
       - name: Public package exports
-        run: node apps/web/scripts/check-public-api.mjs
+        run: |
+          node apps/web/scripts/check-public-api.mjs
+          node apps/web/scripts/generate-api-reference.mjs --check
 
       - name: Typecheck
         run: pnpm turbo typecheck
