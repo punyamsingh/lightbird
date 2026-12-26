@@ -14,11 +14,11 @@ const browsers = process.platform === 'win32'
 // withGuidepup runs one test at a time in a headed browser, which a screen reader needs.
 export default withGuidepup({
   testDir: './screen-reader',
-  timeout: 5 * 60_000,
+  timeout: 3 * 60_000,
   retries: 0,
   reportSlowTests: null,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL, trace: 'retain-on-failure' },
+  use: { baseURL, trace: 'retain-on-failure', actionTimeout: 20_000 },
   webServer,
   projects: browsers.map(({ name, device }) => ({ name, use: { ...devices[device], viewport } })),
 });

@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { screenReaderTest as test, type ScreenReaderPlaywright } from '@guidepup/playwright';
 import { openReactPlayer, openWebComponent } from '../shared';
 
@@ -19,6 +19,25 @@ async function hear(screenReader: ScreenReaderPlaywright, label: string, action:
   return clean(spokenPhrase);
 }
 
+/**
+ * Points the screen reader at the page. Doing so clicks in the page and can
+ * press Tab, which starts playback and moves focus. This puts the player back:
+ * paused at the start, with no control focused.
+ */
+async function startReading(page: Page, screenReader: ScreenReaderPlaywright, video?: Locator) {
+  await screenReader.navigateToWebContent();
+  await video?.evaluate((element: HTMLVideoElement) => {
+    element.pause();
+    element.currentTime = 0;
+  });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(500);
+  await screenReader.clearSpokenPhraseLog();
+}
+
+// NVDA says "percent" where VoiceOver keeps the sign.
+const percent = (value: number) => new RegExp(`${value} ?(%|percent)`);
+
 /** Checks that the speech contains every part, and reports the speech when it does not. */
 function expectSpeech(speech: string, label: string, ...parts: Array<string | RegExp>) {
   for (const part of parts) {
@@ -34,12 +53,12 @@ function expectNoIcon(speech: string, label: string) {
 }
 
 const reactControls: Array<{ role: 'button' | 'slider'; name: string; says: Array<string | RegExp> }> = [
-  { role: 'slider', name: 'Seek', says: ['seek', 'slider', /\d\d:\d\d of \d\d:\d\d/] },
+  { role: 'slider', name: 'Seek', says: ['seek', 'slider', '00:00 of 00:08'] },
   { role: 'button', name: 'Previous video', says: ['previous video', 'button'] },
   { role: 'button', name: 'Play', says: ['play', 'button'] },
   { role: 'button', name: 'Next video', says: ['next video', 'button'] },
   { role: 'button', name: 'Mute', says: ['mute', 'button'] },
-  { role: 'slider', name: 'Volume', says: ['volume', 'slider', '100%'] },
+  { role: 'slider', name: 'Volume', says: ['volume', 'slider', percent(100)] },
   { role: 'button', name: 'Subtitles', says: ['subtitles', 'button'] },
   { role: 'button', name: 'Playback speed', says: ['playback speed', 'button'] },
   { role: 'button', name: 'Settings', says: ['settings', 'button'] },
@@ -48,8 +67,8 @@ const reactControls: Array<{ role: 'button' | 'slider'; name: string; says: Arra
 
 test.describe('React player', () => {
   test('names every control, reads slider values, and reads no icons', async ({ page, screenReader }) => {
-    await openReactPlayer(page);
-    await screenReader.navigateToWebContent();
+    const video = await openReactPlayer(page);
+    await startReading(page, screenReader, video);
 
     for (const { role, name, says } of reactControls) {
       const label = `focus on ${name}`;
@@ -61,7 +80,7 @@ test.describe('React player', () => {
 
   test('says Play and Pause when the button is used', async ({ page, screenReader }) => {
     const video = await openReactPlayer(page);
-    await screenReader.navigateToWebContent();
+    await startReading(page, screenReader, video);
 
     await hear(screenReader, 'focus on Play', () => page.getByRole('button', { name: 'Play', exact: true }).focus());
     const started = await hear(screenReader, 'Enter on Play', async () => {
@@ -81,28 +100,26 @@ test.describe('React player', () => {
 
   test('announces each keyboard shortcut once', async ({ page, screenReader }) => {
     const video = await openReactPlayer(page);
-    await screenReader.navigateToWebContent();
-    // Shortcuts belong to the page when no control has focus.
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // Shortcuts belong to the page when no control has focus, which is how this leaves it.
+    await startReading(page, screenReader, video);
 
-    const shortcuts: Array<{ key: string; says: string }> = [
-      { key: 'Space', says: 'playing' },
-      { key: 'Space', says: 'paused' },
-      { key: 'm', says: 'muted' },
-      { key: 'm', says: 'unmuted' },
-      { key: 'ArrowDown', says: 'volume 95%' },
-      { key: 'ArrowRight', says: 'forward to' },
-      { key: 'ArrowLeft', says: 'back to' },
-      { key: 'l', says: 'loop on' },
-      { key: 'l', says: 'loop off' },
-      { key: 'r', says: 'a-b loop start set at' },
+    const shortcuts: Array<{ key: string; says: RegExp }> = [
+      { key: 'Space', says: /\bplaying\b/ },
+      { key: 'Space', says: /\bpaused\b/ },
+      { key: 'm', says: /\bmuted\b/ },
+      { key: 'm', says: /\bunmuted\b/ },
+      { key: 'ArrowDown', says: /volume 95 ?(%|percent)/ },
+      { key: 'ArrowRight', says: /forward to 0:05/ },
+      { key: 'ArrowLeft', says: /back to 0:00/ },
+      { key: 'l', says: /loop on/ },
+      { key: 'l', says: /loop off/ },
+      { key: 'r', says: /a-b loop start set at 0:00/ },
     ];
     for (const { key, says } of shortcuts) {
       const label = `${key} with nothing focused`;
       const speech = await hear(screenReader, label, () => page.keyboard.press(key));
-      expectSpeech(speech, label, says);
-      const times = speech.split(says).length - 1;
-      expect.soft(times, `${label}: "${says}" was said ${times} times in "${speech}"`).toBe(1);
+      const times = speech.match(new RegExp(says.source, 'g'))?.length ?? 0;
+      expect.soft(times, `${label}: expected ${says} once in "${speech}"`).toBe(1);
     }
     expect(await video.evaluate((element: HTMLVideoElement) => [element.paused, element.muted, element.loop]))
       .toEqual([true, false, false]);
@@ -115,7 +132,7 @@ test.describe('React player', () => {
       mimeType: 'text/vtt',
       buffer: Buffer.from('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFirst caption\n'),
     });
-    await screenReader.navigateToWebContent();
+    await startReading(page, screenReader, video);
 
     await page.getByRole('button', { name: 'Playback speed', exact: true }).focus();
     const speedDialog = page.getByRole('dialog', { name: 'Playback speed' });
@@ -123,9 +140,9 @@ test.describe('React player', () => {
       await page.keyboard.press('Enter');
       await speedDialog.waitFor();
     });
-    expectSpeech(opened, 'open Playback speed', 'playback speed');
-    const current = await hear(screenReader, 'focus on the current speed', () => speedDialog.getByRole('radio', { name: '1x', exact: true }).focus());
-    expectSpeech(current, 'focus on the current speed', '1x', 'radio');
+    // Focus lands on the current speed, so opening the dialog reads the group and the choice.
+    await expect(speedDialog.getByRole('radio', { name: '1x', exact: true })).toBeFocused();
+    expectSpeech(opened, 'open Playback speed', 'playback speed', '1x', 'radio');
     const faster = await hear(screenReader, 'Arrow Down in Playback speed', async () => {
       // Held as long as a person holds a key. The radio group selects on focus only while the arrow is down.
       await page.keyboard.press('ArrowDown', { delay: 100 });
@@ -152,7 +169,7 @@ test.describe('React player', () => {
   test('announces a playback error', async ({ page, screenReader }) => {
     await page.goto('/');
     await page.locator('input[aria-label="Open video files"]').waitFor({ state: 'attached' });
-    await screenReader.navigateToWebContent();
+    await startReading(page, screenReader);
 
     const error = page.getByRole('alert').filter({ hasText: 'Playback Error' });
     const speech = await hear(screenReader, 'load a file that cannot play', async () => {
@@ -163,7 +180,7 @@ test.describe('React player', () => {
       });
       await error.waitFor();
     });
-    expectSpeech(speech, 'load a file that cannot play', 'playback error');
+    expectSpeech(speech, 'load a file that cannot play', 'this format is not supported by your browser');
   });
 });
 
@@ -175,15 +192,20 @@ test.describe('<lightbird-player>', () => {
       element.setAttribute('aria-label', 'Demo player');
     });
     await screenReader.navigateToWebContent();
+    await player.evaluate((element: HTMLElement & { mediaElement: HTMLVideoElement }) => {
+      element.mediaElement.pause();
+      element.mediaElement.currentTime = 0;
+    });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
     const play = 'focus on Play in the shadow root';
     const entered = await hear(screenReader, play, () => player.getByRole('button', { name: 'Play', exact: true }).focus());
     expectSpeech(entered, play, 'play', 'button', 'demo player');
     expectNoIcon(entered, play);
 
-    const controls: Array<{ role: 'button' | 'slider'; name: string; says: string[] }> = [
+    const controls: Array<{ role: 'button' | 'slider'; name: string; says: Array<string | RegExp> }> = [
       { role: 'button', name: 'Mute', says: ['mute', 'button'] },
-      { role: 'slider', name: 'Volume', says: ['volume', 'slider', '100%'] },
+      { role: 'slider', name: 'Volume', says: ['volume', 'slider', percent(100)] },
       { role: 'button', name: 'Picture in picture', says: ['picture in picture', 'button'] },
       { role: 'button', name: 'Fullscreen', says: ['fullscreen', 'button'] },
       { role: 'button', name: 'Settings', says: ['settings', 'button'] },

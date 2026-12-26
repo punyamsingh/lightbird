@@ -13,22 +13,29 @@ export const webServer = {
   timeout: 120_000,
 };
 
-/** Eight seconds of VP8 video with no audio track. */
-export const sampleVideo = {
-  name: 'Sample.webm',
-  mimeType: 'video/webm',
-  buffer: readFileSync(join(__dirname, '../../apps/web/__tests__/fixtures/responsive.webm')),
-};
+const fixtures = join(__dirname, '../../apps/web/__tests__/fixtures');
+
+// The same eight silent seconds in two containers. WebKit does not play VP8 in
+// WebM, and Playwright's Chromium does not play H.264.
+const webm = { name: 'Sample.webm', mimeType: 'video/webm', buffer: readFileSync(join(fixtures, 'responsive.webm')) };
+const mp4 = { name: 'Sample.mp4', mimeType: 'video/mp4', buffer: readFileSync(join(fixtures, 'responsive.mp4')) };
+
+/** The sample video in a container the page's browser can play. */
+export const sampleVideo = (page: Page) =>
+  page.context().browser()?.browserType().name() === 'webkit' ? mp4 : webm;
+
+// A video that will not load fails here, not at the test's own timeout.
+const loaded = { timeout: 30_000 };
 
 /** Opens the React player on `/` with the sample video loaded and paused at the start. */
 export async function openReactPlayer(page: Page): Promise<Locator> {
   await page.goto('/');
-  await page.locator('input[aria-label="Open video files"]').setInputFiles(sampleVideo);
+  await page.locator('input[aria-label="Open video files"]').setInputFiles(sampleVideo(page));
   const video = page.locator('.lb-video-surface video');
   await page.waitForFunction(() => {
     const element = document.querySelector<HTMLVideoElement>('.lb-video-surface video');
     return element !== null && element.readyState >= 2;
-  });
+  }, undefined, loaded);
   await video.evaluate((element: HTMLVideoElement) => {
     element.pause();
     element.currentTime = 0;
@@ -45,11 +52,11 @@ export async function openWebComponent(page: Page): Promise<Locator> {
   await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
   const player = page.locator('lightbird-player');
   await player.getByRole('button', { name: 'Play', exact: true }).waitFor();
-  await page.getByLabel('Drop or browse a video').setInputFiles(sampleVideo);
+  await page.getByLabel('Drop or browse a video').setInputFiles(sampleVideo(page));
   await page.waitForFunction(() => {
     const element = document.querySelector<HTMLElement & { mediaElement: HTMLVideoElement }>('lightbird-player');
     return element !== null && element.mediaElement.readyState >= 2;
-  });
+  }, undefined, loaded);
   await player.evaluate((element: HTMLElement & { mediaElement: HTMLVideoElement }) => {
     element.mediaElement.pause();
     element.mediaElement.currentTime = 0;
