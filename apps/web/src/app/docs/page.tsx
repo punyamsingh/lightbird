@@ -379,7 +379,7 @@ export default function DocsPage() {
               <CodeBlock className="flex-1 max-w-sm">npm install @lightbird/core</CodeBlock>
               <a
                 href="/"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-[hsl(207,100%,45%)] text-white rounded-xl font-medium text-sm hover:bg-[hsl(207,100%,50%)] transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-medium text-sm hover:bg-primary/90 transition-colors"
               >
                 Try the demo
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

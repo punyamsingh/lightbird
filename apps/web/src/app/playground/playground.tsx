@@ -304,7 +304,7 @@ export function Playground() {
                 id="pg-file"
                 type="file"
                 accept="video/*"
-                className="hidden"
+                className="peer sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) loadFile(file);
@@ -312,7 +312,7 @@ export function Playground() {
               />
               <label
                 htmlFor="pg-file"
-                className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
               >
                 Drop or browse a video
               </label>
@@ -350,15 +350,15 @@ export function Playground() {
       {/* ── Config + code column ───────────────────────────────────── */}
       <aside className="space-y-5">
         <div
-          role="tablist"
+          role="group"
           aria-label="Integration target"
           className="inline-flex rounded-lg border border-border bg-muted/40 p-1"
         >
           {TARGETS.map((t) => (
             <button
               key={t.id}
-              role="tab"
-              aria-selected={target === t.id}
+              type="button"
+              aria-pressed={target === t.id}
               onClick={() => setTarget(t.id)}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
@@ -463,7 +463,7 @@ export function Playground() {
               <button onClick={() => setTarget("web-component")} className="underline hover:text-foreground">
                 Web Component
               </button>{" "}
-              tab to tweak attributes live.
+              option to tweak attributes live.
             </p>
           )}
         </div>
@@ -476,7 +476,12 @@ export function Playground() {
             </span>
             <CopyButton text={snippet.install} label="Copy install command" />
           </div>
-          <pre className="overflow-x-auto px-4 py-3 text-xs">
+          <pre
+            role="region"
+            aria-label="Install command"
+            tabIndex={0}
+            className="overflow-x-auto px-4 py-3 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          >
             <code className="font-mono">{snippet.install}</code>
           </pre>
 
@@ -486,7 +491,12 @@ export function Playground() {
             </span>
             <CopyButton text={snippet.code} label="Copy code snippet" />
           </div>
-          <pre className="overflow-x-auto px-4 py-3 text-xs leading-relaxed">
+          <pre
+            role="region"
+            aria-label="Generated code snippet"
+            tabIndex={0}
+            className="overflow-x-auto px-4 py-3 text-xs leading-relaxed focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          >
             <code className="whitespace-pre font-mono">{snippet.code}</code>
           </pre>
         </div>
