@@ -42,6 +42,12 @@ async function checkReactPlayer(browser, failures) {
     (source) => new RegExp(source).test(document.querySelector('[data-testid="lb-announcer"]').textContent.trim()),
     pattern.source,
   );
+  // A popover fades in. Until it is opaque, axe does not count it as an open
+  // dialog and reports the page behind it, which is hidden on purpose.
+  const opened = async (dialog) => {
+    await dialog.waitFor();
+    await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  };
   // Reach a control the way a keyboard user does, so it has keyboard focus.
   const tabTo = async (label) => {
     await page.getByRole('slider', { name: 'Seek' }).focus();
@@ -136,7 +142,7 @@ async function checkReactPlayer(browser, failures) {
   await tabTo('Settings');
   await page.keyboard.press('Enter');
   const settings = page.getByRole('dialog', { name: 'Settings' });
-  await settings.waitFor();
+  await opened(settings);
   failures.push(...await scan(page, '/ (React player, Settings open)'));
   const loop = settings.getByRole('button', { name: 'Loop', exact: true });
   assert.equal(await loop.getAttribute('aria-pressed'), 'true', 'Loop reflects the shortcut');
@@ -156,6 +162,7 @@ async function checkReactPlayer(browser, failures) {
   });
   await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
   const subtitles = page.getByRole('dialog', { name: 'Subtitles' });
+  await opened(subtitles);
   await subtitles.getByRole('radio', { name: /captions/ }).click();
   failures.push(...await scan(page, '/ (React player, Subtitles open)'));
   await page.keyboard.press('Escape');
