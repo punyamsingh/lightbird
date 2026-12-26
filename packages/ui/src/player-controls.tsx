@@ -158,21 +158,21 @@ export const PlayerControls = React.memo(function PlayerControls({
   }, [interacting]);
   const secondaryControls = (<>
             {audioTracks.length > 0 && (
-              <Popover onOpenChange={(open) => setMenuOpen("secondary-0", open)}>
+              <Popover modal onOpenChange={(open) => setMenuOpen("secondary-0", open)}>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
                       <Button variant="ghost" size="icon" className="relative" aria-label="Audio track">
-                        <AudioLines />
-                        {tracksLoading && <Loader2 className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />}
+                        <AudioLines aria-hidden="true" />
+                        {tracksLoading && <Loader2 aria-hidden="true" className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />}
                       </Button>
                     </PopoverTrigger>
                   </TooltipTrigger>
                   <TooltipContent><p>Audio track</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent className="w-56">
+                <PopoverContent aria-label="Audio track" className="w-56">
                   <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
-                    <RadioGroup value={activeAudioTrack} onValueChange={onAudioTrackChange}>
+                    <RadioGroup aria-label="Audio track" value={activeAudioTrack} onValueChange={onAudioTrackChange}>
                       {audioTracks.map(track => (
                         <div key={track.id} className="flex items-center space-x-2">
                           <RadioGroupItem value={track.id} id={`audio-${track.id}`} />
@@ -185,20 +185,21 @@ export const PlayerControls = React.memo(function PlayerControls({
               </Popover>
             )}
             {qualityLevels.length > 1 && (
-              <Popover onOpenChange={(open) => setMenuOpen("secondary-1", open)}>
+              <Popover modal onOpenChange={(open) => setMenuOpen("secondary-1", open)}>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
                       <Button variant="ghost" size="icon" aria-label="Quality">
-                        <Gauge />
+                        <Gauge aria-hidden="true" />
                       </Button>
                     </PopoverTrigger>
                   </TooltipTrigger>
                   <TooltipContent><p>Quality</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent className="w-48">
+                <PopoverContent aria-label="Quality" className="w-48">
                   <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
                     <RadioGroup
+                      aria-label="Quality"
                       value={String(currentQualityLevel)}
                       onValueChange={(val) => onSetQualityLevel?.(Number(val))}
                     >
@@ -219,33 +220,33 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </PopoverContent>
               </Popover>
             )}
-            <Popover onOpenChange={(open) => setMenuOpen("secondary-2", open)}>
+            <Popover modal onOpenChange={(open) => setMenuOpen("secondary-2", open)}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
                     <Button variant="ghost" size="icon" className="relative" aria-label="Subtitles">
-                      <Subtitles />
+                      <Subtitles aria-hidden="true" />
                       {tracksLoading
-                        ? <Loader2 className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />
+                        ? <Loader2 aria-hidden="true" className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />
                         : activeSubtitle !== '-1' && <span className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
                     </Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent><p>Subtitles</p></TooltipContent>
               </Tooltip>
-              <PopoverContent className={subtitleSearch ? "w-80" : "w-64"}>
+              <PopoverContent aria-label="Subtitles" className={subtitleSearch ? "w-80" : "w-64"}>
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-medium">Subtitles</Label>
                     {onSubtitleUpload && (
                       <Button variant="outline" size="sm" onClick={onSubtitleUpload} className="h-7 px-2">
-                        <Plus className="h-3 w-3 mr-1" />Add
+                        <Plus aria-hidden="true" className="h-3 w-3 mr-1" />Add
                       </Button>
                     )}
                   </div>
                   {subtitles.length > 0 ? (
                     <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
-                      <RadioGroup value={activeSubtitle} onValueChange={onSubtitleChange}>
+                      <RadioGroup aria-label="Subtitles" value={activeSubtitle} onValueChange={onSubtitleChange}>
                         <div className="flex items-center space-x-2">
                           <RadioGroupItem value="-1" id="sub-off" />
                           <Label htmlFor="sub-off">Off</Label>
@@ -257,8 +258,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                               <Label htmlFor={`sub-${sub.id}`} className="truncate">{sub.name}</Label>
                             </div>
                             {sub.type === 'external' && onSubtitleRemove && (
-                              <Button variant="ghost" size="sm" onClick={() => onSubtitleRemove(sub.id)} className="h-6 w-6 p-0">
-                                <X className="h-3 w-3" />
+                              <Button variant="ghost" size="sm" aria-label={`Remove subtitle ${sub.name}`} onClick={() => onSubtitleRemove(sub.id)} className="h-6 w-6 p-0">
+                                <X aria-hidden="true" className="h-3 w-3" />
                               </Button>
                             )}
                           </div>
@@ -273,7 +274,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               </PopoverContent>
             </Popover>
 
-            <Popover onOpenChange={(open) => setMenuOpen("secondary-3", open)}>
+            <Popover modal onOpenChange={(open) => setMenuOpen("secondary-3", open)}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
@@ -282,8 +283,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </TooltipTrigger>
                 <TooltipContent><p>Playback speed</p></TooltipContent>
               </Tooltip>
-              <PopoverContent className="w-40">
-                <RadioGroup value={String(playbackRate)} onValueChange={(val) => onPlaybackRateChange(Number(val))}>
+              <PopoverContent aria-label="Playback speed" className="w-40">
+                <RadioGroup aria-label="Playback speed" value={String(playbackRate)} onValueChange={(val) => onPlaybackRateChange(Number(val))}>
                   {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4].map(rate => (
                     <div key={rate} className="flex items-center space-x-2">
                       <RadioGroupItem value={String(rate)} id={`rate-${rate}`} />
@@ -295,16 +296,16 @@ export const PlayerControls = React.memo(function PlayerControls({
             </Popover>
 
             {/* Settings gear — consolidates everything secondary */}
-            <Popover onOpenChange={(open) => setMenuOpen("secondary-4", open)}>
+            <Popover modal onOpenChange={(open) => setMenuOpen("secondary-4", open)}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Settings"><Settings2 /></Button>
+                    <Button variant="ghost" size="icon" aria-label="Settings"><Settings2 aria-hidden="true" /></Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent><p>Settings</p></TooltipContent>
               </Tooltip>
-              <PopoverContent className="w-72 p-2 space-y-1" align="end">
+              <PopoverContent aria-label="Settings" className="w-72 p-2 space-y-1" align="end">
                 {/* Secondary action rows */}
                 <div className="space-y-0.5">
                   {pipSupported && (
@@ -316,23 +317,23 @@ export const PlayerControls = React.memo(function PlayerControls({
                         isPiP && "text-primary",
                       )}
                     >
-                      <PictureInPicture2 className="h-4 w-4" />
+                      <PictureInPicture2 aria-hidden="true" className="h-4 w-4" />
                       Picture-in-Picture
                     </button>
                   )}
                   <button onClick={onScreenshot} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
-                    <Camera className="h-4 w-4" />
+                    <Camera aria-hidden="true" className="h-4 w-4" />
                     Screenshot
                   </button>
                   {onShowInfo && (
                     <button onClick={onShowInfo} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
-                      <Info className="h-4 w-4" />
+                      <Info aria-hidden="true" className="h-4 w-4" />
                       Video information
                     </button>
                   )}
                   {onOpenShortcuts && (
                     <button onClick={onOpenShortcuts} className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left">
-                      <Keyboard className="h-4 w-4" />
+                      <Keyboard aria-hidden="true" className="h-4 w-4" />
                       Keyboard shortcuts
                     </button>
                   )}
@@ -367,7 +368,7 @@ export const PlayerControls = React.memo(function PlayerControls({
 
             {/* Chapters (conditional, kept visible since users want quick jumps) */}
             {chapters.length > 0 && (
-              <Popover open={chaptersMenuOpen} onOpenChange={(open) => { setChaptersMenuOpen(open); setMenuOpen("chapters", open); }}>
+              <Popover modal open={chaptersMenuOpen} onOpenChange={(open) => { setChaptersMenuOpen(open); setMenuOpen("chapters", open); }}>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
@@ -378,7 +379,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                   </TooltipTrigger>
                   <TooltipContent><p>Chapters</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent className="w-72 p-0" align="end">
+                <PopoverContent aria-label="Chapters" className="w-72 p-0" align="end">
                   <div className="flex flex-col max-h-64 overflow-y-auto">
                     {chapters.map((chapter) => (
                       <button
@@ -445,20 +446,20 @@ export const PlayerControls = React.memo(function PlayerControls({
           {/* ── Left: transport + volume + time ─────────────────── */}
           <div className="flex min-w-0 items-center">
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Previous video" onClick={onPrevious}><SkipBack /></Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Previous video" onClick={onPrevious}><SkipBack aria-hidden="true" /></Button></TooltipTrigger>
               <TooltipContent><p>Previous (N)</p></TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isPlaying ? "Pause" : "Play"} onClick={onPlayPause}>{isPlaying ? <Pause /> : <Play />}</Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isPlaying ? "Pause" : "Play"} onClick={onPlayPause}>{isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button></TooltipTrigger>
               <TooltipContent><p>{isPlaying ? 'Pause' : 'Play'} (Space)</p></TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Next video" onClick={onNext}><SkipForward /></Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Next video" onClick={onNext}><SkipForward aria-hidden="true" /></Button></TooltipTrigger>
               <TooltipContent><p>Next (P)</p></TooltipContent>
             </Tooltip>
             <div className="lb-volume flex items-center gap-2 ml-1">
               <Tooltip>
-                <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX /> : <Volume2 />}</Button></TooltipTrigger>
+                <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</Button></TooltipTrigger>
                 <TooltipContent><p>Mute (M)</p></TooltipContent>
               </Tooltip>
               <Slider
@@ -480,9 +481,9 @@ export const PlayerControls = React.memo(function PlayerControls({
           {/* ── Right: audio + subs + speed + gear + chapters + fullscreen ─── */}
           <div className="flex min-w-0 items-center">
             {compact ? (
-              <Popover onOpenChange={(open) => setMenuOpen("more", open)}>
-                <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="More controls"><MoreHorizontal /></Button></PopoverTrigger>
-                <PopoverContent className="lb-more-controls w-72" align="end">
+              <Popover modal onOpenChange={(open) => setMenuOpen("more", open)}>
+                <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="More controls"><MoreHorizontal aria-hidden="true" /></Button></PopoverTrigger>
+                <PopoverContent aria-label="More controls" className="lb-more-controls w-72" align="end">
                   <p className="mb-2 text-sm font-semibold">Playback options</p>
                   <div className="flex flex-wrap gap-2">
                     <Button variant="ghost" onClick={onPrevious}>Previous video</Button>
@@ -493,10 +494,10 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </PopoverContent>
               </Popover>
             ) : secondaryControls}
-            {onTogglePlaylist && <Button variant="ghost" size="icon" onClick={onTogglePlaylist} aria-label={`Playlist (${playlistCount} items)`}><ListVideo /></Button>}
+            {onTogglePlaylist && <Button variant="ghost" size="icon" onClick={onTogglePlaylist} aria-label={`Playlist (${playlistCount} items)`}><ListVideo aria-hidden="true" /></Button>}
 
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" disabled={!fullscreenSupported} aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"} onClick={onFullScreenToggle}>{isFullScreen ? <Minimize /> : <Maximize />}</Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" disabled={!fullscreenSupported} aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"} onClick={onFullScreenToggle}>{isFullScreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}</Button></TooltipTrigger>
               <TooltipContent><p>Fullscreen (F)</p></TooltipContent>
             </Tooltip>
           </div>

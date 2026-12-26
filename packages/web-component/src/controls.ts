@@ -215,6 +215,8 @@ export const CONTROL_STYLES = `
     gap: 8px;
   }
   .lb-menu-item:hover { background: rgba(255,255,255,.1); }
+  .lb-menu-item:focus-visible,
+  .lb-reset:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: -2px; }
   .lb-menu-item::before {
     content: "";
     width: 14px;
@@ -301,7 +303,6 @@ function makeButton(cls: string, label: string, icon: string): HTMLButtonElement
   btn.type = 'button';
   btn.className = `lb-btn ${cls}`;
   btn.setAttribute('aria-label', label);
-  btn.setAttribute('aria-haspopup', 'false');
   btn.innerHTML = icon;
   return btn;
 }
@@ -373,22 +374,13 @@ export function createControlBar(
 
   const audioBtn = makeButton('lb-audio', 'Audio track', ICONS.audio);
   audioBtn.hidden = true;
-  // These buttons open pop-up menus — advertise that to assistive tech.
-  audioBtn.setAttribute('aria-haspopup', 'menu');
-  audioBtn.setAttribute('aria-expanded', 'false');
   const ccBtn = makeButton('lb-cc', 'Subtitles', ICONS.cc);
   ccBtn.hidden = true;
-  ccBtn.setAttribute('aria-haspopup', 'menu');
-  ccBtn.setAttribute('aria-expanded', 'false');
   const pipBtn = makeButton('lb-pip', 'Picture in picture', ICONS.pip);
   pipBtn.hidden = !pipSupported(video);
   const settingsBtn = makeButton('lb-settings', 'Settings', ICONS.settings);
-  settingsBtn.setAttribute('aria-haspopup', 'menu');
-  settingsBtn.setAttribute('aria-expanded', 'false');
   const playlistBtn = makeButton('lb-playlist', 'Playlist', ICONS.playlist);
   playlistBtn.hidden = true;
-  playlistBtn.setAttribute('aria-haspopup', 'menu');
-  playlistBtn.setAttribute('aria-expanded', 'false');
   const fsBtn = makeButton('lb-fs', 'Fullscreen', ICONS.enterFs);
 
   // Append only the affordances enabled by the feature allow-list. The dynamic
@@ -409,23 +401,25 @@ export function createControlBar(
   // ── Menus ─────────────────────────────────────────────────────────────
   const audioMenu = document.createElement('div');
   audioMenu.className = 'lb-menu lb-audio-menu';
-  audioMenu.setAttribute('role', 'menu');
 
   const subtitleMenu = document.createElement('div');
   subtitleMenu.className = 'lb-menu lb-subtitle-menu';
-  subtitleMenu.setAttribute('role', 'menu');
 
   const settingsMenu = document.createElement('div');
   settingsMenu.className = 'lb-menu lb-settings-menu';
-  settingsMenu.setAttribute('role', 'menu');
 
   const playlistMenu = document.createElement('div');
   playlistMenu.className = 'lb-menu lb-playlist-menu';
-  playlistMenu.setAttribute('role', 'menu');
 
   // Parallel arrays: triggers[i] opens menus[i] (used for aria + outside-click).
   const menus = [audioMenu, subtitleMenu, settingsMenu, playlistMenu];
   const triggers = [audioBtn, ccBtn, settingsBtn, playlistBtn];
+  menus.forEach((menu, i) => {
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', triggers[i].getAttribute('aria-label')!);
+    triggers[i].setAttribute('aria-haspopup', 'dialog');
+    triggers[i].setAttribute('aria-expanded', 'false');
+  });
 
   if (has('seek')) root.append(seek);
   root.append(row, audioMenu, subtitleMenu, settingsMenu, playlistMenu);
@@ -454,20 +448,54 @@ export function createControlBar(
       triggers[i].setAttribute('aria-expanded', String(menus[i].dataset.open === '1'));
     }
   };
-  const closeMenus = (except?: HTMLElement): void => {
-    for (const m of menus) {
-      if (m !== except) m.dataset.open = '0';
-    }
+  const menuControls = (menu: HTMLElement): HTMLElement[] =>
+    Array.from(menu.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
+  const closeMenus = (restoreFocus = false): void => {
+    const active = menus.findIndex((menu) => menu.dataset.open === '1');
+    for (const menu of menus) menu.dataset.open = '0';
     syncMenuAria();
     refreshShow();
+    if (restoreFocus) triggers[active]?.focus();
   };
   const toggleMenu = (menu: HTMLElement): void => {
-    const open = menu.dataset.open === '1';
-    closeMenus(menu);
-    menu.dataset.open = open ? '0' : '1';
+    if (menu.dataset.open === '1') {
+      closeMenus(true);
+      return;
+    }
+    closeMenus();
+    menu.dataset.open = '1';
     syncMenuAria();
     refreshShow();
+    menuControls(menu)[0]?.focus();
   };
+
+  const replaceMenuItems = (menu: HTMLElement, items: HTMLElement[]): void => {
+    const index = menuControls(menu).findIndex((item) => item.matches(':focus'));
+    menu.replaceChildren(...items);
+    if (index >= 0) {
+      const controls = menuControls(menu);
+      controls[Math.min(index, controls.length - 1)]?.focus();
+    }
+  };
+
+  root.addEventListener('keydown', (event) => {
+    const menu = menus.find((panel) => panel.dataset.open === '1');
+    if (!menu) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenus(true);
+      return;
+    }
+    if (event.key !== 'Tab' || !menu.contains(event.target as Node)) return;
+    const controls = menuControls(menu);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  });
 
   const applyFilters = (): void => {
     video.style.filter =
@@ -515,6 +543,7 @@ export function createControlBar(
       paintRange(seek);
     }
     time.textContent = `${formatTime(video.currentTime)} / ${formatTime(dur)}`;
+    seek.setAttribute('aria-valuetext', `${formatTime(Number(seek.value))} of ${formatTime(dur)}`);
   };
 
   const syncPip = (): void => {
@@ -533,6 +562,8 @@ export function createControlBar(
     if (count === 0) {
       subtitleMenu.dataset.open = '0';
       subtitleMenu.replaceChildren();
+      syncMenuAria();
+      refreshShow();
       return;
     }
 
@@ -545,12 +576,11 @@ export function createControlBar(
     const offItem = document.createElement('button');
     offItem.type = 'button';
     offItem.className = 'lb-menu-item' + (active === -1 ? ' lb-checked' : '');
-    offItem.setAttribute('role', 'menuitemradio');
-    offItem.setAttribute('aria-checked', String(active === -1));
+    offItem.setAttribute('aria-pressed', String(active === -1));
     offItem.textContent = 'Off';
     offItem.addEventListener('click', () => {
+      closeMenus(true);
       selectTrack(-1);
-      closeMenus();
     });
     items.push(offItem);
 
@@ -559,17 +589,16 @@ export function createControlBar(
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'lb-menu-item' + (active === i ? ' lb-checked' : '');
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', String(active === i));
+      item.setAttribute('aria-pressed', String(active === i));
       item.textContent = track.label || track.language || `Track ${i + 1}`;
       item.addEventListener('click', () => {
+        closeMenus(true);
         selectTrack(i);
-        closeMenus();
       });
       items.push(item);
     }
 
-    subtitleMenu.replaceChildren(...items);
+    replaceMenuItems(subtitleMenu, items);
   }
 
   // ── Audio-track picker (populated by the host from the core player) ────
@@ -601,19 +630,18 @@ export function createControlBar(
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'lb-menu-item' + (checked ? ' lb-checked' : '');
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', String(checked));
+      item.setAttribute('aria-pressed', String(checked));
       item.textContent = track.name;
       item.addEventListener('click', () => {
+        closeMenus(true);
         onSelect(track.id);
         // Reflect the new selection immediately; the host may also re-call us.
         setAudioTracks(tracks, track.id, onSelect);
-        closeMenus();
       });
       items.push(item);
     }
 
-    audioMenu.replaceChildren(...items);
+    replaceMenuItems(audioMenu, items);
   };
 
   // ── Playlist (populated by the host from the `sources` attribute) ──────
@@ -659,17 +687,16 @@ export function createControlBar(
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'lb-menu-item' + (checked ? ' lb-checked' : '');
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', String(checked));
+      item.setAttribute('aria-pressed', String(checked));
       item.textContent = entry.title;
       item.addEventListener('click', () => {
+        closeMenus(true);
         onSelect(i);
-        closeMenus();
       });
       menuItems.push(item);
     });
 
-    playlistMenu.replaceChildren(...menuItems);
+    replaceMenuItems(playlistMenu, menuItems);
   };
 
   // ── Settings menu (built once; values synced on open) ─────────────────
@@ -686,7 +713,6 @@ export function createControlBar(
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'lb-menu-item';
-      item.setAttribute('role', 'menuitemradio');
       item.dataset.speed = String(speed);
       item.textContent = speed === 1 ? 'Normal' : `${speed}x`;
       item.addEventListener('click', () => {
@@ -751,7 +777,7 @@ export function createControlBar(
     for (const item of speedItems) {
       const checked = Number(item.dataset.speed) === video.playbackRate;
       item.classList.toggle('lb-checked', checked);
-      item.setAttribute('aria-checked', String(checked));
+      item.setAttribute('aria-pressed', String(checked));
     }
     for (const spec of FILTERS) {
       const entry = filterInputs.get(spec.key);
@@ -829,7 +855,10 @@ export function createControlBar(
   };
   const onSeekInput = (): void => {
     paintRange(seek);
-    time.textContent = `${formatTime(Number(seek.value))} / ${formatTime(video.duration || 0)}`;
+    const position = formatTime(Number(seek.value));
+    const duration = formatTime(video.duration || 0);
+    time.textContent = `${position} / ${duration}`;
+    seek.setAttribute('aria-valuetext', `${position} of ${duration}`);
   };
   const onSeekCommit = (): void => {
     video.currentTime = Number(seek.value);

@@ -76,6 +76,14 @@ All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 [release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
 
+## Accessibility
+
+The React player provides named controls, keyboard shortcuts, visible keyboard
+focus, and labeled settings dialogs. The seek slider reports the elapsed and
+total playback time. Chromium CI checks the React playground for accessibility.
+Manual screen-reader and browser caption validation are tracked in
+[issue #76](https://github.com/punyamsingh/lightbird/issues/76).
+
 ## License
 
 MIT

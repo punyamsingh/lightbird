@@ -111,6 +111,15 @@ All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 [release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
 
+## Accessibility
+
+The custom controls are available inside the shadow root. Settings and track
+pickers take keyboard focus on open and return it to the trigger when dismissed
+with Escape or after choosing a track. Give the host a label for its context,
+for example `role="region" aria-label="Product demo"`. Chromium CI checks the
+playground and the settings dialog’s keyboard focus. Provide a WebVTT track
+through `subtitles` to make captions selectable.
+
 ## License
 
 MIT

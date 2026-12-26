@@ -213,10 +213,13 @@ describe('control bar — settings menu', () => {
     expect(controls.dataset.show).toBe('1');
   });
 
-  it('advertises menu semantics and toggles aria-expanded on the trigger', () => {
+  it('names the settings dialog and toggles aria-expanded on the trigger', () => {
     const el = mount({ controls: '' });
     const settingsBtn = el.shadowRoot!.querySelector('.lb-settings') as HTMLButtonElement;
-    expect(settingsBtn.getAttribute('aria-haspopup')).toBe('menu');
+    const settingsDialog = el.shadowRoot!.querySelector('.lb-settings-menu');
+    expect(settingsBtn.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(settingsDialog?.getAttribute('role')).toBe('dialog');
+    expect(settingsDialog?.getAttribute('aria-label')).toBe('Settings');
     expect(settingsBtn.getAttribute('aria-expanded')).toBe('false');
     settingsBtn.click();
     expect(settingsBtn.getAttribute('aria-expanded')).toBe('true');

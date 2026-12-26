@@ -67,6 +67,13 @@ All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
 [release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
 
+## Accessibility
+
+Applications using the engine own the player controls and accessible names.
+Use WebVTT for selectable caption tracks. ASS/SSA rendering draws text onto a
+canvas and is visual only.
+Provide a matching WebVTT track or transcript when offering styled captions.
+
 ## License
 
 MIT

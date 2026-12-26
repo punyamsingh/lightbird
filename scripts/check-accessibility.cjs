@@ -34,6 +34,13 @@ async function main() {
     assert.equal(docs.status(), 200, '/docs response');
     await page.addScriptTag({ content: source });
     failures.push(...await scan(page, '/docs'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#api details').evaluateAll((entries) => {
+      for (const entry of entries) entry.open = true;
+    });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '/docs fits the mobile viewport');
+    failures.push(...await scan(page, '/docs (mobile, expanded API reference)'));
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     const playground = await page.goto(new URL('/playground', baseURL).href);
     assert.equal(playground.status(), 200, '/playground response');
@@ -48,6 +55,30 @@ async function main() {
     await page.getByRole('button', { name: 'Big Buck Bunny', exact: true }).press('Shift+Tab');
     assert(await fileInput.evaluate((input) => document.activeElement === input), 'The file input accepts keyboard focus');
     failures.push(...await scan(page, '/playground (Web Component)'));
+    const player = page.locator('lightbird-player');
+    await player.evaluate((element) => {
+      element.setAttribute('role', 'region');
+      element.setAttribute('aria-label', 'Demo player');
+    });
+    await page.getByRole('region', { name: 'Demo player' }).waitFor();
+    const settings = player.getByRole('button', { name: 'Settings', exact: true });
+    await settings.press('Enter');
+    const dialog = player.getByRole('dialog', { name: 'Settings' });
+    await dialog.waitFor();
+    assert.equal(await settings.getAttribute('aria-expanded'), 'true');
+    const firstControl = dialog.getByRole('button').first();
+    const lastControl = dialog.getByRole('button', { name: 'Reset display' });
+    const isFocused = (locator) => locator.evaluate((element) => element.getRootNode().activeElement === element);
+    assert(await isFocused(firstControl), 'Settings takes focus on open');
+    await page.keyboard.press('Shift+Tab');
+    assert(await isFocused(lastControl), 'Shift+Tab wraps to the last settings control');
+    await page.keyboard.press('Tab');
+    assert(await isFocused(firstControl), 'Tab wraps to the first settings control');
+    failures.push(...await scan(page, '/playground (Web Component settings)'));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await settings.getAttribute('aria-expanded'), 'false');
+    assert(await isFocused(settings), 'Escape returns focus to Settings');
   } finally {
     await browser.close();
   }
