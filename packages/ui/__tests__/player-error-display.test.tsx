@@ -61,3 +61,15 @@ describe("PlayerErrorDisplay", () => {
     expect(screen.queryByText("Dismiss")).not.toBeInTheDocument();
   });
 });
+
+describe("PlayerErrorDisplay — accessibility", () => {
+  it("announces the error as an alert", () => {
+    render(<PlayerErrorDisplay error={networkError} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(networkError.message);
+  });
+
+  it("hides the decorative icon", () => {
+    const { container } = render(<PlayerErrorDisplay error={networkError} />);
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});

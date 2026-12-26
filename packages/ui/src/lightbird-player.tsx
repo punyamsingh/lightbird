@@ -49,6 +49,7 @@ import {
 } from "./primitives/alert-dialog";
 import { Button } from "./primitives/button";
 import { useCompactLayout } from "./hooks/use-compact-layout";
+import { useAnnouncer, spokenTime } from "./hooks/use-announcer";
 import { OverlayContainer } from "./primitives/overlay-container";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./primitives/dialog";
 import { Film, ListVideo, FilePlus, Link as LinkIcon } from "lucide-react";
@@ -160,16 +161,46 @@ const LightBirdPlayer = () => {
   // (declared before the callbacks are defined) can still invoke them.
   const abLoopCycleRef = useRef<() => void>(() => {});
 
-  const shortcutHandlers = useMemo(() => ({
-    'play-pause': () => playback.togglePlay(),
-    'seek-forward-5': () => { const el = videoRef.current; if (el) playback.seek(el.currentTime + 5); },
-    'seek-backward-5': () => { const el = videoRef.current; if (el) playback.seek(el.currentTime - 5); },
-    'seek-forward-30': () => { const el = videoRef.current; if (el) playback.seek(el.currentTime + 30); },
-    'seek-backward-30': () => { const el = videoRef.current; if (el) playback.seek(el.currentTime - 30); },
-    'volume-up': () => { const el = videoRef.current; if (el) playback.setVolume(Math.min(1, el.volume + 0.05)); },
-    'volume-down': () => { const el = videoRef.current; if (el) playback.setVolume(Math.max(0, el.volume - 0.05)); },
-    'mute': () => playback.toggleMute(),
-    'fullscreen': () => fullscreen.toggle(),
+  // Shortcuts act without moving focus, so each one says what it did in a
+  // polite live region. Buttons and sliders already speak for themselves.
+  const { message: announcement, announce } = useAnnouncer();
+
+  const shortcutHandlers = useMemo(() => {
+    const seekBy = (seconds: number) => {
+      const el = videoRef.current;
+      if (!el) return;
+      const target = Math.max(0, Math.min(el.currentTime + seconds, el.duration || 0));
+      playback.seek(el.currentTime + seconds);
+      announce(`${seconds > 0 ? "Forward" : "Back"} to ${spokenTime(target)}`);
+    };
+    const changeVolume = (delta: number) => {
+      const el = videoRef.current;
+      if (!el) return;
+      const next = Math.max(0, Math.min(1, el.volume + delta));
+      playback.setVolume(next);
+      announce(`Volume ${Math.round(next * 100)}%`);
+    };
+    return {
+    'play-pause': () => {
+      const el = videoRef.current;
+      if (el) announce(el.paused ? "Playing" : "Paused");
+      playback.togglePlay();
+    },
+    'seek-forward-5': () => seekBy(5),
+    'seek-backward-5': () => seekBy(-5),
+    'seek-forward-30': () => seekBy(30),
+    'seek-backward-30': () => seekBy(-30),
+    'volume-up': () => changeVolume(0.05),
+    'volume-down': () => changeVolume(-0.05),
+    'mute': () => {
+      const el = videoRef.current;
+      if (el) announce(el.muted ? "Unmuted" : "Muted");
+      playback.toggleMute();
+    },
+    'fullscreen': () => {
+      if (fullscreen.isSupported) announce(fullscreen.isFullscreen ? "Exited fullscreen" : "Fullscreen");
+      fullscreen.toggle();
+    },
     'next-item': () => handleNext(),
     'prev-item': () => handlePrevious(),
     'screenshot': () => captureScreenshot(),
@@ -178,7 +209,10 @@ const LightBirdPlayer = () => {
       const el = videoRef.current;
       if (!el || chapters.length === 0) return;
       const next = chapters.find((c) => c.startTime > el.currentTime);
-      if (next) el.currentTime = next.startTime;
+      if (next) {
+        el.currentTime = next.startTime;
+        announce(`Chapter: ${next.title}`);
+      }
     },
     'prev-chapter': () => {
       const el = videoRef.current;
@@ -188,17 +222,22 @@ const LightBirdPlayer = () => {
       // If we're more than 3s into the current chapter, restart it
       if (el.currentTime > cur.startTime + 3) {
         el.currentTime = cur.startTime;
+        announce(`Chapter: ${cur.title}`);
       } else {
         const prev = chapters[cur.index - 1];
-        if (prev) el.currentTime = prev.startTime;
+        if (prev) {
+          el.currentTime = prev.startTime;
+          announce(`Chapter: ${prev.title}`);
+        }
       }
     },
-    'frame-step-forward': () => playback.frameStep('forward'),
-    'frame-step-backward': () => playback.frameStep('backward'),
-    'loop-toggle': () => playback.toggleLoop(),
+    'frame-step-forward': () => { playback.frameStep('forward'); announce("Next frame"); },
+    'frame-step-backward': () => { playback.frameStep('backward'); announce("Previous frame"); },
+    'loop-toggle': () => { announce(playback.loop ? "Loop off" : "Loop on"); playback.toggleLoop(); },
     'ab-loop-cycle': () => abLoopCycleRef.current(),
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [playback.togglePlay, playback.seek, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, fullscreen.toggle, chapters, currentChapter]);
+  }, [playback.togglePlay, playback.seek, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, fullscreen.isFullscreen, fullscreen.isSupported, chapters, currentChapter, announce]);
 
   useKeyboardShortcuts(shortcuts, shortcutHandlers);
 
@@ -669,10 +708,18 @@ const LightBirdPlayer = () => {
   }, [toast]);
 
   const handleABLoopCycle = useCallback(() => {
-    if (abLoop.pointA === null) abLoop.setPointA();
-    else if (abLoop.pointB === null) abLoop.setPointB();
-    else abLoop.clear();
-  }, [abLoop.pointA, abLoop.pointB, abLoop.setPointA, abLoop.setPointB, abLoop.clear]);
+    const at = spokenTime(videoRef.current?.currentTime ?? 0);
+    if (abLoop.pointA === null) {
+      abLoop.setPointA();
+      announce(`A-B loop start set at ${at}`);
+    } else if (abLoop.pointB === null) {
+      abLoop.setPointB();
+      announce(`A-B loop end set at ${at}`);
+    } else {
+      abLoop.clear();
+      announce("A-B loop cleared");
+    }
+  }, [abLoop.pointA, abLoop.pointB, abLoop.setPointA, abLoop.setPointB, abLoop.clear, announce]);
 
   // Keep the keyboard-shortcut ref pointed at the latest cycle handler.
   useEffect(() => {
@@ -840,7 +887,8 @@ const LightBirdPlayer = () => {
       <Button ref={playlistTriggerRef} variant="secondary" className="lb-playlist-trigger absolute top-3 right-3 z-20" aria-haspopup={compact ? "dialog" : undefined} aria-expanded={compact ? mobilePlaylistOpen : playlistOpen} onClick={() => {
         setFocusUrl(false);
         if (compact) openMobilePlaylist(); else handlePlaylistToggle();
-      }}><ListVideo /> Playlist ({playlist.playlist.length})</Button>
+      }}><ListVideo aria-hidden="true" /> Playlist ({playlist.playlist.length})</Button>
+      <div role="status" aria-atomic="true" className="sr-only" data-testid="lb-announcer">{announcement}</div>
       <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v" className="hidden" aria-label="Open video files" onChange={(event) => {
         if (event.target.files) void handleFileChange(event.target.files);
         event.target.value = "";
@@ -856,6 +904,7 @@ const LightBirdPlayer = () => {
           loop={playback.loop}
           onClick={() => { if (surfacePointerType.current !== "touch") playback.togglePlay(); }}
           crossOrigin="anonymous"
+          aria-label={playlist.currentItem?.name ?? "Video player"}
         />
         <SubtitleOverlay videoRef={videoRef} activeSubtitle={subtitles.activeSubtitle} />
         <VideoOverlay
@@ -981,6 +1030,7 @@ const LightBirdPlayer = () => {
           className="hidden"
           multiple
           accept=".vtt,.srt,.ass,.ssa"
+          aria-label="Add subtitle files"
           onChange={(e) => {
             if (e.target.files) subtitles.addSubtitleFiles(Array.from(e.target.files));
             e.target.value = "";
@@ -994,18 +1044,18 @@ const LightBirdPlayer = () => {
                 aria-hidden
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-accent/10 ring-1 ring-accent/30"
               >
-                <Film className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />
+                <Film aria-hidden="true" className="h-7 w-7" style={{ color: 'hsl(var(--accent))' }} />
               </div>
               <p className="mt-5 text-lg font-medium text-foreground">No video loaded</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Open a video from your device or paste a stream URL.
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <Button onClick={() => openFileRef.current?.click()} className="min-h-11"><FilePlus /> Open video</Button>
+                <Button onClick={() => openFileRef.current?.click()} className="min-h-11"><FilePlus aria-hidden="true" /> Open video</Button>
                 <Button variant="outline" className="min-h-11" onClick={() => {
                   setFocusUrl(true);
                   if (compact) openMobilePlaylist(true); else setPlaylistOpen(true);
-                }}><LinkIcon /> Open URL</Button>
+                }}><LinkIcon aria-hidden="true" /> Open URL</Button>
               </div>
               <p className="mt-4 text-xs text-muted-foreground hidden sm:block">You can also drop video and subtitle files here.</p>
             </div>

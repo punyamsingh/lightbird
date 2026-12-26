@@ -1,11 +1,18 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { source } = require('axe-core');
 
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const fixture = readFileSync(join(__dirname, '../apps/web/__tests__/fixtures/responsive.webm'));
+const controlOrder = [
+  'Seek', 'Previous video', 'Play', 'Next video', 'Mute', 'Volume',
+  'Subtitles', 'Playback speed', 'Settings', 'Fullscreen',
+];
 
 async function scan(page, label) {
   const { violations } = await page.evaluate(
@@ -20,6 +27,143 @@ async function scan(page, label) {
       `${label} [${id}] ${help}\n  ${target.join(' → ')}\n  ${failureSummary}`,
     ),
   );
+}
+
+/** Keyboard, focus, announcement, and caption checks on the React player with a video loaded. */
+async function checkReactPlayer(browser, failures) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(15000);
+  const video = page.locator('.lb-video-surface video');
+  const focusedLabel = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
+  const waitForFocus = (label) => page.waitForFunction(
+    (expected) => document.activeElement?.getAttribute('aria-label') === expected, label,
+  );
+  const waitForAnnouncement = (pattern) => page.waitForFunction(
+    (source) => new RegExp(source).test(document.querySelector('[data-testid="lb-announcer"]').textContent.trim()),
+    pattern.source,
+  );
+  // Reach a control the way a keyboard user does, so it has keyboard focus.
+  const tabTo = async (label) => {
+    await page.getByRole('slider', { name: 'Seek' }).focus();
+    for (let presses = 0; presses < controlOrder.length; presses++) {
+      if (await focusedLabel() === label) return;
+      await page.keyboard.press('Tab');
+    }
+    throw new Error(`Tab never reached the ${label} control`);
+  };
+
+  const home = await page.goto(baseURL);
+  assert.equal(home.status(), 200, '/ response');
+  await page.locator('input[aria-label="Open video files"]').setInputFiles({
+    name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture,
+  });
+  await page.waitForFunction(() => document.querySelector('.lb-video-surface video').readyState >= 2);
+  await video.evaluate((el) => { el.pause(); el.currentTime = 0; });
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  await page.addScriptTag({ content: source });
+  failures.push(...await scan(page, '/ (React player, video loaded)'));
+
+  // Every control is a Tab stop, in reading order.
+  await page.getByRole('slider', { name: 'Seek' }).focus();
+  const order = [];
+  for (let presses = 0; presses <= controlOrder.length; presses++) {
+    const label = await page.evaluate(() => {
+      const element = document.activeElement;
+      return element?.closest('.lb-controls') ? element.getAttribute('aria-label') : null;
+    });
+    if (label === null) break;
+    order.push(label);
+    await page.keyboard.press('Tab');
+  }
+  assert.deepEqual(order, controlOrder, 'React player control Tab order');
+
+  // Space belongs to the button that has keyboard focus. Letter shortcuts still work there.
+  await tabTo('Mute');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await video.evaluate((el) => [el.muted, el.paused]), [true, true],
+    'Space activates the focused Mute button and leaves playback alone');
+  await page.keyboard.press('m');
+  assert.equal(await video.evaluate((el) => el.muted), false, 'M works while a button has focus');
+
+  // One arrow press on a focused slider is one step, and it is not also a seek.
+  await video.evaluate((el) => { el.volume = 0.5; });
+  const volume = page.getByRole('slider', { name: 'Volume' });
+  await page.waitForFunction(() => document.querySelector('.lb-volume [role="slider"]').getAttribute('aria-valuetext') === '50%');
+  await tabTo('Volume');
+  await page.keyboard.press('ArrowRight');
+  const [level, position] = await video.evaluate((el) => [el.volume, el.currentTime]);
+  assert(Math.abs(level - 0.55) < 0.001, `one arrow press is one volume step, got ${level}`);
+  assert.equal(position, 0, 'an arrow key on the volume slider does not seek');
+  assert.equal(await volume.getAttribute('aria-valuetext'), '55%');
+
+  // The seek slider moves in useful steps and reports its position as text.
+  const duration = await video.evaluate((el) => el.duration);
+  await page.getByRole('slider', { name: 'Seek' }).focus();
+  await page.keyboard.press('ArrowRight');
+  const forward = Math.min(duration, 5);
+  await page.waitForFunction(
+    (expected) => Math.abs(document.querySelector('.lb-video-surface video').currentTime - expected) < 0.04, forward,
+  );
+  await page.keyboard.press('Home');
+  await page.waitForFunction(() => document.querySelector('.lb-video-surface video').currentTime === 0);
+  assert.match(await page.getByRole('slider', { name: 'Seek' }).getAttribute('aria-valuetext'), /^\d\d:\d\d of \d\d:\d\d$/);
+
+  // Focus stays on the play button through play and pause.
+  await tabTo('Play');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.lb-video-surface video').paused);
+  await waitForFocus('Pause');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.lb-video-surface video').paused);
+  await waitForFocus('Play');
+
+  // Shortcuts pressed with nothing focused are announced.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('m');
+  await waitForAnnouncement(/^Muted$/);
+  await page.keyboard.press('m');
+  await waitForAnnouncement(/^Unmuted$/);
+  await page.keyboard.press('ArrowDown');
+  await waitForAnnouncement(/^Volume 50%$/);
+  await page.keyboard.press('Space');
+  await waitForAnnouncement(/^Playing$/);
+  await page.keyboard.press('Space');
+  await waitForAnnouncement(/^Paused$/);
+  await page.keyboard.press('l');
+  await waitForAnnouncement(/^Loop on$/);
+
+  // Settings: opens from the keyboard, passes axe while open, and returns focus.
+  await tabTo('Settings');
+  await page.keyboard.press('Enter');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.waitFor();
+  failures.push(...await scan(page, '/ (React player, Settings open)'));
+  const loop = settings.getByRole('button', { name: 'Loop', exact: true });
+  assert.equal(await loop.getAttribute('aria-pressed'), 'true', 'Loop reflects the shortcut');
+  await loop.focus();
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !document.querySelector('.lb-video-surface video').loop);
+  assert.equal(await loop.getAttribute('aria-pressed'), 'false');
+  await settings.getByRole('button', { name: 'A-B loop: set start', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await settings.waitFor({ state: 'hidden' });
+  await waitForFocus('Settings');
+
+  // WebVTT cues reach the page as text.
+  await page.locator('input[accept=".vtt,.srt,.ass,.ssa"]').setInputFiles({
+    name: 'captions.vtt', mimeType: 'text/vtt',
+    buffer: Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nAccessible captions\n'),
+  });
+  await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
+  const subtitles = page.getByRole('dialog', { name: 'Subtitles' });
+  await subtitles.getByRole('radio', { name: /captions/ }).click();
+  failures.push(...await scan(page, '/ (React player, Subtitles open)'));
+  await page.keyboard.press('Escape');
+  await subtitles.waitFor({ state: 'hidden' });
+  await video.evaluate((el) => { el.currentTime = 1; });
+  await page.locator('.lb-video-surface').getByText('Accessible captions', { exact: true }).waitFor();
+  console.log('PASS React player keyboard, focus, announcements, and captions');
+  await page.close();
 }
 
 async function main() {
@@ -79,6 +223,13 @@ async function main() {
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await settings.getAttribute('aria-expanded'), 'false');
     assert(await isFocused(settings), 'Escape returns focus to Settings');
+    assert.equal(
+      await player.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuetext'), '100%',
+      'The Web Component volume slider reports a percentage',
+    );
+    await page.close();
+
+    await checkReactPlayer(browser, failures);
   } finally {
     await browser.close();
   }

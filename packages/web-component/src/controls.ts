@@ -277,6 +277,11 @@ const FILTERS: FilterSpec[] = [
   { key: 'hue', label: 'Hue', min: 0, max: 360, unit: '°', def: 0 },
 ];
 
+/** A filter value with its unit spelled out, for `aria-valuetext`. */
+function spokenFilterValue(spec: FilterSpec, value: number): string {
+  return spec.key === 'hue' ? `${value} degrees` : `${value}%`;
+}
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const total = Math.floor(seconds);
@@ -532,6 +537,7 @@ export function createControlBar(
     muteBtn.innerHTML = muted ? ICONS.muted : ICONS.volume;
     muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
     volume.value = String(muted ? 0 : video.volume);
+    volume.setAttribute('aria-valuetext', `${Math.round(Number(volume.value) * 100)}%`);
     paintRange(volume);
   };
 
@@ -549,6 +555,8 @@ export function createControlBar(
   const syncPip = (): void => {
     pipBtn.hidden = !has('pip') || !pipSupported(video);
     pipBtn.classList.toggle('lb-active', isPip());
+    // The accent colour alone does not tell a screen reader the state.
+    pipBtn.setAttribute('aria-pressed', String(isPip()));
   };
 
   /** Rebuild the subtitle picker from the current text-track list. */
@@ -752,6 +760,7 @@ export function createControlBar(
       input.addEventListener('input', () => {
         filterValues[spec.key] = Number(input.value);
         value.textContent = `${input.value}${spec.unit}`;
+        input.setAttribute('aria-valuetext', spokenFilterValue(spec, Number(input.value)));
         paintRange(input);
         applyFilters();
       });
@@ -784,6 +793,7 @@ export function createControlBar(
       if (!entry) continue;
       entry.input.value = String(filterValues[spec.key]);
       entry.value.textContent = `${filterValues[spec.key]}${spec.unit}`;
+      entry.input.setAttribute('aria-valuetext', spokenFilterValue(spec, filterValues[spec.key]));
       paintRange(entry.input);
     }
   }

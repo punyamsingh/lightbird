@@ -474,3 +474,96 @@ describe('controls auto-hide', () => {
     expect(controls).toHaveAttribute('data-visible', 'false');
   });
 });
+
+describe('PlayerControls — accessibility', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useCompactLayout).mockReturnValue(false);
+  });
+
+  it('keeps focus on the play button when it turns into pause', () => {
+    const { rerender } = render(<PlayerControls {...defaultProps} />);
+    const play = screen.getByRole('button', { name: 'Play' });
+    play.focus();
+    rerender(<PlayerControls {...defaultProps} isPlaying />);
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+  });
+
+  it('names the mute button after what it will do, matching its icon at zero volume', () => {
+    const { rerender } = render(<PlayerControls {...defaultProps} />);
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeInTheDocument();
+    rerender(<PlayerControls {...defaultProps} isMuted />);
+    expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+    rerender(<PlayerControls {...defaultProps} volume={0} />);
+    expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+  });
+
+  it('speaks the volume as a percentage', () => {
+    const { rerender } = render(<PlayerControls {...defaultProps} volume={0.55} />);
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuetext', '55%');
+    rerender(<PlayerControls {...defaultProps} volume={0.55} isMuted />);
+    expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuetext', '0%');
+  });
+
+  it('speaks display sliders with their units', () => {
+    render(<PlayerControls {...defaultProps} filters={{ ...defaultFilters, hue: 90 }} zoom={1.5} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveAttribute('aria-valuetext', '100%');
+    expect(screen.getByRole('slider', { name: 'Hue' })).toHaveAttribute('aria-valuetext', '90 degrees');
+    expect(screen.getByRole('slider', { name: 'Zoom' })).toHaveAttribute('aria-valuetext', '150%');
+  });
+
+  it('offers loop as a pressed toggle in Settings', () => {
+    const { rerender } = render(<PlayerControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const loop = screen.getByRole('button', { name: 'Loop' });
+    expect(loop).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(loop);
+    expect(defaultProps.onLoopToggle).toHaveBeenCalledTimes(1);
+    rerender(<PlayerControls {...defaultProps} loop />);
+    expect(screen.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers the A-B loop in Settings and names its next step', () => {
+    const onABLoopCycle = jest.fn();
+    const { rerender } = render(<PlayerControls {...defaultProps} onABLoopCycle={onABLoopCycle} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'A-B loop: set start' }));
+    expect(onABLoopCycle).toHaveBeenCalledTimes(1);
+    rerender(
+      <PlayerControls {...defaultProps} onABLoopCycle={onABLoopCycle} abLoop={{ pointA: 12, pointB: null, isLooping: false }} />,
+    );
+    expect(screen.getByRole('button', { name: 'A-B loop: set end (starts at 00:12)' })).toBeInTheDocument();
+    rerender(
+      <PlayerControls {...defaultProps} onABLoopCycle={onABLoopCycle} abLoop={{ pointA: 12, pointB: 30, isLooping: true }} />,
+    );
+    expect(screen.getByRole('button', { name: 'A-B loop: clear (00:12 to 00:30)' })).toBeInTheDocument();
+  });
+
+  it('hides the A-B loop row when no handler is supplied', () => {
+    render(<PlayerControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByRole('button', { name: /A-B loop/ })).not.toBeInTheDocument();
+  });
+
+  it('marks the chapter that is playing', () => {
+    const chapters: Chapter[] = [
+      { index: 0, title: 'Opening', startTime: 0, endTime: 60 },
+      { index: 1, title: 'Middle', startTime: 60, endTime: 100 },
+    ];
+    render(<PlayerControls {...defaultProps} chapters={chapters} currentChapter={chapters[1]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Chapters' }));
+    expect(screen.getByRole('button', { name: /Middle/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /Opening/ })).not.toHaveAttribute('aria-current');
+  });
+
+  it('hides every decorative icon from assistive technology', () => {
+    const chapters: Chapter[] = [{ index: 0, title: 'Opening', startTime: 0, endTime: 60 }];
+    const { container } = render(
+      <PlayerControls {...defaultProps} chapters={chapters} onTogglePlaylist={jest.fn()} />,
+    );
+    const icons = container.querySelectorAll('svg');
+    expect(icons.length).toBeGreaterThan(0);
+    for (const icon of icons) expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+});
