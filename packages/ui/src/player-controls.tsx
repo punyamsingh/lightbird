@@ -78,6 +78,9 @@ interface PlayerControlsProps {
   playlistCount?: number;
 }
 
+// React 18 forwards inert as a string attribute. React 19 treats it as a boolean.
+const inertWhenDisabled = Number.parseInt(React.version, 10) >= 19 ? true : "";
+
 const formatTime = (time: number) => {
   if (isNaN(time)) return "00:00";
   const date = new Date(0);
@@ -437,7 +440,7 @@ export const PlayerControls = React.memo(function PlayerControls({
         onPointerCancel={() => setInteracting(false)}
         onLostPointerCapture={() => setInteracting(false)}
         data-visible={!isPlaying || visible || openMenus.size > 0 || interacting}
-        {...(isDisabled ? { inert: "" } : {})}
+        {...(isDisabled ? { inert: inertWhenDisabled } : {})}
         aria-disabled={isDisabled || undefined}
         className={cn(
           "lb-controls absolute bottom-0 left-0 right-0 px-2 sm:px-4 pb-3 pt-10 flex flex-col gap-1.5",

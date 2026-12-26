@@ -24,13 +24,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function GuidePage({ params }: Props) {
   const guide = await getGuide(params);
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border px-4 sm:px-8">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 py-3 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
-          <Link href="/" className="font-headline font-black tracking-widest text-primary">LIGHTBIRD</Link>
-          <div className="flex flex-wrap gap-5 text-sm"><Link href="/">Player</Link><Link href="/docs">Docs</Link><Link href="/playground">Playground</Link></div>
-        </nav>
-      </header>
+    <>
       <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-20">
         <StructuredData data={{
           "@context": "https://schema.org", "@type": "BreadcrumbList",
@@ -65,6 +59,6 @@ export default async function GuidePage({ params }: Props) {
         </article>
       </main>
       <footer className="mx-auto max-w-5xl border-t border-border px-4 py-8 sm:px-6"><DiscoveryLinks /></footer>
-    </div>
+    </>
   );
 }

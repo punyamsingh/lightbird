@@ -60,12 +60,19 @@ async function checkReactPlayer(browser, failures) {
 
   const home = await page.goto(baseURL);
   assert.equal(home.status(), 200, '/ response');
+  const controls = page.locator('.lb-controls');
+  assert.equal(await controls.evaluate((element) => element.inert), true, 'Empty player controls are inert');
+  assert.equal(await controls.locator('button').first().evaluate((button) => {
+    button.focus();
+    return document.activeElement === button;
+  }), false, 'Empty player controls cannot receive keyboard focus');
   await page.locator('input[aria-label="Open video files"]').setInputFiles({
     name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture,
   });
   await page.waitForFunction(() => document.querySelector('.lb-video-surface video').readyState >= 2);
   await video.evaluate((el) => { el.pause(); el.currentTime = 0; });
   await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  assert.equal(await controls.evaluate((element) => element.inert), false, 'Loading a video enables the controls');
   await page.addScriptTag({ content: source });
   failures.push(...await scan(page, '/ (React player, video loaded)'));
 
