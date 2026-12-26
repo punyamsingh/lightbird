@@ -90,6 +90,8 @@ const formatTime = (time: number) => {
 const percent = (value: number) => `${Math.round(value)}%`;
 
 const settingsRow = "flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left";
+// The primary blue is too dark to read as text on the popover (3.67:1).
+const activeRow = "text-accent hover:text-accent-foreground";
 
 const formatBitrate = (bitsPerSecond: number) => {
   const mbps = bitsPerSecond / 1_000_000;
@@ -318,19 +320,19 @@ export const PlayerControls = React.memo(function PlayerControls({
                     <button
                       onClick={onTogglePiP}
                       aria-label={isPiP ? "Exit picture-in-picture" : "Enter picture-in-picture"}
-                      className={cn(settingsRow, isPiP && "text-primary")}
+                      className={cn(settingsRow, isPiP && activeRow)}
                     >
                       <PictureInPicture2 aria-hidden="true" className="h-4 w-4" />
                       Picture-in-Picture
                     </button>
                   )}
-                  <button onClick={onLoopToggle} aria-pressed={loop} className={cn(settingsRow, loop && "text-primary")}>
+                  <button onClick={onLoopToggle} aria-pressed={loop} className={cn(settingsRow, loop && activeRow)}>
                     <Repeat aria-hidden="true" className="h-4 w-4" />
                     Loop
                     <span aria-hidden="true" className="ml-auto text-xs text-muted-foreground">{loop ? "On" : "Off"}</span>
                   </button>
                   {onABLoopCycle && (
-                    <button onClick={onABLoopCycle} className={cn(settingsRow, abLoop.isLooping && "text-primary")}>
+                    <button onClick={onABLoopCycle} className={cn(settingsRow, abLoop.isLooping && activeRow)}>
                       <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
                       {abLoop.pointA === null
                         ? "A-B loop: set start"

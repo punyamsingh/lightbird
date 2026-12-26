@@ -113,3 +113,4 @@ To run it locally, build and start the web app on port 9002 and install Chromium
 | Text contrast | The white label on the old docs demo link measured 4.09:1. The link now uses the darker primary theme color. |
 | Mobile reflow | The decorative hero glow stays within the content width. Code samples and wide tables have keyboard-focusable scroll areas. |
 | Dialogs | Player popovers have accessible names. Web Component dialogs take focus on open, wrap Tab and Shift+Tab, and close with Escape. |
+| Text contrast on `/` | The home page introduction and the active rows in the player's Settings menu used the primary blue as text on a dark background, at 3.21:1 and 3.67:1. They now use the lighter accent blue, at 4.75:1 and 5.43:1. |
