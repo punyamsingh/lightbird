@@ -91,11 +91,16 @@ The React player is tested for the following:
 - A polite status region announces what each keyboard shortcut did.
 - WebVTT and SRT captions render as text in the page.
 
-Unit tests cover these, and CI runs axe-core and keyboard checks in Chromium
-against the player with a video loaded.
+- Pressing Play says "Playing", and pressing Pause says "Paused".
 
-Not yet verified: a manual pass with VoiceOver and NVDA, and caption rendering
-in Firefox and Safari. See the
+Unit tests cover these, and CI runs axe-core and keyboard checks in Chromium
+against the player with a video loaded. A second workflow runs the player under
+NVDA in Firefox and under VoiceOver in WebKit and Chrome, and checks captions in
+Firefox and WebKit. The NVDA checks pass. The VoiceOver checks have not yet
+passed in full.
+
+Not verified: Safari itself, and the chapter, fullscreen, quality, and audio
+track announcements. See the
 [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License

@@ -128,13 +128,16 @@ root, so assistive technology reaches them. This is tested:
   context.
 
 Unit tests cover these, and CI runs axe-core in Chromium against the playground
-and the Settings dialog.
+and the Settings dialog. A second workflow reads the controls back under NVDA in
+Firefox, and checks that subtitle tracks show, switch, and turn off in Firefox
+and WebKit. The same workflow runs the controls under VoiceOver, where they have
+not yet passed.
 
 The element registers no document-level keyboard shortcuts. Provide a WebVTT
 track through `subtitles` to make captions selectable.
 
-Not yet verified: a manual pass with VoiceOver and NVDA, and caption rendering
-in Firefox and Safari. See the
+Not verified: Safari itself. The element has no status region, so pressing Play
+likely says nothing under VoiceOver. See the
 [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License

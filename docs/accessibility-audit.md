@@ -1,6 +1,6 @@
 # Accessibility audit
 
-This audit for [issue #76](https://github.com/punyamsingh/lightbird/issues/76) covers the docs landing page, both playground integrations, the React player with a video loaded, and the Web Component controls.
+This audit for [issue #76](https://github.com/punyamsingh/lightbird/issues/76) and [issue #95](https://github.com/punyamsingh/lightbird/issues/95) covers the docs landing page, both playground integrations, the React player with a video loaded, and the Web Component controls.
 
 Each axis below has one of three verdicts:
 
@@ -12,22 +12,27 @@ Each axis below has one of three verdicts:
 
 | Axis | Verdict | Detail |
 | --- | --- | --- |
-| Captions | Pass for WebVTT and SRT in Chromium. Gap noted for ASS/SSA and for Firefox and Safari. | [Captions](#captions) |
+| Captions | Pass for WebVTT and SRT in Chromium, Firefox, and WebKit. Gap noted for ASS/SSA. | [Captions](#captions) |
 | ARIA | Fixed | [ARIA](#aria) |
 | Keyboard | Fixed | [Keyboard](#keyboard) |
 | Focus | Fixed | [Focus](#focus) |
-| Screen reader | Fixed in code. Manual VoiceOver and NVDA pass not done. | [Screen readers](#screen-readers) |
+| Screen reader | Fixed. Pass under NVDA. The VoiceOver checks run in CI and have not yet passed in full. Some announcements are not covered. | [Screen readers](#screen-readers) |
 | Web Component | Pass | [Web Component](#web-component) |
 | Automated checks | Pass | [Automated checks](#automated-checks) |
 
 ## Captions
 
-The React player reads cues from the `TextTrack` API and renders them as text in the page, so WebVTT and SRT captions are real text that assistive technology and browser zoom can reach. The Web Component adds native `<track>` elements and the browser draws the cues. CI loads a WebVTT file into the React player in Chromium and checks that the cue text appears at the right time.
+The React player reads cues from the `TextTrack` API and renders them as text in the page, so WebVTT and SRT captions are real text that assistive technology and browser zoom can reach. The Web Component adds native `<track>` elements and the browser draws the cues.
+
+CI checks captions in three engines: Chromium, Firefox, and WebKit. Each check loads a file with two cues and a gap between them.
+
+- **React player, WebVTT and SRT.** The first cue shows during its time and the second does not. The second shows during its time. Neither shows in the gap. Choosing Off hides a cue that is due.
+- **Web Component.** The browser draws these cues, so the check reads the active cue of the track the browser is showing. It covers a WebVTT track, an SRT track that the component converts, switching between them from the Subtitles menu, and Off.
 
 Two gaps remain:
 
 - **ASS/SSA is visual only.** `ASSRenderer` in `@lightbird/core` draws styled text onto a canvas, which has no text alternative. Offer a WebVTT or SRT track, or a transcript, alongside styled ASS/SSA captions. Neither the React player nor the Web Component uses the canvas renderer.
-- **Firefox and Safari are not verified.** Cue rendering relies on standard `TextTrack` and `<track>` behavior, but nobody has checked timing and track selection in those two browsers.
+- **Safari itself is not run.** The WebKit check uses the WebKit build that Playwright ships, on macOS. It is the same engine as Safari and not the same application.
 
 ## ARIA
 
@@ -60,6 +65,7 @@ Defects fixed in the audit:
 - The Previous and Next tooltips showed each other's shortcut key.
 - The loading overlay and the playback error were silent. The loading message is now a status region, the processing bar is a `progressbar`, and the error is an alert.
 - The video element had no name. It now takes the name of the playing item.
+- In Web Component menus, the check mark on the selected item was part of its accessible name, so the item was read as "check mark Off". The mark now has empty alt text.
 
 The Playback speed and Subtitles buttons keep fixed names. Their current value is announced inside the dialog each one opens.
 
@@ -83,11 +89,40 @@ Focus stays on a control when its state changes. Unit tests cover play to pause 
 
 ## Screen readers
 
-Keyboard shortcuts change playback without moving focus, so before the audit a screen reader said nothing after one. The React player now has a polite status region that reports each shortcut: Playing, Paused, Muted, Unmuted, the new volume, the new position after a seek, the chapter, loop state, A-B loop points, and fullscreen. Playing and fullscreen are announced once the browser confirms them, so a refused request is not reported as a success. Buttons and sliders announce their own changes and do not use the region.
+Keyboard shortcuts change playback without moving focus, so before the audit a screen reader said nothing after one. The React player now has a polite status region that reports each shortcut: Playing, Paused, Muted, Unmuted, the new volume, the new position after a seek, the chapter, loop state, A-B loop points, and fullscreen. Playing and fullscreen are announced once the browser confirms them, so a refused request is not reported as a success. Sliders announce their own changes and do not use the region. The Play button does use it, because VoiceOver does not read the new name of a button that keeps focus.
 
 Quality, subtitle, audio track, and speed changes are made in labeled radio groups, which announce the selection themselves.
 
-**Not done:** nobody has run the manual pass with VoiceOver in Safari and Chrome and NVDA in Firefox. The automated checks confirm roles, names, states, and the text of the status region as the browser exposes them. They do not confirm what each screen reader says or when.
+### What the screen readers say
+
+CI runs both players under NVDA in Firefox on Windows, and under VoiceOver in WebKit and in Chrome on macOS. Each check moves focus or presses a key in the page, then reads back what the screen reader said. All of these pass under NVDA:
+
+- **Controls.** Each React player control is read with its name and role, for example "Play, button" and "Subtitles, button, collapsed, opens dialog". No icon is read.
+- **Sliders.** Seek is read as "00:00 of 00:08" and Volume as a percentage.
+- **Play button.** Pressing it says "Playing", and pressing it again says "Paused". NVDA also reads the button's new name.
+- **Shortcuts.** With no control focused, each of these is said once: Muted, Unmuted, Volume 95%, Forward to 0:05, Back to 0:00, Loop on, Loop off, A-B loop start set at 0:00, Playing, Paused.
+- **Radio groups.** Opening Playback speed reads the group and the current choice, such as "1x, radio button, checked, 4 of 8". An arrow key reads the new choice. A subtitle track is read as a radio button with its position.
+- **Errors.** A file that cannot play is announced with its message.
+- **Web Component.** The shadow-root controls are read with name and role. A `role` and `aria-label` on the host are read on entry, as "Demo player, region, Play, button". A selected menu item is read as "Normal, toggle button, pressed", with no check mark.
+
+**VoiceOver.** The same checks run under VoiceOver, and the full set has not yet passed there. In the runs so far VoiceOver read the control names and roles, the slider values, each shortcut announcement, the speed and subtitle radio buttons, and the playback error. Two things have not yet been heard under VoiceOver: "Playing" and "Paused" from the Play button after its fix, and the Web Component controls. The `Screen readers and captions` workflow shows the current result.
+
+The checks found two defects, both fixed: the Play button was silent under VoiceOver, and the Web Component read the check mark on a selected menu item.
+
+### Known behavior, not changed
+
+- **The seek position is read every second while Seek has focus during playback.** NVDA reads each new value of a focused slider.
+- **A playback error is read twice by NVDA.** The error overlay is an alert, and a notification repeats its message.
+- **An uploaded subtitle file is listed as "UNKNOWN (captions.vtt)"**, and that is what is read. The file carries no language.
+- **Letter shortcuts in NVDA browse mode.** NVDA uses single letters for its own navigation there. The shortcuts work in focus mode, and every shortcut that has a control can be reached with Tab. The checks send shortcut keys to the page directly.
+
+### Not covered
+
+- **Chapter and fullscreen announcements, and the loading message.** The sample video has no chapters, and the checks do not enter fullscreen.
+- **Quality and audio-track radio groups.** They need a stream with several qualities or audio tracks. They use the same radio group component as Playback speed and Subtitles.
+- **The Web Component's Play button under VoiceOver.** The component has no status region, so it likely says nothing when pressed, as the React player did before the fix.
+- **Safari.** WebKit stands in for it, as with captions.
+- **A person's judgment.** The checks confirm what is said. They do not judge whether it is easy to follow.
 
 ## Web Component
 
@@ -104,6 +139,28 @@ The Test workflow runs `pnpm test:accessibility` against the production build. I
 The same script checks the Tab order, Space and arrow keys on focused controls, seek slider steps, focus through play and pause, shortcut announcements, the Loop toggle, and WebVTT cue text.
 
 To run it locally, build and start the web app on port 9002 and install Chromium with `pnpm exec playwright install chromium`. Then run `pnpm test:accessibility`.
+
+### Screen readers and captions workflow
+
+A second workflow, `Screen readers and captions`, runs the checks in `tests/accessibility`. That folder is its own project outside the pnpm workspace, so the main install and the Test workflow do not include it.
+
+| Job | Runner | Checks |
+| --- | --- | --- |
+| NVDA and captions in Firefox | Windows | Caption checks in Firefox, then both players under NVDA in Firefox |
+| VoiceOver in WebKit and Chrome, captions in WebKit | macOS | Caption checks in WebKit, then both players under VoiceOver in WebKit and in Chrome |
+
+The workflow starts for pull requests that change the player sources, the subtitle code, or the checks. It can also be started by hand from the Actions tab. [Guidepup](https://www.guidepup.dev) starts each screen reader and reads back its speech.
+
+To run the caption checks locally, build the web app first. Then:
+
+```bash
+cd tests/accessibility
+pnpm install --ignore-workspace
+pnpm exec playwright install firefox webkit
+pnpm test:captions
+```
+
+The screen reader checks need `npx @guidepup/setup setup`, which changes system settings, and they take over the keyboard and the speech of the machine while they run. Run them in CI unless you are changing them.
 
 ## Earlier fixes
 
