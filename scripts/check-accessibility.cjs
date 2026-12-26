@@ -241,6 +241,21 @@ async function main() {
       await player.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuetext'), '100%',
       'The Web Component volume slider reports a percentage',
     );
+    await fileInput.setInputFiles({ name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture });
+    await page.waitForFunction(() => {
+      const video = document.querySelector('lightbird-player')?.mediaElement;
+      return video?.currentSrc.startsWith('blob:') && video.readyState >= 2;
+    });
+    const seek = player.getByRole('slider', { name: 'Seek' });
+    await seek.focus();
+    for (const [key, position] of [['ArrowRight', 5], ['Shift+ArrowRight', 8], ['PageDown', 0], ['End', 8], ['Home', 0]]) {
+      await page.keyboard.press(key);
+      const actual = await player.evaluate((element) => element.mediaElement.currentTime);
+      assert(Math.abs(actual - position) < 0.04, `Web Component ${key} seeks to ${position}s, got ${actual}s`);
+      assert.equal(await seek.getAttribute('aria-valuetext'), `0:0${position} of 0:08`);
+    }
+    assert(await isFocused(seek), 'Keyboard seeking keeps focus on the seek slider');
+    console.log('PASS Web Component keyboard seek and value text');
     await page.close();
 
     await checkReactPlayer(browser, failures);

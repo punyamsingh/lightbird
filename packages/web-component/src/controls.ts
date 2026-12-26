@@ -885,6 +885,43 @@ export function createControlBar(
     video.currentTime = Number(seek.value);
     scrubbing = false;
   };
+  const onSeekKeyDown = (event: KeyboardEvent): void => {
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+
+    // Keep the native range precise for pointers while giving the keyboard
+    // the same seek increments as the React player across browsers.
+    const step = event.shiftKey ? 30 : 5;
+    let target: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowUp':
+        target = video.currentTime + step;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        target = video.currentTime - step;
+        break;
+      case 'PageUp':
+        target = video.currentTime + 60;
+        break;
+      case 'PageDown':
+        target = video.currentTime - 60;
+        break;
+      case 'Home':
+        target = 0;
+        break;
+      case 'End':
+        target = duration;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    scrubbing = false;
+    video.currentTime = Math.max(0, Math.min(duration, target));
+    syncTime();
+  };
   const onAudioClick = (): void => toggleMenu(audioMenu);
   const onPlaylistClick = (): void => toggleMenu(playlistMenu);
   const onPrevClick = (): void => {
@@ -916,6 +953,7 @@ export function createControlBar(
   seek.addEventListener('pointerdown', onSeekStart);
   seek.addEventListener('input', onSeekInput);
   seek.addEventListener('change', onSeekCommit);
+  seek.addEventListener('keydown', onSeekKeyDown);
   audioBtn.addEventListener('click', onAudioClick);
   prevBtn.addEventListener('click', onPrevClick);
   nextBtn.addEventListener('click', onNextClick);

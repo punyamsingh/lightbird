@@ -123,6 +123,9 @@ root, so assistive technology reaches them. This is tested:
   Escape, and return focus to their trigger.
 - The seek and volume sliders report readable values, such as `1:05 of 10:00`
   and `55%`.
+- The seek slider moves 5 seconds per arrow key, 30 seconds with Shift, and 60
+  seconds with Page Up and Page Down. Home and End go to the start and the end.
+  The steps are the same in every browser and match the React player.
 - A `role` and `aria-label` on the host apply, for example
   `role="region" aria-label="Product demo"`. Give the host a label for its
   context.
