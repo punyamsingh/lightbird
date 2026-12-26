@@ -1,6 +1,6 @@
 {
   "name": "@lightbird/player",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Framework-agnostic <lightbird-player> Web Component. Drop-in video player for Vue, Svelte, Angular, Solid, or plain HTML — powered by @lightbird/core.",
   "license": "MIT",
   "author": "Punyam Singh",
