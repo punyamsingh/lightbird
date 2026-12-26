@@ -33,6 +33,11 @@ Component. Decisions that later work must keep:
   its own keys must call `preventDefault()`, as `SeekBar` does.
 - `SeekBar` seeks 5 seconds per arrow key, 30 with Shift, and 60 with Page Up
   and Page Down.
+- The Web Component's seek slider handles the same keys with the same steps in
+  its own `keydown` listener (`controls.ts`), because a native range steps by a
+  hundredth of its length in Chromium and by one second in Firefox. Pointer
+  scrubbing still uses the native range. It skips the keys while the duration
+  is unknown or not finite, and when Ctrl, Alt, or Meta is held.
 - `LightBirdPlayer` announces keyboard shortcuts through a polite
   `role="status"` region (`hooks/use-announcer.ts`). Add an `announce()` call
   to any new shortcut. Sliders announce themselves and do not use the region.

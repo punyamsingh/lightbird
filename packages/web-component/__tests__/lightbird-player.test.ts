@@ -683,6 +683,116 @@ describe('control bar — accessibility', () => {
     expect(el.shadowRoot!.activeElement).toBe(play);
   });
 
+  describe('keyboard seeking', () => {
+    /** jsdom plays no media, so the test supplies the clock the bar reads. */
+    function mountWithMedia(duration: number, currentTime = 0) {
+      const el = mount({ controls: '' });
+      const video = el.mediaElement;
+      Object.defineProperty(video, 'duration', { value: duration, configurable: true });
+      Object.defineProperty(video, 'currentTime', {
+        value: currentTime,
+        writable: true,
+        configurable: true,
+      });
+      video.dispatchEvent(new Event('durationchange'));
+      const seek = el.shadowRoot!.querySelector('.lb-seek') as HTMLInputElement;
+      return { el, video, seek };
+    }
+
+    function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    }
+
+    it('seeks 5 seconds per arrow key and 30 with Shift', () => {
+      const { video, seek } = mountWithMedia(600, 100);
+      const steps: Array<[string, KeyboardEventInit, number]> = [
+        ['ArrowRight', {}, 105],
+        ['ArrowUp', {}, 110],
+        ['ArrowLeft', {}, 105],
+        ['ArrowDown', {}, 100],
+        ['ArrowRight', { shiftKey: true }, 130],
+        ['ArrowUp', { shiftKey: true }, 160],
+        ['ArrowLeft', { shiftKey: true }, 130],
+        ['ArrowDown', { shiftKey: true }, 100],
+      ];
+      for (const [key, init, expected] of steps) {
+        const event = press(seek, key, init);
+        expect(video.currentTime).toBe(expected);
+        // The range's own step must not run on top of the seek.
+        expect(event.defaultPrevented).toBe(true);
+      }
+    });
+
+    it('seeks 60 seconds with Page Up and Page Down', () => {
+      const { video, seek } = mountWithMedia(600, 100);
+      expect(press(seek, 'PageUp').defaultPrevented).toBe(true);
+      expect(video.currentTime).toBe(160);
+      expect(press(seek, 'PageDown').defaultPrevented).toBe(true);
+      expect(video.currentTime).toBe(100);
+    });
+
+    it('moves to the start and the end with Home and End', () => {
+      const { video, seek } = mountWithMedia(600, 100);
+      expect(press(seek, 'End').defaultPrevented).toBe(true);
+      expect(video.currentTime).toBe(600);
+      expect(press(seek, 'Home').defaultPrevented).toBe(true);
+      expect(video.currentTime).toBe(0);
+    });
+
+    it('stays inside the media and reports the new position at once', () => {
+      const { el, video, seek } = mountWithMedia(8);
+      const time = el.shadowRoot!.querySelector('.lb-time') as HTMLElement;
+      press(seek, 'ArrowRight');
+      expect(video.currentTime).toBe(5);
+      expect(seek.value).toBe('5');
+      expect(seek.getAttribute('aria-valuetext')).toBe('0:05 of 0:08');
+      expect(time.textContent).toBe('0:05 / 0:08');
+      press(seek, 'ArrowRight', { shiftKey: true });
+      expect(video.currentTime).toBe(8);
+      expect(seek.getAttribute('aria-valuetext')).toBe('0:08 of 0:08');
+      press(seek, 'PageDown');
+      expect(video.currentTime).toBe(0);
+      expect(seek.getAttribute('aria-valuetext')).toBe('0:00 of 0:08');
+    });
+
+    it('takes over from an unfinished pointer scrub', () => {
+      const { video, seek } = mountWithMedia(600, 100);
+      seek.dispatchEvent(new Event('pointerdown'));
+      seek.value = '300';
+      seek.dispatchEvent(new Event('input'));
+      press(seek, 'ArrowRight');
+      expect(video.currentTime).toBe(105);
+      // The slider follows the media again instead of the abandoned drag.
+      expect(seek.value).toBe('105');
+    });
+
+    it('leaves other keys and modified keys to the browser', () => {
+      const { video, seek } = mountWithMedia(600, 100);
+      const untouched: Array<[string, KeyboardEventInit]> = [
+        ['Tab', {}],
+        ['a', {}],
+        ['ArrowRight', { ctrlKey: true }],
+        ['ArrowLeft', { altKey: true }],
+        ['Home', { metaKey: true }],
+      ];
+      for (const [key, init] of untouched) {
+        expect(press(seek, key, init).defaultPrevented).toBe(false);
+        expect(video.currentTime).toBe(100);
+      }
+    });
+
+    it('does nothing until the media has a known, finite length', () => {
+      for (const duration of [NaN, Infinity, 0]) {
+        const { video, seek } = mountWithMedia(duration, 3);
+        expect(press(seek, 'ArrowRight').defaultPrevented).toBe(false);
+        expect(press(seek, 'End').defaultPrevented).toBe(false);
+        expect(video.currentTime).toBe(3);
+      }
+    });
+  });
+
   it('gives every control button an accessible name and hides its icon', () => {
     const el = mount({
       controls: '',
