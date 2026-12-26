@@ -224,7 +224,9 @@ export const CONTROL_STYLES = `
     opacity: 0;
   }
   .lb-menu-item.lb-checked { color: var(--lb-accent); }
-  .lb-menu-item.lb-checked::before { content: "✓"; opacity: 1; font-size: 12px; }
+  /* The second declaration gives the mark empty alt text, so it stays out of the
+     item's accessible name. Browsers without that syntax keep the first. */
+  .lb-menu-item.lb-checked::before { content: "✓"; content: "✓" / ""; opacity: 1; font-size: 12px; }
   .lb-menu-divider { height: 1px; margin: 5px 4px; background: rgba(255,255,255,.12); }
   .lb-filter { padding: 5px 8px 7px; }
   .lb-filter > span { display: flex; justify-content: space-between; font-size: 12px; opacity: .85; margin-bottom: 5px; }
