@@ -112,6 +112,44 @@ describe("matchesShortcut", () => {
     expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, ctrlKey: true }), help)).toBe(false);
     expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, altKey: true }), help)).toBe(false);
   });
+
+  it("matches a digit that the keyboard produces with Shift held", () => {
+    // A French keyboard needs Shift for the digits.
+    const binding = { ...DEFAULT_SHORTCUTS[0], key: "1" };
+    expect(matchesShortcut(makeKeyEvent("1", { shiftKey: true }), binding)).toBe(true);
+    expect(matchesShortcut(makeKeyEvent("1"), binding)).toBe(true);
+  });
+
+  describe("with Command or the Windows key held", () => {
+    const eventFor = (binding: ShortcutBinding, opts: Partial<KeyboardEventInit> = {}) =>
+      makeKeyEvent(binding.key, {
+        ctrlKey: !!binding.modifiers?.ctrl,
+        shiftKey: !!binding.modifiers?.shift,
+        altKey: !!binding.modifiers?.alt,
+        ...opts,
+      });
+
+    it.each(DEFAULT_SHORTCUTS.map((b) => [b.action, b] as const))(
+      "leaves %s to the browser",
+      (_action, binding) => {
+        // The same key press without the Meta key is the shortcut.
+        expect(matchesShortcut(eventFor(binding), binding)).toBe(true);
+        expect(matchesShortcut(eventFor(binding, { metaKey: true }), binding)).toBe(false);
+      }
+    );
+
+    it("leaves Command+F and Command+R to the browser", () => {
+      const fullscreen = DEFAULT_SHORTCUTS.find((b) => b.action === "fullscreen")!;
+      const abLoop = DEFAULT_SHORTCUTS.find((b) => b.action === "ab-loop-cycle")!;
+      expect(matchesShortcut(makeKeyEvent("f", { metaKey: true }), fullscreen)).toBe(false);
+      expect(matchesShortcut(makeKeyEvent("r", { metaKey: true }), abLoop)).toBe(false);
+    });
+
+    it("leaves Command+Shift+/, the macOS Help shortcut, to the system", () => {
+      const help = DEFAULT_SHORTCUTS.find((b) => b.action === "show-shortcuts")!;
+      expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, metaKey: true }), help)).toBe(false);
+    });
+  });
 });
 
 describe("isInteractiveElement", () => {
@@ -143,6 +181,12 @@ describe("isInteractiveElement", () => {
   it("returns true for contentEditable element", () => {
     const el = document.createElement("div");
     el.contentEditable = "true";
+    expect(isInteractiveElement(el)).toBe(true);
+  });
+
+  it("returns true for an element with the contenteditable attribute", () => {
+    const el = document.createElement("div");
+    el.setAttribute("contenteditable", "");
     expect(isInteractiveElement(el)).toBe(true);
   });
 
@@ -249,5 +293,147 @@ describe("loadShortcuts / saveShortcuts", () => {
     localStorage.setItem(STORAGE_KEY, "not-valid-json");
     const loaded = loadShortcuts();
     expect(loaded).toEqual(DEFAULT_SHORTCUTS);
+  });
+
+  describe("modifiers", () => {
+    /** A binding as the rebinding dialog builds it: all three modifiers as booleans. */
+    function rebind(
+      action: ShortcutBinding["action"],
+      key: string,
+      held: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}
+    ): ShortcutBinding[] {
+      return DEFAULT_SHORTCUTS.map((b) =>
+        b.action === action
+          ? { ...b, key, modifiers: { ctrl: !!held.ctrl, shift: !!held.shift, alt: !!held.alt } }
+          : b
+      );
+    }
+
+    const stored = () => JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+    const loadedBinding = (action: ShortcutBinding["action"]) =>
+      loadShortcuts().find((b) => b.action === action)!;
+
+    it("keeps a rebind that drops the default modifier", () => {
+      // Screenshot is Ctrl+S by default.
+      saveShortcuts(rebind("screenshot", "x"));
+      expect(stored()).toEqual({ screenshot: { key: "x", modifiers: {} } });
+
+      const screenshot = loadedBinding("screenshot");
+      expect(formatShortcutKey(screenshot)).toBe("x");
+      expect(matchesShortcut(makeKeyEvent("x"), screenshot)).toBe(true);
+      expect(matchesShortcut(makeKeyEvent("x", { ctrlKey: true }), screenshot)).toBe(false);
+    });
+
+    it("keeps a rebind that adds a modifier", () => {
+      saveShortcuts(rebind("mute", "U", { shift: true }));
+      expect(stored()).toEqual({ mute: { key: "U", modifiers: { shift: true } } });
+
+      const mute = loadedBinding("mute");
+      expect(formatShortcutKey(mute)).toBe("Shift + U");
+      expect(matchesShortcut(makeKeyEvent("U", { shiftKey: true }), mute)).toBe(true);
+      expect(matchesShortcut(makeKeyEvent("u"), mute)).toBe(false);
+    });
+
+    it("keeps a rebind with several modifiers", () => {
+      saveShortcuts(rebind("fullscreen", "Enter", { ctrl: true, alt: true }));
+      expect(stored()).toEqual({ fullscreen: { key: "Enter", modifiers: { ctrl: true, alt: true } } });
+      expect(formatShortcutKey(loadedBinding("fullscreen"))).toBe("Ctrl + Alt + Enter");
+    });
+
+    it("keeps a change of modifiers on the default key", () => {
+      saveShortcuts(rebind("screenshot", "s"));
+      expect(stored()).toEqual({ screenshot: { key: "s", modifiers: {} } });
+      expect(formatShortcutKey(loadedBinding("screenshot"))).toBe("s");
+    });
+
+    it("stores the key alone when the modifiers are those of the default binding", () => {
+      saveShortcuts(rebind("mute", "u"));
+      expect(stored()).toEqual({ mute: "u" });
+
+      saveShortcuts(rebind("screenshot", "p", { ctrl: true }));
+      expect(stored()).toEqual({ screenshot: "p" });
+      expect(formatShortcutKey(loadedBinding("screenshot"))).toBe("Ctrl + p");
+    });
+
+    it("stores nothing for a default binding whose modifiers are spelled out as false", () => {
+      const spelledOut = DEFAULT_SHORTCUTS.map((b) => ({
+        ...b,
+        modifiers: {
+          ctrl: !!b.modifiers?.ctrl,
+          shift: !!b.modifiers?.shift,
+          alt: !!b.modifiers?.alt,
+        },
+      }));
+      saveShortcuts(spelledOut);
+      expect(stored()).toEqual({});
+    });
+
+    it("returns every other binding unchanged after a round trip", () => {
+      saveShortcuts(rebind("screenshot", "x"));
+      const loaded = loadShortcuts();
+      for (const original of DEFAULT_SHORTCUTS) {
+        if (original.action === "screenshot") continue;
+        expect(loaded.find((b) => b.action === original.action)).toEqual(original);
+      }
+      expect(loadedBinding("screenshot")).toMatchObject({
+        action: "screenshot",
+        label: "Screenshot",
+        defaultKey: "s",
+      });
+    });
+
+    it("reads the key-only format with the modifiers of the default binding", () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ screenshot: "x", mute: "u" }));
+      expect(formatShortcutKey(loadedBinding("screenshot"))).toBe("Ctrl + x");
+      expect(formatShortcutKey(loadedBinding("mute"))).toBe("u");
+    });
+
+    it("reads a stored object without a modifier list as a bare key", () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ screenshot: { key: "x" } }));
+      const screenshot = loadedBinding("screenshot");
+      expect(matchesShortcut(makeKeyEvent("x"), screenshot)).toBe(true);
+      expect(matchesShortcut(makeKeyEvent("x", { ctrlKey: true }), screenshot)).toBe(false);
+    });
+
+    it("ignores malformed entries and keeps the valid ones", () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          mute: 5,
+          fullscreen: null,
+          "play-pause": { key: 7 },
+          "next-item": ["k"],
+          "prev-item": { modifiers: { ctrl: true } },
+          "loop-toggle": true,
+          "not-an-action": "z",
+          screenshot: "x",
+          "volume-up": { key: "u", modifiers: "ctrl" },
+        })
+      );
+      const loaded = loadShortcuts();
+      for (const original of DEFAULT_SHORTCUTS) {
+        if (original.action === "screenshot" || original.action === "volume-up") continue;
+        expect(loaded.find((b) => b.action === original.action)).toEqual(original);
+      }
+      expect(loaded).toHaveLength(DEFAULT_SHORTCUTS.length);
+      expect(formatShortcutKey(loadedBinding("screenshot"))).toBe("Ctrl + x");
+      // A modifier list of the wrong type holds no modifiers.
+      expect(loadedBinding("volume-up").modifiers).toEqual({});
+      expect(formatShortcutKey(loadedBinding("volume-up"))).toBe("u");
+    });
+
+    it.each(["null", "5", "[]", '"abc"', "true"])(
+      "returns the defaults when the stored value is %s",
+      (value) => {
+        localStorage.setItem(STORAGE_KEY, value);
+        expect(loadShortcuts()).toEqual(DEFAULT_SHORTCUTS);
+      }
+    );
+
+    it("does not hand out the default bindings themselves once something is stored", () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ mute: "u" }));
+      const loaded = loadShortcuts();
+      loaded.forEach((binding, index) => expect(binding).not.toBe(DEFAULT_SHORTCUTS[index]));
+    });
   });
 });

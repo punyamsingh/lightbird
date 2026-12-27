@@ -41,6 +41,7 @@ export class HLSPlayer implements VideoPlayer {
   private readonly playerFile: HLSPlayerFile;
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
+  private destroyed = false;
 
   constructor(url: string) {
     this.url = url;
@@ -50,6 +51,9 @@ export class HLSPlayer implements VideoPlayer {
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
     const { default: HlsCtor } = await import('hls.js');
+    // Destroyed while hls.js was loading: the video was closed or replaced, and
+    // the element may already hold another source. Leave it alone.
+    if (this.destroyed) return this.playerFile;
     this.hlsCtor = HlsCtor;
 
     if (!HlsCtor.isSupported()) {
@@ -166,6 +170,7 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   destroy(): void {
+    this.destroyed = true;
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;

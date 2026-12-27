@@ -73,6 +73,15 @@ describe('LightBirdPlayer empty state', () => {
     expect(container.querySelector('.lb-empty-state-hint')).toHaveClass('hidden', 'sm:block');
   });
 
+  it('animates only the filters and the zoom of the video element', () => {
+    // A transition on every property also runs on first paint, from the
+    // browser's default border and colour, and shows as a bright frame.
+    const { container } = render(<LightBirdPlayer />);
+    const video = container.querySelector('video')!;
+    expect(video).not.toHaveClass('transition-all');
+    expect(video).toHaveClass('transition-[filter,transform]');
+  });
+
   it('marks every icon as decorative', () => {
     const { container } = render(<LightBirdPlayer />);
     const icons = container.querySelectorAll('.lb-video-surface [data-icon]');

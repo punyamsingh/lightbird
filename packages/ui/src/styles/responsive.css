@@ -16,7 +16,8 @@
 .lb-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 .lb-controls[aria-disabled="true"] { visibility: hidden; }
 .lb-controls[data-visible="false"] { pointer-events: none; }
-.lb-controls:focus-within { pointer-events: auto; }
+/* Focus keeps the bar on screen after the surface has gone idle, so the pointer shows over it. */
+.lb-controls:focus-within { pointer-events: auto; cursor: auto; }
 .lb-controls button { min-width: 44px; min-height: 44px; }
 .lb-controls [data-testid="seek-bar"] { padding-block: 0; min-height: 44px; display: flex; align-items: center; }
 .lb-controls [role="slider"] { outline-offset: 4px; }

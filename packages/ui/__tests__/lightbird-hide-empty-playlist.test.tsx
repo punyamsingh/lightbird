@@ -37,6 +37,15 @@ function expectHidden() {
   expect(screen.queryByRole('textbox', { name: 'Video URL' })).not.toBeInTheDocument();
 }
 
+/** Folded to its strip: out of the way, with a button to open it. */
+function expectFolded() {
+  expect(sidebar()).not.toHaveAttribute('inert');
+  expect(sidebar()).not.toHaveAttribute('aria-hidden');
+  expect(sidebar()).toHaveClass('w-11');
+  expect(sidebar()).toHaveAttribute('data-state', 'collapsed');
+  expect(screen.getByRole('button', { name: 'Expand Playlist' })).toBeInTheDocument();
+}
+
 function expectOpen() {
   expect(sidebar()).not.toHaveAttribute('inert');
   expect(sidebar()).not.toHaveAttribute('aria-hidden');
@@ -98,29 +107,96 @@ describe('LightBirdPlayer hideEmptyPlaylist in a wide player', () => {
     expect(screen.getByRole('button', { name: 'Play Holiday.mp4' })).toBeInTheDocument();
   });
 
-  it('opens the sidebar when saved streams are restored on mount', () => {
+  it('shows saved streams restored on mount as a folded sidebar', () => {
     localStorage.setItem('lightbird-playlist', JSON.stringify([savedStream]));
     render(<LightBirdPlayer hideEmptyPlaylist />);
-    expectOpen();
-    expect(screen.getByRole('button', { name: 'Play Saved stream' })).toBeInTheDocument();
+    expectFolded();
   });
 
-  it('behaves like the default sidebar once it has an item', () => {
+  it('opens and folds by hand while no video is open', () => {
     localStorage.setItem('lightbird-playlist', JSON.stringify([savedStream]));
     render(<LightBirdPlayer hideEmptyPlaylist />);
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse Playlist' }));
-    // Collapsed, not hidden: the strip with its Expand button is back.
-    expect(sidebar()).not.toHaveAttribute('inert');
-    expect(sidebar()).toHaveClass('w-11');
     fireEvent.click(screen.getByRole('button', { name: 'Expand Playlist' }));
     expectOpen();
+    expect(screen.getByRole('button', { name: 'Play Saved stream' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Playlist' }));
+    expectFolded();
   });
 
-  it('keeps an open sidebar open when its last item is removed', () => {
+  it('folds the sidebar when the video is closed, and keeps the playlist', async () => {
+    render(<LightBirdPlayer hideEmptyPlaylist />);
+    await openFile('Holiday.mp4');
+    await waitFor(expectOpen);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
+
+    await waitFor(expectFolded);
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Playlist' }));
+    expect(screen.getByRole('button', { name: 'Play Holiday.mp4' })).toBeInTheDocument();
+  });
+
+  it('keeps the sidebar folded when the video is closed while it plays', async () => {
+    render(<LightBirdPlayer hideEmptyPlaylist />);
+    await openFile('Holiday.mp4');
+    await waitFor(expectOpen);
+    // Playback folds the sidebar, and a pause would bring it back.
+    const video = document.querySelector('video')!;
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+    fireEvent.play(video);
+    expectFolded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus());
+    expectFolded();
+  });
+
+  it('opens the sidebar again when another video is opened', async () => {
+    render(<LightBirdPlayer hideEmptyPlaylist />);
+    await openFile('Holiday.mp4');
+    fireEvent.click(await screen.findByRole('button', { name: 'Close video' }));
+    await waitFor(expectFolded);
+
+    await openFile('Second.mp4');
+
+    await waitFor(expectOpen);
+  });
+
+  it('hides the folded sidebar when its last item is removed, with focus on Open video', async () => {
     localStorage.setItem('lightbird-playlist', JSON.stringify([savedStream]));
     render(<LightBirdPlayer hideEmptyPlaylist />);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Playlist' }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Remove from playlist' }));
-    expect(screen.queryByRole('button', { name: 'Play Saved stream' })).not.toBeInTheDocument();
+
+    expectHidden();
+    expect(sidebar()).toHaveAttribute('data-state', 'hidden');
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+  });
+
+  it('hides the sidebar when the open video is removed as the last item', async () => {
+    render(<LightBirdPlayer hideEmptyPlaylist />);
+    await openFile('Holiday.mp4');
+    await waitFor(expectOpen);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from playlist' }));
+
+    await waitFor(expectHidden);
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+  });
+});
+
+describe('LightBirdPlayer without hideEmptyPlaylist, after Close video', () => {
+  it('keeps the sidebar open and keeps it when the last item is removed', async () => {
+    render(<LightBirdPlayer />);
+    await openFile('Holiday.mp4');
+    fireEvent.click(await screen.findByRole('button', { name: 'Close video' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus());
+    expectOpen();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from playlist' }));
+
     expectOpen();
   });
 });

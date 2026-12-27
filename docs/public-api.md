@@ -45,11 +45,18 @@ not export a named props type.
 
 Every prop in `LightBirdPlayerProps` is optional. `emptyStateIcon`,
 `emptyStateTitle`, `emptyStateDescription`, and `emptyStateHint` replace parts of
-the screen shown before a video is loaded. `hideEmptyPlaylist` keeps the playlist out of sight
-until it has an item. `onCurrentItemChange` reports the playlist item that
-becomes current, and `null` when the video is closed, with Close video or by
-removing its item from the playlist. The `lb-empty-state-*` class names on the
-empty state are stable styling hooks.
+the screen shown before a video is loaded. `hideEmptyPlaylist` keeps the playlist out of the way
+while no video is open: hidden when it is empty, folded to its strip otherwise.
+`onCurrentItemChange` reports the playlist item that
+becomes current, and `null` when the video is closed: with Close video, with
+Cancel while a file loads, or by removing its item from the playlist. The
+`lb-empty-state-*` class names on the empty state are stable styling hooks.
+
+`LightBirdPlayer` reads its feature flags through `FeatureFlagsProvider` and
+must be rendered inside one. Each toast that `Toaster` renders carries the
+`data-lightbird-shortcut-scope` attribute, which `useKeyboardShortcuts` treats
+as part of the player. `ShortcutSettingsDialog` stores a binding as its key
+together with the Ctrl, Shift and Alt modifiers held with it.
 
 ## Web Component
 
