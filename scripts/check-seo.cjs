@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
-const canonicalOrigin = 'https://lightbird.vercel.app';
+const canonicalOrigin = 'https://lightbird.app';
 const paths = ['/', '/docs', '/playground', '/mkv-player', '/hls-player', '/react-video-player', '/web-component-video-player'];
 
 (async () => {

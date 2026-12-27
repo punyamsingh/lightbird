@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 // Use the public production origin even when a page is built on a preview URL.
-export const SITE_URL = "https://lightbird.vercel.app";
+export const SITE_URL = "https://lightbird.app";
 export const REPOSITORY_URL = "https://github.com/punyamsingh/lightbird";
 /** The packages this repository publishes to npm, the engine first: the other two are built on it. */
 export const packageNames = ["@lightbird/core", "@lightbird/player-react", "@lightbird/player"] as const;

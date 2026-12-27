@@ -2,11 +2,11 @@
 
 Client-side video player engine for the browser. Plays MKV, MP4, WebM, AVI, and more — with full subtitle, audio track, and chapter support. No server required.
 
-**[Documentation](https://lightbird.vercel.app/docs)** | **[Live Demo](https://lightbird.vercel.app)** | **[GitHub](https://github.com/punyamsingh/lightbird)**
+**[Documentation](https://lightbird.app/docs)** | **[Live Demo](https://lightbird.app)** | **[GitHub](https://github.com/punyamsingh/lightbird)**
 
 ## Requirements
 
-See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+See the [browser support matrix](https://lightbird.app/docs#browser-support)
 for browser versions, media codecs, and FFmpeg.wasm requirements.
 
 ## Install
@@ -55,7 +55,7 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 
 ## Documentation
 
-Full API reference, examples, and integration guides at **[lightbird.vercel.app/docs](https://lightbird.vercel.app/docs)**
+Full API reference, examples, and integration guides at **[lightbird.app/docs](https://lightbird.app/docs)**
 
 ## Stability & Versioning
 

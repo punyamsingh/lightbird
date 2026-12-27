@@ -13,7 +13,7 @@ pnpm turbo test
 ```
 packages/lightbird/   — @lightbird/core (framework-agnostic engine)
 packages/ui/          — @lightbird/player-react (React components)
-apps/web/             — lightbird.vercel.app
+apps/web/             — lightbird.app
 ```
 
 ## Commit Messages

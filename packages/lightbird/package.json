@@ -4,7 +4,7 @@
   "description": "Client-side video player engine. Plays MKV, MP4, WebM with full subtitle, audio track, and chapter support. No server required.",
   "license": "MIT",
   "author": "Punyam Singh",
-  "homepage": "https://lightbird.vercel.app/docs",
+  "homepage": "https://lightbird.app/docs",
   "repository": {
     "type": "git",
     "url": "https://github.com/punyamsingh/lightbird",

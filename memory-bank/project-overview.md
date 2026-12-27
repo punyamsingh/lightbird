@@ -7,7 +7,7 @@
 
 ## What is LightBird?
 
-LightBird is a modern, lightweight, browser-based video player built as a **pnpm + Turborepo monorepo**. It publishes three npm packages while keeping the web app at lightbird.vercel.app functional. Its core value proposition is playing a wide range of video formats directly in the browser without server-side transcoding, including MKV files via FFmpeg.wasm.
+LightBird is a modern, lightweight, browser-based video player built as a **pnpm + Turborepo monorepo**. It publishes three npm packages while keeping the web app at lightbird.app functional. Its core value proposition is playing a wide range of video formats directly in the browser without server-side transcoding, including MKV files via FFmpeg.wasm.
 
 **npm packages:**
 - `@lightbird/core` — Framework-agnostic core engine (players, parsers, subtitle pipeline, utilities, types)
@@ -20,6 +20,13 @@ stable public APIs. The release analyzer and release notes use the same
 Conventional Commits preset. See the [release policy](../CONTRIBUTING.md#stability--versioning).
 The [public API inventory](../docs/public-api.md) records the shipped entry
 points and CI checks that both declaration formats match it.
+
+### Site address
+
+The production origin is `https://lightbird.app`, set once in `apps/web/src/lib/site.ts`.
+It replaced `lightbird.vercel.app`, which must keep redirecting because published
+npm pages link to it. See [discoverability](../docs/discoverability.md). Plans keep
+the old address as a record of the time.
 
 ### Accessibility (issue #76)
 
@@ -100,7 +107,7 @@ rendering is documented as visual only.
 ### Monorepo Structure
 
 ```text
-apps/web/          — Next.js app (lightbird.vercel.app)
+apps/web/          — Next.js app (lightbird.app)
 packages/lightbird/ — Core library (npm: @lightbird/core)
 packages/ui/        — UI components (npm: @lightbird/player-react)
 ```
@@ -115,7 +122,7 @@ packages/ui/        — UI components (npm: @lightbird/player-react)
 
 The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File` (MP4/MKV/etc., routed by format detection) or an HLS `.m3u8` URL string (routed to `HLSPlayer`); other URL strings throw.
 
-The [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+The [browser support matrix](https://lightbird.app/docs#browser-support)
 records feature availability and the cross-origin isolation requirements for
 multithreaded FFmpeg integrations.
 

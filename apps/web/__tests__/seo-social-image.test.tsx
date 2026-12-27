@@ -52,6 +52,6 @@ describe("the social card", () => {
     mockDrawn.length = 0;
     await SocialImage();
     const words = elements(mockDrawn[0]).flatMap(({ props }) => (typeof props.children === "string" ? [props.children] : []));
-    expect(words).toEqual(expect.arrayContaining(["LIGHTBIRD", "lightbird.vercel.app"]));
+    expect(words).toEqual(expect.arrayContaining(["LIGHTBIRD", "lightbird.app"]));
   });
 });

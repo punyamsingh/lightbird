@@ -2,7 +2,7 @@
 
 ## Project Summary
 
-LightBird is a modern, lightweight video player built as a **pnpm monorepo** with **Next.js 15** and **React 18**. It publishes three npm packages (`@lightbird/core`, `@lightbird/player-react`, and `@lightbird/player`) while keeping the web app at lightbird.vercel.app fully functional.
+LightBird is a modern, lightweight video player built as a **pnpm monorepo** with **Next.js 15** and **React 18**. It publishes three npm packages (`@lightbird/core`, `@lightbird/player-react`, and `@lightbird/player`) while keeping the web app at lightbird.app fully functional.
 
 **Tech stack:** pnpm workspaces, Turborepo, tsup, Next.js 15, React 18, TypeScript, Tailwind CSS, ShadCN UI (Radix UI), FFmpeg.wasm.
 
@@ -10,7 +10,7 @@ LightBird is a modern, lightweight video player built as a **pnpm monorepo** wit
 - `packages/lightbird/` — Framework-agnostic core: players, parsers, subtitle pipeline, utilities, types
 - `packages/lightbird/src/react/` — React hooks (headless, no UI deps) — subpath export `@lightbird/core/react`
 - `packages/ui/` — Drop-in styled React components (`@lightbird/player-react`)
-- `apps/web/` — Next.js app (lightbird.vercel.app)
+- `apps/web/` — Next.js app (lightbird.app)
 
 **Key source files:**
 - `packages/lightbird/src/video-processor.ts` — player factory + VideoPlayer interface
@@ -22,7 +22,7 @@ LightBird is a modern, lightweight video player built as a **pnpm monorepo** wit
 - `packages/ui/src/lightbird-player.tsx` — main player component
 - `packages/ui/src/player-controls.tsx` — playback controls UI
 - `packages/ui/src/playlist-panel.tsx` — playlist management UI
-- `apps/web/src/app/` — Next.js app (lightbird.vercel.app)
+- `apps/web/src/app/` — Next.js app (lightbird.app)
 - `apps/web/src/app/docs/` — documentation page
 
 **Improvement plans:** `memory-bank/plans/01-test-suite.md` through `12-npm-library-extraction/`
