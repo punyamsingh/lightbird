@@ -77,8 +77,10 @@ names.
 - `ASSRenderer` draws ASS/SSA text onto a canvas and is visual only. Provide a
   matching WebVTT track or a transcript when offering styled captions.
 - `useKeyboardShortcuts` leaves Space and Enter to a control that has keyboard
-  focus, and skips a key that the focused control already handled. Unit tests
-  cover both.
+  focus, and skips a key that the focused control already handled. Pass your
+  player's root element as `{ scope }` and it also leaves every key to a
+  focused control elsewhere on the page. A handler that returns `false` did
+  nothing, and the key stays with the browser. Unit tests cover each of these.
 
 See the [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 

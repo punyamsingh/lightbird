@@ -77,14 +77,29 @@ export function saveShortcuts(bindings: ShortcutBinding[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(overrides));
 }
 
+/**
+ * A printable character that has no upper and lower case, such as "?", "." or
+ * "1". Which of these a key press produces already depends on Shift, and on
+ * the keyboard layout: "?" needs Shift on a US keyboard, "." needs it on a
+ * French one.
+ */
+function isCaselessCharacter(key: string): boolean {
+  return key.length === 1 && key.trim() !== '' && key.toLowerCase() === key.toUpperCase();
+}
+
 export function matchesShortcut(e: KeyboardEvent, binding: ShortcutBinding): boolean {
   const keyMatches =
     e.key === binding.key ||
     e.key.toLowerCase() === binding.key.toLowerCase();
   if (!keyMatches) return false;
   if (!!binding.modifiers?.ctrl !== e.ctrlKey) return false;
-  if (!!binding.modifiers?.shift !== e.shiftKey) return false;
   if (!!binding.modifiers?.alt !== e.altKey) return false;
+  const wantsShift = !!binding.modifiers?.shift;
+  if (wantsShift !== e.shiftKey) {
+    // Letters, Space and named keys compare Shift exactly, so Shift+ArrowRight
+    // stays a different shortcut from ArrowRight.
+    if (wantsShift || !isCaselessCharacter(e.key)) return false;
+  }
   return true;
 }
 

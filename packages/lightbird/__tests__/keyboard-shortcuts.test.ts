@@ -83,6 +83,35 @@ describe("matchesShortcut", () => {
     expect(matchesShortcut(eLower, binding)).toBe(true);
     expect(matchesShortcut(eUpper, binding)).toBe(true);
   });
+
+  it("matches a symbol that the keyboard produces with Shift held", () => {
+    const help = DEFAULT_SHORTCUTS.find((b) => b.action === "show-shortcuts")!;
+    // What a US keyboard sends for "?": Shift+Slash.
+    expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true }), help)).toBe(true);
+    expect(matchesShortcut(makeKeyEvent("?"), help)).toBe(true);
+    // A French keyboard needs Shift for the full stop.
+    const frame = DEFAULT_SHORTCUTS.find((b) => b.action === "frame-step-forward")!;
+    expect(matchesShortcut(makeKeyEvent(".", { shiftKey: true }), frame)).toBe(true);
+  });
+
+  it("still compares Shift exactly for letters and Space", () => {
+    const mute = DEFAULT_SHORTCUTS.find((b) => b.action === "mute")!;
+    expect(matchesShortcut(makeKeyEvent("M", { shiftKey: true }), mute)).toBe(false);
+    const play = DEFAULT_SHORTCUTS.find((b) => b.action === "play-pause")!;
+    expect(matchesShortcut(makeKeyEvent(" ", { shiftKey: true }), play)).toBe(false);
+  });
+
+  it("requires Shift when the binding asks for it, even for a symbol", () => {
+    const binding = { ...DEFAULT_SHORTCUTS[0], key: "?", modifiers: { shift: true } };
+    expect(matchesShortcut(makeKeyEvent("?"), binding)).toBe(false);
+    expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true }), binding)).toBe(true);
+  });
+
+  it("does not let Ctrl or Alt through for a symbol", () => {
+    const help = DEFAULT_SHORTCUTS.find((b) => b.action === "show-shortcuts")!;
+    expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, ctrlKey: true }), help)).toBe(false);
+    expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, altKey: true }), help)).toBe(false);
+  });
 });
 
 describe("isInteractiveElement", () => {

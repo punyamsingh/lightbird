@@ -105,6 +105,13 @@ describe("useKeyboardShortcuts", () => {
     expect(handlers["show-shortcuts"]).toHaveBeenCalled();
   });
 
+  it("? triggers show-shortcuts when typed with Shift, as on a US keyboard", () => {
+    const handlers = makeHandlers();
+    renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+    fireKey("?", { shiftKey: true });
+    expect(handlers["show-shortcuts"]).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores keydown when activeElement is an INPUT", () => {
     const handlers = makeHandlers();
     renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
@@ -197,6 +204,110 @@ describe("useKeyboardShortcuts", () => {
     );
     expect(handlers["seek-forward-5"]).not.toHaveBeenCalled();
     document.body.removeChild(slider);
+  });
+
+  describe("handlers that have nothing to do", () => {
+    it("leaves the key to the browser when the handler returns false", () => {
+      const handlers = makeHandlers();
+      handlers["play-pause"] = jest.fn(() => false);
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+      const event = fireKey(" ");
+      expect(handlers["play-pause"]).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("takes the key when the handler returns nothing", () => {
+      const handlers = makeHandlers();
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers));
+      expect(fireKey(" ").defaultPrevented).toBe(true);
+    });
+  });
+
+  describe("with a scope", () => {
+    let player: HTMLDivElement;
+    let inside: HTMLButtonElement;
+    let outside: HTMLButtonElement;
+    let sample: HTMLPreElement;
+    let target: HTMLElement;
+
+    const renderScoped = (handlers: ShortcutHandlers) =>
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers, { scope: { current: player } }));
+
+    beforeEach(() => {
+      player = document.createElement("div");
+      inside = document.createElement("button");
+      player.appendChild(inside);
+      outside = document.createElement("button");
+      sample = document.createElement("pre");
+      sample.tabIndex = 0;
+      target = document.createElement("main");
+      target.tabIndex = -1;
+      document.body.append(player, outside, sample, target);
+    });
+
+    afterEach(() => {
+      for (const element of [player, outside, sample, target]) element.remove();
+    });
+
+    it("leaves arrow keys to a focusable region outside the player", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      sample.focus();
+      const event = fireKey("ArrowRight");
+      expect(handlers["seek-forward-5"]).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("leaves Space to an outside button that was clicked with the mouse", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      outside.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      outside.focus();
+      const event = fireKey(" ");
+      expect(handlers["play-pause"]).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("leaves letter keys to an outside control as well", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      outside.focus();
+      fireKey("m");
+      expect(handlers.mute).not.toHaveBeenCalled();
+    });
+
+    it("keeps Space as play-pause after a click on a button inside the player", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      inside.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      inside.focus();
+      fireKey(" ");
+      expect(handlers["play-pause"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs shortcuts while nothing on the page has focus", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      fireKey("ArrowRight");
+      expect(handlers["seek-forward-5"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs shortcuts while a skip-link target outside the player holds focus", () => {
+      const handlers = makeHandlers();
+      renderScoped(handlers);
+      target.focus();
+      expect(document.activeElement).toBe(target);
+      fireKey("ArrowRight");
+      expect(handlers["seek-forward-5"]).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not restrict anything while the scope element is not mounted", () => {
+      const handlers = makeHandlers();
+      renderHook(() => useKeyboardShortcuts(DEFAULT_SHORTCUTS, handlers, { scope: { current: null } }));
+      sample.focus();
+      fireKey("ArrowRight");
+      expect(handlers["seek-forward-5"]).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("removes event listener on unmount", () => {
