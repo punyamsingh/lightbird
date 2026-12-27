@@ -93,6 +93,13 @@ describe('LightBirdPlayer top bar', () => {
     expect(video()).toHaveAttribute('aria-label', 'VN20261104_211240.mp4');
   });
 
+  it('shows a stream name whole, also when it ends like a file name', () => {
+    render(<LightBirdPlayer />);
+    addStream('ESPN.com');
+    expect(screen.getByText('ESPN.com')).toBeInTheDocument();
+    expect(document.querySelector('.lb-now-playing-extension')).not.toBeInTheDocument();
+  });
+
   it('lays the bar out as title, Close video, then the playlist button', () => {
     render(<LightBirdPlayer />);
     addStream('Live Stream');
@@ -213,6 +220,53 @@ describe('LightBirdPlayer Close video', () => {
     expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
   });
 
+  describe('with the video in picture-in-picture', () => {
+    const exitPictureInPicture = jest.fn();
+    let pictureInPictureElement: Element | null = null;
+    beforeEach(() => {
+      exitPictureInPicture.mockResolvedValue(undefined);
+      // jsdom has neither of these.
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => pictureInPictureElement });
+      Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exitPictureInPicture });
+    });
+    afterEach(() => {
+      pictureInPictureElement = null;
+      delete (document as any).pictureInPictureElement;
+      delete (document as any).exitPictureInPicture;
+    });
+
+    it('leaves picture-in-picture when the video is closed', () => {
+      render(<LightBirdPlayer />);
+      addStream('Live Stream');
+      pictureInPictureElement = video();
+
+      fireEvent.click(closeButton());
+
+      expect(exitPictureInPicture).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the window when another item is picked', () => {
+      render(<LightBirdPlayer />);
+      addStream('First');
+      addStream('Second');
+      pictureInPictureElement = video();
+
+      act(() => mockPanel.onSelectVideo(1));
+
+      expect(exitPictureInPicture).not.toHaveBeenCalled();
+    });
+
+    it('leaves the picture-in-picture window of another video alone', () => {
+      render(<LightBirdPlayer />);
+      addStream('Live Stream');
+      pictureInPictureElement = document.createElement('video');
+
+      fireEvent.click(closeButton());
+
+      expect(exitPictureInPicture).not.toHaveBeenCalled();
+    });
+  });
+
   it('saves the playback position before it unloads the video', () => {
     jest.useFakeTimers();
     render(<LightBirdPlayer />);
@@ -306,6 +360,52 @@ describe('LightBirdPlayer Close video', () => {
     expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
   });
 
+  describe('after a stalled stream was reloaded', () => {
+    /** Two checks, five seconds apart, find a playing stream at the same position and reload it. */
+    function stall() {
+      setPaused(false);
+      act(() => { jest.advanceTimersByTime(10_000); });
+      expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
+    }
+
+    it('resumes the stream once it can play again', () => {
+      jest.useFakeTimers();
+      render(<LightBirdPlayer />);
+      addStream('Live Stream');
+      stall();
+
+      fireEvent.canPlay(video());
+
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start the next video opened after Close video', () => {
+      jest.useFakeTimers();
+      render(<LightBirdPlayer />);
+      addStream('Live Stream');
+      stall();
+
+      fireEvent.click(closeButton());
+      addStream('Another');
+      fireEvent.canPlay(video());
+
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+
+    it('does not start another item that is picked from the playlist', () => {
+      jest.useFakeTimers();
+      render(<LightBirdPlayer />);
+      addStream('Live Stream');
+      addStream('Another');
+      stall();
+
+      act(() => mockPanel.onSelectVideo(1));
+      fireEvent.canPlay(video());
+
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
+  });
+
   it('lets the closed item be played again from the playlist', () => {
     render(<LightBirdPlayer />);
     addStream('Live Stream');
@@ -316,6 +416,49 @@ describe('LightBirdPlayer Close video', () => {
     expect(screen.getByText('Now playing')).toBeInTheDocument();
     expect(video()).toHaveAttribute('src', 'https://example.com/Live%20Stream.webm');
     expect(mockPanel.currentVideoIndex).toBe(0);
+  });
+});
+
+describe('LightBirdPlayer playlist imported while nothing is open', () => {
+  const channel = { name: 'Channel One', type: 'stream' as const, url: 'https://example.com/one.webm' };
+
+  it('makes the imported stream the current item, not one that was there before', async () => {
+    const onCurrentItemChange = jest.fn();
+    render(<LightBirdPlayer onCurrentItemChange={onCurrentItemChange} />);
+    await openFile('Holiday.mp4');
+    expect(await screen.findByText('Holiday')).toBeInTheDocument();
+    fireEvent.click(closeButton());
+
+    act(() => mockPanel.onImportM3U([channel]));
+
+    expect(screen.getByText('Now playing')).toBeInTheDocument();
+    expect(screen.getByText('Channel One')).toBeInTheDocument();
+    expect(screen.queryByText('Holiday')).not.toBeInTheDocument();
+    expect(video()).toHaveAttribute('aria-label', 'Channel One');
+    expect(video()).toHaveAttribute('src', channel.url);
+    expect(mockPanel.currentVideoIndex).toBe(1);
+    expect(onCurrentItemChange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Channel One' }));
+  });
+
+  it('skips an entry for a local file and starts the first stream', () => {
+    render(<LightBirdPlayer />);
+
+    act(() => mockPanel.onImportM3U([{ name: 'holiday.mp4', type: 'video', url: 'holiday.mp4' }, channel]));
+
+    expect(mockPanel.currentVideoIndex).toBe(1);
+    expect(video()).toHaveAttribute('aria-label', 'Channel One');
+    expect(video()).toHaveAttribute('src', channel.url);
+  });
+
+  it('watches the imported stream for stalls', () => {
+    jest.useFakeTimers();
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onImportM3U([channel]));
+    setPaused(false);
+
+    act(() => { jest.advanceTimersByTime(10_000); });
+
+    expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
   });
 });
 

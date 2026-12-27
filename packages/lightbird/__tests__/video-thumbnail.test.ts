@@ -112,6 +112,49 @@ describe("captureVideoThumbnail", () => {
     // After restoration, currentTime is back to 0 (savedTime)
     expect((video as unknown as { currentTime: number }).currentTime).toBe(0);
   });
+
+  /** Records every position the video is moved to. */
+  function trackSeeks(video: HTMLVideoElement): number[] {
+    const seeks: number[] = [];
+    let time = video.currentTime;
+    Object.defineProperty(video, "currentTime", {
+      get: () => time,
+      set: (t: number) => {
+        time = t;
+        seeks.push(t);
+      },
+    });
+    return seeks;
+  }
+
+  it("seeks a video of known length to the capture time and back", async () => {
+    const video = makeVideoElement({ currentTime: 1, duration: 3 }) as FakeVideo;
+    const seeks = trackSeeks(video);
+
+    const promise = captureVideoThumbnail(video, 5);
+    expect(seeks).toEqual([3]);
+    video._fireEvent("seeked");
+    await promise;
+
+    expect(seeks).toEqual([3, 1]);
+  });
+
+  // A live stream reports Infinity, and so does a recording that was written
+  // without a duration. Seeking either would move the picture the viewer sees.
+  it.each([Infinity, NaN])(
+    "captures the frame on screen without seeking when the duration is %p",
+    async (duration) => {
+      const video = makeVideoElement({ currentTime: 10, duration }) as FakeVideo;
+      const seeks = trackSeeks(video);
+
+      const promise = captureVideoThumbnail(video, 5);
+      expect(seeks).toEqual([]);
+
+      await expect(promise).resolves.toBe("data:image/jpeg;base64,mockeddata");
+      expect(mockCtx.drawImage).toHaveBeenCalledWith(video, 0, 0, 320, 180);
+      expect(seeks).toEqual([]);
+    }
+  );
 });
 
 type FakeVideo = HTMLVideoElement & { _fireEvent: (event: string) => void };

@@ -11,6 +11,8 @@
 }
 /* The title and Close video fade with the control bar. The playlist button stays. */
 .lb-topbar[data-visible="false"]:not(:focus-within) > :not(.lb-playlist-trigger) { opacity: 0; pointer-events: none; }
+/* Focus in the control bar keeps that bar on screen, so the title and Close video stay with it. */
+.lb-video-surface:has(.lb-controls:focus-within) .lb-topbar > * { opacity: 1; pointer-events: auto; }
 .lb-playlist-trigger { min-height: 44px; }
 .lb-video-surface[data-idle="true"] { cursor: none; }
 .lb-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
@@ -71,8 +73,9 @@
   .lb-close-video + .lb-playlist-trigger { padding-inline: .75rem; }
   .lb-close-video + .lb-playlist-trigger .lb-playlist-trigger-word { display: none; }
 }
-/* Fixed sizes, so that two 44px buttons still fit a 120px player at any text size. */
-@container lb-video (max-width: 199px) {
+/* Fixed sizes, so that two 44px buttons still fit a 120px player at any text size. The width in
+   rem brings them in earlier when enlarged text makes the buttons above grow. */
+@container lb-video ((max-width: 199px) or (max-width: 12.4rem)) {
   .lb-topbar {
     gap: 8px;
     padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));

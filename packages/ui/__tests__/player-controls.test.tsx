@@ -722,3 +722,23 @@ describe('PlayerControls — accessibility', () => {
     for (const icon of icons) expect(icon).toHaveAttribute('aria-hidden', 'true');
   });
 });
+
+describe('PlayerControls with a video of unknown length', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useCompactLayout).mockReturnValue(false);
+  });
+
+  // A live stream and a recording written without a length report Infinity.
+  // NaN is what the element reports before it has metadata.
+  it.each([Infinity, NaN])('renders with a duration of %p and shows a placeholder for it', (duration) => {
+    const { container } = render(<PlayerControls {...defaultProps} progress={65} duration={duration} />);
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(container).toHaveTextContent('01:05 / --:--');
+  });
+
+  it('still shows a known duration', () => {
+    const { container } = render(<PlayerControls {...defaultProps} progress={65} duration={600} />);
+    expect(container).toHaveTextContent('01:05 / 10:00');
+  });
+});

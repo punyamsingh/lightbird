@@ -32,6 +32,19 @@ describe('responsive.css', () => {
     expect(rule('.lb-controls:focus-within').style.getPropertyValue('cursor')).toBe('auto');
   });
 
+  it('keeps the title and Close video on screen with a focused control bar', () => {
+    const faded = rule('.lb-topbar[data-visible="false"]:not(:focus-within) > :not(.lb-playlist-trigger)');
+    const focused = rule('.lb-video-surface:has(.lb-controls:focus-within) .lb-topbar > *');
+    expect(focused.style.getPropertyValue('opacity')).toBe('1');
+    expect(focused.style.getPropertyValue('pointer-events')).toBe('auto');
+    // Equal specificity: the later rule wins.
+    expect(focused.index).toBeGreaterThan(faded.index);
+  });
+
+  it('uses the smallest top bar in a wider player when the text is enlarged', () => {
+    expect(css).toContain('@container lb-video ((max-width: 199px) or (max-width: 12.4rem))');
+  });
+
   it('keeps a focused control bar interactive after it has faded', () => {
     const faded = rule('.lb-controls[data-visible="false"]');
     const focused = rule('.lb-controls:focus-within');

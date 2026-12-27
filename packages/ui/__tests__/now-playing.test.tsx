@@ -19,6 +19,12 @@ describe('NowPlaying', () => {
     expect(container.querySelector('.lb-now-playing-extension')).not.toBeInTheDocument();
   });
 
+  it('shows a name in free text whole when told not to split it', () => {
+    const { container } = render(<NowPlaying name="ESPN.com" splitExtension={false} />);
+    expect(screen.getByText('ESPN.com')).toBeInTheDocument();
+    expect(container.querySelector('.lb-now-playing-extension')).not.toBeInTheDocument();
+  });
+
   it('truncates a long name instead of pushing the controls beside it away', () => {
     const { container } = render(<NowPlaying name={`${'A very long title '.repeat(20)}.mkv`} />);
     expect(container.querySelector('.lb-now-playing')).toHaveClass('min-w-0', 'flex-1');

@@ -3,6 +3,11 @@ import { splitMediaName } from "./utils/media-name";
 interface NowPlayingProps {
   /** Name of the current playlist item. */
   name: string;
+  /**
+   * Whether the name is a file name, whose extension is shown as a tag.
+   * Pass false for a name in free text, such as a channel name. Defaults to true.
+   */
+  splitExtension?: boolean;
 }
 
 /**
@@ -10,8 +15,8 @@ interface NowPlayingProps {
  * Rendered straight into the player's top bar, which fades it together with
  * the control bar.
  */
-export function NowPlaying({ name }: NowPlayingProps) {
-  const { title, extension } = splitMediaName(name);
+export function NowPlaying({ name, splitExtension = true }: NowPlayingProps) {
+  const { title, extension } = splitExtension ? splitMediaName(name) : { title: name, extension: null };
   return (
     <>
       {/* Keeps the text readable over a bright picture. */}

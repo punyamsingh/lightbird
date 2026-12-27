@@ -22,6 +22,12 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
 
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
+    // Replacing or removing the source pauses the element and puts it back at
+    // zero without a "pause" event, so both are read from the element here.
+    const onEmptied = () => {
+      setIsPlaying(!el.paused);
+      setProgress(el.currentTime);
+    };
     const onTimeUpdate = () => setProgress(el.currentTime);
     const onLoadedMetadata = () => setDuration(el.duration);
     const onVolumeChange = () => {
@@ -31,6 +37,7 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
 
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
+    el.addEventListener("emptied", onEmptied);
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMetadata);
     el.addEventListener("volumechange", onVolumeChange);
@@ -38,6 +45,7 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
     return () => {
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
+      el.removeEventListener("emptied", onEmptied);
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
       el.removeEventListener("volumechange", onVolumeChange);

@@ -62,7 +62,7 @@ const releaseFocus = (page: Page) =>
   });
 
 /**
- * Moves focus to a control, checks what the screen reader said, and returns it.
+ * Moves focus to a control and checks what the screen reader said.
  *
  * VoiceOver's speech is read by asking for its last phrase again and again once
  * the action has returned. On a busy machine a name can be spoken and replaced
@@ -70,6 +70,9 @@ const releaseFocus = (page: Page) =>
  * give VoiceOver no item text to fall back on. So a reading that lacks an
  * expected part is taken again, up to twice, with focus moved away first. A
  * control that has no name fails every reading.
+ *
+ * Every reading is checked for icon speech, also one that is taken again: an
+ * icon read once is a defect, whatever the next reading says.
  */
 async function expectFocusSpeech(
   page: Page,
@@ -77,15 +80,16 @@ async function expectFocusSpeech(
   label: string,
   control: Locator,
   parts: Array<string | RegExp>,
-): Promise<string> {
+): Promise<void> {
   let speech = '';
   for (let reading = 1; reading <= 3; reading++) {
     if (reading > 1) await releaseFocus(page);
-    speech = await hearFocus(screenReader, reading > 1 ? `${label}, reading ${reading}` : label, () => control.focus());
+    const reads = reading > 1 ? `${label}, reading ${reading}` : label;
+    speech = await hearFocus(screenReader, reads, () => control.focus());
+    expectNoIcon(speech, reads);
     if (parts.every((part) => heard(speech, part))) break;
   }
   expectSpeech(speech, label, ...parts);
-  return speech;
 }
 
 /**
@@ -190,8 +194,7 @@ test.describe('React player', () => {
     await test.step('names every control, reads slider values, and reads no icons', async () => {
       for (const { role, name, says } of reactControls) {
         const label = `focus on ${name}`;
-        const speech = await expectFocusSpeech(page, screenReader, label, page.getByRole(role, { name, exact: true }), says);
-        expectNoIcon(speech, label);
+        await expectFocusSpeech(page, screenReader, label, page.getByRole(role, { name, exact: true }), says);
       }
     });
 
@@ -326,12 +329,11 @@ test.describe('<lightbird-player>', () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
     const play = 'focus on Play in the shadow root';
-    const entered = await expectFocusSpeech(page, screenReader, play, player.getByRole('button', { name: 'Play', exact: true }), [
+    await expectFocusSpeech(page, screenReader, play, player.getByRole('button', { name: 'Play', exact: true }), [
       'play',
       'button',
       'demo player',
     ]);
-    expectNoIcon(entered, play);
 
     const controls: Array<{ role: 'button' | 'slider'; name: string; says: Array<string | RegExp> }> = [
       { role: 'button', name: 'Mute', says: ['mute', 'button'] },
@@ -342,8 +344,7 @@ test.describe('<lightbird-player>', () => {
     ];
     for (const { role, name, says } of controls) {
       const label = `focus on ${name} in the shadow root`;
-      const speech = await expectFocusSpeech(page, screenReader, label, player.getByRole(role, { name, exact: true }), says);
-      expectNoIcon(speech, label);
+      await expectFocusSpeech(page, screenReader, label, player.getByRole(role, { name, exact: true }), says);
     }
 
     // The selected item in a menu shows a check mark, which must not be read as part of its name.

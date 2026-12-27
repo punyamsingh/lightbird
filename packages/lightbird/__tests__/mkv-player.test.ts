@@ -709,6 +709,36 @@ describe('MKVPlayer remux cache', () => {
     expect(videoEl.src).toBe('blob:cached-track-1');
   });
 
+  it('does not move the next video when it replaces a track that was still loading', async () => {
+    const player = new MKVPlayer(makeFile());
+    const videoEl = document.createElement('video');
+    await initializeSuccess(player, videoEl);
+    player['remuxCache'].set(1, 'blob:cached-track-1');
+    videoEl.currentTime = 42;
+    await player.switchAudioTrack('1');
+
+    player.destroy();
+    videoEl.src = 'blob:next-video';
+    videoEl.currentTime = 0;
+    videoEl.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(videoEl.currentTime).toBe(0);
+  });
+
+  it('returns to the position once the switched track has loaded', async () => {
+    const player = new MKVPlayer(makeFile());
+    const videoEl = document.createElement('video');
+    await initializeSuccess(player, videoEl);
+    player['remuxCache'].set(1, 'blob:cached-track-1');
+    videoEl.currentTime = 42;
+    await player.switchAudioTrack('1');
+
+    videoEl.currentTime = 0;
+    videoEl.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(videoEl.currentTime).toBe(42);
+  });
+
   it('stores result in remuxCache after a fresh FFmpeg remux', async () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');

@@ -49,7 +49,9 @@ the screen shown before a video is loaded. `hideEmptyPlaylist` keeps the playlis
 while no video is open: hidden when it is empty, folded to its strip otherwise.
 `onCurrentItemChange` reports the playlist item that
 becomes current, and `null` when the video is closed: with Close video, with
-Cancel while a file loads, or by removing its item from the playlist. The
+Cancel while a file loads, or by removing its item from the playlist. Closing
+a video that is streamed from a magnet link also stops the torrent and removes
+the torrent's files from the playlist. The
 `lb-empty-state-*` class names on the empty state are stable styling hooks.
 
 `LightBirdPlayer` reads its feature flags through `FeatureFlagsProvider` and

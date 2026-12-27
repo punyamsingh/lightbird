@@ -41,6 +41,14 @@ describe("VideoInfoPanel", () => {
     expect(screen.queryByText("Stream Renditions")).toBeNull();
   });
 
+  it("shows a dash for a duration that is not known", () => {
+    // A live stream and a recording written without a length report Infinity.
+    render(<VideoInfoPanel metadata={makeMetadata({ duration: Infinity })} onClose={() => {}} />);
+    const row = screen.getByText("Duration").closest("tr");
+    expect(row).toHaveTextContent("Duration—");
+    expect(row).not.toHaveTextContent("NaN");
+  });
+
   it("omits the Stream Renditions row when streamRenditions is absent (native files)", () => {
     render(<VideoInfoPanel metadata={makeMetadata()} onClose={() => {}} />);
     expect(screen.queryByText("Stream Renditions")).toBeNull();
