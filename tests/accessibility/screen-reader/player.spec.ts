@@ -281,7 +281,7 @@ test.describe('React player', () => {
       // Focus lands on the current speed, so opening the dialog reads the group and the choice.
       await expect(speedDialog.getByRole('radio', { name: '1x', exact: true })).toBeFocused();
       expectSpeech(opened, 'open Playback speed', ...choices);
-      const faster = await hearFocus(screenReader, 'Arrow Down in Playback speed', ['1.25', 'radio'], async () => {
+      const faster = await hear(screenReader, 'Arrow Down in Playback speed', ['1.25', 'radio'], async () => {
         // Held as long as a person holds a key. The radio group selects on focus only while the arrow is down.
         await page.keyboard.press('ArrowDown', { delay: 100 });
         await expect(speedDialog.getByRole('radio', { name: '1.25x', exact: true })).toBeChecked();

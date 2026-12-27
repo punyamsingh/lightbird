@@ -78,6 +78,11 @@ Component. Decisions that later work must keep:
   sources. It checks captions in Firefox and WebKit, and reads speech back from
   NVDA and VoiceOver through Guidepup (issue #95). Keep it out of the workspace
   and out of the Test workflow.
+- Those checks are kept under five minutes. `screen-reader/voiceover.ts` starts
+  VoiceOver once per browser, records its speech as it is spoken, and ends a
+  reading soon after the expected words. The macOS jobs run in parallel and use
+  a site built on Linux (`STANDALONE_BUILD`). Checks that already passed in the
+  same pull request with the same files are skipped.
 - The Play button announces through the status region, because VoiceOver does
   not read a focused button's new name.
 - WebKit cannot play the WebM sample. `responsive.mp4` is the same clip for it.

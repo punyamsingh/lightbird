@@ -46,7 +46,11 @@ async function checkReactPlayer(browser, failures) {
   // dialog and reports the page behind it, which is hidden on purpose.
   const opened = async (dialog) => {
     await dialog.waitFor();
-    await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    // An animation that is cancelled, as when the popover is placed anew, rejects and may be replaced.
+    await dialog.evaluate(async (element) => {
+      const running = () => element.getAnimations().filter(({ playState }) => playState === 'running');
+      while (running().length) await Promise.allSettled(running().map(({ finished }) => finished));
+    });
   };
   // Reach a control the way a keyboard user does, so it has keyboard focus.
   const tabTo = async (label) => {
