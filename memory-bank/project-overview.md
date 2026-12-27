@@ -32,6 +32,10 @@ It replaced `lightbird.vercel.app`, which must keep redirecting because publishe
 npm pages link to it. See [discoverability](../docs/discoverability.md). Plans keep
 the old address as a record of the time.
 
+The share image is drawn by `apps/web/src/app/opengraph-image.tsx`, which sets the words
+over `apps/web/assets/social-card/artwork.svg`. The renderer needs a font file for each
+weight in use; those are in the same folder.
+
 ### Accessibility (issue #76)
 
 The [accessibility audit](../docs/accessibility-audit.md) holds the verdict for
