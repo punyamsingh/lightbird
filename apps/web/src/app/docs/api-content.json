@@ -231,7 +231,7 @@
       "// Rebind Screenshot from Ctrl+S to Shift+P.\nsaveShortcuts(\n  bindings.map((binding) =>\n    binding.action === 'screenshot'\n      ? { ...binding, key: 'P', modifiers: { shift: true } }\n      : binding,\n  ),\n);"
     ],
     "matchesShortcut": [
-      "Check whether a keyboard event matches a binding. Ctrl and Alt must be held exactly as the binding says. So must Shift for letters, Space and named keys. For a symbol or digit, Shift is ignored unless the binding asks for it, because the keyboard layout decides whether it is needed. An event with Command or the Windows key held never matches.",
+      "Check whether a keyboard event matches a binding. Ctrl and Alt must be held exactly as the binding says. So must Shift for letters, Space and named keys. For a symbol or digit, Shift is ignored unless the binding asks for it, because the keyboard layout decides whether it is needed. Ctrl and Alt are ignored for one that was typed with AltGr, or with Option on a Mac. An event with Command or the Windows key held never matches.",
       "const matches = matchesShortcut(event, binding);"
     ],
     "isInteractiveElement": [

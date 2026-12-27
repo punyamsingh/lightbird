@@ -31,27 +31,27 @@ export interface ShortcutBinding {
   };
 }
 
-export const DEFAULT_SHORTCUTS: ShortcutBinding[] = [
-  { action: 'play-pause',       label: 'Play / Pause',         defaultKey: ' ',          key: ' ' },
-  { action: 'seek-forward-5',   label: 'Seek Forward 5s',      defaultKey: 'ArrowRight', key: 'ArrowRight' },
-  { action: 'seek-backward-5',  label: 'Seek Backward 5s',     defaultKey: 'ArrowLeft',  key: 'ArrowLeft' },
-  { action: 'seek-forward-30',  label: 'Seek Forward 30s',     defaultKey: 'ArrowRight', key: 'ArrowRight', modifiers: { shift: true } },
-  { action: 'seek-backward-30', label: 'Seek Backward 30s',    defaultKey: 'ArrowLeft',  key: 'ArrowLeft',  modifiers: { shift: true } },
-  { action: 'volume-up',        label: 'Volume Up',            defaultKey: 'ArrowUp',    key: 'ArrowUp' },
-  { action: 'volume-down',      label: 'Volume Down',          defaultKey: 'ArrowDown',  key: 'ArrowDown' },
-  { action: 'mute',             label: 'Toggle Mute',          defaultKey: 'm',          key: 'm' },
-  { action: 'fullscreen',       label: 'Toggle Fullscreen',    defaultKey: 'f',          key: 'f' },
-  { action: 'next-item',        label: 'Next in Playlist',     defaultKey: 'n',          key: 'n' },
-  { action: 'prev-item',        label: 'Previous in Playlist', defaultKey: 'p',          key: 'p' },
-  { action: 'screenshot',       label: 'Screenshot',           defaultKey: 's',          key: 's', modifiers: { ctrl: true } },
-  { action: 'show-shortcuts',   label: 'Show Shortcuts Help',  defaultKey: '?',          key: '?' },
-  { action: 'next-chapter',     label: 'Next Chapter',         defaultKey: ']',          key: ']' },
-  { action: 'prev-chapter',     label: 'Previous Chapter',     defaultKey: '[',          key: '[' },
-  { action: 'frame-step-forward',  label: 'Step Forward One Frame',  defaultKey: '.', key: '.' },
-  { action: 'frame-step-backward', label: 'Step Backward One Frame', defaultKey: ',', key: ',' },
-  { action: 'loop-toggle',         label: 'Toggle Loop',             defaultKey: 'l', key: 'l' },
-  { action: 'ab-loop-cycle',       label: 'A-B Loop (Set/Cycle)',    defaultKey: 'r', key: 'r' },
-];
+export const DEFAULT_SHORTCUTS: ShortcutBinding[] = /* @__PURE__ */ ([
+  { action: 'play-pause',       label: 'Play / Pause',         key: ' ' },
+  { action: 'seek-forward-5',   label: 'Seek Forward 5s',      key: 'ArrowRight' },
+  { action: 'seek-backward-5',  label: 'Seek Backward 5s',     key: 'ArrowLeft' },
+  { action: 'seek-forward-30',  label: 'Seek Forward 30s',     key: 'ArrowRight', modifiers: { shift: true } },
+  { action: 'seek-backward-30', label: 'Seek Backward 30s',    key: 'ArrowLeft',  modifiers: { shift: true } },
+  { action: 'volume-up',        label: 'Volume Up',            key: 'ArrowUp' },
+  { action: 'volume-down',      label: 'Volume Down',          key: 'ArrowDown' },
+  { action: 'mute',             label: 'Toggle Mute',          key: 'm' },
+  { action: 'fullscreen',       label: 'Toggle Fullscreen',    key: 'f' },
+  { action: 'next-item',        label: 'Next in Playlist',     key: 'n' },
+  { action: 'prev-item',        label: 'Previous in Playlist', key: 'p' },
+  { action: 'screenshot',       label: 'Screenshot',           key: 's', modifiers: { ctrl: true } },
+  { action: 'show-shortcuts',   label: 'Show Shortcuts Help',  key: '?' },
+  { action: 'next-chapter',     label: 'Next Chapter',         key: ']' },
+  { action: 'prev-chapter',     label: 'Previous Chapter',     key: '[' },
+  { action: 'frame-step-forward',  label: 'Step Forward One Frame',  key: '.' },
+  { action: 'frame-step-backward', label: 'Step Backward One Frame', key: ',' },
+  { action: 'loop-toggle',         label: 'Toggle Loop',             key: 'l' },
+  { action: 'ab-loop-cycle',       label: 'A-B Loop (Set/Cycle)',    key: 'r' },
+] satisfies Omit<ShortcutBinding, 'defaultKey'>[]).map((s) => ({ ...s, defaultKey: s.key }));
 
 const STORAGE_KEY = 'lightbird-shortcuts';
 
@@ -121,23 +121,31 @@ export function saveShortcuts(bindings: ShortcutBinding[]): void {
 /**
  * True when the event is the binding's key, held with the binding's
  * modifiers. Ctrl and Alt compare exactly. Shift does too, except for a symbol
- * or digit in a binding that does not ask for Shift. An event with the Meta
- * key held never matches.
+ * or digit in a binding that does not ask for Shift. Ctrl and Alt are ignored
+ * where they only typed such a character: AltGr on Windows, Option on a Mac.
+ * An event with the Meta key held never matches.
  */
 export function matchesShortcut(e: KeyboardEvent, binding: ShortcutBinding): boolean {
-  const { key } = e;
+  const key = e.key.toLowerCase();
   // Command and the Windows key belong to the browser and the system.
-  if (e.metaKey || key.toLowerCase() !== binding.key.toLowerCase()) return false;
-  const { ctrl, shift, alt } = heldModifiers(binding.modifiers);
-  if (!!ctrl !== e.ctrlKey || !!alt !== e.altKey) return false;
+  if (e.metaKey || key !== binding.key.toLowerCase()) return false;
+  const { ctrl, shift, alt } = binding.modifiers ?? {};
   // A printable character that has no upper and lower case, such as "?", "."
   // or "1". Which of these a key press produces already depends on Shift, and
   // on the keyboard layout: "?" needs Shift on a US keyboard, "." needs it on
   // a French one.
-  const caseless = key.length === 1 && key.trim() !== '' && key.toLowerCase() === key.toUpperCase();
+  const caseless = key.length === 1 && key !== ' ' && key === key.toUpperCase();
+  // A German keyboard types "[" with AltGr, which Windows reports as Ctrl and
+  // Alt, and with Option on a Mac. Option always changes the character there,
+  // so a symbol that arrives with it was typed with it.
+  const composed = caseless && !ctrl && !alt && (
+    e.getModifierState('AltGraph') ||
+    (e.altKey && !e.ctrlKey && /^Mac/.test(navigator.platform))
+  );
   // Letters, Space and named keys compare Shift exactly, so Shift+ArrowRight
   // stays a different shortcut from ArrowRight.
-  return !!shift === e.shiftKey || (!shift && caseless);
+  return (composed || (!!ctrl === e.ctrlKey && !!alt === e.altKey))
+    && (!!shift === e.shiftKey || (!shift && caseless));
 }
 
 export function isInteractiveElement(el: EventTarget | null): boolean {
@@ -154,10 +162,8 @@ export function isInteractiveElement(el: EventTarget | null): boolean {
 }
 
 export function formatShortcutKey(binding: ShortcutBinding): string {
-  const mods: string[] = [];
-  if (binding.modifiers?.ctrl) mods.push('Ctrl');
-  if (binding.modifiers?.shift) mods.push('Shift');
-  if (binding.modifiers?.alt) mods.push('Alt');
+  const mods = (['Ctrl', 'Shift', 'Alt'] as const)
+    .filter((mod) => binding.modifiers?.[mod.toLowerCase() as keyof Modifiers]);
   const key = binding.key === ' ' ? 'Space' : binding.key;
   return [...mods, key].join(' + ');
 }
