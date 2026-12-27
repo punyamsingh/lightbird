@@ -499,6 +499,10 @@ const LightBirdPlayer = ({
    * picked from the playlist, and one that is added while nothing is open.
    */
   const startStream = useCallback((url: string) => {
+    // An error of the video that was open, and its pending retry, end with it.
+    setPlayerError(null);
+    clearRetryTimer();
+    retryCountRef.current = 0;
     releasePlayer();
     subtitles.reset();
     setAudioTracks([]);

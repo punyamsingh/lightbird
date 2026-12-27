@@ -154,6 +154,28 @@ describe('LightBirdPlayer second magnet link', () => {
     expect(screen.getByText('Second film')).toBeInTheDocument();
   });
 
+  it('clears the error and the pending retry of the torrent it replaced', async () => {
+    jest.useFakeTimers();
+    try {
+      render(<LightBirdPlayer />);
+      await addMagnet(MAGNET, ['Film.mkv']);
+      Object.defineProperty(video(), 'error', { configurable: true, value: { code: 2, message: '' } });
+      fireEvent.error(video());
+      expect(screen.queryByText('Film')).not.toBeInTheDocument();
+
+      await addMagnet(OTHER_MAGNET, ['Second film.mkv']);
+      // The title is hidden for as long as an error is shown.
+      expect(screen.getByText('Second film')).toBeInTheDocument();
+
+      const load = jest.mocked(HTMLMediaElement.prototype.load);
+      load.mockClear();
+      act(() => { jest.advanceTimersByTime(1500); });
+      expect(load).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('keeps the video that is open when it is not a torrent file', async () => {
     render(<LightBirdPlayer />);
     await addMagnet(MAGNET, ['Film.mkv']);
