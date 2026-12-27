@@ -5,7 +5,7 @@ name: Screen readers and captions
 # that can alter what a screen reader says or how captions show.
 on:
   pull_request:
-    branches: [master, main]
+    branches: [master, main, 'release/**']
     paths:
       - 'packages/ui/src/**'
       - 'packages/web-component/src/**'

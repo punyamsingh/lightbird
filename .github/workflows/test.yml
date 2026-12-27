@@ -4,7 +4,9 @@ on:
   push:
     branches: [master, main]
   pull_request:
-    branches: [master, main]
+    # release/** are integration branches: work is merged there first, and
+    # the branch then goes to master in one pull request.
+    branches: [master, main, 'release/**']
 
 jobs:
   test:
