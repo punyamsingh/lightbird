@@ -2,6 +2,11 @@ import type { NextConfig } from 'next';
 import path from 'path';
 
 const nextConfig: NextConfig = {
+  // The screen reader workflow builds the site once and runs it on other machines, which then
+  // need no install of their own.
+  ...(process.env.STANDALONE_BUILD
+    ? { output: 'standalone' as const, outputFileTracingRoot: path.resolve(__dirname, '../..') }
+    : {}),
   transpilePackages: ['@lightbird/core', '@lightbird/player-react', 'lucide-react'],
   images: {
     remotePatterns: [

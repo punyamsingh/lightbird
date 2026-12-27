@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { screenReaderTest as test, type ScreenReaderPlaywright } from '@guidepup/playwright';
 import { openReactPlayer, openWebComponent } from '../shared';
+import { captureVoiceOver, enterPage, test, type ScreenReaderPlaywright } from './voiceover';
 
 // These tests run the players under a real screen reader: NVDA on Windows and
 // VoiceOver on macOS. Playwright moves focus and presses keys in the page, and
@@ -9,14 +9,27 @@ import { openReactPlayer, openWebComponent } from '../shared';
 const clean = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 type Heard = { spoken: string; item: string };
+type Parts = Array<string | RegExp>;
 
-/** Runs an action in the page and returns what the screen reader said because of it. */
-async function listen(screenReader: ScreenReaderPlaywright, label: string, action: () => Promise<unknown>): Promise<Heard> {
-  const { spokenPhrase, itemText } = await screenReader.capture(action, {
-    capture: true,
-    // Announcements that follow playback or a decode error take a moment to arrive.
-    captureOptions: { initialTimeout: 4000 },
-  });
+const heard = (speech: string, part: string | RegExp) => (typeof part === 'string' ? speech.includes(part) : part.test(speech));
+
+/**
+ * Runs an action in the page and returns what the screen reader said because of it. `parts` is
+ * what the speech should contain: under VoiceOver, listening ends soon after all of it was said.
+ */
+async function listen(
+  screenReader: ScreenReaderPlaywright,
+  label: string,
+  parts: Parts,
+  action: () => Promise<unknown>,
+): Promise<Heard> {
+  const { spokenPhrase, itemText } = process.platform === 'darwin'
+    ? await captureVoiceOver(action, (speech) => parts.every((part) => heard(clean(speech), part)))
+    : await screenReader.capture(action, {
+        capture: true,
+        // Announcements that follow playback or a decode error take a moment to arrive.
+        captureOptions: { initialTimeout: 4000 },
+      });
   console.log(`[speech] ${label}: ${JSON.stringify(spokenPhrase)} (item: ${JSON.stringify(itemText)})`);
   return { spoken: clean(spokenPhrase), item: clean(itemText) };
 }
@@ -29,10 +42,11 @@ async function listen(screenReader: ScreenReaderPlaywright, label: string, actio
 async function hear(
   screenReader: ScreenReaderPlaywright,
   label: string,
+  parts: Parts,
   action: () => Promise<unknown>,
   { settle = 0 }: { settle?: number } = {},
 ): Promise<string> {
-  const { spoken } = await listen(screenReader, label, async () => {
+  const { spoken } = await listen(screenReader, label, parts, async () => {
     await action();
     if (settle) await new Promise((resolve) => setTimeout(resolve, settle));
   });
@@ -46,12 +60,15 @@ async function hear(
  * cursor is on, because a usage hint can replace the phrase. So under VoiceOver
  * a name can come from the item text and not from speech.
  */
-async function hearFocus(screenReader: ScreenReaderPlaywright, label: string, action: () => Promise<unknown>): Promise<string> {
-  const { spoken, item } = await listen(screenReader, label, action);
+async function hearFocus(
+  screenReader: ScreenReaderPlaywright,
+  label: string,
+  parts: Parts,
+  action: () => Promise<unknown>,
+): Promise<string> {
+  const { spoken, item } = await listen(screenReader, label, parts, action);
   return process.platform === 'darwin' ? `${spoken} ${item}`.trim() : spoken;
 }
-
-const heard = (speech: string, part: string | RegExp) => (typeof part === 'string' ? speech.includes(part) : part.test(speech));
 
 /** Takes focus off whatever has it, also inside an open shadow root, where the document only names the host. */
 const releaseFocus = (page: Page) =>
@@ -64,10 +81,9 @@ const releaseFocus = (page: Page) =>
 /**
  * Moves focus to a control and checks what the screen reader said.
  *
- * VoiceOver's speech is read by asking for its last phrase again and again once
- * the action has returned. On a busy machine a name can be spoken and replaced
- * by its usage hint between two of those questions, and in Chrome some controls
- * give VoiceOver no item text to fall back on. So a reading that lacks an
+ * VoiceOver only tells its last phrase. On a busy machine a name can still be
+ * spoken and replaced by its usage hint between two questions, and in Chrome some
+ * controls give VoiceOver no item text to fall back on. So a reading that lacks an
  * expected part is taken again, up to twice, with focus moved away first. A
  * control that has no name fails every reading.
  *
@@ -79,13 +95,13 @@ async function expectFocusSpeech(
   screenReader: ScreenReaderPlaywright,
   label: string,
   control: Locator,
-  parts: Array<string | RegExp>,
+  parts: Parts,
 ): Promise<void> {
   let speech = '';
   for (let reading = 1; reading <= 3; reading++) {
     if (reading > 1) await releaseFocus(page);
     const reads = reading > 1 ? `${label}, reading ${reading}` : label;
-    speech = await hearFocus(screenReader, reads, () => control.focus());
+    speech = await hearFocus(screenReader, reads, parts, () => control.focus());
     expectNoIcon(speech, reads);
     if (parts.every((part) => heard(speech, part))) break;
   }
@@ -99,8 +115,7 @@ async function expectFocusSpeech(
  * message time to arrive. VoiceOver is asked for its last phrase, and only
  * after the action has returned: a message spoken during a wait, and followed
  * by a usage hint, is gone by then. Under VoiceOver the action returns at once
- * and the capture, which goes on until the speech has been still for some
- * seconds, hears the message whenever it comes.
+ * and the capture goes on until it has heard the message.
  */
 const statusSettle = process.platform === 'darwin' ? 0 : 1500;
 
@@ -122,19 +137,19 @@ async function hearStatus(
   let speech = '';
   for (let reading = 1; reading <= 3; reading++) {
     if (reading > 1) await undo();
-    speech = await hear(screenReader, reading > 1 ? `${label}, reading ${reading}` : label, action, { settle: statusSettle });
+    speech = await hear(screenReader, reading > 1 ? `${label}, reading ${reading}` : label, [message], action, { settle: statusSettle });
     if (message.test(speech)) break;
   }
   return speech;
 }
 
 /**
- * Points the screen reader at the page. Doing so clicks in the page and can
+ * Points the screen reader at the page. Doing so can click in the page and
  * press Tab, which starts playback and moves focus. This puts the player back:
  * paused at the start, with no control focused.
  */
 async function startReading(page: Page, screenReader: ScreenReaderPlaywright, video?: Locator) {
-  await screenReader.navigateToWebContent();
+  await enterPage(page, screenReader);
   await video?.evaluate((element: HTMLVideoElement) => {
     element.pause();
     element.currentTime = 0;
@@ -174,11 +189,6 @@ const reactControls: Array<{ role: 'button' | 'slider'; name: string; says: Arra
   { role: 'button', name: 'Fullscreen', says: ['fullscreen', 'button'] },
 ];
 
-// VoiceOver sometimes fails to start straight after it was stopped.
-test.beforeEach(async () => {
-  if (process.platform === 'darwin') await new Promise((resolve) => setTimeout(resolve, 3000));
-});
-
 test.describe('React player', () => {
   // One test, so the screen reader starts once for the page. Its checks are
   // steps, and each speech check reports on its own without stopping the rest.
@@ -216,7 +226,7 @@ test.describe('React player', () => {
       ];
       for (const { key, says } of shortcuts) {
         const label = `${key} with nothing focused`;
-        const speech = await hear(screenReader, label, () => page.keyboard.press(key));
+        const speech = await hear(screenReader, label, [says], () => page.keyboard.press(key));
         const times = speech.match(new RegExp(says.source, 'g'))?.length ?? 0;
         expect.soft(times, `${label}: expected ${says} once in "${speech}"`).toBe(1);
       }
@@ -235,7 +245,7 @@ test.describe('React player', () => {
       const paused = () => video.evaluate((element: HTMLVideoElement) => element.paused);
       await setLoop(true);
 
-      await hearFocus(screenReader, 'focus on Play', () => page.getByRole('button', { name: 'Play', exact: true }).focus());
+      await hearFocus(screenReader, 'focus on Play', ['play', 'button'], () => page.getByRole('button', { name: 'Play', exact: true }).focus());
       /** Presses the focused button and waits for the name it takes on. */
       const press = async (becomes: 'Play' | 'Pause') => {
         await page.keyboard.press('Enter');
@@ -263,14 +273,15 @@ test.describe('React player', () => {
     await test.step('reads the speed choices from their radio group', async () => {
       await page.getByRole('button', { name: 'Playback speed', exact: true }).focus();
       const speedDialog = page.getByRole('dialog', { name: 'Playback speed' });
-      const opened = await hear(screenReader, 'open Playback speed', async () => {
+      const choices = ['playback speed', '1x', 'radio'];
+      const opened = await hear(screenReader, 'open Playback speed', choices, async () => {
         await page.keyboard.press('Enter');
         await speedDialog.waitFor();
       });
       // Focus lands on the current speed, so opening the dialog reads the group and the choice.
       await expect(speedDialog.getByRole('radio', { name: '1x', exact: true })).toBeFocused();
-      expectSpeech(opened, 'open Playback speed', 'playback speed', '1x', 'radio');
-      const faster = await hear(screenReader, 'Arrow Down in Playback speed', async () => {
+      expectSpeech(opened, 'open Playback speed', ...choices);
+      const faster = await hearFocus(screenReader, 'Arrow Down in Playback speed', ['1.25', 'radio'], async () => {
         // Held as long as a person holds a key. The radio group selects on focus only while the arrow is down.
         await page.keyboard.press('ArrowDown', { delay: 100 });
         await expect(speedDialog.getByRole('radio', { name: '1.25x', exact: true })).toBeChecked();
@@ -287,7 +298,7 @@ test.describe('React player', () => {
       await page.keyboard.press('Enter');
       await subtitleDialog.waitFor();
       const track = subtitleDialog.getByRole('radio', { name: /captions/ });
-      const offered = await hearFocus(screenReader, 'focus on the subtitle track', () => track.focus());
+      const offered = await hearFocus(screenReader, 'focus on the subtitle track', ['captions', 'radio'], () => track.focus());
       expectSpeech(offered, 'focus on the subtitle track', 'captions', 'radio');
       await page.keyboard.press('Space');
       await expect(track).toBeChecked();
@@ -302,7 +313,8 @@ test.describe('React player', () => {
     await startReading(page, screenReader);
 
     const error = page.getByRole('alert').filter({ hasText: 'Playback Error' });
-    const speech = await hear(screenReader, 'load a file that cannot play', async () => {
+    const message = 'this format is not supported by your browser';
+    const speech = await hear(screenReader, 'load a file that cannot play', [message], async () => {
       await page.locator('input[aria-label="Open video files"]').setInputFiles({
         name: 'Broken.mp4',
         mimeType: 'video/mp4',
@@ -310,7 +322,7 @@ test.describe('React player', () => {
       });
       await error.waitFor();
     });
-    expectSpeech(speech, 'load a file that cannot play', 'this format is not supported by your browser');
+    expectSpeech(speech, 'load a file that cannot play', message);
   });
 });
 
@@ -321,7 +333,7 @@ test.describe('<lightbird-player>', () => {
       element.setAttribute('role', 'region');
       element.setAttribute('aria-label', 'Demo player');
     });
-    await screenReader.navigateToWebContent();
+    await enterPage(page, screenReader);
     await player.evaluate((element: HTMLElement & { mediaElement: HTMLVideoElement }) => {
       element.mediaElement.pause();
       element.mediaElement.currentTime = 0;
@@ -352,7 +364,7 @@ test.describe('<lightbird-player>', () => {
     await page.keyboard.press('Enter');
     await settings.waitFor();
     const selected = 'focus on the selected speed';
-    const speech = await hearFocus(screenReader, selected, () => settings.getByRole('button', { name: 'Normal', exact: true }).focus());
+    const speech = await hearFocus(screenReader, selected, ['normal', 'button'], () => settings.getByRole('button', { name: 'Normal', exact: true }).focus());
     expectSpeech(speech, selected, 'normal', 'button');
     expectNoIcon(speech, selected);
   });

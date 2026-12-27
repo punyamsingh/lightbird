@@ -6,6 +6,7 @@ name: Screen readers and captions
 # No branch filter: pull requests are stacked, so most do not target master.
 on:
   pull_request:
+    # `changed` hashes these same files. Keep the two lists the same.
     paths:
       - 'packages/ui/src/**'
       - 'packages/web-component/src/**'
@@ -16,36 +17,164 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: screen-readers-${{ github.ref }}
+  # Runs started by hand do not cancel each other.
+  group: screen-readers-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  # To fetch the site from the run that is still going.
+  actions: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  check:
+  # GitHub matches `paths` against the whole pull request, so in one that touches the player every
+  # push starts this workflow. The checks are skipped when they have already passed in the same
+  # pull request with the very same files. A run started by hand always checks.
+  changed:
+    name: Look for an earlier pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      passed: ${{ github.event_name == 'pull_request' && steps.earlier.outputs.cache-hit == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "key=screen-readers-passed-${{ hashFiles('packages/ui/src/**', 'packages/web-component/src/**', 'packages/lightbird/src/react/**', 'packages/lightbird/src/subtitles/**', 'tests/accessibility/**', '.github/workflows/screen-readers.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: earlier
+        uses: actions/cache/restore@v4
+        with:
+          path: screen-readers-passed
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+  # The macOS runners are slow and find no package cache, so the site is built here for them.
+  site:
+    name: Build the site for macOS
+    needs: changed
+    if: needs.changed.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build packages
+        run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+      - name: Build web application
+        run: pnpm --filter web build
+        env:
+          STANDALONE_BUILD: '1'
+      # An archive, because uploading the files one by one loses the links between packages.
+      - name: Pack the site
+        run: |
+          cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          cp -R apps/web/public apps/web/.next/standalone/apps/web/public
+          tar -czf site.tar.gz -C apps/web/.next/standalone .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  macos:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    # VoiceOver needs about eleven minutes for its six tests when none is
-    # retried, and a retried test can add six more.
-    timeout-minutes: 45
+    # Not `site`: these jobs get ready while it is built, and wait for it only when they need it.
+    needs: changed
+    if: needs.changed.outputs.passed != 'true'
+    # The Intel pool. Jobs for the arm64 pool were often cancelled after 15 minutes in the queue
+    # because no runner took them.
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Captions run in the browser each job installs anyway.
-          - name: NVDA and captions in Firefox
-            os: windows-2025
-            browsers: firefox
-          - name: VoiceOver in WebKit and Chrome, captions in WebKit
-            # The Intel pool. Jobs for the arm64 pool were often cancelled after 15 minutes
-            # in the queue because no runner took them.
-            os: macos-15-intel
-            browsers: webkit chromium
-    defaults:
-      run:
-        shell: bash
+          - name: VoiceOver in WebKit
+            browser: webkit
+            checks: screen-reader
+          - name: VoiceOver in Chrome
+            browser: chromium
+            checks: screen-reader
+          - name: Captions in WebKit
+            browser: webkit
+            checks: captions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
+      - name: Install the check tools
+        working-directory: tests/accessibility
+        run: pnpm install --ignore-workspace --frozen-lockfile
+
+      # The two do not depend on each other, and both mostly wait. The player's last controls sit
+      # in the corner of the screen, where the VoiceOver pointer would open Quick Note, so the
+      # hot corners are turned off.
+      - name: Install the browser and set up VoiceOver
+        working-directory: tests/accessibility
+        run: |
+          pnpm exec playwright install --no-shell ${{ matrix.browser }} &
+          browser=$!
+          if [ "${{ matrix.checks }}" = screen-reader ]; then
+            for corner in tl tr bl br; do
+              defaults write com.apple.dock "wvous-$corner-corner" -int 1
+              defaults write com.apple.dock "wvous-$corner-modifier" -int 0
+            done
+            killall Dock
+            npx --yes @guidepup/setup@0.30.0 setup --ci
+            npx --yes @guidepup/setup@0.30.0 install
+          fi
+          wait "$browser"
+
+      - name: Start the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for try in $(seq 90); do
+            gh run download ${{ github.run_id }} --repo ${{ github.repository }} --name site 2> download.log && break
+            sleep 3
+          done
+          [ -f site.tar.gz ] || { cat download.log; exit 1; }
+          mkdir site && tar -xzf site.tar.gz -C site
+          PORT=9002 HOSTNAME=127.0.0.1 nohup node site/apps/web/server.js > site.log 2>&1 &
+          curl --silent --show-error --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9002/
+
+      - name: Checks
+        working-directory: tests/accessibility
+        run: pnpm exec playwright test --config ${{ matrix.checks }}.config.ts --project=${{ matrix.browser }}
+
+      - name: Site log
+        if: failure()
+        run: cat site.log || true
+
+      - name: Keep traces from failed checks
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accessibility-results-macOS-${{ matrix.checks }}-${{ matrix.browser }}
+          path: tests/accessibility/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Builds the site itself: the links in the archive do not survive on Windows.
+  windows:
+    name: NVDA and captions in Firefox
+    needs: changed
+    if: needs.changed.outputs.passed != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -61,46 +190,31 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Build packages
-        run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
-
-      - name: Build web application
-        run: pnpm --filter web build
-
       - name: Install the check tools
         working-directory: tests/accessibility
         run: pnpm install --ignore-workspace --frozen-lockfile
 
-      - name: Install browsers
-        id: browsers
-        working-directory: tests/accessibility
-        run: pnpm exec playwright install ${{ matrix.browsers }}
+      # The build and the downloads do not depend on each other.
+      - name: Build the site, install the browser and set up NVDA
+        id: ready
+        run: |
+          (
+            cd tests/accessibility
+            pnpm exec playwright install firefox
+            npx --yes @guidepup/setup@0.30.0 setup --ci
+            npx --yes @guidepup/setup@0.30.0 install
+          ) > tools.log 2>&1 &
+          tools=$!
+          pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+          pnpm --filter web build
+          wait "$tools" || { cat tools.log; exit 1; }
 
       - name: Caption checks
         working-directory: tests/accessibility
-        run: pnpm exec playwright test --config captions.config.ts --project=${{ runner.os == 'Windows' && 'firefox' || 'webkit' }}
-
-      # The player's last controls sit in the corner of the screen, where the
-      # VoiceOver pointer would open Quick Note.
-      - name: Turn off macOS hot corners
-        if: runner.os == 'macOS'
-        run: |
-          for corner in tl tr bl br; do
-            defaults write com.apple.dock "wvous-$corner-corner" -int 1
-            defaults write com.apple.dock "wvous-$corner-modifier" -int 0
-          done
-          killall Dock
-
-      - name: Set up the screen reader
-        id: screen-reader
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        working-directory: tests/accessibility
-        run: |
-          npx --yes @guidepup/setup@0.30.0 setup --ci
-          npx --yes @guidepup/setup@0.30.0 install
+        run: pnpm exec playwright test --config captions.config.ts --project=firefox
 
       - name: Screen reader checks
-        if: ${{ !cancelled() && steps.screen-reader.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: tests/accessibility
         run: pnpm exec playwright test --config screen-reader.config.ts
 
@@ -108,7 +222,20 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: accessibility-results-${{ runner.os }}
+          name: accessibility-results-Windows
           path: tests/accessibility/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # Runs only when every check passed. A failed or cancelled run leaves no mark.
+  passed:
+    name: Remember the pass
+    needs: [changed, site, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: touch screen-readers-passed
+      - uses: actions/cache/save@v4
+        with:
+          path: screen-readers-passed
+          key: ${{ needs.changed.outputs.key }}
