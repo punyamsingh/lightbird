@@ -719,7 +719,6 @@ const LightBirdPlayer = ({
     setPlaylistOpen(hasVideo);
   }, [hideEmptyPlaylist, hasVideo]);
 
-  /** `onAdded` receives the number of videos added, before the first one starts loading. */
   // Set from the moment an added file is opened until the selection has rendered.
   const openingRef = useRef(false);
   useEffect(() => { openingRef.current = false; }, [playlist.currentIndex]);
@@ -739,6 +738,7 @@ const LightBirdPlayer = ({
     await processFile(file, subtitleFiles);
   }, [playlistRef, processFile]);
 
+  /** `onAdded` receives the number of videos added, before the first one starts loading. */
   const handleFileChange = async (files: FileList, onAdded?: (videoCount: number) => void) => {
     const { videoFiles, subtitleFiles } = playlist.parseFiles(files);
     if (videoFiles.length === 0) return;
