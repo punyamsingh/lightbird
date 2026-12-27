@@ -230,10 +230,11 @@ export class MKVPlayer {
   }> = new Map();
 
   /**
-   * Resolves when track metadata (audio + subtitle) is fully populated.
+   * Resolves when the audio tracks, subtitle tracks and chapters are populated.
    * On the FFmpeg path this resolves after initialize() itself. On the native
    * path the probe runs in the background so initialize() returns first —
-   * callers that need the real track list should await this promise.
+   * callers that need the real lists should await this promise. That path
+   * replaces the promise, so read it after initialize().
    */
   tracksReady: Promise<void> = Promise.resolve();
 
@@ -351,17 +352,7 @@ export class MKVPlayer {
         },
       });
 
-      const { audioTracks, subtitleTracks } = parseStreamInfo(result.logs);
-
-      // Parse chapter metadata from the FFmpeg probe logs
-      this.chapters = parseChaptersFromFFmpegLog(result.logs, videoElement.duration || 0);
-
-      // Build audio + subtitle track metadata (VLC-style names)
-      this.playerFile.audioTracks = buildAudioTracks(audioTracks);
-      this.playerFile.subtitleTracks = buildSubtitleTracks(
-        subtitleTracks,
-        this.subtitleTrackMap,
-      );
+      this._readMetadata(result.logs);
 
       const blob = new Blob([result.data as BlobPart], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
@@ -398,8 +389,18 @@ export class MKVPlayer {
 
     if (this._cancelled) return;
 
-    const { audioTracks, subtitleTracks } = parseStreamInfo(probeResult.logs);
+    this._readMetadata(probeResult.logs);
+  }
 
+  /** Fills the tracks and chapters from an FFmpeg log that describes the file. */
+  private _readMetadata(logs: string): void {
+    const { audioTracks, subtitleTracks } = parseStreamInfo(logs);
+
+    // No duration is passed, so the last chapter keeps the end FFmpeg lists.
+    // The video element may have no metadata yet, or still hold the last video.
+    this.chapters = parseChaptersFromFFmpegLog(logs, 0);
+
+    // VLC-style names
     this.playerFile.audioTracks = buildAudioTracks(audioTracks);
     this.playerFile.subtitleTracks = buildSubtitleTracks(
       subtitleTracks,
