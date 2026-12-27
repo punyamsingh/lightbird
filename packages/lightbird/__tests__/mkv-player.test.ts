@@ -2,6 +2,8 @@
 // Worker mock — must be set up before importing MKVPlayer
 // ---------------------------------------------------------------------------
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { WorkerOutbound } from '../src/workers/ffmpeg-worker';
 
 let mockWorkerInstance: {
@@ -33,6 +35,16 @@ const DEFAULT_LOGS = [
   '  Stream #0:2(jpn): Audio: ac3, 48000 Hz, 5.1',
   '  Stream #0:3(eng): Subtitle: subrip',
 ].join('\n');
+
+/**
+ * What the worker really returns for REMUX: the header probe, the remux input
+ * and the remux output in one log. Captured from FFmpeg.wasm 5.1.4 for a file
+ * with two chapters, one video, two audio and two subtitle tracks (interleaved),
+ * minus the banner's configuration and library lines.
+ */
+const REMUX_LOG = readFileSync(join(__dirname, 'fixtures/mkv-remux-log.txt'), 'utf8').replace(/\r\n/g, '\n');
+/** The header probe alone, which is what PROBE returns on the native path. */
+const PROBE_LOG = REMUX_LOG.slice(0, REMUX_LOG.lastIndexOf('ffmpeg version'));
 
 /**
  * Start initialize, then resolve it immediately with a successful REMUX_DONE.
@@ -179,6 +191,29 @@ describe('parseStreamInfo', () => {
 
     const { subtitleTracks } = parseStreamInfo(logs);
     expect(subtitleTracks[0].title).toBeUndefined();
+  });
+
+  it('counts only the input streams of one run in a combined remux log', () => {
+    expect(REMUX_LOG.match(/^Input #0/gm)).toHaveLength(2);
+    expect(REMUX_LOG.match(/^Output #0/gm)).toHaveLength(1);
+
+    const result = parseStreamInfo(REMUX_LOG);
+    expect(result.videoTracks.map((t) => t.codec)).toEqual(['h264']);
+    expect(result.audioTracks.map((t) => [t.index, t.codec, t.lang, t.title])).toEqual([
+      [0, 'mp3', 'eng', 'Main'],
+      [1, 'mp3', 'jpn', 'Commentary'],
+    ]);
+    // The container title of the second listing must not land on the last track.
+    expect(result.subtitleTracks.map((t) => [t.index, t.codec, t.lang, t.title])).toEqual([
+      [0, 'subrip', 'eng', undefined],
+      [1, 'subrip', 'jpn', undefined],
+    ]);
+  });
+
+  it('reads the same streams from a probe, a remux run, and both together', () => {
+    const remuxOnly = REMUX_LOG.slice(PROBE_LOG.length);
+    expect(parseStreamInfo(PROBE_LOG)).toEqual(parseStreamInfo(REMUX_LOG));
+    expect(parseStreamInfo(remuxOnly)).toEqual(parseStreamInfo(REMUX_LOG));
   });
 
   it('does not attach chapter titles to the preceding stream', () => {
@@ -477,6 +512,45 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
     expect(subs).toHaveLength(1);
     expect(subs[0].type).toBe('embedded');
     expect(subs[0].lang).toBe('eng');
+  });
+
+  it('lists each track and chapter of a real remux log once', async () => {
+    const player = new MKVPlayer(makeFile());
+    await initializeSuccess(player, document.createElement('video'), REMUX_LOG);
+
+    expect(player.getAudioTracks().map((t) => t.name)).toEqual([
+      'Main - [English]',
+      'Commentary - [Japanese]',
+    ]);
+    expect(player.getSubtitles().map((t) => t.name)).toEqual([
+      'Track 1 - [English]',
+      'Track 2 - [Japanese]',
+    ]);
+    expect(player.getChapters()).toEqual([
+      { index: 0, title: 'Intro', startTime: 0, endTime: 2 },
+      { index: 1, title: 'End', startTime: 2, endTime: 4 },
+    ]);
+  });
+
+  it('asks FFmpeg for the stream of the listed track when switching', async () => {
+    const player = new MKVPlayer(makeFile());
+    await initializeSuccess(player, document.createElement('video'), REMUX_LOG);
+    const lastRequest = () => mockWorkerInstance.postMessage.mock.calls.at(-1)[0];
+
+    // Track 0 is the initial remux, which must be the stream listed first.
+    expect(lastRequest()).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 0 } });
+
+    const switched = player.switchAudioTrack(player.getAudioTracks()[1].id);
+    expect(lastRequest()).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 1 } });
+    simulateWorkerMessage({ id: lastRequest().id, type: 'REMUX_DONE', data: new Uint8Array(), logs: '' });
+    await switched;
+
+    for (const [index, { id }] of player.getSubtitles().entries()) {
+      const extracted = player.switchSubtitle(id);
+      expect(lastRequest()).toMatchObject({ type: 'EXTRACT_SUBTITLE', payload: { trackIndex: index } });
+      simulateWorkerMessage({ id: lastRequest().id, type: 'EXTRACT_SUBTITLE_DONE', srtText: '' });
+      await extracted;
+    }
   });
 });
 
