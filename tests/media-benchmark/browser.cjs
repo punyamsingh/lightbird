@@ -180,6 +180,21 @@ async function switchAudio(page, movi, timeout) {
     let start;
     let acknowledged;
     if (movi) {
+      await page.waitForFunction(() => document.querySelector('movi-player').audioTracks.length >= 2, undefined, { timeout });
+      const resetAt = await page.locator('movi-player').evaluate(element => {
+        const main = Array.from(element.audioTracks).find(track => /^main$/i.test(track.label) || /^(eng|en)$/i.test(track.language));
+        if (!main || main.enabled) return null;
+        const at = performance.now();
+        main.enabled = true;
+        return at;
+      });
+      if (resetAt !== null) {
+        // Warm Movi sessions can remember the previous selection. Time the same
+        // Main-to-Alternate transition after Main has resumed.
+        await page.waitForFunction(at => Array.from(document.querySelector('movi-player').audioTracks)
+          .some(track => (/^main$/i.test(track.label) || /^(eng|en)$/i.test(track.language)) && track.enabled)
+          && window.benchmark.frames.some(frame => frame.at >= at), resetAt, { timeout });
+      }
       start = await page.locator('movi-player').evaluate(element => {
         const alternate = Array.from(element.audioTracks).find(track => /alternate/i.test(track.label) || /^(spa|es)$/i.test(track.language));
         if (!alternate || alternate.enabled) return null;
