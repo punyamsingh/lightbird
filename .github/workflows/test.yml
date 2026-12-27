@@ -2,7 +2,7 @@ name: Test
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, release]
   # No branch filter: pull requests are stacked. Each one targets the branch
   # below it, and the lowest targets a release/** integration branch that goes
   # to master in one pull request.
