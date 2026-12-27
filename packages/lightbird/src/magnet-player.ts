@@ -130,7 +130,9 @@ export async function getWebTorrentClient(): Promise<InstanceType<typeof WebTorr
   if (wtClientPromise) return wtClientPromise;
 
   wtClientPromise = (async () => {
-    const { default: WebTorrentClass } = await import("webtorrent");
+    // The prebuilt browser bundle. The package's main entry imports Node modules, which
+    // webpack 5 and Vite 5 to 7 cannot build without extra configuration in the app.
+    const { default: WebTorrentClass } = await import("webtorrent/dist/webtorrent.min.js");
     const client = new WebTorrentClass();
     wtClient = client;
 

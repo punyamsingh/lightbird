@@ -43,6 +43,12 @@ extra configuration for production. Two things are up to your app:
   }
   ```
 
+### Magnet links
+
+Magnet links are streamed by WebTorrent, which loads when the first one is opened and
+needs no bundler configuration. Its service worker must come from your own origin: copy
+`dist/sw.min.js` of the `webtorrent` package to `/webtorrent-sw.js`.
+
 ### React Hooks
 
 ```tsx
