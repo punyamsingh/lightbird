@@ -1,0 +1,56 @@
+# Playback fixtures
+
+Install FFmpeg and FFprobe from the same build. The generator uses `libx264`, `libvpx-vp9`, `libopus` and FFmpeg's built-in AAC and MPEG-4 encoders. Put the tools on your PATH or set `FFMPEG` and `FFPROBE` to their executable paths.
+
+```sh
+pnpm media:fixtures
+```
+
+That command generates the full corpus with [generate.cjs](generate.cjs) and starts the server on `127.0.0.1:9003`. Set `MEDIA_FIXTURE_PORT` to change the port. The server prints the temporary directory for local-file workloads and removes it when stopped with Ctrl+C. Benchmarks can use the URLs below or import `withFixtures(async (url, directory) => { ... })` from [server.cjs](server.cjs) for an isolated server and automatic cleanup.
+
+## Corpus
+
+All pictures are moving FFmpeg test patterns, all audio is synthetic 48 kHz mono silence, and both caption cues were written for the suite. The generated files can be redistributed. Record the FFmpeg build for byte-for-byte comparisons because encoder versions and builds may produce different bytes. The entire on-disk set is about 1.7 MB with FFmpeg 7.1.1.
+
+Run `pnpm media:fixtures` to generate every file in this table. The generation column identifies the encoder options or input used by that command. Progressive clips are four seconds long, with 320×180 video at 24 fps where present. Progressive keyframes are at 0 and 2 seconds relative to the first video timestamp.
+
+| Relative URL | Expected tracks and profiles | Generation |
+| --- | --- | --- |
+| `native.mp4` | H.264 Main level 3.0, AAC LC | `libx264 -g 48`, `aac`, `+faststart` |
+| `native.webm` | VP9 Profile 0, Opus | `libvpx-vp9 -g 48`, `libopus` |
+| `audio-only.m4a` | AAC LC only, no video or keyframes | `anullsrc`, `aac`, `+faststart` |
+| `audio-with-unsupported-video.mkv` | MPEG-4 Part 2 Simple Profile, AAC LC | `mpeg4 -g 48`, `aac` |
+| `video-only.mkv` | H.264 Main level 3.0 only | `libx264 -g 48` |
+| `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
+| `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap | `libx264 -g 48`, two `anullsrc` inputs, `aac`, and `-c:s copy` from the generated subtitle files |
+| `styled.ass`, `bitmap.sup` | Styled text and bitmap source cues from 1 to 3 seconds, no video keyframes | Inline ASS style and authored PGS display sets from [bitmap-caption.cjs](bitmap-caption.cjs) |
+| `hls/master.m3u8` | 160×90 and 320×180 H.264 Main level 3.0 / AAC LC VOD renditions, eight independent one-second MPEG-TS segments per rendition | `libx264 -g 24`, `aac`, `-hls_time 1 -hls_playlist_type vod` |
+| `live/master.m3u8` | Same two renditions and codecs, four-segment sliding window, one new sequence per second | Same encoded segments as VOD. The server signals a discontinuity when timestamps reset on each loop |
+| `large.mp4` | Same tracks and keyframes as `native.mp4`, 4 GiB HTTP entity | The server streams a trailing ISO BMFF `free` box on demand without generating a multi-GB file |
+
+## HTTP delivery
+
+Prefix any relative URL with one of these paths, for example `http://127.0.0.1:9003/slow/native.mp4`. HLS playlists and segments stay in the same mode. The server exposes range headers to browser JavaScript and uses `Cache-Control: no-store`.
+
+| Path | Behavior |
+| --- | --- |
+| `/range/` | 200 for ordinary requests, 206 for a single satisfiable byte range, and 416 for unsupported or unsatisfiable ranges. Supports bounded, open-ended and suffix ranges. |
+| `/ignore-range/` | 200 with the complete entity even when Range is present. |
+| `/slow/` | Range handling with a 60 ms pause before each block of up to 4 KiB. |
+| `/fail/` | Deliberate HTTP 503. |
+
+Use a bounded Range or HEAD request first when inspecting `large.mp4`. A full read delivers the advertised 4 GiB. The virtual padding exercises large offsets and transfers with a four-second timeline and metadata at the front.
+
+## Browser and fixture checks
+
+With the Lightbird web app running on port 9002, run `pnpm test:media`. Use `LIGHTBIRD_TEST_URL` to target another Lightbird web app instance. The command verifies stream metadata, keyframes, delivery modes and live playlist rollover, then uses the site's React player to observe actual frames from MP4, WebM and both HLS masters. The intentional audio-only control uses a native audio element and requires a decoded audio byte count and advancing playback.
+
+To reproduce the roadmap readiness defect, point the browser check at the web app from the recorded release commit. [Baseline eeb8bf8](https://github.com/punyamsingh/lightbird/commit/eeb8bf8d3125abe120a1e9d5c4f9d54c73994bb1).
+
+```sh
+node tests/media-fixtures/browser.cjs --baseline
+```
+
+The baseline check uploads `audio-with-unsupported-video.mkv` through the React player. It waits for `canplay`, `playing`, decoded audio and a clock beyond 0.75 seconds, then checks that the video still has zero width and has delivered no frame callback. Keep this diagnostic pointed at a recorded baseline once the readiness bug is fixed.
+
+On the recorded baseline, headless Chromium 151.0.7922.34 on Windows fired both events and decoded 605 audio bytes by 0.798 seconds. Video width stayed at zero and no frame was presented. The same run presented frames from both native controls and both HLS masters.

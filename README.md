@@ -173,3 +173,10 @@ The tiny WebM fixture in `apps/web/__tests__/fixtures/responsive.webm` is an
 8-second synthetic blue frame, generated with FFmpeg's `color` filter; it
 contains no third-party media. Real iPhone Safari and Android device testing
 remains necessary for native fullscreen, software keyboards, and OS file pickers.
+
+## Playback compatibility fixtures
+
+Run `pnpm media:fixtures` to generate and serve synthetic playback inputs for
+browser checks and benchmarks. With the production web app running, use
+`pnpm test:media` to check the corpus, HTTP delivery and presented frames.
+See the [fixture catalog and setup](tests/media-fixtures/README.md).
