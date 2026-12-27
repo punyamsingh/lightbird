@@ -109,7 +109,7 @@ marked `@experimental` may change or be removed in a minor version.
 
 All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
-[release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
+[release policy](https://github.com/punyamsingh/lightbird/blob/release/CONTRIBUTING.md#stability--versioning).
 
 ## Accessibility
 
@@ -141,7 +141,7 @@ track through `subtitles` to make captions selectable.
 
 Not verified: Safari itself. The element has no status region, so pressing Play
 likely says nothing under VoiceOver. See the
-[accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
+[accessibility audit](https://github.com/punyamsingh/lightbird/blob/release/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

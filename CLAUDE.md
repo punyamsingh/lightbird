@@ -124,7 +124,7 @@ The memory bank lives in `memory-bank/`. It is the single source of truth for th
 4. **Keep descriptions concise.** One line, lowercase start, no period at end.
 5. **Scope is optional** but useful: `feat(subtitles): add SSA format support`, `fix(player): handle missing audio track`.
 
-### What happens on merge to master
+### What happens on merge to release
 
 Semantic-release looks at commits since the last release tag and applies the
 highest requested bump to all three packages. Stable public APIs follow SemVer

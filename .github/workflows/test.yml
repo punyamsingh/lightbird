@@ -2,10 +2,11 @@ name: Test
 
 on:
   push:
-    branches: [master, main, release]
+    branches: [release]
   # No branch filter: pull requests are stacked. Each one targets the branch
-  # below it, and the lowest targets a release/** integration branch that goes
-  # to master in one pull request.
+  # below it, and the lowest targets an integration branch that goes
+  # to release in one pull request. Do not name branches release/...: git cannot
+  # hold them next to the release branch.
   pull_request:
 
 jobs:
