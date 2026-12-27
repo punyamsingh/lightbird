@@ -144,7 +144,7 @@ export function Workbench() {
                 <button
                   key={url}
                   type="button"
-                  aria-pressed={video.src === url}
+                  aria-pressed={!options.playlist && video.src === url}
                   onClick={() => loadSample(url)}
                   className={buttonClasses({ variant: "quiet", size: "sm" })}
                 >
