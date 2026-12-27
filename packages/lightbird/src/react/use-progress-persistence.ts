@@ -22,23 +22,35 @@ export function useProgressPersistence(
     const el = videoRef.current;
     if (!el || !currentVideoName) return;
 
+    const key = `${STORAGE_PREFIX}${currentVideoName}`;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // The position this video last reported. The element cannot be asked when
+    // the video goes away: by then it may already hold the next source, at zero.
+    let position: number | null = null;
 
     const onTimeUpdate = () => {
+      position = el.currentTime;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        localStorage.setItem(`${STORAGE_PREFIX}${currentVideoName}`, String(el.currentTime));
+        timer = null;
+        localStorage.setItem(key, String(position));
       }, SAVE_DEBOUNCE_MS);
+    };
+    // A video that played to its end starts from the beginning next time.
+    // Saved at its end, it would open there and end again at once.
+    const onEnded = () => {
+      position = 0;
     };
 
     el.addEventListener("timeupdate", onTimeUpdate);
+    el.addEventListener("ended", onEnded);
     return () => {
       el.removeEventListener("timeupdate", onTimeUpdate);
-      if (timer) {
-        // Flush the pending write so the position isn't lost on video switch/unmount
-        clearTimeout(timer);
-        localStorage.setItem(`${STORAGE_PREFIX}${currentVideoName}`, String(el.currentTime));
-      }
+      el.removeEventListener("ended", onEnded);
+      if (timer) clearTimeout(timer);
+      // Saved as the video goes away, on a switch or an unmount. A video that
+      // reported no position keeps the one saved before.
+      if (position !== null) localStorage.setItem(key, String(position));
     };
   }, [currentVideoName, videoRef]);
 }

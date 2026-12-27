@@ -18,22 +18,33 @@ export async function captureVideoThumbnail(
       videoEl.removeEventListener("error", onError);
     };
 
-    const onSeeked = () => {
+    const draw = () => {
       try {
         ctx.drawImage(videoEl, 0, 0, 320, 180);
         resolve(canvas.toDataURL("image/jpeg", 0.7));
       } catch {
         resolve(null);
-      } finally {
-        videoEl.currentTime = savedTime;
-        cleanup();
       }
+    };
+
+    const onSeeked = () => {
+      draw();
+      videoEl.currentTime = savedTime;
+      cleanup();
     };
 
     const onError = () => {
       cleanup();
       resolve(null);
     };
+
+    // A live stream has no known length, and neither has a recording written
+    // without one. Such a video may not be able to seek to the capture time
+    // and back, so the frame it is showing is captured instead.
+    if (!Number.isFinite(videoEl.duration)) {
+      draw();
+      return;
+    }
 
     videoEl.addEventListener("seeked", onSeeked, { once: true });
     videoEl.addEventListener("error", onError, { once: true });

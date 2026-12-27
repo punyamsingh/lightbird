@@ -86,7 +86,7 @@ interface PlayerControlsProps {
 }
 
 const formatTime = (time: number) => {
-  if (isNaN(time)) return "00:00";
+  if (!Number.isFinite(time)) return "00:00";
   const date = new Date(0);
   date.setSeconds(time);
   const timeString = date.toISOString().substr(11, 8);
@@ -123,7 +123,8 @@ export const PlayerControls = React.memo(function PlayerControls({
   onVisibilityChange,
 }: PlayerControlsProps) {
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
-  const formattedDuration = useMemo(() => formatTime(duration), [duration]);
+  // A live stream, or a recording written without a length, has no duration.
+  const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
   const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
 
   const controlsRef = useRef<HTMLDivElement>(null);

@@ -5,6 +5,12 @@ const VIDEO_EXTENSIONS = [".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4
 const SUBTITLE_EXTENSIONS = [".srt", ".vtt", ".ass", ".ssa"];
 const STORAGE_KEY = "lightbird-playlist";
 
+// Streams are the only items kept between visits. A torrent item is left out
+// although its type is "stream": its address is served by a service worker
+// only while the torrent is alive, so it could not play on a later visit.
+const isSavedBetweenVisits = (item: PlaylistItem) =>
+  item.type === "stream" && item.source !== "torrent";
+
 async function getFileDuration(url: string): Promise<number> {
   return new Promise((resolve) => {
     const el = document.createElement("video");
@@ -29,9 +35,8 @@ export function usePlaylist() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const items: PlaylistItem[] = JSON.parse(saved).filter(
-          (i: PlaylistItem) => i.type === "stream"
-        );
+        // Filtered on the way in as well: an earlier version saved torrent items.
+        const items: PlaylistItem[] = JSON.parse(saved).filter(isSavedBetweenVisits);
         if (items.length > 0) setPlaylist(items);
       }
     } catch {
@@ -42,7 +47,7 @@ export function usePlaylist() {
   // Persist stream items whenever playlist changes
   useEffect(() => {
     try {
-      const serializable = playlist.filter((i) => i.type === "stream");
+      const serializable = playlist.filter(isSavedBetweenVisits);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
     } catch {
       // Ignore storage errors

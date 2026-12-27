@@ -1,0 +1,199 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { hasAcceptedDisclaimer } from '@lightbird/core';
+import LightBirdPlayer from '../src/lightbird-player';
+
+let mockPanel: any;
+const mockAddMagnet = jest.fn();
+const mockDestroyMagnet = jest.fn();
+
+jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
+jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
+jest.mock('@lightbird/core', () => ({
+  ...jest.requireActual('@lightbird/core'),
+  hasAcceptedDisclaimer: jest.fn(),
+}));
+jest.mock('@lightbird/core/react', () => ({
+  ...jest.requireActual('@lightbird/core/react'),
+  usePlaylist: () => jest.requireActual('../test-utils/playlist').usePlaylistWithInstantFiles(),
+  useMagnet: () => ({
+    addMagnet: mockAddMagnet,
+    destroyMagnet: mockDestroyMagnet,
+    torrentStatus: { status: 'idle', progress: 0 },
+  }),
+}));
+jest.mock('../src/playlist-panel', () => ({
+  __esModule: true,
+  default: (props: any) => { mockPanel = props; return null; },
+}));
+jest.mock('../src/player-controls', () => ({ __esModule: true, default: () => null }));
+
+const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
+const OTHER_MAGNET = `magnet:?xt=urn:btih:${'b'.repeat(40)}`;
+const torrentFile = (name: string) => ({ id: name, name, url: `blob:${name}`, type: 'stream', source: 'torrent' });
+
+const video = () => document.querySelector('video')!;
+const names = () => mockPanel.playlist.map((item: { name: string }) => item.name);
+const announcer = () => screen.getByTestId('lb-announcer');
+const closeVideo = () => fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
+
+async function addMagnet(uri: string, files: string[]) {
+  mockAddMagnet.mockResolvedValueOnce(files.map(torrentFile));
+  await act(async () => { await mockPanel.onAddMagnet(uri); });
+}
+
+function addStream(name: string) {
+  act(() => mockPanel.onAddStream(`https://example.com/${name}.webm`, name));
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  localStorage.clear();
+  jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
+  jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('LightBirdPlayer Close video on a torrent file', () => {
+  it('stops the torrent and takes its files out of the playlist', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv', 'Extras.mkv']);
+    addStream('Clip');
+    expect(names()).toEqual(['Film.mkv', 'Extras.mkv', 'Clip']);
+
+    closeVideo();
+
+    expect(mockDestroyMagnet).toHaveBeenCalledTimes(1);
+    expect(names()).toEqual(['Clip']);
+    expect(mockPanel.currentVideoIndex).toBeNull();
+    expect(video()).not.toHaveAttribute('src');
+    expect(announcer()).toHaveTextContent('Video closed. Torrent stopped.');
+  });
+
+  it('hides the playlist it emptied and moves focus to Open video', async () => {
+    render(<LightBirdPlayer hideEmptyPlaylist />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    expect(mockPanel.isOpen).toBe(true);
+
+    closeVideo();
+
+    expect(mockPanel.playlist).toEqual([]);
+    expect(mockPanel.hideWhenEmpty).toBe(true);
+    expect(mockPanel.isOpen).toBe(false);
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+  });
+
+  it('leaves the torrent running when the closed video is not one of its files', async () => {
+    render(<LightBirdPlayer />);
+    addStream('Clip');
+    await addMagnet(MAGNET, ['Film.mkv']);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+
+    closeVideo();
+
+    expect(mockDestroyMagnet).not.toHaveBeenCalled();
+    expect(names()).toEqual(['Clip', 'Film.mkv']);
+    expect(announcer()).toHaveTextContent('Video closed');
+    expect(announcer()).not.toHaveTextContent('Torrent');
+  });
+});
+
+describe('LightBirdPlayer removing torrent files from the playlist', () => {
+  it('stops the torrent when its last file is removed', async () => {
+    render(<LightBirdPlayer />);
+    addStream('Clip');
+    await addMagnet(MAGNET, ['Film.mkv', 'Extras.mkv']);
+
+    act(() => mockPanel.onRemoveItem(2));
+    expect(mockDestroyMagnet).not.toHaveBeenCalled();
+
+    act(() => mockPanel.onRemoveItem(1));
+    expect(mockDestroyMagnet).toHaveBeenCalledTimes(1);
+    expect(names()).toEqual(['Clip']);
+    // The stream that is open is not touched.
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(announcer()).toHaveTextContent('Torrent stopped');
+  });
+
+  it('stops the torrent when its only file is removed while it is open', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+
+    act(() => mockPanel.onRemoveItem(0));
+
+    expect(mockDestroyMagnet).toHaveBeenCalledTimes(1);
+    expect(mockPanel.playlist).toEqual([]);
+    expect(announcer()).toHaveTextContent('Video closed. Torrent stopped.');
+  });
+
+  it('leaves the torrent running when another item is removed', async () => {
+    render(<LightBirdPlayer />);
+    addStream('Clip');
+    addStream('Other clip');
+    await addMagnet(MAGNET, ['Film.mkv']);
+
+    act(() => mockPanel.onRemoveItem(1));
+    act(() => mockPanel.onRemoveItem(0));
+
+    expect(mockDestroyMagnet).not.toHaveBeenCalled();
+    expect(names()).toEqual(['Film.mkv']);
+  });
+});
+
+describe('LightBirdPlayer second magnet link', () => {
+  it('replaces the files of the first torrent and starts its own first file', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv', 'Extras.mkv']);
+    expect(video()).toHaveAttribute('src', 'blob:Film.mkv');
+
+    await addMagnet(OTHER_MAGNET, ['Second film.mkv']);
+
+    expect(names()).toEqual(['Second film.mkv']);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(video()).toHaveAttribute('src', 'blob:Second film.mkv');
+    expect(screen.getByText('Second film')).toBeInTheDocument();
+  });
+
+  it('keeps the video that is open when it is not a torrent file', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    addStream('Clip');
+    act(() => mockPanel.onSelectVideo(1));
+
+    await addMagnet(OTHER_MAGNET, ['Second film.mkv']);
+
+    expect(names()).toEqual(['Clip', 'Second film.mkv']);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(video()).toHaveAttribute('src', 'https://example.com/Clip.webm');
+    expect(screen.getByText('Clip')).toBeInTheDocument();
+  });
+
+  it('takes the files of the first torrent out when the second one fails', async () => {
+    render(<LightBirdPlayer />);
+    addStream('Clip');
+    await addMagnet(MAGNET, ['Film.mkv']);
+    act(() => mockPanel.onSelectVideo(1));
+
+    mockAddMagnet.mockRejectedValueOnce(new Error('Could not connect to peers.'));
+    await act(async () => {
+      await expect(mockPanel.onAddMagnet(OTHER_MAGNET)).rejects.toThrow('Could not connect to peers.');
+    });
+
+    expect(names()).toEqual(['Clip']);
+    expect(mockPanel.currentVideoIndex).toBeNull();
+    expect(video()).not.toHaveAttribute('src');
+  });
+
+  it('keeps the playlist as it is when the link is not a magnet link', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+
+    mockAddMagnet.mockRejectedValueOnce(new Error('Not a valid magnet link'));
+    await act(async () => {
+      await expect(mockPanel.onAddMagnet('https://example.com/file.torrent')).rejects.toThrow();
+    });
+
+    expect(names()).toEqual(['Film.mkv']);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+  });
+});

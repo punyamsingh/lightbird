@@ -64,6 +64,7 @@ Defects fixed in the audit:
 - The volume slider and the brightness, contrast, saturation, hue, and zoom sliders reported raw numbers such as `0.55`. They now report `55%` or `90 degrees`.
 - The Web Component showed picture-in-picture state by color alone. The button now sets `aria-pressed`. It also never detected the state, because `document.pictureInPictureElement` reports the host element for a video inside a shadow root. It now follows the video's own enter and leave events.
 - The Previous and Next tooltips showed each other's shortcut key.
+- The React player's Seek slider reported a length for a video that has none, such as a live stream or a recording made in the browser. It now reports the position alone, for example `01:05`, and the time display shows `--:--` for the duration.
 - The loading overlay and the playback error were silent. The loading message is now a status region, the processing bar is a `progressbar`, and the error is an alert.
 - The video element had no name. It now takes the name of the playing item.
 - In Web Component menus, the check mark on the selected item was part of its accessible name, so the item was read as "check mark Off". The mark now has empty alt text.
@@ -104,7 +105,7 @@ Three React player controls remove themselves when used, so each one passes focu
 - **Cancel** on the loading screen disappears with the file it cancels. Focus moves to Open video and the status region says "Video closed", as with Close video.
 - **Collapse Playlist**, with `hideEmptyPlaylist` set and the playlist still empty, hides the whole sidebar. Focus returns to Open URL, the button that opened it. The hidden sidebar is `inert` and `aria-hidden`, so it holds no Tab stop and is not read.
 
-Open URL moves focus to the URL field of the playlist it opens. The sidebar also opens on its own: when playback pauses, when Close video ends playback, and when the first item is added under `hideEmptyPlaylist`. It does not take focus then. Unit tests cover all three, and a narrow player that grows wide after its playlist sheet was dismissed.
+Open URL moves focus to the URL field of the playlist it opens, each time it is pressed, also when the sidebar is already open. The sidebar also opens on its own: when playback pauses, when Close video ends playback, and when the first item is added under `hideEmptyPlaylist`. It does not take focus then. Unit tests cover all three, and a narrow player that grows wide after its playlist sheet was dismissed.
 
 Open video activated from the keyboard moves focus to Play once the video replaces the empty state, because the button it was on is gone. After a mouse click focus is not moved.
 
@@ -118,6 +119,8 @@ While a video is current, a bar at the top of the video shows its name and the C
 
 - **The bar fades with the control bar.** Like the controls, a faded Close video button can still take keyboard focus, and the bar shows itself for as long as focus is inside it. The pointer hides at the same time and returns when it moves. Keyboard focus is not affected.
 - **Closing is announced.** The status region says "Video closed". The playlist is kept, so the video can be started again from it.
+- **Stopping a torrent is announced.** Closing a video that is streamed from a magnet link stops the torrent and removes its files from the playlist. The status region says "Video closed. Torrent stopped." Removing the last file of a torrent while another video is open says "Torrent stopped".
+- **Closing leaves picture-in-picture.** The floating window would otherwise stay open on an empty video, with the player's own control for it out of reach.
 - **Removing the current video closes it.** Remove from playlist on the video that is open returns to the empty state and says "Video closed" as well. Focus is not moved, because the playlist is still in use. In a narrow player the playlist is a modal dialog and the status region is outside it, so the message is not read there.
 - **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced. An accepted drop releases focus held by a link or button outside the player, so Space and the arrow keys act on the dropped video.
 - **Dragging is never required.** Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
@@ -208,4 +211,5 @@ The screen reader checks need `npx @guidepup/setup setup`, which changes system 
 | Text contrast | The white label on the old docs demo link measured 4.09:1. The link now uses the darker primary theme color. |
 | Mobile reflow | The decorative hero glow stays within the content width. Code samples and wide tables have keyboard-focusable scroll areas. |
 | Dialogs | Player popovers have accessible names. Web Component dialogs take focus on open, wrap Tab and Shift+Tab, and close with Escape. |
+| Text contrast in the packaged theme | `@lightbird/player-react/styles.css` set white text on the accent blue for hovered buttons and the focused option of a select, at 3.38:1. The text is now a dark grey, at 5.43:1. A unit test computes the ratio from the stylesheet. The site sets its own colours and already used dark text there. |
 | Text contrast on `/` | The home page introduction and the active rows in the player's Settings menu used the primary blue as text on a dark background, at 3.21:1 and 3.67:1. They now use the lighter accent blue, at 4.75:1 and 5.43:1. |

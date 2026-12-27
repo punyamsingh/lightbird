@@ -98,6 +98,25 @@ describe('LightBirdPlayer URL field focus', () => {
     expect(urlField()).not.toHaveFocus();
   });
 
+  it('focuses the URL field again when Open URL is pressed a second time', async () => {
+    render(<LightBirdPlayer />);
+    await openUrl();
+    button('Open video').focus();
+    expect(urlField()).not.toHaveFocus();
+
+    await openUrl();
+  });
+
+  it('focuses the URL field of the sheet in a narrow player, each time it is opened', async () => {
+    mockCompact = true;
+    render(<LightBirdPlayer />);
+    await openUrl();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Playlist' })).not.toBeInTheDocument());
+
+    await openUrl();
+  });
+
   it('focuses the URL field again when Open URL is used after Close video', async () => {
     render(<LightBirdPlayer />);
     await openUrl();

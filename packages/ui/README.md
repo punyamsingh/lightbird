@@ -58,14 +58,23 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 
 - **Open video** and **Open URL** on the empty state open a file picker and the
   playlist's URL field.
-- Video files dropped anywhere on the player are added to the playlist, and the
-  first one starts if nothing is playing. A subtitle file dropped together with
-  a video is paired with it. Subtitle files dropped on their own are added to
-  the video file that is loaded.
+- Video files dropped anywhere on the player are added to the playlist. If no
+  video is open, the first one is opened; it does not start playing on its own.
+  A subtitle file dropped together with a video is paired with it. Subtitle
+  files dropped on their own are added to the video file that is loaded.
 - While a video is current, a bar at the top shows its name and a **Close
   video** button. Closing unloads the video and returns to the empty state. The
   playlist is kept. The bar fades together with the control bar during
-  playback, and the pointer hides with them.
+  playback, and the pointer hides with them. A video in picture-in-picture
+  leaves it when it is closed.
+- Closing a video that is streamed from a magnet link also stops the torrent,
+  and the torrent's files leave the playlist. Removing the last of its files
+  from the playlist stops it too. Only one torrent runs at a time: a second
+  magnet link replaces the files of the first.
+- An item that cannot be played is skipped. If no item in the playlist can be
+  played, the player stops after one pass and shows the last error.
+- A video without a known length, such as a live stream or a recording made in
+  the browser, shows `--:--` for its duration, and its seek bar does not seek.
 - Removing the current video from the playlist closes it in the same way. The
   other items stay, and none of them starts on its own.
 - **Cancel** on the loading screen of a large file closes that file in the same
@@ -175,13 +184,15 @@ The React player is tested for the following:
 - With no video open, only the shortcut list (`?`) and fullscreen (`F`) answer.
   Space, the arrow keys, N, P and the other playback keys are left to the page.
 - Sliders report readable values, such as `55%` for volume and
-  `01:05 of 10:00` for the seek position.
+  `01:05 of 10:00` for the seek position. A video without a known length
+  reports the position alone.
 - A polite status region announces what each keyboard shortcut did.
 - WebVTT and SRT captions render as text in the page.
 
 - Pressing Play says "Playing", and pressing Pause says "Paused".
 - Close video moves focus to Open video and says "Video closed". Cancel on the
-  loading screen does the same. Dropped
+  loading screen does the same. When the close also stops a torrent, the
+  message is "Video closed. Torrent stopped." Dropped
   files say how many videos were added. Everything a drop does can also be
   done from the keyboard with Open video and the Subtitles menu.
 - Open video activated from the keyboard moves focus to Play once the video
