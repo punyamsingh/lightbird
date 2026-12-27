@@ -365,3 +365,47 @@ describe('mobile playlist', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });
+
+describe('hideWhenEmpty', () => {
+  const sidebar = () => document.querySelector('.lb-playlist')!;
+
+  it('takes a closed, empty sidebar out of the layout, the tab order, and the accessibility tree', () => {
+    render(<PlaylistPanel {...defaultProps} isOpen={false} hideWhenEmpty />);
+    expect(sidebar()).toHaveClass('w-0', 'border-l-0');
+    expect(sidebar()).not.toHaveClass('w-11');
+    expect(sidebar()).toHaveAttribute('inert');
+    expect(sidebar()).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('button', { name: /expand playlist/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Video URL' })).not.toBeInTheDocument();
+  });
+
+  it('shows the sidebar when it is opened while still empty', () => {
+    render(<PlaylistPanel {...defaultProps} isOpen hideWhenEmpty />);
+    expect(sidebar()).toHaveClass('w-80');
+    expect(sidebar()).not.toHaveAttribute('inert');
+    expect(sidebar()).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('textbox', { name: 'Video URL' })).toBeInTheDocument();
+  });
+
+  it('collapses to the strip, not out of sight, once the playlist has items', () => {
+    render(<PlaylistPanel {...defaultProps} isOpen={false} hideWhenEmpty playlist={mockPlaylist} />);
+    expect(sidebar()).toHaveClass('w-11');
+    expect(sidebar()).not.toHaveAttribute('inert');
+    expect(sidebar()).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('button', { name: /expand playlist/i })).toBeInTheDocument();
+  });
+
+  it('keeps the collapsed strip for an empty sidebar when the prop is not set', () => {
+    render(<PlaylistPanel {...defaultProps} isOpen={false} />);
+    expect(sidebar()).toHaveClass('w-11');
+    expect(sidebar()).not.toHaveAttribute('inert');
+    expect(sidebar()).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('has no effect on the compact dialog', () => {
+    render(<PlaylistPanel {...defaultProps} compact hideWhenEmpty />);
+    expect(screen.getByRole('dialog', { name: 'Playlist' })).toBeInTheDocument();
+    expect(sidebar()).not.toHaveAttribute('inert');
+    expect(sidebar()).not.toHaveAttribute('aria-hidden');
+  });
+});

@@ -477,6 +477,8 @@ export class MKVPlayer {
     this.videoElement.addEventListener(
       'loadedmetadata',
       () => {
+        // The element may hold the next video by now.
+        if (this.videoElement!.src !== url) return;
         this.videoElement!.currentTime = currentTime;
         if (wasPlaying) {
           this.videoElement!.play().catch(console.error);

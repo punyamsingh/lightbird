@@ -16,6 +16,9 @@ import {
 import { Button } from "./primitives/button";
 import { useToast } from "./hooks/use-toast";
 
+/** Keys that only modify another key, or switch a keyboard mode. */
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
 interface ShortcutSettingsDialogProps {
   shortcuts: ShortcutBinding[];
   onSave: (bindings: ShortcutBinding[]) => void;
@@ -35,24 +38,19 @@ export function ShortcutSettingsDialog({
     if (!capturing) return;
 
     const handler = (e: KeyboardEvent) => {
+      // A modifier on its own is not a binding. The key it modifies follows.
+      if (MODIFIER_KEYS.has(e.key)) return;
+      // A binding holds Ctrl, Shift and Alt only. A key pressed with Meta
+      // (Command or the Windows key) stays a shortcut of the browser.
+      if (e.metaKey) return;
       e.preventDefault();
       if (e.key === "Escape") {
         setCapturing(null);
         return;
       }
-      // Check for conflicts with other bindings
+      // A conflict is a key press that already triggers another action.
       const conflict = editing.find(
-        (b) =>
-          b.action !== capturing &&
-          matchesShortcut(e, {
-            ...b,
-            key: e.key,
-            modifiers: {
-              ctrl: e.ctrlKey,
-              shift: e.shiftKey,
-              alt: e.altKey,
-            },
-          })
+        (b) => b.action !== capturing && matchesShortcut(e, b)
       );
       if (conflict) {
         toast({
@@ -95,7 +93,11 @@ export function ShortcutSettingsDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className="max-w-md"
+        // While a key is awaited, Escape ends the wait and the dialog stays open.
+        onEscapeKeyDown={(event) => { if (capturing) event.preventDefault(); }}
+      >
         <DialogHeader>
           <DialogTitle>Keyboard Shortcuts</DialogTitle>
         </DialogHeader>

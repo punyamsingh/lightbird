@@ -1,0 +1,174 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createVideoPlayer, hasAcceptedDisclaimer } from '@lightbird/core';
+import LightBirdPlayer from '../src/lightbird-player';
+
+let mockPanel: any;
+let mockControls: any;
+const mockAddMagnet = jest.fn();
+
+jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
+jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
+jest.mock('@lightbird/core', () => ({
+  ...jest.requireActual('@lightbird/core'),
+  createVideoPlayer: jest.fn(),
+  hasAcceptedDisclaimer: jest.fn(),
+}));
+jest.mock('@lightbird/core/react', () => ({
+  ...jest.requireActual('@lightbird/core/react'),
+  usePlaylist: () => jest.requireActual('../test-utils/playlist').usePlaylistWithInstantFiles(),
+  useMagnet: () => ({ addMagnet: mockAddMagnet, torrentStatus: { status: 'idle', progress: 0 } }),
+}));
+jest.mock('../src/playlist-panel', () => ({
+  __esModule: true,
+  default: (props: any) => { mockPanel = props; return null; },
+}));
+jest.mock('../src/player-controls', () => ({
+  __esModule: true,
+  default: (props: any) => { mockControls = props; return null; },
+}));
+
+const HLS = 'https://example.com/live/master.m3u8';
+const WEBM = 'https://example.com/clip.webm';
+
+/** Stands in for the hls.js player: it attaches itself and never touches the element's src. */
+function hlsPlayer() {
+  return {
+    initialize: jest.fn().mockResolvedValue(undefined),
+    getAudioTracks: jest.fn(() => [{ id: 'en', name: 'English', lang: 'en' }]),
+    getSubtitles: jest.fn(() => []),
+    getMetadata: jest.fn(() => ({})),
+    onMetadataChange: jest.fn(),
+    switchSubtitle: jest.fn(),
+    switchAudioTrack: jest.fn(),
+    destroy: jest.fn(),
+  };
+}
+
+const video = () => document.querySelector('video')!;
+const closeVideo = () => fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
+
+let player: ReturnType<typeof hlsPlayer>;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  localStorage.clear();
+  player = hlsPlayer();
+  jest.mocked(createVideoPlayer).mockReturnValue(player as any);
+  jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
+  jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('LightBirdPlayer stream added while nothing is open', () => {
+  it('plays an HLS URL through the HLS player, not through the src of the element', async () => {
+    render(<LightBirdPlayer />);
+
+    await act(async () => { mockPanel.onAddStream(HLS, 'Live'); });
+
+    expect(createVideoPlayer).toHaveBeenCalledTimes(1);
+    expect(createVideoPlayer).toHaveBeenCalledWith(HLS);
+    expect(player.initialize).toHaveBeenCalledWith(video());
+    expect(video()).not.toHaveAttribute('src');
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    // The stream's own audio tracks reach the controls once it has attached.
+    expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
+    expect(player.onMetadataChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives any other URL to the video element', () => {
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(WEBM, 'Clip'));
+    expect(video()).toHaveAttribute('src', WEBM);
+    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(mockPanel.currentVideoIndex).toBe(0);
+  });
+
+  it('detaches an HLS stream that is closed before its player has attached', async () => {
+    let attach!: () => void;
+    player.initialize.mockReturnValue(new Promise<void>((resolve) => { attach = resolve; }));
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(HLS, 'Live'));
+
+    closeVideo();
+    await act(async () => { attach(); });
+
+    expect(player.destroy).toHaveBeenCalled();
+    expect(player.onMetadataChange).not.toHaveBeenCalled();
+    expect(mockControls.audioTracks).toEqual([]);
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+  });
+
+  it('starts the first stream of an imported playlist through the HLS player', async () => {
+    render(<LightBirdPlayer />);
+
+    await act(async () => {
+      mockPanel.onImportM3U([
+        { name: 'Channel one', url: HLS, type: 'stream' },
+        { name: 'Channel two', url: 'https://example.com/two.m3u8', type: 'stream' },
+      ]);
+    });
+
+    expect(mockPanel.playlist).toHaveLength(2);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(createVideoPlayer).toHaveBeenCalledTimes(1);
+    expect(createVideoPlayer).toHaveBeenCalledWith(HLS);
+    expect(video()).not.toHaveAttribute('src');
+  });
+
+  it('opens the imported stream, not an item that was in the playlist before', () => {
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(WEBM, 'Earlier clip'));
+    closeVideo();
+    expect(mockPanel.currentVideoIndex).toBeNull();
+
+    act(() => mockPanel.onImportM3U([{ name: 'Channel one', url: 'https://example.com/one.webm', type: 'stream' }]));
+
+    expect(mockPanel.currentVideoIndex).toBe(1);
+    expect(screen.getByText('Channel one')).toBeInTheDocument();
+    expect(video()).toHaveAttribute('src', 'https://example.com/one.webm');
+  });
+
+  it('starts the first file of a magnet link in the video element', async () => {
+    mockAddMagnet.mockResolvedValue([
+      { id: 'torrent-1', name: 'Film', url: 'blob:torrent-1', type: 'stream', source: 'torrent' },
+      { id: 'torrent-2', name: 'Extras', url: 'blob:torrent-2', type: 'stream', source: 'torrent' },
+    ]);
+    render(<LightBirdPlayer />);
+
+    await act(async () => { expect(await mockPanel.onAddMagnet('magnet:?xt=urn:btih:example')).toBe(true); });
+
+    expect(mockPanel.playlist).toHaveLength(2);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(video()).toHaveAttribute('src', 'blob:torrent-1');
+    expect(createVideoPlayer).not.toHaveBeenCalled();
+  });
+});
+
+describe('LightBirdPlayer stream added while a video is open', () => {
+  it('joins the playlist without starting', () => {
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(WEBM, 'Clip'));
+
+    act(() => mockPanel.onAddStream(HLS, 'Live'));
+    act(() => mockPanel.onImportM3U([{ name: 'Channel one', url: 'https://example.com/one.m3u8', type: 'stream' }]));
+
+    expect(mockPanel.playlist).toHaveLength(3);
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    expect(video()).toHaveAttribute('src', WEBM);
+    expect(createVideoPlayer).not.toHaveBeenCalled();
+  });
+
+  it('plays through the HLS player once it is picked from the playlist', async () => {
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(WEBM, 'Clip'));
+    act(() => mockPanel.onAddStream(HLS, 'Live'));
+
+    await act(async () => { mockPanel.onSelectVideo(1); });
+
+    expect(createVideoPlayer).toHaveBeenCalledWith(HLS);
+    expect(player.initialize).toHaveBeenCalledWith(video());
+    expect(mockPanel.currentVideoIndex).toBe(1);
+  });
+});

@@ -19,7 +19,9 @@
   --muted: 0 0% 20%;
   --muted-foreground: 0 0% 64%;
   --accent: 207 100% 50%;
-  --accent-foreground: 0 0% 100%;
+  /* Text on the accent fill, as on a hovered button. This dark grey reaches
+     5.43:1 on the accent blue. White reached only 3.38:1. */
+  --accent-foreground: 0 0% 8%;
   --destructive: 0 63% 31%;
   --destructive-foreground: 0 0% 98%;
   --border: 0 0% 20%;

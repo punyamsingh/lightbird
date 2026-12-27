@@ -1,7 +1,7 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2026-12-26
-> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79).
+> **Last updated:** 2026-12-27
+> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options (December 2026).
 
 ---
 
@@ -31,6 +31,32 @@ Component. Decisions that later work must keep:
   leaves Space and Enter to a control that got focus from the keyboard. After a
   mouse click on a control, Space still plays and pauses. A widget that handles
   its own keys must call `preventDefault()`, as `SeekBar` does.
+- `useKeyboardShortcuts` takes an optional third argument, `{ scope }`: a ref
+  to the player's root element. With it, a focused control elsewhere on the
+  page keeps Space, Enter, the arrow keys, Home, End, Page Up and Page Down;
+  every other key still runs its shortcut, so a link that kept focus after a
+  click does not switch off `F`, `M` or `?`. Not outside controls: a wrapper
+  around the player, a focus target with a negative `tabindex` and no role,
+  an element inside `[data-lightbird-shortcut-scope]` (the player's toasts
+  carry it), and a control outside the fullscreen element. The focused element
+  is resolved through open shadow roots. `LightBirdPlayer` passes its root.
+- A shortcut handler that returns exactly `false` leaves the key to the
+  browser, and so does a binding with no handler. `LightBirdPlayer` returns
+  `false` for every media shortcut while no video is open, so Space and the
+  arrow keys scroll the host page. Help and fullscreen still work then; N and
+  P do not.
+- `matchesShortcut` never matches while Command or the Windows key is held,
+  so Command+F and Command+R stay the browser's.
+- `saveShortcuts` stores a rebound action as its key, or as `{ key,
+  modifiers }` when the modifiers differ from the default binding.
+  `loadShortcuts` reads both forms and skips malformed entries. Release 2.0.1
+  cannot read the object form.
+- ts-jest does not type-check test files here (`isolatedModules`). A test
+  that must fail on a type error has to run the compiler itself, as
+  `shortcut-handlers-types.test.ts` does.
+- `matchesShortcut` ignores Shift for a symbol or digit unless the binding
+  asks for Shift, because `?` is typed with Shift on most keyboards. Letters,
+  Space and named keys compare Shift exactly.
 - `SeekBar` seeks 5 seconds per arrow key, 30 with Shift, and 60 with Page Up
   and Page Down.
 - The Web Component's seek slider handles the same keys with the same steps in
@@ -100,6 +126,59 @@ apps/web/src/app/page.tsx
         └── PlayerErrorDisplay
 ```
 
+### React player shell (December 2026)
+
+Additions to `LightBirdPlayer`. Each new prop is optional and defaults to the
+earlier behaviour.
+
+- **Empty state.** `emptyStateIcon`, `emptyStateTitle`,
+  `emptyStateDescription` and `emptyStateHint` replace its parts. The two
+  actions keep their names, "Open video" and "Open URL", which the CI browser
+  scripts and the screen-reader checks rely on. Stable classes:
+  `lb-empty-state-content`, `-icon`, `-title`, `-description`, `-actions`,
+  `-hint`.
+- **Drag and drop** (`hooks/use-file-drop.ts`). Video and subtitle files can be
+  dropped anywhere on the player. The overlay (`lb-drop-overlay`) says "Drop to
+  play" or "Drop to add". A drop of subtitles only loads them for the current
+  video. Each drop is announced, and everything it does has a button too.
+- **Top bar** (`lb-topbar`, `now-playing.tsx`). Shows "Now playing", the title
+  without its extension, and the extension as a tag (`utils/media-name.ts`),
+  then a round Close video button and, in a narrow player, the playlist button
+  (`lb-playlist-trigger`, name "Playlist (N)"). It fades with the controls.
+- **Close video** unloads the current item and keeps the playlist. Focus moves
+  to Open video and "Video closed" is announced. Closing goes through
+  `unloadVideo()`, which calls `releasePlayer()`, empties the element and
+  dispatches a `pause` event so state that follows the video resets. Replacing
+  one video with another calls `releasePlayer()` only. Cancel on the loading
+  screen closes the same way, and a load that finishes after it is ignored.
+- **Starting a stream.** A stream added while nothing is open and a stream
+  picked from the playlist share one `startStream` path, so an HLS address
+  goes through `createVideoPlayer` (hls.js) whether it was typed into the URL
+  field, imported from an M3U file or selected later.
+- **Touch.** A finger or pen tip on the picture wakes faded bars in the click
+  handler, and only when the click lands on the video element. Waking on
+  `pointerup` let the same tap press the Close video button it had just shown.
+- **Focus handoffs.** Open video activated from the keyboard moves focus to
+  Play once the video replaces the empty state. A playlist sheet that closes
+  after its opener was removed sends focus to the top-bar playlist button, or
+  to Open video. An accepted drop blurs a control outside the player.
+- **Shortcut dialog.** A binding is captured with its Ctrl, Shift and Alt
+  modifiers; a modifier pressed alone and Meta combinations are ignored, and
+  Escape during a capture ends only the capture.
+- Transitions name their properties (`filter` and `transform` on the video,
+  `height` on slider tracks). `transition-all` made the first frame flash.
+- `hideEmptyPlaylist` keeps the playlist out of the way while no video is open.
+  An empty playlist hides the sidebar and its button. Opening a video opens the
+  sidebar, closing the video folds it to its strip, and removing the last item
+  hides it again with focus on Open video. The sidebar root carries
+  `data-state` (`open`, `collapsed` or `hidden`). `onCurrentItemChange` reports
+  the current item, or `null`.
+- `PlaylistPanel` gained `hideWhenEmpty` and `PlayerControls` gained
+  `onVisibilityChange`. `LightBirdPlayerProps` is exported.
+- Behaviour that changed on purpose: removing the current playlist item closes
+  the video, Cancel on the loading screen closes it too, and N and P do
+  nothing while no video is open.
+
 ### React Hooks (@lightbird/core/react)
 
 | Hook | Responsibility |
@@ -108,7 +187,7 @@ apps/web/src/app/page.tsx
 | `use-video-filters.ts` | Brightness/contrast/saturation/hue/zoom + rAF-batched CSS |
 | `use-subtitles.ts` | Subtitle management with onError/onSuccess callbacks |
 | `use-playlist.ts` | Playlist state, file parsing, reorder, localStorage persistence |
-| `use-keyboard-shortcuts.ts` | Keyboard event binding |
+| `use-keyboard-shortcuts.ts` | Keyboard event binding, optionally scoped to the player root |
 | `use-fullscreen.ts` | Fullscreen enter/exit/detect |
 | `use-progress-persistence.ts` | localStorage save (debounced 5s) and restore |
 | `use-media-session.ts` | MediaSession API: metadata, hardware key handlers |
@@ -179,9 +258,9 @@ pnpm test --filter @lightbird/player-react  # UI only
 ```
 
 Test locations:
-- `packages/lightbird/__tests__/` — library tests (18 files)
-- `packages/lightbird/__tests__/react/` — hook tests (14 files)
-- `packages/ui/__tests__/` — component tests (5 files)
+- `packages/lightbird/__tests__/` — library and hook tests (42 suites)
+- `packages/ui/__tests__/` — component tests (26 suites); shared test helpers
+  live in `packages/ui/test-utils/`
 - `apps/web/__tests__/` — web-app unit tests (2 files), covering framework-agnostic
   app logic such as the playground snippet generator and the subtitle proxy helper
 

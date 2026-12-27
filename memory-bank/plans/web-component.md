@@ -32,7 +32,7 @@ framework-agnostic *product*.
 - **Lazy core loading**: MP4/WebM play natively (zero core/FFmpeg bytes).
   `.m3u8` (HLS) and `.mkv` sources dynamically `import('@lightbird/core')` —
   and MKV reaches FFmpeg.wasm only through the core's existing lazy path.
-  The built ESM bundle is ~3 KB gzipped with core kept as an external chunk.
+  The built ESM entry is about 11 KB gzipped with core kept as an external chunk.
 - **Auto-registration**: importing the package registers the element; an
   idempotent `register(tagName?)` export allows explicit / custom-name use.
 - **Tests** (`__tests__/lightbird-player.test.ts`, 19 tests) covering

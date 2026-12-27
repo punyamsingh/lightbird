@@ -35,13 +35,30 @@ live in `@lightbird/core/search` to keep them outside the base bundle.
 | `@lightbird/core/react` | Subtitles and online search | `useSubtitles`, `UseSubtitlesOptions`, `useSubtitleSearch`, `UseSubtitleSearchOptions`, `UseSubtitleSearchReturn`, `SubtitleSearchStatus`, `SubtitleSearchMode`, `SubtitleSearchRequest`, `SubtitleSearchSource` |
 | `@lightbird/core/react` | Input and browser integration | `useKeyboardShortcuts`, `ShortcutHandlers`, `useFullscreen`, `usePictureInPicture`, `useMediaSession`, `UseMediaSessionOptions`, `useTouchGestures`, `TouchGestureHandlers`, `TouchGestureFeedback`, `UseTouchGesturesOptions`, `TouchGesturesState` |
 | `@lightbird/core/react` | Playlist, metadata, and source selection | `usePlaylist`, `useVideoInfo`, `useHlsQuality`, `UseHlsQualityReturn`, `useChapters`, `useMagnet`, `UseMagnetReturn` |
-| `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
+| `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `LightBirdPlayerProps`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
 | `@lightbird/player-react` | Player feedback and settings | `PlayerErrorDisplay`, `PlayerErrorBoundary`, `SubtitleSearchPanel`, `SubtitleSearchPanelProps`, `ShortcutSettingsDialog`, `Toaster`, `FeatureFlagsProvider` |
 | `@lightbird/player-react/styles.css`, `@lightbird/player-react/responsive.css` | Stylesheets | Precompiled player styles and standalone responsive styles |
 
 The exported components' declared props are part of their contract. They can
 be inferred with `React.ComponentProps<typeof Component>` where a package does
 not export a named props type.
+
+Every prop in `LightBirdPlayerProps` is optional. `emptyStateIcon`,
+`emptyStateTitle`, `emptyStateDescription`, and `emptyStateHint` replace parts of
+the screen shown before a video is loaded. `hideEmptyPlaylist` keeps the playlist out of the way
+while no video is open: hidden when it is empty, folded to its strip otherwise.
+`onCurrentItemChange` reports the playlist item that
+becomes current, and `null` when the video is closed: with Close video, with
+Cancel while a file loads, or by removing its item from the playlist. Closing
+a video that is streamed from a magnet link also stops the torrent and removes
+the torrent's files from the playlist. The
+`lb-empty-state-*` class names on the empty state are stable styling hooks.
+
+`LightBirdPlayer` reads its feature flags through `FeatureFlagsProvider` and
+must be rendered inside one. Each toast that `Toaster` renders carries the
+`data-lightbird-shortcut-scope` attribute, which `useKeyboardShortcuts` treats
+as part of the player. `ShortcutSettingsDialog` stores a binding as its key
+together with the Ctrl, Shift and Alt modifiers held with it.
 
 ## Web Component
 

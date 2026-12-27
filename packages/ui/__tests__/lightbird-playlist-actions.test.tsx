@@ -8,7 +8,7 @@ let mockPlaying = false;
 let mockPanel: any;
 const mockPlaylist = {
   playlist: [], currentIndex: 0, currentItem: null,
-  addFiles: jest.fn().mockResolvedValue(undefined), appendItem: jest.fn(),
+  addFiles: jest.fn().mockResolvedValue([]), appendItem: jest.fn(),
   selectItem: jest.fn(), parseFiles: jest.fn(), removeItem: jest.fn(), reorderItems: jest.fn(),
 };
 const mockAddMagnet = jest.fn();
@@ -36,7 +36,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockCompact = true;
   mockPlaying = false;
-  mockPlaylist.addFiles.mockResolvedValue(undefined);
+  mockPlaylist.addFiles.mockResolvedValue([]);
   jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
   mockAddMagnet.mockResolvedValue([{ ...stream, id: 'torrent-item' }]);
 });
@@ -63,7 +63,7 @@ test('closes the compact playlist after folder processing succeeds', async () =>
   openPlaylist();
   expect(mockPanel.isOpen).toBe(true);
   let finish!: () => void;
-  mockPlaylist.addFiles.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  mockPlaylist.addFiles.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve([]); }));
   let pending!: Promise<void>;
   act(() => { pending = mockPanel.onFolderFilesAdded([new File(['video'], 'clip.webm')]); });
   expect(mockPanel.isOpen).toBe(true);

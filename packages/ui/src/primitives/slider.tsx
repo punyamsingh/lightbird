@@ -23,7 +23,7 @@ const Slider = React.forwardRef<
   >
     <SliderPrimitive.Track
       className={cn(
-        "relative h-2 w-full grow overflow-hidden rounded-full bg-secondary transition-all duration-150 ease-out",
+        "relative h-2 w-full grow overflow-hidden rounded-full bg-secondary transition-[height] duration-150 ease-out",
         trackClassName
       )}
     >
