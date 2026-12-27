@@ -21,6 +21,7 @@ export function LightBirdLogo({ size, priority, className, ...data }: LightBirdL
       width={192}
       height={192}
       unoptimized
+      draggable={false}
       priority={priority}
       className={cn("shrink-0", className)}
       style={{ width: size, height: size }}

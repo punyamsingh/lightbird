@@ -1,6 +1,16 @@
-/** Whether a drag carries files from the visitor's device, rather than text or a link from a page. */
-export function carriesFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes("Files") ?? false;
+type Drag = { dataTransfer: DataTransfer | null };
+
+/** Whether a drag carries anything the browser would open as a file, dragged images included. */
+export function carriesFiles({ dataTransfer }: Drag): boolean {
+  return dataTransfer?.types.includes("Files") ?? false;
+}
+
+/**
+ * Whether a drag carries files from the visitor's device. An image dragged from a page counts as
+ * a file too, but brings its markup along.
+ */
+export function carriesDeviceFiles(drag: Drag): boolean {
+  return carriesFiles(drag) && !drag.dataTransfer?.types.includes("text/html");
 }
 
 /**
@@ -25,7 +35,7 @@ export function watchFileDrag(report: (dragging: boolean) => void, signal: Abort
   window.addEventListener(
     "dragenter",
     (event) => {
-      if (!carriesFiles(event)) return;
+      if (!carriesDeviceFiles(event)) return;
       depth++;
       set(true);
     },
@@ -34,7 +44,7 @@ export function watchFileDrag(report: (dragging: boolean) => void, signal: Abort
   window.addEventListener(
     "dragleave",
     (event) => {
-      if (carriesFiles(event) && --depth <= 0) end();
+      if (carriesDeviceFiles(event) && --depth <= 0) end();
     },
     capturing,
   );

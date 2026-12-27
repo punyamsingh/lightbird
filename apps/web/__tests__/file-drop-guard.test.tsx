@@ -55,6 +55,22 @@ describe("a file dragged over the page, away from anything that takes it", () =>
   });
 });
 
+describe("an image dragged from a page", () => {
+  const image = ["text/uri-list", "text/html", "Files"];
+
+  it("does not mark the page as a place to drop a file", () => {
+    render(<FileDropGuard />);
+    drag(document.body, "dragenter", image);
+    expect(marked()).toBe(false);
+  });
+
+  it("is still refused, because dropping it can open it in place of the page", () => {
+    render(<FileDropGuard />);
+    expect(drag(document.body, "dragover", image).defaultPrevented).toBe(true);
+    expect(drag(document.body, "drop", image).defaultPrevented).toBe(true);
+  });
+});
+
 describe("a file dragged over a drop zone", () => {
   it("is left to the zone: the offer to copy stands, and the zone gets the drop", () => {
     render(<FileDropGuard />);

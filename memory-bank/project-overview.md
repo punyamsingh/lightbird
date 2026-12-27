@@ -144,6 +144,9 @@ earlier behaviour.
   scripts and the screen-reader checks rely on. Stable classes:
   `lb-empty-state-content`, `-icon`, `-title`, `-description`, `-actions`,
   `-hint`.
+- An image dragged from a web page reports `Files` as well, together with
+  `text/html`. The player and the site refuse such a drag instead of offering
+  to play it.
 - **Drag and drop** (`hooks/use-file-drop.ts`). Video and subtitle files can be
   dropped anywhere on the player. The overlay (`lb-drop-overlay`) says "Drop to
   play" or "Drop to add". A drop of subtitles only loads them for the current

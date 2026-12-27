@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-
-/** A file from the visitor's device, rather than text or a link dragged across the page. */
-const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+import { carriesDeviceFiles } from "@/components/file-drag";
 
 /**
  * Makes an element a place to drop a file: spread `zone` on it. `dragging` is true while a
@@ -14,7 +12,7 @@ export function useFileDrop(onFile: (file: File) => void) {
 
   const zone = {
     onDragOver(event: DragEvent) {
-      if (!carriesFiles(event)) return;
+      if (!carriesDeviceFiles(event)) return;
       // Accepts the drop. Left alone, the browser would open the file in place of the page.
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
@@ -26,7 +24,7 @@ export function useFileDrop(onFile: (file: File) => void) {
       if (!(relatedTarget instanceof Node && event.currentTarget.contains(relatedTarget))) setDragging(false);
     },
     onDrop(event: DragEvent) {
-      if (!carriesFiles(event)) return;
+      if (!carriesDeviceFiles(event)) return;
       event.preventDefault();
       setDragging(false);
       const file = event.dataTransfer.files[0];
