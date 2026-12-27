@@ -8,6 +8,8 @@
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
     "media:fixtures": "node tests/media-fixtures/server.cjs",
+    "benchmark:media": "node tests/media-benchmark/run.cjs",
+    "test:media-benchmark": "node --test tests/media-benchmark/benchmark.test.cjs",
     "test:media": "node --test tests/media-fixtures/fixtures.test.cjs && node tests/media-fixtures/browser.cjs",
     "test:responsive": "node scripts/check-responsive-ui.cjs",
     "test:seo": "node scripts/check-seo.cjs",

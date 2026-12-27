@@ -12,6 +12,7 @@ const { generateFixtures, hlsDuration } = require('./generate.cjs');
 const mediaNames = new Set([
   'native.mp4', 'native.webm', 'audio-only.m4a', 'audio-with-unsupported-video.mkv',
   'video-only.mkv', 'legacy.avi', 'tracks.mkv', 'styled.ass', 'bitmap.sup',
+  'benchmark-tracks.mkv', 'long-gop.mp4', 'uhd-h264.mp4', 'uhd-hevc.mp4',
 ]);
 const contentTypes = {
   '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
@@ -102,7 +103,12 @@ async function serve(directory, request, response, elapsed) {
   if (mode === 'fail') return response.writeHead(503).end();
 
   const file = asset.path && join(directory, asset.path);
-  const fileSize = file ? (await stat(file)).size : asset.content.length;
+  const info = file && await stat(file).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (file && !info) return response.writeHead(404).end();
+  const fileSize = file ? info.size : asset.content.length;
   const size = asset.size ?? fileSize;
   const acceptsRange = mode !== 'ignore-range';
   response.setHeader('Accept-Ranges', acceptsRange ? 'bytes' : 'none');
@@ -158,7 +164,7 @@ async function startFixtureServer(directory, { port = 0, now = () => performance
 async function withFixtures(run, options) {
   const directory = await mkdtemp(join(tmpdir(), 'lightbird-media-'));
   try {
-    generateFixtures(directory);
+    generateFixtures(directory, options);
     const server = await startFixtureServer(directory, options);
     try {
       return await run(server.url, directory);

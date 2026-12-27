@@ -484,6 +484,9 @@ the documentation from the `.d.ts` files, which are not changed.
 The playback compatibility suite generates media and serves it over loopback
 for Chromium smoke checks and benchmarks. It verifies presented frames
 independently of audio-only playback. [Setup and fixture catalog](../tests/media-fixtures/README.md).
+The matched playback benchmark runs two Lightbird production builds and pinned
+Movi against that corpus. It exports frame-based timings and per-trial evidence.
+[Benchmark setup](../tests/media-benchmark/README.md).
 
 ---
 
