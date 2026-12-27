@@ -103,10 +103,10 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
 const BUNDLE_SIZES = [
   [
     "@lightbird/core",
-    "~16 KB",
+    "~14 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
-  ["@lightbird/core/react", "~17 KB", `Optional subpath: ${hookCount} headless React hooks.`],
+  ["@lightbird/core/react", "~16 KB", `Optional subpath: ${hookCount} headless React hooks.`],
   ["@lightbird/player-react", "~35 KB + 9 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",

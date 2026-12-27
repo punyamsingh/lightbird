@@ -38,4 +38,10 @@ describe('getLanguageName', () => {
     expect(getLanguageName('xyz')).toBe('xyz');
     expect(getLanguageName('  qqq ')).toBe('qqq');
   });
+
+  it('does not mistake part of the table for a code', () => {
+    expect(getLanguageName('en eng')).toBe('en eng');
+    expect(getLanguageName('English')).toBe('English');
+    expect(getLanguageName('constructor')).toBe('constructor');
+  });
 });

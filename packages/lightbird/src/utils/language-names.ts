@@ -11,71 +11,39 @@
  * forms for the common languages found in media files. Unknown-but-present
  * codes fall back to the raw code, exactly like VLC.
  */
-const LANGUAGE_NAMES: Record<string, string> = {
-  // English
-  en: 'English', eng: 'English',
-  // Japanese
-  ja: 'Japanese', jpn: 'Japanese',
-  // Chinese
-  zh: 'Chinese', chi: 'Chinese', zho: 'Chinese',
-  // Korean
-  ko: 'Korean', kor: 'Korean',
-  // French
-  fr: 'French', fre: 'French', fra: 'French',
-  // German
-  de: 'German', ger: 'German', deu: 'German',
-  // Spanish
-  es: 'Spanish', spa: 'Spanish',
-  // Italian
-  it: 'Italian', ita: 'Italian',
-  // Portuguese
-  pt: 'Portuguese', por: 'Portuguese',
-  // Russian
-  ru: 'Russian', rus: 'Russian',
-  // Dutch
-  nl: 'Dutch', dut: 'Dutch', nld: 'Dutch',
-  // Polish
-  pl: 'Polish', pol: 'Polish',
-  // Arabic
-  ar: 'Arabic', ara: 'Arabic',
-  // Hindi
-  hi: 'Hindi', hin: 'Hindi',
-  // Bengali
-  bn: 'Bengali', ben: 'Bengali',
-  // Turkish
-  tr: 'Turkish', tur: 'Turkish',
-  // Swedish
-  sv: 'Swedish', swe: 'Swedish',
-  // Norwegian
-  no: 'Norwegian', nor: 'Norwegian',
-  // Danish
-  da: 'Danish', dan: 'Danish',
-  // Finnish
-  fi: 'Finnish', fin: 'Finnish',
-  // Greek
-  el: 'Greek', gre: 'Greek', ell: 'Greek',
-  // Hebrew
-  he: 'Hebrew', heb: 'Hebrew',
-  // Thai
-  th: 'Thai', tha: 'Thai',
-  // Vietnamese
-  vi: 'Vietnamese', vie: 'Vietnamese',
-  // Indonesian
-  id: 'Indonesian', ind: 'Indonesian',
-  // Malay
-  ms: 'Malay', may: 'Malay', msa: 'Malay',
-  // Czech
-  cs: 'Czech', cze: 'Czech', ces: 'Czech',
-  // Hungarian
-  hu: 'Hungarian', hun: 'Hungarian',
-  // Romanian
-  ro: 'Romanian', rum: 'Romanian', ron: 'Romanian',
-  // Ukrainian
-  uk: 'Ukrainian', ukr: 'Ukrainian',
-  // Tamil
-  ta: 'Tamil', tam: 'Tamil',
-  // Telugu
-  te: 'Telugu', tel: 'Telugu',
+const LANGUAGE_CODES: Record<string, string> = {
+  English: 'en eng',
+  Japanese: 'ja jpn',
+  Chinese: 'zh chi zho',
+  Korean: 'ko kor',
+  French: 'fr fre fra',
+  German: 'de ger deu',
+  Spanish: 'es spa',
+  Italian: 'it ita',
+  Portuguese: 'pt por',
+  Russian: 'ru rus',
+  Dutch: 'nl dut nld',
+  Polish: 'pl pol',
+  Arabic: 'ar ara',
+  Hindi: 'hi hin',
+  Bengali: 'bn ben',
+  Turkish: 'tr tur',
+  Swedish: 'sv swe',
+  Norwegian: 'no nor',
+  Danish: 'da dan',
+  Finnish: 'fi fin',
+  Greek: 'el gre ell',
+  Hebrew: 'he heb',
+  Thai: 'th tha',
+  Vietnamese: 'vi vie',
+  Indonesian: 'id ind',
+  Malay: 'ms may msa',
+  Czech: 'cs cze ces',
+  Hungarian: 'hu hun',
+  Romanian: 'ro rum ron',
+  Ukrainian: 'uk ukr',
+  Tamil: 'ta tam',
+  Telugu: 'te tel',
 };
 
 /** Codes FFmpeg/Matroska use to mean "no specific language". */
@@ -92,5 +60,6 @@ export function getLanguageName(code?: string | null): string | undefined {
   if (!code) return undefined;
   const normalized = code.trim().toLowerCase();
   if (UNDETERMINED.has(normalized)) return undefined;
-  return LANGUAGE_NAMES[normalized] ?? code.trim();
+  const entry = Object.entries(LANGUAGE_CODES).find(([, codes]) => codes.split(' ').includes(normalized));
+  return entry ? entry[0] : code.trim();
 }

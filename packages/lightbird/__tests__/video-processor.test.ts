@@ -112,21 +112,21 @@ describe('createVideoPlayer', () => {
   });
 });
 
-describe('tracksReady adapter surface', () => {
-  it('SimplePlayerAdapter (MP4) does not expose tracksReady — tracks are ready synchronously after initialize()', () => {
+describe('tracksReady', () => {
+  it('SimplePlayer (MP4) does not expose tracksReady — tracks are ready synchronously after initialize()', () => {
     const player = createVideoPlayer(makeFile('video.mp4'));
-    // SimplePlayerAdapter has no tracksReady property.
+    // SimplePlayer has no tracksReady property.
     // Callers guard with optional chaining (player.tracksReady?.then(...)) safely.
     expect(player.tracksReady).toBeUndefined();
   });
 
-  it('MKVPlayerAdapter (MKV) exposes tracksReady as a Promise even before initialize()', () => {
+  it('MKVPlayer (MKV) exposes tracksReady as a Promise even before initialize()', () => {
     const player = createVideoPlayer(makeFile('video.mkv', 'video/x-matroska'));
     // MKVPlayer initialises tracksReady to Promise.resolve() in the class field
     expect(player.tracksReady).toBeInstanceOf(Promise);
   });
 
-  it('MKVPlayerAdapter tracksReady resolves after initialize()', async () => {
+  it('MKVPlayer tracksReady resolves after initialize()', async () => {
     const player = createVideoPlayer(makeFile('video.mkv', 'video/x-matroska'));
     const videoEl = document.createElement('video');
     await player.initialize(videoEl);
