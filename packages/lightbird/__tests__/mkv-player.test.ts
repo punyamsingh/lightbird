@@ -532,6 +532,15 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
     ]);
   });
 
+  it('does not end the last chapter at the duration of the video that was open', async () => {
+    const videoEl = document.createElement('video');
+    Object.defineProperty(videoEl, 'duration', { value: 1 });
+    const player = new MKVPlayer(makeFile());
+    await initializeSuccess(player, videoEl, REMUX_LOG);
+
+    expect(player.getChapters()[1]).toMatchObject({ startTime: 2, endTime: 4 });
+  });
+
   it('asks FFmpeg for the stream of the listed track when switching', async () => {
     const player = new MKVPlayer(makeFile());
     await initializeSuccess(player, document.createElement('video'), REMUX_LOG);
@@ -586,6 +595,23 @@ describe('MKVPlayer.initialize() native path', () => {
 
     expect(player.getAudioTracks()).toHaveLength(2); // eng aac + jpn ac3
     expect(player.getSubtitles()).toHaveLength(1);
+  });
+
+  it('fills the chapters from the background PROBE', async () => {
+    jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(true);
+
+    const player = new MKVPlayer(makeFile());
+    await player.initialize(document.createElement('video'));
+    expect(player.getChapters()).toEqual([]);
+
+    const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
+    simulateWorkerMessage({ id: msg.id, type: 'PROBE_DONE', logs: PROBE_LOG });
+    await player.tracksReady;
+
+    expect(player.getChapters()).toEqual([
+      { index: 0, title: 'Intro', startTime: 0, endTime: 2 },
+      { index: 1, title: 'End', startTime: 2, endTime: 4 },
+    ]);
   });
 
   it('calls onProgress(1) before probe completes (playback starts immediately)', async () => {

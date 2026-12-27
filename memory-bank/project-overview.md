@@ -121,7 +121,7 @@ packages/ui/        — UI components (npm: @lightbird/player-react)
 | Player | Handles | Implementation |
 |---|---|---|
 | `SimplePlayer` | MP4, WebM, AVI, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
-| `MKVPlayer` | MKV | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once |
+| `MKVPlayer` | MKV | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 
 The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File` (MP4/MKV/etc., routed by format detection) or an HLS `.m3u8` URL string (routed to `HLSPlayer`); other URL strings throw.
@@ -229,7 +229,7 @@ earlier behaviour.
 | `use-media-session.ts` | MediaSession API: metadata, hardware key handlers |
 | `use-picture-in-picture.ts` | PiP enter/exit/toggle/detect |
 | `use-video-info.ts` | Video metadata extraction |
-| `use-chapters.ts` | Chapter navigation from MKV metadata |
+| `use-chapters.ts` | Chapter navigation from MKV metadata. Chapters arrive after the player is in its ref, so the hook reads them again on `loadedmetadata` and when `tracksReady` resolves |
 | `use-magnet.ts` | Magnet link → torrent metadata → playlist items |
 | `use-seek-preview.ts` | Seek-bar hover thumbnail previews via an offscreen video |
 | `use-ab-loop.ts` | A-B loop: repeat playback between two user-set points |

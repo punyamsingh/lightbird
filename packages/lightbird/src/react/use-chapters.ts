@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, type RefObject } from "react";
 import type { Chapter } from "../types";
 import type { VideoPlayer } from "../video-processor";
 
+const NO_CHAPTERS: Chapter[] = [];
+
 export function useChapters(
   videoRef: RefObject<HTMLVideoElement>,
   playerRef: RefObject<VideoPlayer | null>,
@@ -10,15 +12,34 @@ export function useChapters(
   currentChapter: Chapter | null;
   goToChapter: (index: number) => void;
 } {
-  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>(NO_CHAPTERS);
   const [currentChapter, setCurrentChapter] = useState<Chapter | null>(null);
 
-  // When the playerRef value changes (new file loaded), pull chapters from it
+  // Pull chapters when the playerRef value changes (new file loaded). A player
+  // may only learn them later: a converted MKV has them once its video is
+  // attached, and one that plays natively once `tracksReady` resolves.
   useEffect(() => {
-    const player = playerRef.current;
-    const loaded = player?.getChapters?.() ?? [];
-    setChapters(loaded);
+    const el = videoRef.current;
+    let active = true;
+
+    const load = () => {
+      const player = playerRef.current;
+      const read = () => {
+        if (!active || playerRef.current !== player) return;
+        setChapters(player?.getChapters?.() ?? NO_CHAPTERS);
+      };
+      read();
+      // Read here and not once per player: initialize() replaces the promise.
+      player?.tracksReady?.then(read, () => {});
+    };
+
     setCurrentChapter(null);
+    load();
+    el?.addEventListener("loadedmetadata", load);
+    return () => {
+      active = false;
+      el?.removeEventListener("loadedmetadata", load);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerRef.current]);
 

@@ -25,7 +25,7 @@ export interface VideoPlayer {
   /** Cancel loading or processing when the playback engine supports it. */
   cancel?(): void;
   /**
-   * Resolves when track metadata is fully populated. Only meaningful for
+   * Resolves when tracks and chapters are fully populated. Only meaningful for
    * MKVPlayer on the native path (where the probe runs after initialize()).
    * For all other players/paths this is already resolved when initialize() returns.
    */
