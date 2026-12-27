@@ -1,4 +1,5 @@
 import type { Chapter } from "../types";
+import { firstInputDescription } from "./ffmpeg-log";
 
 /**
  * Parses chapter data from an FFmpeg probe/log output.
@@ -8,6 +9,10 @@ import type { Chapter } from "../types";
  *     Metadata:
  *       title           : Introduction
  *
+ * Only the first description of the input is read, so a log that also holds a
+ * remux does not repeat the chapters. The last chapter runs to `totalDuration`,
+ * or to its own end when the duration is not known yet (0 or NaN).
+ *
  * Returns [] (never throws) on malformed or missing input.
  */
 export function parseChaptersFromFFmpegLog(
@@ -16,6 +21,7 @@ export function parseChaptersFromFFmpegLog(
 ): Chapter[] {
   try {
     const chapters: Chapter[] = [];
+    const input = firstInputDescription(log);
 
     // Match each "Chapter #N:M: start X.X, end Y.Y" line
     const chapterRegex = /Chapter #\d+:\d+:\s+start\s+([\d.]+),\s+end\s+([\d.]+)/gi;
@@ -25,11 +31,11 @@ export function parseChaptersFromFFmpegLog(
     let match: RegExpExecArray | null;
     const rawChapters: { start: number; end: number; titleLine: string }[] = [];
 
-    while ((match = chapterRegex.exec(log)) !== null) {
+    while ((match = chapterRegex.exec(input)) !== null) {
       const start = parseFloat(match[1]);
       const end = parseFloat(match[2]);
       // Grab the next ~3 lines after the match to look for a title
-      const afterMatch = log.slice(match.index + match[0].length, match.index + match[0].length + 200);
+      const afterMatch = input.slice(match.index + match[0].length, match.index + match[0].length + 200);
       rawChapters.push({ start, end, titleLine: afterMatch });
     }
 
@@ -41,7 +47,7 @@ export function parseChaptersFromFFmpegLog(
       const title = titleMatch ? titleMatch[1].trim() : `Chapter ${i + 1}`;
 
       const isLast = i === rawChapters.length - 1;
-      const endTime = isLast ? totalDuration : end;
+      const endTime = isLast && totalDuration > 0 ? totalDuration : end;
 
       chapters.push({
         index: i,

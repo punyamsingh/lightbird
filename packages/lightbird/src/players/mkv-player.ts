@@ -1,6 +1,7 @@
 import type { AudioTrack, Subtitle, Chapter } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
+import { firstInputDescription } from "../parsers/ffmpeg-log";
 import { getLanguageName } from "../utils/language-names";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
 
@@ -68,6 +69,10 @@ interface TrackInfo {
   default?: boolean;
 }
 
+/**
+ * Lists the streams of the input file. A track's `index` is the N in FFmpeg's
+ * `0:a:N` / `0:s:N` stream specifiers.
+ */
 export function parseStreamInfo(logs: string): {
   videoTracks: TrackInfo[];
   audioTracks: TrackInfo[];
@@ -83,7 +88,7 @@ export function parseStreamInfo(logs: string): {
   // reads the Matroska track Name element.
   let current: TrackInfo | null = null;
 
-  const lines = logs.split('\n');
+  const lines = firstInputDescription(logs).split('\n');
   for (const line of lines) {
     // Any new stream header ends the previous stream's metadata block — including
     // non-media streams we don't track (e.g. Attachment/font streams), so their

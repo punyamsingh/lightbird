@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import {
   parseChaptersFromFFmpegLog,
   parseChaptersFromVtt,
@@ -47,6 +49,21 @@ Input #0, matroska,webm, from 'sample.mkv':
   it("last chapter endTime equals totalDuration", () => {
     const chapters = parseChaptersFromFFmpegLog(ffmpegLog3Chapters, 700);
     expect(chapters[2].endTime).toBe(700);
+  });
+
+  it.each([0, NaN])("keeps the last chapter's own end when the duration is %p", (duration) => {
+    const chapters = parseChaptersFromFFmpegLog(ffmpegLog3Chapters, duration);
+    expect(chapters[2].endTime).toBe(600);
+  });
+
+  it("reads each chapter once from a log that holds a probe and a remux", () => {
+    const log = readFileSync(join(__dirname, "fixtures/mkv-remux-log.txt"), "utf8");
+    expect(log.match(/Chapter #/g)).toHaveLength(6);
+
+    expect(parseChaptersFromFFmpegLog(log, 0)).toEqual([
+      { index: 0, title: "Intro", startTime: 0, endTime: 2 },
+      { index: 1, title: "End", startTime: 2, endTime: 4 },
+    ]);
   });
 
   it("returns [] for a log with no chapters", () => {

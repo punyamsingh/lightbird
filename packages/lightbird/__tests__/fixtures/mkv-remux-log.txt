@@ -1,0 +1,102 @@
+ffmpeg version 5.1.4 Copyright (c) 2000-2023 the FFmpeg developers
+  built with emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.40 (5c27e79dd0a9c4e27ef2326841698cdd4f6b5784)
+Input #0, matroska,webm, from 'rich.mkv':
+  Metadata:
+    title           : Film
+    ENCODER         : Lavf59.27.100
+  Duration: 00:00:04.03, start: 0.000000, bitrate: 158 kb/s
+  Chapters:
+    Chapter #0:0: start 0.000000, end 2.000000
+      Metadata:
+        title           : Intro
+    Chapter #0:1: start 2.000000, end 4.000000
+      Metadata:
+        title           : End
+  Stream #0:0: Video: h264 (High), yuv420p(tv, progressive), 160x120 [SAR 1:1 DAR 4:3], 10 fps, 10 tbr, 1k tbn
+    Metadata:
+      ENCODER         : Lavc59.37.100 libx264
+      DURATION        : 00:00:04.025000000
+  Stream #0:1(eng): Audio: mp3, 44100 Hz, mono, fltp, 64 kb/s (default)
+    Metadata:
+      title           : Main
+      ENCODER         : Lavc59.37.100 libmp3lame
+      DURATION        : 00:00:04.025000000
+  Stream #0:2(eng): Subtitle: subrip (default)
+    Metadata:
+      ENCODER         : Lavc59.37.100 srt
+      DURATION        : 00:00:01.025000000
+  Stream #0:3(jpn): Audio: mp3, 44100 Hz, mono, fltp, 64 kb/s
+    Metadata:
+      title           : Commentary
+      ENCODER         : Lavc59.37.100 libmp3lame
+      DURATION        : 00:00:04.025000000
+  Stream #0:4(jpn): Subtitle: subrip
+    Metadata:
+      ENCODER         : Lavc59.37.100 srt
+      DURATION        : 00:00:01.025000000
+At least one output file must be specified
+Aborted()
+ffmpeg version 5.1.4 Copyright (c) 2000-2023 the FFmpeg developers
+  built with emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.40 (5c27e79dd0a9c4e27ef2326841698cdd4f6b5784)
+Input #0, matroska,webm, from 'rich.mkv':
+  Metadata:
+    title           : Film
+    ENCODER         : Lavf59.27.100
+  Duration: 00:00:04.03, start: 0.000000, bitrate: 158 kb/s
+  Chapters:
+    Chapter #0:0: start 0.000000, end 2.000000
+      Metadata:
+        title           : Intro
+    Chapter #0:1: start 2.000000, end 4.000000
+      Metadata:
+        title           : End
+  Stream #0:0: Video: h264 (High), yuv420p(tv, progressive), 160x120 [SAR 1:1 DAR 4:3], 10 fps, 10 tbr, 1k tbn
+    Metadata:
+      ENCODER         : Lavc59.37.100 libx264
+      DURATION        : 00:00:04.025000000
+  Stream #0:1(eng): Audio: mp3, 44100 Hz, mono, fltp, 64 kb/s (default)
+    Metadata:
+      title           : Main
+      ENCODER         : Lavc59.37.100 libmp3lame
+      DURATION        : 00:00:04.025000000
+  Stream #0:2(eng): Subtitle: subrip (default)
+    Metadata:
+      ENCODER         : Lavc59.37.100 srt
+      DURATION        : 00:00:01.025000000
+  Stream #0:3(jpn): Audio: mp3, 44100 Hz, mono, fltp, 64 kb/s
+    Metadata:
+      title           : Commentary
+      ENCODER         : Lavc59.37.100 libmp3lame
+      DURATION        : 00:00:04.025000000
+  Stream #0:4(jpn): Subtitle: subrip
+    Metadata:
+      ENCODER         : Lavc59.37.100 srt
+      DURATION        : 00:00:01.025000000
+Stream mapping:
+  Stream #0:0 -> #0:0 (copy)
+  Stream #0:1 -> #0:1 (mp3 (mp3float) -> aac (native))
+Output #0, mp4, to 'output_1798378346885.mp4':
+  Metadata:
+    title           : Film
+    encoder         : Lavf59.27.100
+  Chapters:
+    Chapter #0:0: start 0.000000, end 2.000000
+      Metadata:
+        title           : Intro
+    Chapter #0:1: start 2.000000, end 4.000000
+      Metadata:
+        title           : End
+  Stream #0:0: Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, progressive), 160x120 [SAR 1:1 DAR 4:3], q=2-31, 10 fps, 10 tbr, 16k tbn
+    Metadata:
+      ENCODER         : Lavc59.37.100 libx264
+      DURATION        : 00:00:04.025000000
+  Stream #0:1(eng): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)
+    Metadata:
+      title           : Main
+      DURATION        : 00:00:04.025000000
+      encoder         : Lavc59.37.100 aac
+frame=    2 fps=0.0 q=-1.0 size=       0kB time=00:00:00.00 bitrate=N/A speed=   0x
+frame=   40 fps=0.0 q=-1.0 Lsize=      49kB time=00:00:04.04 bitrate=  99.5kbits/s speed=28.6x
+video:11kB audio:34kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: 8.865448%
+[aac @ 0xf919f0] Qavg: 483.647
+Aborted()
