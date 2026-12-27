@@ -82,13 +82,12 @@ function recordSpeech(): () => void {
   return () => recorder.kill();
 }
 
-const ITEM_TEXT = `with timeout of 5 seconds
-tell application "VoiceOver" to return text under cursor of vo cursor
-end timeout`;
+const ITEM_TEXT = 'tell application "VoiceOver" to return text under cursor of vo cursor';
 
-/** The text of the item VoiceOver's cursor is on. */
-const itemText = () => new Promise<string>((resolve) => {
-  execFile('/usr/bin/osascript', ['-e', ITEM_TEXT], { timeout: 6000 }, (error, stdout) => {
+/** The text of the item VoiceOver's cursor is on, or nothing when the answer takes too long. */
+const itemText = (timeout: number) => new Promise<string>((resolve) => {
+  // Node takes zero to mean no limit at all.
+  execFile('/usr/bin/osascript', ['-e', ITEM_TEXT], { timeout: Math.max(1, timeout) }, (error, stdout) => {
     resolve(error ? '' : stdout.trim().replace(/^missing value$/, ''));
   });
 });
@@ -121,6 +120,7 @@ export async function captureVoiceOver(
   await action();
 
   const deadline = Date.now() + patience;
+  let item = '';
   let count = from;
   let changed = Date.now();
   while (Date.now() < deadline) {
@@ -132,10 +132,14 @@ export async function captureVoiceOver(
       count = said.length;
       changed = Date.now();
     }
-    if (count > from && Date.now() - changed > STILL && enough(`${spoken()} ${await itemText()}`)) break;
+    if (count > from && Date.now() - changed > STILL) {
+      item = (await itemText(deadline - Date.now())) || item;
+      if (enough(`${spoken()} ${item}`)) break;
+    }
     await wait(50);
   }
-  return { spokenPhrase: spoken(), itemText: await itemText() };
+  if (Date.now() < deadline) item = (await itemText(deadline - Date.now())) || item;
+  return { spokenPhrase: spoken(), itemText: item };
 }
 
 const MARKER = 'Reading starts here';
@@ -154,7 +158,9 @@ const APPLICATIONS: Record<string, string> = {
  */
 export async function enterPage(page: Page, screenReader: ScreenReaderPlaywright): Promise<void> {
   if (onMac) {
-    await macOSActivateId(APPLICATIONS[page.context().browser()?.browserType().name() ?? '']);
+    // A slow machine can leave this unanswered. Whether the page was entered is checked below.
+    await macOSActivateId(APPLICATIONS[page.context().browser()?.browserType().name() ?? ''], { timeout: 5000, retries: 1 })
+      .catch((error: Error) => console.log(`[page] ${error.message}`));
     await page.bringToFront();
     const marker = await page.evaluateHandle((label) => {
       const button = document.createElement('button');
