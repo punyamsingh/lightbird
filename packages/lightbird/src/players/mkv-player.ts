@@ -2,6 +2,7 @@ import type { AudioTrack, Subtitle, Chapter } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
 import { getLanguageName } from "../utils/language-names";
+import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
 
 /**
@@ -194,8 +195,7 @@ export class MKVPlayer {
   static _canPlayNatively: (url: string, timeoutMs?: number) => Promise<boolean> = canPlayNatively;
 
   /**
-   * Overrideable factory for creating the FFmpeg worker. Tests override this
-   * to avoid `import.meta.url` (not available in CJS Jest).
+   * Replaces createFFmpegWorker in tests.
    * @internal
    */
   static _workerFactory: (() => Worker) | null = null;
@@ -247,13 +247,7 @@ export class MKVPlayer {
 
   private getWorker(): Worker {
     if (!this.worker) {
-      let w: Worker;
-      if (MKVPlayer._workerFactory) {
-        w = MKVPlayer._workerFactory();
-      } else {
-        // Next.js/webpack requires this exact inline pattern for Worker bundling
-        w = new Worker(new URL('../workers/ffmpeg-worker.ts', import.meta.url));
-      }
+      const w = (MKVPlayer._workerFactory ?? createFFmpegWorker)();
       w.onmessage = (event: MessageEvent) => {
         this._handleWorkerMessage(event.data);
       };

@@ -30,6 +30,9 @@ jobs:
       - name: Bundle size budget
         run: node scripts/check-core-bundle.js
 
+      - name: Files the packages point at
+        run: node scripts/check-package-files.js
+
       - name: Public package exports
         run: |
           node apps/web/scripts/check-public-api.mjs

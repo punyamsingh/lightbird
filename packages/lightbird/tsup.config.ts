@@ -1,11 +1,20 @@
+import { relative } from 'node:path'
 import { defineConfig } from 'tsup'
 import { stripComments } from './strip-comments'
+import { resolveWorkerUrls } from './worker-url'
 
-// Every entry ships without its source comments. Editors read the docs from the .d.ts files.
 const plugins = [
+  // Every entry ships without its source comments. Editors read the docs from the .d.ts files.
   {
     name: 'strip-comments',
     renderChunk: (code: string) => ({ code: stripComments(code) }),
+  },
+  {
+    name: 'worker-urls',
+    renderChunk(this: { format: string }, code: string, chunk: { path: string }) {
+      const file = relative('dist', chunk.path).replace(/\\/g, '/')
+      return { code: resolveWorkerUrls(code, file, this.format === 'cjs' ? 'cjs' : 'esm') }
+    },
   },
 ]
 
@@ -56,6 +65,24 @@ export default defineConfig([
     outDir: 'dist',
     external: [
       'react',
+      '@ffmpeg/ffmpeg',
+      '@ffmpeg/core',
+      '@ffmpeg/util',
+    ],
+  },
+  // FFmpeg worker. A file of its own: it is the only one that imports @ffmpeg/*
+  // statically. create-ffmpeg-worker starts it for the CommonJS entries.
+  {
+    entry: {
+      'workers/ffmpeg-worker': 'src/workers/ffmpeg-worker.ts',
+      'workers/create-ffmpeg-worker': 'src/workers/create-ffmpeg-worker.ts',
+    },
+    format: ['esm'],
+    splitting: false,
+    treeshake: true,
+    plugins,
+    outDir: 'dist',
+    external: [
       '@ffmpeg/ffmpeg',
       '@ffmpeg/core',
       '@ffmpeg/util',
