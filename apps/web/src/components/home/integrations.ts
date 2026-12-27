@@ -41,6 +41,7 @@ export default function VideoPage() {
     install: "npm install @lightbird/player",
     language: "HTML",
     code: `<script type="module">
+  // A bundler that processes HTML, such as Vite, resolves this import. On a plain page, add an import map first.
   import '@lightbird/player';
 </script>
 

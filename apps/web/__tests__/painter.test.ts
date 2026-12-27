@@ -251,12 +251,17 @@ describe("createPainter", () => {
 
   it("asks for a frugal context: low power, no depth, stencil or multisampling", () => {
     const { canvas } = setUp();
-    expect(canvas.getContext).toHaveBeenCalledWith("webgl2", {
+    expect(canvas.getContext).toHaveBeenCalledWith("webgl2", expect.objectContaining({
       antialias: false,
       depth: false,
       stencil: false,
       powerPreference: "low-power",
-    });
+    }));
+  });
+
+  it("asks for no context at all where the browser would draw in software", () => {
+    const { canvas } = setUp();
+    expect(canvas.getContext).toHaveBeenCalledWith("webgl2", expect.objectContaining({ failIfMajorPerformanceCaveat: true }));
   });
 
   it("hands the renderer that canvas and context, and has it paint an opaque black ground", () => {

@@ -17,10 +17,7 @@ export function DocsSection({ id, title, children }: DocsSectionProps) {
   return (
     <section id={id} className="pb-[5.5rem]">
       <Reveal>
-        <h2
-          id={`${id}-heading`}
-          className="text-balance text-[length:clamp(1.75rem,3vw,2.375rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-white"
-        >
+        <h2 id={`${id}-heading`} className="section-title">
           {title}
         </h2>
       </Reveal>

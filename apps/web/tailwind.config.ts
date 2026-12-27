@@ -17,10 +17,6 @@ export default {
         mono,
         // Only the LIGHTBIRD wordmark.
         wordmark: ['var(--font-orbitron)', ...sans],
-        // Older names still used across the pages and the player.
-        body: sans,
-        headline: sans,
-        code: mono,
       },
       colors: {
         background: 'hsl(var(--background))',
@@ -57,12 +53,10 @@ export default {
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         // Site palette. The tokens above belong to the player.
-        ground: 'hsl(var(--ground))',
-        // The ground at 80%, for sections that let the background scene shimmer through.
+        // The page's ground at 80%, for sections that let the background scene shimmer through.
         veil: 'hsl(var(--ground) / 0.8)',
         surface: {
           '1': 'hsl(var(--surface-1))',
-          '2': 'hsl(var(--surface-2))',
         },
         hairline: {
           DEFAULT: 'var(--hairline)',
@@ -77,8 +71,6 @@ export default {
         dim: 'hsl(var(--dim))',
       },
       spacing: {
-        // Top padding of a solid band the island rests on, such as the bar above the player.
-        'island-band': 'calc(var(--island-bottom) + 0.5rem)',
         // Bottom edge of the island plus breathing room: sticky offsets and scroll margins.
         island: 'var(--island-clearance)',
         // Top padding for a page that starts under the island.

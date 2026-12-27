@@ -41,6 +41,9 @@ function pixelRatio(): number {
  * Asking for the context ourselves keeps a browser without WebGL 2 quiet; left to the renderer,
  * a failure is logged as an error. Nothing here needs depth, stencil or multisampling: the icons
  * are flat, never overlap, and fade to nothing well inside the edges of their quads.
+ *
+ * A browser that could only draw in software gives no context: a decoration is not worth a
+ * processor core, and the page is complete without it.
  */
 function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer | null {
   const context = canvas.getContext("webgl2", {
@@ -48,6 +51,7 @@ function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer | null {
     depth: false,
     stencil: false,
     powerPreference: "low-power",
+    failIfMajorPerformanceCaveat: true,
   });
   if (!context) return null;
   try {

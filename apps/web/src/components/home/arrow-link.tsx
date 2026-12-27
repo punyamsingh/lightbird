@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
+import { ArrowRightIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ArrowRightIcon } from "./icons";
 
 /** An in-site text link that ends in an arrow, which leans forward on hover. */
 export function ArrowLink({ className, children, ...link }: ComponentProps<typeof Link>) {

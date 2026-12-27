@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { CodeBlock } from "@/components/code-block";
 import { CopyButton } from "@/components/copy-button";
+import { ShellCommand } from "@/components/shell-command";
 import { tabForKey } from "@/lib/tab-keys";
+import { useSlidingHighlight } from "@/lib/use-sliding-highlight";
 
+// The player reads its feature flags from FeatureFlagsProvider and does not render without one.
 const REACT_UI_CODE = `"use client"
-import { LightBirdPlayer } from '@lightbird/player-react'
+import { FeatureFlagsProvider, LightBirdPlayer } from '@lightbird/player-react'
 
 export default function VideoPage() {
-  return <LightBirdPlayer />
+  return (
+    <FeatureFlagsProvider>
+      <LightBirdPlayer />
+    </FeatureFlagsProvider>
+  )
 }`;
 
 const HEADLESS_CODE = `"use client"
@@ -77,18 +84,6 @@ const targets = [
 const tabId = (id: string) => `install-tab-${id}`;
 const panelId = (id: string) => `install-panel-${id}`;
 
-/** Lay the highlight over the selected tab. */
-function moveHighlight(list: HTMLElement, pill: HTMLElement, slide: boolean) {
-  const selected = list.querySelector<HTMLElement>('[aria-selected="true"]');
-  if (!selected) return;
-  // A highlight that is just appearing has nowhere to slide from.
-  pill.style.transitionDuration = slide && "placed" in pill.dataset ? "" : "0s";
-  pill.style.width = `${selected.offsetWidth}px`;
-  pill.style.height = `${selected.offsetHeight}px`;
-  pill.style.transform = `translate(${selected.offsetLeft}px, ${selected.offsetTop}px)`;
-  pill.dataset.placed = "";
-}
-
 /**
  * The install command and a first example for each way of using LightBird, as tabs. Every
  * panel is in the server response; the tabs only choose which one shows. The server renders
@@ -100,19 +95,7 @@ export function InstallTabs() {
   const list = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    if (list.current && pill.current) moveHighlight(list.current, pill.current, true);
-  }, [selected]);
-
-  // The tabs change size when the web font arrives or the row gets narrower: follow without sliding.
-  useEffect(() => {
-    const tabs = list.current;
-    const highlight = pill.current;
-    if (!tabs || !highlight) return;
-    const observer = new ResizeObserver(() => moveHighlight(tabs, highlight, false));
-    observer.observe(tabs);
-    return () => observer.disconnect();
-  }, []);
+  useSlidingHighlight(list, pill, { items: '[role="tab"]', current: '[aria-selected="true"]', selection: selected });
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = tabForKey(event.key, selected, targets.length);
@@ -147,7 +130,8 @@ export function InstallTabs() {
               tabIndex={index === selected ? 0 : -1}
               onClick={() => setSelected(index)}
               onKeyDown={onKeyDown}
-              className="relative z-[1] min-h-11 flex-auto rounded-lg px-2 text-[0.8125rem] font-medium leading-tight text-subtle transition-colors duration-300 hover:text-white focus-visible:-outline-offset-2 aria-selected:bg-white/[0.11] aria-selected:text-white peer-data-[placed]:bg-transparent max-[359px]:px-1.5 max-[359px]:text-xs sm:flex-none sm:px-3.5"
+              // Forced colours drop the highlight, so there the selected tab is underlined.
+              className="relative z-[1] min-h-11 flex-auto rounded-lg px-2 text-[0.8125rem] font-medium leading-tight text-subtle transition-colors duration-300 hover:text-white focus-visible:-outline-offset-2 aria-selected:bg-white/[0.11] aria-selected:text-white peer-data-[placed]:bg-transparent max-[359px]:px-1.5 max-[359px]:text-xs sm:flex-none sm:px-3.5 forced-colors:aria-selected:underline forced-colors:aria-selected:decoration-2 forced-colors:aria-selected:underline-offset-4"
             >
               {label}
             </button>
@@ -171,12 +155,10 @@ export function InstallTabs() {
               tabIndex={0}
               className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-4 py-3.5 font-mono text-[0.8125rem] focus-visible:-outline-offset-2"
             >
-              <span aria-hidden="true" className="select-none text-link">
-                ${" "}
-              </span>
-              <code>{command}</code>
+              <ShellCommand>{command}</ShellCommand>
             </div>
-            <CopyButton text={command} label="Copy install command" className="m-0.5 shrink-0" />
+            {/* Named after its tab: the page's first command has a copy button of its own. */}
+            <CopyButton text={command} label={`Copy ${label} install command`} className="m-0.5 shrink-0" />
           </div>
           <CodeBlock label={language} copyLabel={`Copy ${label} example`} className="rounded-t-none">
             {code}

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import { BrowserIcon, CloudOffIcon, FileIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ArtFrame } from "./art-frame";
 import { Chip } from "./chip";
-import { BrowserIcon, CloudOffIcon, FileIcon } from "./icons";
 
 /** A small player: a file with its tracks, a caption that comes and goes, and a seek bar. */
 export function PlayerArt() {
@@ -59,7 +59,10 @@ export function PrivacyArt() {
       <div className="home-flow-stops flex w-full items-center justify-center gap-2">
         <FlowStop icon={<FileIcon />}>Your file</FlowStop>
         <span className="relative h-px min-w-[1.125rem] max-w-16 flex-1 bg-link/50">
-          <span className="home-art-courier absolute -top-[3px] left-0 size-[7px] rounded-full bg-[#BFE3FF] shadow-[0_0_12px_hsl(var(--brand))]" />
+          {/* The courier is the track less its dot, so moving it by its own length carries the dot from end to end. */}
+          <span className="home-art-courier pointer-events-none absolute -top-[3px] left-0 right-[7px] h-[7px]">
+            <span className="block size-[7px] rounded-full bg-[#BFE3FF] shadow-[0_0_12px_hsl(var(--brand))]" />
+          </span>
         </span>
         <FlowStop tone="reached" icon={<BrowserIcon />}>
           Your browser

@@ -67,36 +67,24 @@ export interface GeneratedSnippet {
 export const REACT_PACKAGE = "@lightbird/player-react";
 export const WEB_COMPONENT_PACKAGE = "@lightbird/player";
 
-/** Sensible defaults matching the components' own defaults. */
-export function defaultPlaygroundConfig(): PlaygroundConfig {
-  return {
-    src: "https://your-cdn.example.com/video.mp4",
-    poster: undefined,
-    controls: true,
-    nativeControls: false,
-    autoPlay: false,
-    muted: false,
-    subtitleUrl: undefined,
-  };
-}
-
 /** Escape a string for safe use inside a double-quoted HTML attribute. */
 function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
 function generateReact(): GeneratedSnippet {
-  // The React drop-in includes its own upload UI, controls, subtitles, and playlist.
-  const code = `import { LightBirdPlayer, Toaster } from "${REACT_PACKAGE}";
+  // The React drop-in includes its own upload UI, controls, subtitles, and playlist. It reads
+  // its feature flags from FeatureFlagsProvider and does not render without one.
+  const code = `import { FeatureFlagsProvider, LightBirdPlayer, Toaster } from "${REACT_PACKAGE}";
 import "${REACT_PACKAGE}/styles.css";
 
 export default function App() {
   return (
-    <>
+    <FeatureFlagsProvider>
       {/* Toaster surfaces player notifications (optional) */}
       <Toaster />
       <LightBirdPlayer />
-    </>
+    </FeatureFlagsProvider>
   );
 }
 `;
@@ -146,8 +134,10 @@ function generateWebComponent(config: PlaygroundConfig): GeneratedSnippet {
 
   const indented = attrs.map((a) => `  ${a}`).join("\n");
 
+  // Neither comment names an attribute of the element: an attribute's name appears only where it is set.
   const code = `<script type="module">
   // Importing the package once registers the <lightbird-player> element.
+  // A bundler that processes HTML, such as Vite, resolves this import. On a plain page, add an import map first.
   import "${WEB_COMPONENT_PACKAGE}";
 </script>
 

@@ -4,6 +4,13 @@ import { Eyebrow } from "@/components/eyebrow";
 import { pages } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
+// The default is the size of the page-title recipe itself (globals.css).
+const titleSizes = {
+  default: undefined,
+  large: "text-[length:clamp(2.375rem,5vw,3.75rem)]",
+  display: "max-w-[38.75rem] text-[length:clamp(2.375rem,5vw,3.875rem)]",
+} as const;
+
 type PageIntroProps = {
   /** The page's short name, shown after the lockup: LIGHTBIRD / PLAYGROUND. */
   label: string;
@@ -17,6 +24,11 @@ type PageIntroProps = {
   actions?: ReactNode;
   /** Content beside the text on a wide screen and below it on a narrow one. */
   aside?: ReactNode;
+  /**
+   * How large the title is set. `large` is a step up. `display` is for a landing page: the
+   * title a step larger again and held to a shorter line, and the introduction a size up.
+   */
+  size?: keyof typeof titleSizes;
   className?: string;
 };
 
@@ -25,7 +37,7 @@ type PageIntroProps = {
  * introduction. It adds no outer spacing: a page that starts with it clears the navigation
  * with `pt-page-top`.
  */
-export function PageIntro({ label, eyebrow, title, children, actions, aside, className }: PageIntroProps) {
+export function PageIntro({ label, eyebrow, title, children, actions, aside, size = "default", className }: PageIntroProps) {
   return (
     <header className={cn("flex flex-wrap items-end justify-between gap-x-10 gap-y-6", className)}>
       <div className="min-w-0 max-w-[56rem]">
@@ -45,10 +57,17 @@ export function PageIntro({ label, eyebrow, title, children, actions, aside, cla
             {eyebrow}
           </Eyebrow>
         )}
-        <h1 className="mt-3 text-balance break-words text-[length:clamp(2.125rem,4.4vw,3.5rem)] font-semibold leading-[1.05] tracking-[-0.035em] text-white">
-          {title}
-        </h1>
-        {children && <p className="mt-4 max-w-[40rem] text-pretty leading-[1.6] text-subtle">{children}</p>}
+        <h1 className={cn("page-title mt-3", titleSizes[size])}>{title}</h1>
+        {children && (
+          <p
+            className={cn(
+              "max-w-[40rem] text-pretty leading-[1.6] text-subtle",
+              size === "display" ? "mt-[1.375rem] text-[1.125rem]" : "mt-4",
+            )}
+          >
+            {children}
+          </p>
+        )}
         {actions && <div className="mt-8 flex flex-wrap gap-3">{actions}</div>}
       </div>
       {aside}

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Eyebrow } from "@/components/eyebrow";
+import { ArrowRightIcon } from "@/components/icons";
 import { Reveal } from "@/components/reveal";
 import { pages } from "@/lib/site";
-import { ArrowRightIcon } from "./icons";
 
 const watchSteps = [
   "Choose Open video in the player above. No account is required.",
@@ -25,10 +25,7 @@ export function GettingStarted() {
       className="site-wrap -scroll-mt-island pt-[7.5rem]"
     >
       <Reveal>
-        <h2
-          id="getting-started-title"
-          className="text-balance text-[length:clamp(1.75rem,3vw,2.375rem)] font-semibold leading-[1.1] tracking-[-0.03em] text-white"
-        >
+        <h2 id="getting-started-title" className="section-title">
           Start watching or start building
         </h2>
       </Reveal>
@@ -37,7 +34,8 @@ export function GettingStarted() {
           <Eyebrow as="h3" id="getting-started-watch">
             Watch
           </Eyebrow>
-          <ol aria-labelledby="getting-started-watch" className="mt-4">
+          {/* The lists carry no markers, and without the role Safari stops announcing them as lists. */}
+          <ol role="list" aria-labelledby="getting-started-watch" className="mt-4">
             {watchSteps.map((step, index) => (
               <li key={step} className="flex gap-4 py-3 text-[1.0625rem] text-foreground">
                 <span aria-hidden="true" className="font-mono text-xs leading-[1.625rem] text-link">
@@ -55,7 +53,7 @@ export function GettingStarted() {
           <Eyebrow as="h3" id="getting-started-build">
             Build
           </Eyebrow>
-          <ul aria-labelledby="getting-started-build" className="mt-4 border-t border-hairline">
+          <ul role="list" aria-labelledby="getting-started-build" className="mt-4 border-t border-hairline">
             {buildLinks.map(({ href, label }) => (
               <li key={href}>
                 <Link

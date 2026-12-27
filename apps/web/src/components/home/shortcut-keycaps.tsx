@@ -1,11 +1,11 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
+import { useOnScreen } from "@/lib/use-on-screen";
 import { cn } from "@/lib/utils";
 import { artSurface } from "./art-surface";
-import { ArrowLeftIcon, ArrowRightIcon } from "./icons";
 import { keycapFor, keycaps } from "./keycaps";
-import { useOnScreen } from "./use-on-screen";
 
 /** Symbols that are drawn, so they look the same whatever fonts the system has. */
 const drawn: Record<string, ReactNode> = {

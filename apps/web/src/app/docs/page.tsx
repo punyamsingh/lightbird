@@ -6,10 +6,11 @@ import { InstallCommand } from "@/components/docs/install-command";
 import { NpmLink } from "@/components/docs/npm-link";
 import { DocsSection } from "@/components/docs/section";
 import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
+import { ArrowRightIcon, Icon } from "@/components/icons";
 import { PageIntro } from "@/components/page-intro";
 import { Reveal } from "@/components/reveal";
 import { pageMetadata, pages } from "@/lib/site";
-import { ApiEntries, ApiHeading } from "./api-reference";
+import { ApiEntries, ApiHeading, hookCount } from "./api-reference";
 import { BrowserSupport } from "./browser-support";
 import { DocsNav } from "./docs-nav";
 import { ElementReference } from "./element-reference";
@@ -17,29 +18,15 @@ import { InstallTabs } from "./install-tabs";
 
 export const metadata = pageMetadata(pages.docs);
 
-const STATS = ["8+ formats", "11 React hooks", "Zero server", "MKV native"];
+const STATS = ["8+ formats", `${hookCount} React hooks`, "Zero server", "MKV native"];
 
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-[1.375rem] shrink-0 text-link"
-    >
-      {children}
-    </svg>
-  );
-}
+// The symbol of a reason card grows with the text beside it.
+const reasonIcon = "size-[1.375rem] text-link";
 
 const REASONS = [
   {
     icon: (
-      <Icon>
+      <Icon className={reasonIcon}>
         <rect x="3" y="4" width="18" height="16" rx="2" />
         <path d="M3 9h18M3 15h18M8 4v16M16 4v16" />
       </Icon>
@@ -49,7 +36,7 @@ const REASONS = [
   },
   {
     icon: (
-      <Icon>
+      <Icon className={reasonIcon}>
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="M7 15h3M13 15h4M7 11h6" />
       </Icon>
@@ -59,7 +46,7 @@ const REASONS = [
   },
   {
     icon: (
-      <Icon>
+      <Icon className={reasonIcon}>
         <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
         <rect x="3" y="14" width="4" height="6" rx="1.5" />
         <rect x="17" y="14" width="4" height="6" rx="1.5" />
@@ -70,7 +57,7 @@ const REASONS = [
   },
   {
     icon: (
-      <Icon>
+      <Icon className={reasonIcon}>
         <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />
         <path d="m9 12 2 2 4-4" />
       </Icon>
@@ -99,6 +86,7 @@ function breakableAfterSlashes(text: string): ReactNode[] {
 
 const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
 <script type="module">
+  // A bundler that processes HTML, such as Vite, resolves this import. On a plain page, add an import map first.
   import '@lightbird/player';
 </script>
 
@@ -109,19 +97,20 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
   poster="cover.jpg"
 ></lightbird-player>`;
 
-// Gzipped transfer sizes, measured from the latest `tsup` build of the
-// published packages. See scripts/check-core-bundle.js for the CI budget.
+// Each figure is the gzip size (level 9) of the package's ESM entry in dist/, unminified as
+// tsup writes it and npm ships it, to the nearest KB. The CSS figure is dist/styles.css.
+// scripts/check-core-bundle.js measures the base entry the same way for the CI budget.
 const BUNDLE_SIZES = [
   [
     "@lightbird/core",
-    "~12 KB",
+    "~16 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
-  ["@lightbird/core/react", "~9 KB", "Optional subpath: 11 headless React hooks."],
-  ["@lightbird/player-react", "~21 KB + 6 KB CSS", "Optional: styled drop-in components."],
+  ["@lightbird/core/react", "~17 KB", `Optional subpath: ${hookCount} headless React hooks.`],
+  ["@lightbird/player-react", "~34 KB + 9 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
-    "~3 KB",
+    "~11 KB",
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [
@@ -149,11 +138,7 @@ export default function DocsPage() {
       >
         <section id="overview" className="pb-[5.5rem] pt-4">
           {/* The documentation's title is set a step larger than the other pages' titles. */}
-          <PageIntro
-            label="Docs"
-            title="LightBird documentation"
-            className="[&_h1]:text-[length:clamp(2.375rem,5vw,3.75rem)]"
-          />
+          <PageIntro label={pages.docs.label} title="LightBird documentation" size="large" />
           <p className="mt-4 max-w-[40rem] text-pretty text-lg leading-[1.6] text-subtle">
             A browser video engine, React player, and Web Component.
           </p>
@@ -165,10 +150,12 @@ export default function DocsPage() {
           <div className="mt-7 flex flex-wrap gap-3">
             <InstallCommand command="npm install @lightbird/core" className="max-w-[26.25rem] flex-[1_1_20rem]" />
             <ButtonLink href={pages.home.path}>
-              Try the demo <span aria-hidden="true">→</span>
+              Try the demo
+              <ArrowRightIcon size={16} />
             </ButtonLink>
             <ButtonLink href={pages.playground.path} variant="ghost">
-              Open Playground <span aria-hidden="true">→</span>
+              Open Playground
+              <ArrowRightIcon size={16} />
             </ButtonLink>
           </div>
         </section>
@@ -191,7 +178,8 @@ export default function DocsPage() {
           <Reveal className="mt-7">
             <InstallTabs />
           </Reveal>
-          <p className="mt-1">
+          {/* From the lg breakpoint up the rail ends with this link, so it shows once at every width. */}
+          <p className="mt-1 lg:hidden">
             <NpmLink />
           </p>
         </DocsSection>
@@ -314,7 +302,10 @@ export default function DocsPage() {
               </tbody>
             </TableCard>
           </Reveal>
-          <p className={noteClasses}>Sizes are gzipped transfer sizes measured from the latest build.</p>
+          <p className={noteClasses}>
+            Package sizes are each package&apos;s published entry file compressed with gzip, before a bundler
+            minifies it. The CI budget measures the base entry the same way.
+          </p>
         </DocsSection>
 
         <DocsSection id="browser-support" title="Browser Support">

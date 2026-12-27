@@ -232,7 +232,12 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
 The site was redesigned in one pass. What later work should keep:
 
 - **Shell** (`app/layout.tsx`): skip link, `BackgroundScene`, `SiteNav`, the
-  page, `SiteFooter`. `SiteNav` is a floating island with Home, Playground,
+  page, `SiteFooter`. The layout imports every hand-written stylesheet
+  (`globals.css`, `home.css`, `docs/docs.css`); each scopes its rules to its
+  page. A stylesheet imported by a route is preloaded with every prefetch of
+  that route and then reported as unused. Unknown addresses get
+  `app/not-found.tsx` inside the same shell, with `noindex`. Island links and
+  the `BrandLockup` home link prefetch on hover or focus, not on sight. `SiteNav` is a floating island with Home, Playground,
   Docs and About (`/#about`). No page shows a version number. GitHub is linked
   from the About card on the home page only, and `/docs` keeps one npm link.
   The footer carries the five discovery links that `scripts/check-seo.cjs`
@@ -243,13 +248,23 @@ The site was redesigned in one pass. What later work should keep:
   `next/font`, because the site's COEP header blocks an external font host.
   The player reads the same tokens, so a token change restyles the player.
   Arbitrary `duration-[…]` classes generate nothing here (they clash with
-  tailwindcss-animate); write `[transition-duration:…]`.
+  tailwindcss-animate); write `[transition-duration:…]`. A `max-[…rem]:`
+  variant also generates nothing and removes the `max-[…px]:` rules beside it;
+  write `[@media(max-width:…rem)]:`. `globals.css` also holds the print rules,
+  the forced-colours block, the no-script rules, the `.page-title` and
+  `.section-title` recipes and the `mark-float` keyframe. Hover styles sit
+  under `@media (hover: hover)`.
 - **Background scene**: `lib/flock.ts` is the simulation, with no rendering in
   it; `components/background-scene/*` draws it with three.js in one instanced
   draw call, loaded when the browser is idle. 80 logo icons from 768px wide,
   48 below. Icons never overlap, and an element with `data-scene-keeper`
   (the hero logo, the guide mark) keeps them away. The icon under the pointer
-  glows. Under reduced motion it is drawn once and stays still.
+  glows, except behind text marked `data-scene-quiet`. Under reduced motion
+  it is drawn once and stays still. The scene measures the page when it
+  scrolls, changes or is resized, and otherwise at most every 250 ms. It draws
+  no more often than every 10 ms, so a 120 Hz screen draws every second frame.
+  A browser that would draw it in software gets no scene
+  (`failIfMajorPerformanceCaveat`).
 - **Home** (`components/home/*`): `HomeStage` is one viewport tall and holds
   the real player; the hero is the player's empty state, passed through the
   `emptyState*` props, with `hideEmptyPlaylist`. While a video has the stage,
@@ -258,14 +273,23 @@ The site was redesigned in one pass. What later work should keep:
   at least half the stage is on screen; on a touch-only device also only while
   the video plays, because a swipe on the picture does not scroll. The page's
   single `h1` is in the Introduction section below the stage.
-- **Shared pieces**: `PageIntro` (breadcrumb and the page's `h1`), `Card`,
-  `CodeBlock` and `HighlightedCode`, `CopyButton`, `ButtonLink`, `Reveal`,
-  `BrandLockup`, `LightBirdLogo`, `lib/tab-keys.ts` for tab lists.
+- **Shared pieces**: `PageIntro` (breadcrumb and the page's `h1`, with a
+  `size` prop), `Card`, `CodeBlock` (with `flush`) and `HighlightedCode`,
+  `ShellCommand`, `CopyButton`, `ButtonLink`, `Reveal`, `BrandLockup`,
+  `LightBirdLogo`, `components/icons.tsx` (the one icon file),
+  `components/inline-link.ts`, `components/new-tab.tsx`, `lib/tab-keys.ts` for
+  tab lists, `lib/use-sliding-highlight.ts` (one hook for the four sliding
+  pills), `lib/use-on-screen.ts`, and `packageNames` and `packageUrl()` in
+  `lib/site.ts`. Test helpers live in `apps/web/test-utils`.
 - **Docs** (`app/docs/*`, `components/docs/*`): a rail on wide screens and an
   "On this page" control on narrow ones (`docs-nav.tsx`, logic in `toc.ts`).
-  Section ids are unchanged.
+  Section ids are unchanged. The hook count is derived from the API reference,
+  and a test fails when a figure in the bundle size table is 1 KB or more from
+  the built entry. The React samples wrap the player in
+  `FeatureFlagsProvider`, without which it does not render.
 - **Guides** (`app/[guide]/*`, `components/guide/*`, content in
-  `content/guides.ts`): each code sample carries a caption.
+  `content/guides.ts`): each code sample carries a caption, and the questions
+  section keeps its `#questions` anchor.
 - **CI browser scripts** now also check the shell: the island does not cover
   the player's actions, focus mode while playing, Close video, no control cut
   off at 200% text, the skip link, keys that belong to the page, and axe on
@@ -283,7 +307,8 @@ adoption — load a video, tweak options, copy a snippet:
   once; local files preview via an object URL while the snippet shows a
   placeholder address. It opens with no video, and the samples are HLS streams
   that play under the site's cross-origin isolation. The **React** target
-  renders the zero-config `<LightBirdPlayer />` drop-in.
+  renders the zero-config `<LightBirdPlayer />` drop-in. The playground opens
+  on the Web Component, because its options change a live player.
 - `src/lib/playground-snippet.ts` — pure, unit-tested snippet generator matching
   the real APIs: the React drop-in takes no props; the Web Component emits only
   its supported attributes. Tested in

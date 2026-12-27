@@ -1,5 +1,5 @@
+import { ArrowDownIcon } from "@/components/icons";
 import { LightBirdLogo } from "@/components/lightbird-logo";
-import { ArrowDownIcon } from "./icons";
 
 /** The section the stage's cue leads to: the introduction under the player. */
 export const INTRODUCTION_ID = "about-lightbird";
@@ -42,15 +42,18 @@ export function HeroTitle() {
  * The small print under the two buttons, and the footer of the stage. The footer travels
  * with the hint so that it belongs to the empty state: it leaves when a video opens, and it
  * stays inside the video area when the playlist is open beside it.
+ *
+ * Both rows are small grey text that an icon of the background scene can drift behind. They
+ * are marked `data-scene-quiet`, which keeps an icon over them from lighting up under the pointer.
  */
 export function HeroFootnotes() {
   return (
     <>
-      <p className="home-hero-hint">
+      <p data-scene-quiet className="home-hero-hint">
         <span>or drop video and subtitle files anywhere</span> <span aria-hidden="true">·</span>{" "}
         <kbd className="font-mono">?</kbd> <span>for shortcuts</span>
       </p>
-      <div className="home-stage-foot font-mono">
+      <div data-scene-quiet className="home-stage-foot font-mono">
         <ul aria-label="Supported formats" className="home-stage-formats">
           {formats.map((format) => (
             <li key={format}>{format}</li>

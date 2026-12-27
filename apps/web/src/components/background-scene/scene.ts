@@ -1,4 +1,4 @@
-import { MAX_STEP, resizeFlock, stepFlock, type Circle, type Point } from "@/lib/flock";
+import { MAX_STEP, resizeFlock, stepFlock, type Circle, type Point, type Rect } from "@/lib/flock";
 import { watchInputs } from "./inputs";
 import { createPainter } from "./painter";
 import { advanceScene, createSceneModel, type SceneFrame } from "./scene-model";
@@ -7,6 +7,18 @@ import { advanceScene, createSceneModel, type SceneFrame } from "./scene-model";
 const KEEPER_REACH = 1.05;
 /** Unseen seconds at the start, so the icons have made room for the logo before they show. */
 const SETTLING_SECONDS = 3;
+/**
+ * The longest a measurement of the page is kept, in milliseconds, while nothing has announced
+ * a change. A transition or a late font moves the logo without a scroll, a resize or a change
+ * to the document.
+ */
+const MEASUREMENT_MAX_AGE = 250;
+/**
+ * The shortest time between two drawn frames, in milliseconds. A 60 or 90 Hz screen draws every
+ * frame. A faster one draws every second or third, which a slow drift does not show and which
+ * halves the work.
+ */
+const MIN_FRAME_MS = 10;
 
 export interface RunningScene {
   dispose(): void;
@@ -39,14 +51,38 @@ export function startScene(host: HTMLElement): RunningScene | null {
   const field: Circle = { x: 0, y: 0, radius: 0 };
   const pointer: Point = { x: 0, y: 0 };
 
-  /** The page's main logo as a circle in scene space. Measures layout, so once per frame only. */
-  const readField = (): Circle | null => {
+  // The page as last measured: the main logo as a circle and the quiet text as rectangles,
+  // both in scene space, with when that was and how far the page had moved by then.
+  let keeper: Circle | null = null;
+  let quiet: Rect[] = [];
+  let measuredAt = -Infinity;
+  let measuredMoves = -1;
+
+  /**
+   * Measuring forces layout, so a measurement is kept until the page scrolls, the document or
+   * the viewport changes, or the measurement has reached its age.
+   */
+  const measure = (now: number): void => {
+    if (measuredMoves === inputs.pageMoves && now - measuredAt < MEASUREMENT_MAX_AGE) return;
+    measuredMoves = inputs.pageMoves;
+    measuredAt = now;
+
     const box = inputs.keeper()?.getBoundingClientRect();
-    if (!box || box.width === 0) return null;
-    field.x = box.left + box.width / 2;
-    field.y = height - (box.top + box.height / 2);
-    field.radius = box.width * KEEPER_REACH;
-    return field;
+    if (box && box.width > 0) {
+      field.x = box.left + box.width / 2;
+      field.y = height - (box.top + box.height / 2);
+      field.radius = box.width * KEEPER_REACH;
+      keeper = field;
+    } else {
+      keeper = null;
+    }
+
+    quiet = [];
+    for (const element of inputs.quiet()) {
+      const { left, top, width: wide, height: tall } = element.getBoundingClientRect();
+      // Text that is not laid out has no rectangle.
+      if (wide > 0 && tall > 0) quiet.push({ left, right: left + wide, bottom: height - top - tall, top: height - top });
+    }
   };
 
   const readPointer = (): Point | null => {
@@ -56,10 +92,13 @@ export function startScene(host: HTMLElement): RunningScene | null {
     return pointer;
   };
 
+  // Dated before any frame, so the first frame measures the page as it is by then.
+  measure(-Infinity);
   const frame: SceneFrame = {
     dt: MAX_STEP,
     scroll: 0,
-    field: readField(),
+    field: keeper,
+    quiet,
     pointer: null,
     reducedMotion: inputs.reducedMotion,
     hidden: false,
@@ -76,6 +115,10 @@ export function startScene(host: HTMLElement): RunningScene | null {
   const draw = (now: number): void => {
     request = 0;
     if (!painter.ready) return rest();
+    if (lastTime >= 0 && !resized && now - lastTime < MIN_FRAME_MS) {
+      request = requestAnimationFrame(draw);
+      return;
+    }
 
     // A new size is applied here, not as it is observed: resizing clears the canvas, and this
     // way the next thing to happen is always a fresh frame.
@@ -88,7 +131,9 @@ export function startScene(host: HTMLElement): RunningScene | null {
     const resumed = lastTime < 0;
     frame.dt = resumed ? 0 : (now - lastTime) / 1000;
     frame.scroll = resumed ? 0 : inputs.scrollY - lastScroll;
-    frame.field = readField();
+    measure(now);
+    frame.field = keeper;
+    frame.quiet = quiet;
     frame.pointer = readPointer();
     frame.reducedMotion = inputs.reducedMotion;
     frame.hidden = inputs.focusMode;
@@ -114,6 +159,8 @@ export function startScene(host: HTMLElement): RunningScene | null {
     width = box.width;
     height = box.height;
     resized = true;
+    // The page is laid out afresh in a viewport of another size.
+    measuredMoves = -1;
     wake();
   });
   sizes.observe(host);

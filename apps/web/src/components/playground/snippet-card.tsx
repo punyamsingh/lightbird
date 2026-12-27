@@ -1,5 +1,6 @@
-import { HighlightedCode } from "@/components/code-block";
+import { codeSampleClasses, HighlightedCode } from "@/components/code-block";
 import { CopyButton } from "@/components/copy-button";
+import { ShellCommand } from "@/components/shell-command";
 import type { GeneratedSnippet } from "@/lib/playground-snippet";
 import { cn } from "@/lib/utils";
 
@@ -17,9 +18,6 @@ function Head({ label, text, copyLabel, className }: { label: string; text: stri
   );
 }
 
-// Both samples scroll sideways when a line is too long, so a keyboard has to be able to reach them.
-const sample = "overflow-x-auto px-4 font-mono text-[0.8125rem] focus-visible:-outline-offset-2";
-
 /**
  * The code for the current target and options: the install command, then the file to paste.
  * One card rather than two code blocks, because the two are copied one after the other.
@@ -34,11 +32,14 @@ export function SnippetCard({ snippet, className }: { snippet: GeneratedSnippet;
         Code
       </h2>
       <Head label="Install" text={snippet.install} copyLabel="Copy install command" />
-      <pre role="region" aria-label="Install command" tabIndex={0} className={cn(sample, "py-3.5 text-foreground")}>
-        <span aria-hidden="true" className="select-none text-link">
-          ${" "}
-        </span>
-        <code>{snippet.install}</code>
+      {/* Both samples scroll sideways when a line is too long, so a keyboard has to be able to reach them. */}
+      <pre
+        role="region"
+        aria-label="Install command"
+        tabIndex={0}
+        className="overflow-x-auto px-4 py-3.5 font-mono text-[0.8125rem] text-foreground focus-visible:-outline-offset-2"
+      >
+        <ShellCommand>{snippet.install}</ShellCommand>
       </pre>
       <Head
         label={snippet.language === "tsx" ? "App.tsx" : "index.html"}
@@ -46,12 +47,7 @@ export function SnippetCard({ snippet, className }: { snippet: GeneratedSnippet;
         copyLabel="Copy code snippet"
         className="border-t"
       />
-      <pre
-        role="region"
-        aria-label="Generated code snippet"
-        tabIndex={0}
-        className={cn(sample, "py-[1.125rem] leading-[1.7] text-[#D6DEE6] [tab-size:2]")}
-      >
+      <pre role="region" aria-label="Generated code snippet" tabIndex={0} className={codeSampleClasses}>
         <code>
           <HighlightedCode>{snippet.code}</HighlightedCode>
         </code>

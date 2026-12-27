@@ -31,10 +31,13 @@ function fakePage({ width = 1440, height = 900, reducedMotion = false, webgl = t
   const window = Object.assign(new EventTarget(), { scrollY: 0, matchMedia: jest.fn(() => motion) });
 
   const keeper = { box: null as Box | null, getBoundingClientRect: jest.fn((): Box | null => keeper.box) };
+  // Rows of small text that the icons pass behind, each with the box layout gave it.
+  let quiet: { getBoundingClientRect: jest.Mock<Box, []> }[] = [];
   const document = Object.assign(new EventTarget(), {
     hidden: false,
     documentElement: root,
     querySelector: jest.fn(() => (keeper.box ? keeper : null)),
+    querySelectorAll: jest.fn(() => quiet),
   });
 
   const frames = new Map<number, (now: number) => void>();
@@ -112,10 +115,10 @@ function fakePage({ width = 1440, height = 900, reducedMotion = false, webgl = t
     wait(milliseconds: number) {
       now += milliseconds;
     },
-    /** Runs the next `count` frames, or as many of them as the scene asks for. */
-    frame(count = 1) {
+    /** Runs the next `count` frames, `step` milliseconds apart, or as many as the scene asks for. */
+    frame(count = 1, step = FRAME) {
       for (let i = 0; i < count && frames.size > 0; i++) {
-        now += FRAME;
+        now += step;
         const callbacks = [...frames.values()];
         frames.clear();
         callbacks.forEach((callback) => callback(now));
@@ -142,6 +145,16 @@ function fakePage({ width = 1440, height = 900, reducedMotion = false, webgl = t
     setKeeper(box: Box | null) {
       keeper.box = box;
       page.mutate();
+    },
+    /** Moves the logo the way a transition does: nothing in the document says so. */
+    slideKeeper(box: Box) {
+      keeper.box = box;
+    },
+    /** Puts rows of quiet text on the page, and returns them. */
+    setQuiet(...boxes: Box[]) {
+      quiet = boxes.map((box) => ({ getBoundingClientRect: jest.fn(() => box) }));
+      page.mutate();
+      return quiet;
     },
     resizeTo(nextWidth: number, nextHeight: number) {
       sizeWatchers.forEach((resized) => resized([{ contentRect: { width: nextWidth, height: nextHeight } }]));
@@ -271,22 +284,82 @@ describe("the running scene", () => {
     expect(page.model.presence).toBeGreaterThan(0.95);
   });
 
-  it("reads layout once a frame: the place of the main logo", () => {
+  it.each([
+    ["a 60 Hz screen", 60, 60],
+    ["a 90 Hz screen", 90, 90],
+    ["a 120 Hz screen", 120, 60],
+    ["a 144 Hz screen", 144, 72],
+    ["a 240 Hz screen", 240, 80],
+  ])("draws %s at a pace the drift needs, and no faster", (_screen, refreshRate, drawn) => {
+    const page = fakePage();
+    running(page);
+    const before = page.painter.draw.mock.calls.length;
+
+    page.frame(refreshRate, 1000 / refreshRate);
+
+    expect(page.painter.draw.mock.calls.length - before).toBe(drawn);
+    expect(page.pendingFrames).toBe(1);
+  });
+
+  it("moves the icons as far in a second on a fast screen as on a slow one", () => {
+    const travelled = [60, 120].map((refreshRate) => {
+      jest.spyOn(Math, "random").mockImplementation(seeded(7));
+      const page = fakePage();
+      running(page);
+      const before = places(page.icons);
+      page.frame(refreshRate, 1000 / refreshRate);
+      return page.icons.reduce((sum, icon, i) => sum + Math.hypot(icon.x - before[i].x, icon.y - before[i].y), 0);
+    });
+
+    expect(travelled[1]).toBeGreaterThan(0);
+    expect(travelled[1] / travelled[0]).toBeCloseTo(1, 1);
+  });
+
+  it("keeps its measurement of the main logo while the page holds still", () => {
     const page = fakePage();
     page.keeper.box = { left: 620, top: 350, width: 200, height: 200 };
     running(page);
     const measured = page.keeper.getBoundingClientRect.mock.calls.length;
     const searched = page.document.querySelector.mock.calls.length;
 
+    // A sixth of a second with the pointer moving: nothing that moves the page.
     page.movePointer(300, 300);
-    page.scrollTo(40);
     page.frame(10);
 
-    expect(page.keeper.getBoundingClientRect).toHaveBeenCalledTimes(measured + 10);
+    expect(page.keeper.getBoundingClientRect).toHaveBeenCalledTimes(measured);
     // The logo is looked up again only when the document changes.
     expect(page.document.querySelector).toHaveBeenCalledTimes(searched);
     expect(page.document.querySelector).toHaveBeenCalledWith("[data-scene-keeper]");
     expect(page.host.getBoundingClientRect).toHaveBeenCalledTimes(1);
+  });
+
+  it("measures the main logo again, once a frame, when the page scrolls, changes or is resized", () => {
+    const page = fakePage();
+    page.keeper.box = { left: 620, top: 350, width: 200, height: 200 };
+    running(page);
+    const measure = page.keeper.getBoundingClientRect;
+    let measured = measure.mock.calls.length;
+
+    for (const move of [() => page.scrollTo(40), () => page.mutate(), () => page.resizeTo(1280, 720)]) {
+      move();
+      page.frame(3);
+      expect(measure).toHaveBeenCalledTimes(++measured);
+    }
+  });
+
+  it("follows a logo that moved without a word within a quarter of a second", () => {
+    const page = fakePage();
+    page.keeper.box = { left: 620, top: 350, width: 200, height: 200 };
+    running(page);
+
+    page.slideKeeper({ left: 420, top: 350, width: 200, height: 200 });
+    page.frame(5);
+    expect(page.model.flock.field.x).toBe(720);
+
+    page.frame(15);
+    expect(page.model.flock.field.x).toBeLessThan(720);
+    page.frame(300);
+    expect(page.model.flock.field.x).toBeCloseTo(520, 0);
   });
 
   it("moves the clear space with the logo, and closes it on a page without one", () => {
@@ -446,6 +519,36 @@ describe("under reduced motion", () => {
     expect(icon.hover).toBe(0);
     // Out is slower than in: a few seconds, not a blink.
     expect(frames).toBeGreaterThan(120);
+  });
+
+  it("leaves an icon dark while it lies over a row of quiet text, and lights it once the row is gone", () => {
+    const { page } = atRest();
+    const icon = page.icons[7];
+    const top = page.model.flock.height - icon.y;
+    const [row] = page.setQuiet({ left: icon.x - 200, top: top - 10, width: 400, height: 20 });
+    page.untilRest();
+
+    page.pointAt(icon);
+    page.untilRest();
+    expect(page.document.querySelectorAll).toHaveBeenCalledWith("[data-scene-quiet]");
+    expect(row.getBoundingClientRect).toHaveBeenCalled();
+    expect(page.icons.every(({ hover }) => hover === 0)).toBe(true);
+
+    page.setQuiet();
+    page.untilRest();
+    expect(page.icons[7].hover).toBe(1);
+  });
+
+  it("takes quiet text that has no box as no text at all", () => {
+    const { page } = atRest();
+    const icon = page.icons[7];
+    // A row that is hidden or empty still measures as a place, with nothing in it to keep readable.
+    page.setQuiet({ left: icon.x, top: page.model.flock.height - icon.y, width: 0, height: 0 });
+    page.untilRest();
+
+    page.pointAt(icon);
+    page.untilRest();
+    expect(icon.hover).toBe(1);
   });
 
   it("follows the setting when it changes while the page is open", () => {

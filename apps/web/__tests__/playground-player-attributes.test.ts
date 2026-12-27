@@ -1,25 +1,22 @@
 /**
  * @jest-environment jsdom
  */
+import { defaultOptions, toConfig } from "../src/components/playground/options";
 import {
   applyPlayerAttributes,
   PLAYER_ATTRIBUTES,
   playerAttributes,
 } from "../src/components/playground/player-attributes";
-import {
-  defaultPlaygroundConfig,
-  generateSnippet,
-  WEB_COMPONENT_FEATURES,
-  type PlaygroundConfig,
-} from "../src/lib/playground-snippet";
+import { generateSnippet, WEB_COMPONENT_FEATURES, type PlaygroundConfig } from "../src/lib/playground-snippet";
 
 const playlist = [
   { src: "https://x.test/a.mp4", title: 'Clip "A" & co' },
   { src: "https://x.test/b.mp4", title: "Clip B" },
 ];
 
+/** The configuration the playground opens with, for a video at a test address. */
 function makeConfig(overrides: Partial<PlaygroundConfig> = {}): PlaygroundConfig {
-  return { ...defaultPlaygroundConfig(), src: "https://x.test/v.mp4", ...overrides };
+  return { ...toConfig(defaultOptions, "https://x.test/v.mp4"), ...overrides };
 }
 
 /** The attributes that are set, without the ones to remove. */

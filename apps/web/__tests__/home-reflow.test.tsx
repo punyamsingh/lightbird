@@ -12,7 +12,8 @@ import { SubtitleSyncDemo } from "../src/components/home/subtitle-sync-demo";
 // home.css, which nothing here can lay out. What these tests hold together is the two halves
 // of each one: the panel the stylesheet measures, and the part inside it that it moves.
 
-const stylesheet = readFileSync(join(__dirname, "../src/components/home/home.css"), "utf8");
+// A checkout may give the stylesheet Windows line endings; the patterns below are written with "\n".
+const stylesheet = readFileSync(join(__dirname, "../src/components/home/home.css"), "utf8").replace(/\r\n/g, "\n");
 
 /** The class attributes in the markup, outermost first. */
 const classLists = (element: ReactElement) =>
@@ -57,5 +58,16 @@ describe("what a narrow panel moves", () => {
     }
     // The stops are divs. The stylesheet stands the first and the last span upright.
     expect(children).toEqual(["div", "span", "div", "span", "div"]);
+  });
+
+  it("carries its dot on a courier that is the track less the dot, so the courier's own length is the whole way", () => {
+    const markup = renderToStaticMarkup(<PrivacyArt />);
+    const [, courier, dot] = markup.match(/<span class="(home-art-courier [^"]*)"><span class="([^"]*)"><\/span><\/span>/) ?? [];
+    // The stylesheet moves the courier by 100% of itself: it starts at the head of the track and stops a dot short of the end.
+    expect(stylesheet).toMatch(/@keyframes home-travel \{[^@]*transform: translateX\(100%\);/);
+    const [, short] = courier.match(/(?:^| )right-\[(\d+px)\](?: |$)/) ?? [];
+    expect(courier.split(" ")).toEqual(expect.arrayContaining(["absolute", "left-0"]));
+    expect(short).toBeDefined();
+    expect(dot.split(" ")).toContain(`size-[${short}]`);
   });
 });

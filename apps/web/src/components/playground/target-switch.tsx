@@ -1,25 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { PlaygroundTarget } from "@/lib/playground-snippet";
+import { useSlidingHighlight } from "@/lib/use-sliding-highlight";
 import { useTarget } from "./target";
 
 const TARGETS: readonly { id: PlaygroundTarget; label: string }[] = [
   { id: "react", label: "React" },
   { id: "web-component", label: "Web Component" },
 ];
-
-/** Lay the pill over the pressed button. */
-function movePill(group: HTMLElement, pill: HTMLElement, slide: boolean) {
-  const pressed = group.querySelector<HTMLElement>('[aria-pressed="true"]');
-  if (!pressed) return;
-  // A pill that is just appearing has nowhere to slide from.
-  pill.style.transitionDuration = slide && "placed" in pill.dataset ? "" : "0s";
-  pill.style.width = `${pressed.offsetWidth}px`;
-  pill.style.height = `${pressed.offsetHeight}px`;
-  pill.style.transform = `translate(${pressed.offsetLeft}px, ${pressed.offsetTop}px)`;
-  pill.dataset.placed = "";
-}
 
 /**
  * Chooses between the React component and the Web Component. Two toggle buttons rather than
@@ -32,21 +21,7 @@ export function TargetSwitch() {
   const groupRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    if (groupRef.current && pillRef.current) movePill(groupRef.current, pillRef.current, true);
-  }, [target]);
-
-  // The buttons change size when the web font arrives or the text is resized, and wrap when
-  // it is very large: follow without sliding.
-  useEffect(() => {
-    const group = groupRef.current;
-    const pill = pillRef.current;
-    if (!group || !pill) return;
-    const observer = new ResizeObserver(() => movePill(group, pill, false));
-    observer.observe(group);
-    for (const button of group.querySelectorAll("button")) observer.observe(button);
-    return () => observer.disconnect();
-  }, []);
+  useSlidingHighlight(groupRef, pillRef, { items: "button", current: '[aria-pressed="true"]', selection: target });
 
   return (
     <div
@@ -66,7 +41,8 @@ export function TargetSwitch() {
           type="button"
           aria-pressed={target === id}
           onClick={() => setTarget(id)}
-          className="relative min-h-11 whitespace-nowrap rounded-lg px-[1.125rem] text-sm font-medium text-subtle transition-[color] duration-300 hover:text-white aria-pressed:bg-white/[0.11] aria-pressed:text-white peer-data-[placed]:bg-transparent"
+          // Forced colours drop the highlight and the pill, so there the pressed button is underlined.
+          className="relative min-h-11 whitespace-nowrap rounded-lg px-[1.125rem] text-sm font-medium text-subtle transition-[color] duration-300 hover:text-white aria-pressed:bg-white/[0.11] aria-pressed:text-white peer-data-[placed]:bg-transparent forced-colors:aria-pressed:underline forced-colors:aria-pressed:decoration-2 forced-colors:aria-pressed:underline-offset-4"
         >
           {label}
         </button>

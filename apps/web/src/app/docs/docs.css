@@ -1,0 +1,11 @@
+/*
+ * Below the lg breakpoint the "On this page" pill floats over the bottom of the screen. Focus
+ * that scrolls an element into view stops above the pill's band: the pill's height, its
+ * distance from the bottom edge, and a little air. The height is in rem because the pill grows
+ * with the reader's text size. A browser without :has() drops the rule.
+ */
+@media not all and (min-width: 1024px) {
+  html:has(.docs-toc) {
+    scroll-padding-bottom: calc(2.75rem + max(1rem, env(safe-area-inset-bottom)) + 0.75rem);
+  }
+}

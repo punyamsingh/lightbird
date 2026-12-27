@@ -15,9 +15,9 @@ import { WebComponentPreview } from "./web-component-preview";
 const note = "text-sm text-dim";
 
 /**
- * The preview starts without a video. A sample would begin streaming from another site as
- * soon as the Web Component was opened, wanted or not; until the visitor chooses, the
- * snippet shows where a video's address goes.
+ * The preview starts without a video. The page opens on the Web Component, so a sample would
+ * begin streaming from another site on every visit, wanted or not; until the visitor chooses,
+ * the snippet shows where a video's address goes.
  */
 const noVideo = { src: "", snippetSrc: hostedPlaceholder("video.mp4") };
 

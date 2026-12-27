@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { CardLink } from "@/components/card";
 import { Eyebrow } from "@/components/eyebrow";
+import { inlineLinkClasses } from "@/components/inline-link";
 import { Reveal } from "@/components/reveal";
 import { otherGuides, type Guide } from "@/content/guides";
 import { pages } from "@/lib/site";
-
-// Underlined, because colour alone would not set a link apart from the sentence around it.
-const linkClasses = "text-link underline underline-offset-4 transition-colors hover:text-link-hover";
 
 /** The close of a guide: a card for every other guide, then the way on to the documentation and the playground. */
 export function MoreGuides({ current }: { current: Guide }) {
@@ -27,11 +25,11 @@ export function MoreGuides({ current }: { current: Guide }) {
       </ul>
       <p className="mt-3.5 text-sm leading-relaxed text-dim">
         For setup details, APIs, and browser requirements, read the{" "}
-        <Link href={pages.docs.path} className={linkClasses}>
+        <Link href={pages.docs.path} className={inlineLinkClasses}>
           LightBird documentation
         </Link>
         . To change the player&apos;s options and copy a snippet, open the{" "}
-        <Link href={pages.playground.path} className={linkClasses}>
+        <Link href={pages.playground.path} className={inlineLinkClasses}>
           playground
         </Link>
         .

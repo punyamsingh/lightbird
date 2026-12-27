@@ -2,11 +2,11 @@
  * @jest-environment jsdom
  */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { SAMPLE_PLAYLIST, SAMPLES } from "../src/components/playground/options";
 import { TargetProvider } from "../src/components/playground/target";
 import { TargetSwitch } from "../src/components/playground/target-switch";
 import { Workbench } from "../src/components/playground/workbench";
+import { layOut, mountPoint, resize, resizing } from "../test-utils/browser";
 
 // These tests run the playground in a document: the switch in the introduction and the
 // preview, options and code below it, sharing one target. The two players are stood in
@@ -40,69 +40,39 @@ jest.mock(
   { virtual: true },
 );
 
-/** A stand-in for ResizeObserver that remembers what each of its instances watches. */
-const resizeObservers: Array<{ notify: ResizeObserverCallback; targets: Set<Element> }> = [];
-class FakeResizeObserver {
-  readonly targets = new Set<Element>();
-  constructor(readonly notify: ResizeObserverCallback) {
-    resizeObservers.push(this);
-  }
-  observe(target: Element) {
-    this.targets.add(target);
-  }
-  disconnect() {
-    this.targets.clear();
-  }
-}
-
 let objectUrls = 0;
 const revoked: string[] = [];
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver });
+Object.assign(globalThis, { ResizeObserver: resizing.Observer });
 Object.assign(URL, {
   createObjectURL: () => `blob:playground/${++objectUrls}`,
   revokeObjectURL: (url: string) => void revoked.push(url),
 });
 
-let container: HTMLElement;
-let root: Root;
+const { container, renderAndSettle, one } = mountPoint();
 
 /** Render the switch above the workbench, as the page does, and let the package import settle. */
 async function renderPlayground() {
-  await act(async () => {
-    root.render(
-      <TargetProvider>
-        <TargetSwitch />
-        <Workbench />
-      </TargetProvider>,
-    );
-  });
+  await renderAndSettle(
+    <TargetProvider>
+      <TargetSwitch />
+      <Workbench />
+    </TargetProvider>,
+  );
 }
 
-beforeEach(() => {
-  container = document.body.appendChild(document.createElement("div"));
-  root = createRoot(container);
-});
-
 afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
-  resizeObservers.length = 0;
   revoked.length = 0;
   mockPackageLoads = true;
   jest.resetModules();
 });
 
-const one = <T extends Element = HTMLElement>(selector: string) => {
-  const found = container.querySelector<T>(selector);
-  if (!found) throw new Error(`Nothing matches ${selector}`);
-  return found;
-};
 const targetGroup = () => one('[role="group"][aria-label="Integration target"]');
 const targetButton = (label: string) =>
   [...targetGroup().querySelectorAll("button")].find(({ textContent }) => textContent === label) as HTMLButtonElement;
 const pressed = (scope: Element) =>
   [...scope.querySelectorAll('[aria-pressed="true"]')].map(({ textContent }) => textContent);
 const click = (element: Element) => act(async () => (element as HTMLElement).click());
+const showReact = () => click(targetButton("React"));
 const showWebComponent = () => click(targetButton("Web Component"));
 
 const text = (id: string | null) => (id ? document.getElementById(id)?.textContent : undefined);
@@ -148,42 +118,28 @@ const invitation = () => frame().querySelector(":scope > div > p");
 
 describe("the integration target switch", () => {
   const pill = () => one('[role="group"][aria-label="Integration target"] > span');
-  /** Give a button the box that layout would have given it. */
-  const layOut = (element: HTMLElement, box: { left: number; top: number; width: number; height: number }) =>
-    Object.defineProperties(element, {
-      offsetLeft: { configurable: true, value: box.left },
-      offsetTop: { configurable: true, value: box.top },
-      offsetWidth: { configurable: true, value: box.width },
-      offsetHeight: { configurable: true, value: box.height },
-    });
-  const resize = (target: Element) =>
-    act(() => {
-      for (const observer of resizeObservers) {
-        if (observer.targets.has(target)) observer.notify([], observer as unknown as ResizeObserver);
-      }
-    });
 
-  it("is a named group of two toggle buttons that starts on React", async () => {
+  it("is a named group of two toggle buttons that starts on the Web Component", async () => {
     await renderPlayground();
     expect([...targetGroup().querySelectorAll("button")].map(({ textContent }) => textContent)).toEqual([
       "React",
       "Web Component",
     ]);
     expect(targetGroup().querySelectorAll('[role="tab"], [role="tablist"]')).toHaveLength(0);
-    expect(pressed(targetGroup())).toEqual(["React"]);
-    expect(targetButton("Web Component").getAttribute("aria-pressed")).toBe("false");
+    expect(pressed(targetGroup())).toEqual(["Web Component"]);
+    expect(targetButton("React").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("presses exactly one button, and pressing the pressed one changes nothing", async () => {
     await renderPlayground();
-    await showWebComponent();
-    expect(pressed(targetGroup())).toEqual(["Web Component"]);
-
-    await showWebComponent();
-    expect(pressed(targetGroup())).toEqual(["Web Component"]);
-
-    await click(targetButton("React"));
+    await showReact();
     expect(pressed(targetGroup())).toEqual(["React"]);
+
+    await showReact();
+    expect(pressed(targetGroup())).toEqual(["React"]);
+
+    await showWebComponent();
+    expect(pressed(targetGroup())).toEqual(["Web Component"]);
   });
 
   it("lays its pill over the pressed button, sliding only when the choice changes", async () => {
@@ -194,29 +150,43 @@ describe("the integration target switch", () => {
 
     // The first measurement puts the pill in place without a slide from nowhere.
     resize(targetGroup());
-    expect(pill().style.transform).toBe("translate(4px, 4px)");
-    expect(pill().style.width).toBe("74px");
+    expect(pill().style.transform).toBe("translate(78px, 4px)");
+    expect(pill().style.width).toBe("145px");
     expect(pill().style.height).toBe("44px");
     expect(pill().style.transitionDuration).toBe("0s");
     expect(pill().dataset.placed).toBe("");
 
-    await showWebComponent();
-    expect(pill().style.transform).toBe("translate(78px, 4px)");
-    expect(pill().style.width).toBe("145px");
+    await showReact();
+    expect(pill().style.transform).toBe("translate(4px, 4px)");
+    expect(pill().style.width).toBe("74px");
     expect(pill().style.transitionDuration).toBe("");
 
     // The web font arrives and the button grows: follow at once.
-    layOut(targetButton("Web Component"), { left: 80, top: 4, width: 150, height: 44 });
-    resize(targetButton("Web Component"));
-    expect(pill().style.transform).toBe("translate(80px, 4px)");
-    expect(pill().style.width).toBe("150px");
+    layOut(targetButton("React"), { left: 4, top: 4, width: 80, height: 44 });
+    resize(targetButton("React"));
+    expect(pill().style.transform).toBe("translate(4px, 4px)");
+    expect(pill().style.width).toBe("80px");
     expect(pill().style.transitionDuration).toBe("0s");
+  });
+
+  it("underlines the pressed button where forced colours drop the highlight and the pill", async () => {
+    await renderPlayground();
+    for (const label of ["React", "Web Component"]) {
+      const marks = [...targetButton(label).classList].filter((name) => name.startsWith("forced-colors:"));
+      expect(marks).toContain("forced-colors:aria-pressed:underline");
+      // Every mark depends on the state, so the button that is not pressed is left alone.
+      expect(marks.every((name) => name.startsWith("forced-colors:aria-pressed:"))).toBe(true);
+    }
   });
 });
 
 describe("with React as the target", () => {
-  it("shows the React player and its code, and no file control of its own", async () => {
+  beforeEach(async () => {
     await renderPlayground();
+    await showReact();
+  });
+
+  it("shows the React player and its code, and no file control of its own", async () => {
     expect(container.querySelector('[data-testid="react-player"]')).not.toBeNull();
     expect(container.querySelector("lightbird-player")).toBeNull();
     expect(container.querySelector('input[type="file"]')).toBeNull();
@@ -225,8 +195,12 @@ describe("with React as the target", () => {
     expect(one("code").textContent).toBe("<LightBirdPlayer />");
   });
 
+  it("writes the player inside the provider it reads its feature flags from", () => {
+    expect(code()).toContain('import { FeatureFlagsProvider, LightBirdPlayer, Toaster } from "@lightbird/player-react";');
+    expect(code()).toMatch(/<FeatureFlagsProvider>[\s\S]*<LightBirdPlayer \/>\s*<\/FeatureFlagsProvider>/);
+  });
+
   it("takes its tag out of the corner while the player shows a video's title there", async () => {
-    await renderPlayground();
     const tag = one("code");
     expect(tag.className).not.toContain("opacity-0");
 
@@ -238,14 +212,12 @@ describe("with React as the target", () => {
   });
 
   it("leaves a dropped file to the React player, which takes files itself", async () => {
-    await renderPlayground();
     const preview = one('section[aria-labelledby="playground-preview"]');
     expect(drag(preview, "dragover").defaultPrevented).toBe(false);
     expect(drag(preview, "drop", { files: [video("for-react.webm")] }).defaultPrevented).toBe(false);
   });
 
   it("explains why the options are switched off, and keeps them out of reach", async () => {
-    await renderPlayground();
     expect(one("fieldset").hasAttribute("disabled")).toBe(true);
     expect(one("fieldset").matches(":disabled")).toBe(true);
     expect(switchNamed("Controls").matches(":disabled")).toBe(true);
@@ -253,7 +225,6 @@ describe("with React as the target", () => {
   });
 
   it("switches to the Web Component from the note, and carries focus on to the first option", async () => {
-    await renderPlayground();
     const inNote = [...one("fieldset").parentElement!.querySelectorAll("p button")].find(
       ({ textContent }) => textContent === "Web Component",
     );
@@ -265,18 +236,14 @@ describe("with React as the target", () => {
   });
 
   it("does not move focus when the target is changed from the switch itself", async () => {
-    await renderPlayground();
     targetButton("Web Component").focus();
     await showWebComponent();
     expect(document.activeElement).toBe(targetButton("Web Component"));
   });
 });
 
-describe("with the Web Component as the target", () => {
-  beforeEach(async () => {
-    await renderPlayground();
-    await showWebComponent();
-  });
+describe("with the Web Component as the target, which the page opens on", () => {
+  beforeEach(renderPlayground);
 
   it("puts a live element in the preview with the full control bar and, to begin with, no video", () => {
     expect(container.querySelector('[data-testid="react-player"]')).toBeNull();
@@ -309,6 +276,41 @@ describe("with the Web Component as the target", () => {
     ]);
     expect(text(switchNamed("Controls").getAttribute("aria-describedby"))).toBe("Show the LightBird control bar");
     expect(switches().map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
+  });
+
+  it("draws each switch as a decorative track with one thumb, the shape the site's forced-colours rule styles", () => {
+    for (const item of switches()) {
+      // The rule reaches the track as the switch's hidden child and the thumb as the track's only span.
+      expect(item.querySelectorAll(":scope > [aria-hidden]")).toHaveLength(1);
+      expect(item.querySelectorAll(":scope > [aria-hidden] > span")).toHaveLength(1);
+      expect(item.querySelector(":scope > [aria-hidden]")?.textContent).toBe("");
+    }
+  });
+
+  it("underlines a pressed chip where forced colours drop its tint", () => {
+    const marks = [...featureChip("pip").classList].filter((name) => name.startsWith("forced-colors:"));
+    expect(marks).toContain("forced-colors:aria-pressed:underline");
+    // Every mark depends on the state, so a chip that is switched off is left alone.
+    expect(marks.every((name) => name.startsWith("forced-colors:aria-pressed:"))).toBe(true);
+  });
+
+  it("leaves the focus ring of the URL fields to the site, like every other control", () => {
+    for (const label of ["Poster URL", "Subtitle URL"]) {
+      const replacingTheRing = [...field(label).classList].filter((name) => /(^|:)(outline-none|ring-.+)$/.test(name));
+      expect(replacingTheRing).toEqual([]);
+    }
+  });
+
+  it("lets the preview frame run into the page's gutters on a phone, for the element's control row", async () => {
+    const widening = (element: Element) => [...element.classList].filter((name) => /:-mx-/.test(name));
+    // A media query in rem: beside the theme's pixel breakpoints, a `max-*` variant in rem builds no rule.
+    expect(widening(frame())).toEqual(["[@media(max-width:26.5rem)]:-mx-5"]);
+
+    // The React preview has the same frame, so the two targets stay the same size.
+    await showReact();
+    expect(widening(one('[data-testid="react-player"]').parentElement!.parentElement!)).toEqual([
+      "[@media(max-width:26.5rem)]:-mx-5",
+    ]);
   });
 
   it("turns each switch into an attribute of the element and a line of the code", async () => {
@@ -504,22 +506,21 @@ describe("the code card", () => {
     const prompt = one('[aria-label="Install command"] > span');
     expect(prompt.textContent).toBe("$ ");
     expect(prompt.getAttribute("aria-hidden")).toBe("true");
-    expect(install()).toBe("npm install @lightbird/player-react");
+    expect(install()).toBe("npm install @lightbird/player");
   });
 
   it("captions the code with the file it belongs in", async () => {
     await renderPlayground();
-    expect(captions()).toEqual(["Install", "App.tsx"]);
-
-    await showWebComponent();
     expect(captions()).toEqual(["Install", "index.html"]);
+
+    await showReact();
+    expect(captions()).toEqual(["Install", "App.tsx"]);
   });
 
   it("copies the command and the code exactly as generated", async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await renderPlayground();
-    await showWebComponent();
 
     await click(one('button[aria-label="Copy install command"]'));
     await click(one('button[aria-label="Copy code snippet"]'));
@@ -532,7 +533,6 @@ describe("when the Web Component's package does not load", () => {
   it("says so in the preview, and keeps the rest of the page working", async () => {
     mockPackageLoads = false;
     await renderPlayground();
-    await showWebComponent();
 
     expect(container.querySelector("lightbird-player")).toBeNull();
     expect(previewStatus()?.textContent).toBe("Couldn't load the preview. Check your connection and refresh.");

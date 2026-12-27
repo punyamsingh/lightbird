@@ -1,44 +1,28 @@
 /**
  * @jest-environment jsdom
  */
-import { act, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
 import { DocsNav } from "../src/app/docs/docs-nav";
 import { InstallTabs } from "../src/app/docs/install-tabs";
 import { tocIds } from "../src/components/docs/toc";
+import { layOut, mountPoint, resize, resizing } from "../test-utils/browser";
 
 // These tests run the documentation's two interactive pieces in a document. jsdom lays
 // nothing out and paints no frames, so the tests play the browser's part: they say where
 // each section sits, how big each tab is, and when a frame is due.
 
 const frames: FrameRequestCallback[] = [];
-const resizeCallbacks: Array<() => void> = [];
 
-Object.assign(globalThis, {
-  IS_REACT_ACT_ENVIRONMENT: true,
-  ResizeObserver: class {
-    constructor(private readonly notify: () => void) {}
-    observe() {
-      resizeCallbacks.push(this.notify);
-    }
-    disconnect() {
-      resizeCallbacks.splice(resizeCallbacks.indexOf(this.notify), 1);
-    }
-  },
-});
+Object.assign(globalThis, { ResizeObserver: resizing.Observer });
 
 /** The height anchors scroll to: the root's scroll padding, which clears the site navigation. */
 const SCROLL_PADDING = 96;
 const VIEWPORT_HEIGHT = 768;
 
-let container: HTMLElement;
-let root: Root;
-const render = (element: ReactElement) => act(() => root.render(element));
+const { container, render, unmount } = mountPoint();
 const nextFrame = () => act(() => frames.splice(0).forEach((frame) => frame(0)));
 
 beforeEach(() => {
-  container = document.body.appendChild(document.createElement("div"));
-  root = createRoot(container);
   jest.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame));
   jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => frames.splice(0));
   const realStyle = window.getComputedStyle.bind(window);
@@ -51,8 +35,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
   frames.length = 0;
   jest.restoreAllMocks();
 });
@@ -173,13 +155,12 @@ describe("DocsNav", () => {
       layOutSections();
       render(<DocsNav />);
       const measured = jest.spyOn(document.getElementById("overview") as HTMLElement, "getBoundingClientRect");
-      act(() => root.unmount());
+      unmount();
 
       window.dispatchEvent(new Event("scroll"));
       window.dispatchEvent(new Event("resize"));
       frames.splice(0).forEach((frame) => frame(0));
       expect(measured).not.toHaveBeenCalled();
-      root = createRoot(container);
     });
   });
 
@@ -253,7 +234,8 @@ describe("DocsNav", () => {
     it("follows the list, outside the narrow-screen list of sections", () => {
       render(<DocsNav />);
       const link = nav().querySelector('a[href^="https://www.npmjs.com/"]') as HTMLAnchorElement;
-      expect(link.textContent).toBe("@lightbird/core on npm↗ (opens in a new tab)");
+      expect(link.textContent).toBe("@lightbird/core on npm (opens in a new tab)");
+      expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
       expect(link.target).toBe("_blank");
       expect(link.parentElement?.classList.contains("max-lg:hidden")).toBe(true);
     });
@@ -361,20 +343,13 @@ describe("InstallTabs", () => {
   const selected = () => tabs().filter((item) => item.getAttribute("aria-selected") === "true").map((item) => item.textContent);
   const shownPanels = () =>
     [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')].filter((panel) => !panel.hidden).map((panel) => panel.id);
+  const tablist = () => container.querySelector('[role="tablist"]') as HTMLElement;
   const pill = () => container.querySelector('[role="tablist"] > span') as HTMLElement;
   const press = (key: string) => {
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
     act(() => void document.activeElement?.dispatchEvent(event));
     return event;
   };
-  /** Give a tab the box that layout would have given it. */
-  const layOut = (element: HTMLElement, box: { left: number; top: number; width: number; height: number }) =>
-    Object.defineProperties(element, {
-      offsetLeft: { configurable: true, value: box.left },
-      offsetTop: { configurable: true, value: box.top },
-      offsetWidth: { configurable: true, value: box.width },
-      offsetHeight: { configurable: true, value: box.height },
-    });
 
   it("shows the first target and keeps only its tab in the Tab order", () => {
     render(<InstallTabs />);
@@ -437,7 +412,7 @@ describe("InstallTabs", () => {
     render(<InstallTabs />);
     layOut(tab("React UI"), { left: 3, top: 3, width: 80, height: 44 });
     layOut(tab("Headless React"), { left: 83, top: 3, width: 122, height: 44 });
-    act(() => resizeCallbacks.forEach((notify) => notify()));
+    resize(tablist());
     expect(pill().dataset.placed).toBe("");
     expect(pill().style).toMatchObject({ width: "80px", height: "44px", transform: "translate(3px, 3px)" });
     // A highlight that has just appeared, or that follows a resize, does not slide.
@@ -458,11 +433,22 @@ describe("InstallTabs", () => {
     expect(pill().style).toMatchObject({ width: "300px", height: "88px", transform: "translate(3px, 91px)" });
   });
 
-  it("stops following the tab row's size when it is removed", () => {
+  it("follows a tab that changes size in a row that keeps its own, as when the web font arrives", () => {
     render(<InstallTabs />);
-    expect(resizeCallbacks).toHaveLength(1);
-    act(() => root.unmount());
-    expect(resizeCallbacks).toHaveLength(0);
-    root = createRoot(container);
+    act(() => tab("Headless React").click());
+    expect(pill().style.transitionDuration).toBe("");
+
+    layOut(tab("Headless React"), { left: 83, top: 3, width: 130, height: 44 });
+    resize(tab("Headless React"));
+    expect(pill().style).toMatchObject({ width: "130px", transform: "translate(83px, 3px)" });
+    expect(pill().style.transitionDuration).toBe("0s");
+  });
+
+  it("stops following the size of the tab row and of its tabs when it is removed", () => {
+    render(<InstallTabs />);
+    const watched = [tablist(), ...tabs()];
+    expect(watched.map((element) => resizing.watching(element).length)).toEqual([1, 1, 1, 1]);
+    unmount();
+    expect(watched.map((element) => resizing.watching(element).length)).toEqual([0, 0, 0, 0]);
   });
 });

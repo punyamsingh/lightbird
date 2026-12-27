@@ -56,6 +56,18 @@
 }
 
 /*
+ * A playlist folded to its strip narrows the stage by the strip's width. The same width on
+ * the other side keeps the hero under the island.
+ */
+.home-page .lb-player:has(.lb-playlist[data-state="collapsed"]) .lb-empty-state {
+  --playlist-strip: 2.75rem;
+  padding-left: calc(max(1.5rem, env(safe-area-inset-left)) + var(--playlist-strip));
+}
+.home-page .lb-player:has(.lb-playlist[data-state="collapsed"]) .lb-empty-state::before {
+  left: calc(50% + var(--playlist-strip) / 2);
+}
+
+/*
  * A grid with every part on its own row, so one more cell can lie under all of them: a soft
  * clear zone that keeps the drifting icons from sitting behind the headline and the buttons.
  * The column is left unpositioned on purpose. The stage footer inside it is placed against
@@ -92,7 +104,7 @@
   transition: opacity 0.6s;
   pointer-events: none;
 }
-:root:has(body > [aria-hidden="true"] > canvas) .home-page .lb-empty-state-content::before {
+:root:has([data-background-scene] > canvas) .home-page .lb-empty-state-content::before {
   opacity: 1;
 }
 .home-page .lb-empty-state-icon {
@@ -180,51 +192,29 @@
   display: block;
 }
 
-/* The player's two buttons, dressed as the site's primary and ghost buttons. */
-.home-page .lb-empty-state-actions > button {
-  gap: 0.625rem;
+/*
+ * The player's two buttons take the site's button recipe from globals.css: the first is the
+ * primary button, the second the ghost button. Only what differs is here. A rule that sets
+ * a property the recipe also sets names the stage as well, so it wins wherever the two
+ * stylesheets land in the page.
+ */
+.home-page .home-stage .lb-empty-state-actions > button {
   height: auto;
   /* In pixels: enlarged text makes the button taller through its label, not twice over. */
   min-height: 48px;
-  padding: 0.5rem 1.375rem;
-  border: 1px solid transparent;
-  border-radius: 0.75rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.25;
-  transition: transform 0.3s var(--ease), box-shadow 0.3s, background-color 0.3s, border-color 0.3s;
 }
 .home-page .lb-empty-state-actions > button svg {
   display: block;
   width: 1.125rem;
   height: 1.125rem;
 }
-.home-page .lb-empty-state-actions > button:first-child {
-  border-color: rgb(255 255 255 / 0.18);
-  background: hsl(var(--primary));
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 10px 36px hsl(var(--primary) / 0.5);
-}
-.home-page .lb-empty-state-actions > button:first-child:hover {
-  transform: translateY(-2px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 48px hsl(var(--accent) / 0.6);
-}
+/* The player gives its second button a shadow of its own. */
 .home-page .lb-empty-state-actions > button:last-child {
-  border-color: rgb(255 255 255 / 0.16);
-  background: rgb(255 255 255 / 0.05);
-  color: hsl(var(--foreground));
   box-shadow: none;
 }
-.home-page .lb-empty-state-actions > button:last-child:hover {
-  transform: translateY(-2px);
-  border-color: rgb(255 255 255 / 0.28);
-  background: rgb(255 255 255 / 0.09);
-  color: #fff;
-}
-.home-page .lb-empty-state-actions > button:active {
-  transform: scale(0.98);
-}
-.home-page .lb-empty-state-actions > button:focus-visible {
+/* The site's focus ring. The player draws its own inside its frame, in its own colour. */
+.home-page .lb-empty-state-actions > button:focus-visible,
+.home-page .home-stage-cue:focus-visible {
   outline: 2px solid hsl(var(--link));
   outline-offset: 3px;
 }
@@ -258,7 +248,8 @@
 .home-page .home-stage-foot {
   position: absolute;
   right: max(1.5rem, env(safe-area-inset-right));
-  bottom: 1.125rem;
+  /* Clear of the home indicator of a phone. */
+  bottom: max(1.125rem, env(safe-area-inset-bottom));
   left: max(1.5rem, env(safe-area-inset-left));
   display: flex;
   flex-wrap: wrap;
@@ -284,8 +275,11 @@
   color: hsl(var(--subtle));
   transition: color 0.3s;
 }
-.home-page .home-stage-cue:hover {
-  color: #fff;
+/* For a pointer that hovers: after a tap the colour would stay until the next tap. */
+@media (hover: hover) {
+  .home-page .home-stage-cue:hover {
+    color: #fff;
+  }
 }
 
 /* A narrow video area: full-width buttons, and a centred footer. */
@@ -293,7 +287,7 @@
   .home-page .lb-empty-state-actions {
     width: 100%;
   }
-  .home-page .lb-empty-state-actions > button {
+  .home-page .home-stage .lb-empty-state-actions > button {
     flex: 1 1 8.75rem;
     padding-inline: 1rem;
   }
@@ -316,12 +310,27 @@
 }
 
 /*
+ * A video area with room to spare sets the title and the buttons of its top bar further in
+ * from the corners, as the rest of the page is spaced.
+ */
+@container lb-video (width >= 30em) {
+  .home-page .lb-topbar {
+    padding: max(1.375rem, env(safe-area-inset-top)) max(1.375rem, env(safe-area-inset-right)) 0
+      max(1.75rem, env(safe-area-inset-left));
+  }
+}
+
+/*
  * On a touch screen the navigation is back whenever the video is not playing (stage-focus.ts).
  * The top bar of the video then starts under it.
  */
 @media (hover: none) and (pointer: coarse) {
   :root:not([data-focus-mode="true"]) .home-page .lb-topbar {
     padding-top: calc(var(--island-bottom) + 0.5rem);
+  }
+  /* The bar moves with the navigation, over the same time and along the same curve. */
+  .home-page .lb-topbar {
+    transition: padding-top 0.6s var(--ease);
   }
 }
 
@@ -554,7 +563,8 @@
   }
 
   .home-page .home-hero-logo img {
-    animation: home-float 3.5s ease-in-out infinite alternate var(--home-motion, running);
+    /* The keyframes are the site's (globals.css): the mark of a guide drifts the same way. */
+    animation: mark-float 3.5s ease-in-out infinite alternate var(--home-motion, running);
   }
   .home-page .home-stage-cue svg {
     animation: home-nudge 1.8s ease-in-out infinite alternate var(--home-motion, running);
@@ -572,9 +582,11 @@
   }
 }
 
+/* The logo is the largest paint of the page: it is visible from its first frame. */
+/* Almost clear, not clear: a logo that is painted from its first frame counts as shown then. */
 @keyframes home-pop {
   from {
-    opacity: 0;
+    opacity: 0.02;
     transform: scale(0.82);
     filter: blur(10px);
   }
@@ -593,14 +605,6 @@
 @keyframes home-rise {
   from {
     transform: translateY(110%);
-  }
-}
-@keyframes home-float {
-  from {
-    transform: translateY(-5px);
-  }
-  to {
-    transform: translateY(5px);
   }
 }
 @keyframes home-nudge {
@@ -629,20 +633,21 @@
     transform: scaleX(1);
   }
 }
+/* The courier is as long as its track less the dot it carries: its own length is the whole way. */
 @keyframes home-travel {
   0% {
-    left: 0;
+    transform: none;
     opacity: 0;
   }
   15% {
     opacity: 1;
   }
   80% {
-    left: calc(100% - 7px);
+    transform: translateX(100%);
     opacity: 1;
   }
   100% {
-    left: calc(100% - 7px);
+    transform: translateX(100%);
     opacity: 0;
   }
 }

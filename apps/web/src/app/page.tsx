@@ -3,7 +3,6 @@ import { FeatureGrid } from "@/components/home/feature-grid";
 import { GettingStarted } from "@/components/home/getting-started";
 import { HomeStage } from "@/components/home/home-stage";
 import { Introduction } from "@/components/home/introduction";
-import "@/components/home/home.css";
 
 export default function Home() {
   return (

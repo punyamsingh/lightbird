@@ -60,7 +60,10 @@ function UrlField({ label, placeholder, hint, value, onChange }: UrlFieldProps) 
       <label htmlFor={id} className="text-[0.8125rem] text-subtle">
         {label}
       </label>
-      {/* 16px on a phone, where a smaller field makes Safari zoom the page on focus. */}
+      {/*
+        16px on a phone, where a smaller field makes Safari zoom the page on focus. Focus is
+        shown by the site's own ring, as on every other control.
+      */}
       <input
         id={id}
         type="url"
@@ -70,7 +73,7 @@ function UrlField({ label, placeholder, hint, value, onChange }: UrlFieldProps) 
         autoComplete="off"
         spellCheck={false}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="h-11 min-w-0 rounded-[0.625rem] border border-hairline-strong bg-black px-3 text-base text-foreground transition-[border-color,box-shadow] duration-200 placeholder:text-[#6F7B88] focus:border-link focus:outline-none focus:ring-[3px] focus:ring-brand/25 md:text-sm"
+        className="h-11 min-w-0 rounded-[0.625rem] border border-hairline-strong bg-black px-3 text-base text-foreground placeholder:text-[#6F7B88] md:text-sm"
       />
       {hint && (
         <p id={`${id}-hint`} className="mt-1.5 text-xs/normal text-dim">
@@ -199,7 +202,8 @@ export function OptionsPanel({ options, onChange, className }: OptionsPanelProps
                   type="button"
                   aria-pressed={options.features.includes(feature)}
                   onClick={() => onChange({ features: toggleFeature(options.features, feature) })}
-                  className="min-h-11 rounded-full border border-hairline-strong px-3.5 font-mono text-xs text-subtle transition-[background-color,border-color,color,transform] duration-300 ease-brand hover:text-white active:scale-[0.94] aria-pressed:border-link/80 aria-pressed:bg-brand/[0.12] aria-pressed:text-white"
+                  // Forced colours drop the tint of a pressed chip, so there it is underlined.
+                  className="min-h-11 rounded-full border border-hairline-strong px-3.5 font-mono text-xs text-subtle transition-[background-color,border-color,color,transform] duration-300 ease-brand hover:text-white active:scale-[0.94] aria-pressed:border-link/80 aria-pressed:bg-brand/[0.12] aria-pressed:text-white forced-colors:aria-pressed:underline forced-colors:aria-pressed:decoration-2 forced-colors:aria-pressed:underline-offset-4"
                 >
                   {feature}
                 </button>

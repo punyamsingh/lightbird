@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useOnScreen } from "@/lib/use-on-screen";
 import { cn } from "@/lib/utils";
 import { artSurface } from "./art-surface";
-import { useOnScreen } from "./use-on-screen";
 
 const renditions = ["1080p", "720p", "480p"];
 /** What Auto settles on, in turn: it steps down when the connection dips, and recovers. */

@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
+import { ShellCommand } from "@/components/shell-command";
 import { cn } from "@/lib/utils";
 
 type InstallCommandProps = {
@@ -20,12 +21,9 @@ export function InstallCommand({ command, className }: InstallCommandProps) {
         className,
       )}
     >
-      <code className="min-w-0 py-1 [overflow-wrap:anywhere]">
-        <span aria-hidden="true" className="select-none text-link">
-          ${" "}
-        </span>
-        {command}
-      </code>
+      <span className="min-w-0 py-1 [overflow-wrap:anywhere]">
+        <ShellCommand>{command}</ShellCommand>
+      </span>
       <CopyButton text={command} label="Copy install command" className="shrink-0" />
     </div>
   );

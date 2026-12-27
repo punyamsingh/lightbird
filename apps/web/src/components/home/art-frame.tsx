@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
+import { useOnScreen } from "@/lib/use-on-screen";
 import { cn } from "@/lib/utils";
 import { artSurface } from "./art-surface";
-import { useOnScreen } from "./use-on-screen";
 
 /**
  * The panel of a decorative, animated illustration. Screen readers skip it, and once it has

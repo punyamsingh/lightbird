@@ -289,9 +289,16 @@ async function main() {
     const playground = await page.goto(new URL('/playground', baseURL).href);
     assert.equal(playground.status(), 200, '/playground response');
     await page.addScriptTag({ content: source });
+    // The page opens on the Web Component. Once its player is up the page answers clicks,
+    // and the React player is asked for before its scan.
+    const integration = page.getByRole('group', { name: 'Integration target' });
+    await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
+    await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await integration.getByRole('button', { name: 'React', exact: true }).click();
+    await integration.getByRole('button', { name: 'React', exact: true, pressed: true }).waitFor();
+    await page.locator('main .lb-player').waitFor();
     failures.push(...await scan(page, '/playground (React)'));
 
-    const integration = page.getByRole('group', { name: 'Integration target' });
     await integration.getByRole('button', { name: 'Web Component' }).click();
     await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
     await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();

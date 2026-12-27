@@ -1,14 +1,11 @@
 import { guides } from "@/content/guides";
-import { pages, type SearchPage } from "@/lib/site";
+import { packageNames, packageUrl, pages, type SearchPage } from "@/lib/site";
 
 export type ExploreLink = { label: string; href: string; external?: true };
 export type ExploreGroup = { title: string; links: readonly ExploreLink[] };
 
 const guidePages = (section: SearchPage["section"]) =>
   guides.map(({ page }) => page).filter((page) => page.section === section);
-
-/** The published packages, the engine first: the other two are built on it. */
-const packageNames = ["@lightbird/core", "@lightbird/player-react", "@lightbird/player"];
 
 /** The link columns of the About section. A new guide joins Watch or Build on its own. */
 export const exploreGroups: readonly ExploreGroup[] = [
@@ -31,7 +28,7 @@ export const exploreGroups: readonly ExploreGroup[] = [
     title: "Packages",
     links: packageNames.map((name) => ({
       label: name,
-      href: `https://www.npmjs.com/package/${name}`,
+      href: packageUrl(name),
       external: true,
     })),
   },

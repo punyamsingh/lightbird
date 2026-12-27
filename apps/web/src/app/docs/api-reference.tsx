@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
+import { codeSampleClasses } from "@/components/code-block";
 import { exportKind } from "@/components/docs/export-kind";
 import { SubHeading } from "@/components/docs/section";
+import { inlineLinkClasses } from "@/components/inline-link";
 import { Reveal } from "@/components/reveal";
+import { cn } from "@/lib/utils";
 import content from "./api-content.json";
 import signatures from "./api-signatures.json";
 
@@ -15,6 +18,9 @@ const sectionIds: Record<EntryPoint, string> = {
   "@lightbird/player-react": "api-ui",
   "@lightbird/player": "web-component",
 };
+
+/** How many hooks `@lightbird/core/react` exports: the entries of its reference that are named like one. */
+export const hookCount = Object.keys(content["@lightbird/core/react"]).filter((name) => /^use[A-Z]/.test(name)).length;
 
 const related: Record<string, ReadonlyArray<readonly [string, string]>> = {
   "api-core-HLSPlayer": [["api-hooks-useHlsQuality", "useHlsQuality"]],
@@ -42,7 +48,7 @@ export function ReferenceCode({ label, children }: ReferenceCodeProps) {
       role="group"
       aria-label={label}
       tabIndex={0}
-      className="max-w-full overflow-x-auto rounded-[0.625rem] border border-hairline bg-black px-4 py-[1.125rem] font-mono text-[0.8125rem] leading-[1.7] text-[#D6DEE6] [tab-size:2] focus-visible:-outline-offset-2"
+      className={cn("max-w-full rounded-[0.625rem] border border-hairline bg-black", codeSampleClasses)}
     >
       <code>{children}</code>
     </pre>
@@ -52,7 +58,7 @@ export function ReferenceCode({ label, children }: ReferenceCodeProps) {
 /** A link to another entry or part of the documentation. */
 export function ReferenceLink({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <a href={`#${id}`} className="text-link underline underline-offset-4 transition-colors hover:text-link-hover">
+    <a href={`#${id}`} className={inlineLinkClasses}>
       {children}
     </a>
   );
@@ -74,7 +80,11 @@ export function ApiHeading({ id, title, entryPoint, showPackage = true }: ApiHea
       <SubHeading id={id} className="flex flex-wrap items-baseline gap-x-3">
         {title}
         {showPackage && (
-          <code className="text-[0.8125rem] font-normal text-foreground [overflow-wrap:anywhere]">{entryPoint}</code>
+          <>
+            {/* The gap sets the two apart on screen; the space keeps them two words where only the text is read. */}
+            {" "}
+            <code className="text-[0.8125rem] font-normal text-foreground [overflow-wrap:anywhere]">{entryPoint}</code>
+          </>
         )}
       </SubHeading>
       <p className="font-mono text-[0.8125rem] text-dim">{Object.keys(content[entryPoint]).length} exports</p>
@@ -95,16 +105,21 @@ export function ApiEntries({ entryPoint }: { entryPoint: EntryPoint }) {
         const kind = exportKind(signature);
         return (
           <details key={name} id={id}>
-            {/* The ring is drawn inside the row: the card clips whatever spills over its edge. */}
-            <summary className="flex min-h-[3.25rem] cursor-pointer list-none items-center justify-between gap-4 px-3.5 py-2 text-sm text-link transition-colors hover:bg-white/[0.03] focus-visible:-outline-offset-2 sm:px-[1.125rem] [&::-webkit-details-marker]:hidden">
-              <code className="min-w-0 [overflow-wrap:anywhere]">{name}</code>
+            {/*
+              The ring is drawn inside the row: the card clips whatever spills over its edge.
+              The name keeps room for twelve characters: where the kind does not fit beside
+              that, as with enlarged text on a phone, the kind moves to a line of its own.
+            */}
+            <summary className="flex min-h-[3.25rem] cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-2 text-sm text-link transition-colors hover:bg-white/[0.03] focus-visible:-outline-offset-2 sm:px-[1.125rem] [&::-webkit-details-marker]:hidden">
+              <code className="min-w-0 flex-[1_1_12ch] [overflow-wrap:anywhere]">{name}</code>
               {kind && (
                 <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-hairline-strong px-2.5 font-mono text-[0.6875rem] text-subtle">
                   {kind}
                 </span>
               )}
             </summary>
-            <div className="space-y-3.5 border-t border-hairline p-3.5 text-[0.9375rem] text-subtle sm:p-[1.125rem]">
+            {/* An identifier wider than the card breaks rather than run under the card's clipped edge. */}
+            <div className="space-y-3.5 border-t border-hairline p-3.5 text-[0.9375rem] text-subtle [overflow-wrap:anywhere] sm:p-[1.125rem]">
               <p>{description}</p>
               <ReferenceCode label="Declaration">{signature}</ReferenceCode>
               <ReferenceCode label="Example">{example ? `${usage}\n\n${example}` : usage}</ReferenceCode>

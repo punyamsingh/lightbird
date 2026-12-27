@@ -2,12 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Registered as a length, so that script can ask what the height of the island resolves to in
+ * pixels (site-nav.tsx). The initial value is one row at the usual text size; the root sets
+ * the real one below.
+ */
+@property --island-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 54px;
+}
+
 @layer base {
   /* LightBird is dark only: <html> always carries the "dark" class, so there is a single palette. */
   :root {
     color-scheme: dark;
 
-    /* Site palette. HSL channels, so Tailwind opacity modifiers such as bg-ground/80 work. */
+    /* Site palette. HSL channels, so Tailwind opacity modifiers such as border-link/60 work. */
     --ground: 216 26.3% 3.7%; /* #07090C */
     --surface-1: 214 23% 6%; /* #0C0F13 */
     --surface-2: 214.3 25.9% 5.3%; /* #0A0D11 */
@@ -46,8 +57,7 @@
     --radius: 0.5rem;
 
     /*
-     * The floating navigation. Pages clear it with the "island-band", "island" and "page-top"
-     * spacing keys.
+     * The floating navigation. Pages clear it with the "island" and "page-top" spacing keys.
      * The height is one row of 44px links; the navigation replaces it with its measured
      * height, which only differs once enlarged text wraps the links or outgrows that row.
      */
@@ -206,9 +216,14 @@
     white-space: nowrap;
     transition: color 0.3s;
   }
-  .island-link:hover,
   .island-link[aria-current] {
     color: #fff;
+  }
+  /* Hover styles are for a pointer that hovers: after a tap they would stay until the next tap. */
+  @media (hover: hover) {
+    .island-link:hover {
+      color: #fff;
+    }
   }
   /* Inside the pill, so the ring never spills over the edge of the island. */
   .island-link:focus-visible {
@@ -249,8 +264,14 @@
     }
   }
 
-  /* ── Buttons: add to an <a> or a <button> through buttonClasses() ─────── */
-  .btn {
+  /*
+   * ── Buttons: add to an <a> or a <button> through buttonClasses() ───────
+   * The player on the home page renders the two buttons of its empty state itself, so they
+   * cannot carry a class: the selector lists give them the same recipe, the first one as the
+   * primary button and the second one as the ghost button. home.css holds what differs.
+   */
+  .btn,
+  .home-page .lb-empty-state-actions > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -265,37 +286,48 @@
     text-align: center;
     transition: transform 0.3s var(--ease), box-shadow 0.3s, background-color 0.3s, border-color 0.3s;
   }
-  .btn-primary {
+  .btn-primary,
+  .home-page .lb-empty-state-actions > button:first-child {
     border-color: rgb(255 255 255 / 0.18);
     background: hsl(var(--primary));
     color: #fff;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 10px 36px hsl(var(--primary) / 0.5);
   }
-  .btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 48px hsl(var(--accent) / 0.6);
-  }
-  .btn-ghost {
+  .btn-ghost,
+  .home-page .lb-empty-state-actions > button:last-child {
     border-color: rgb(255 255 255 / 0.16);
     background: rgb(255 255 255 / 0.05);
     color: hsl(var(--foreground));
-  }
-  .btn-ghost:hover {
-    transform: translateY(-2px);
-    border-color: rgb(255 255 255 / 0.28);
-    background: rgb(255 255 255 / 0.09);
-    color: #fff;
   }
   .btn-quiet {
     border-color: var(--hairline-strong);
     background: rgb(255 255 255 / 0.04);
     color: hsl(var(--foreground));
   }
-  .btn-quiet:hover,
   .btn-quiet[aria-pressed="true"] {
     border-color: hsl(var(--link) / 0.55);
     background: hsl(var(--brand) / 0.1);
     color: #fff;
+  }
+  /* Hover styles are for a pointer that hovers: after a tap they would stay until the next tap. */
+  @media (hover: hover) {
+    .btn-primary:hover,
+    .home-page .lb-empty-state-actions > button:first-child:hover {
+      transform: translateY(-2px);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 48px hsl(var(--accent) / 0.6);
+    }
+    .btn-ghost:hover,
+    .home-page .lb-empty-state-actions > button:last-child:hover {
+      transform: translateY(-2px);
+      border-color: rgb(255 255 255 / 0.28);
+      background: rgb(255 255 255 / 0.09);
+      color: #fff;
+    }
+    .btn-quiet:hover {
+      border-color: hsl(var(--link) / 0.55);
+      background: hsl(var(--brand) / 0.1);
+      color: #fff;
+    }
   }
   .btn-sm {
     min-height: 2.75rem;
@@ -303,9 +335,38 @@
     border-radius: 0.625rem;
     font-size: 0.875rem;
   }
-  /* After the hover rules, so a press still reads while the pointer is over the button. */
-  .btn:active {
+  /*
+   * After the hover rules, so a press still reads while the pointer is over the button. The
+   * player's buttons are named as their hover rules name them, as the first and the last one:
+   * a selector that weighs less than the hover rule's would lose to it wherever it stands.
+   */
+  .btn:active,
+  .home-page .lb-empty-state-actions > button:is(:first-child, :last-child):active {
     transform: scale(0.98);
+  }
+
+  /*
+   * ── Titles ──────────────────────────────────────────────────────────────
+   * The title of a page, which is its h1, and the title of a section of a page. A utility
+   * beside the class changes one property of the recipe, as PageIntro does for a larger title.
+   */
+  .page-title {
+    color: #fff;
+    font-size: clamp(2.125rem, 4.4vw, 3.5rem);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    /* A word wider than a phone, as with much enlarged text, breaks rather than widen the page. */
+    overflow-wrap: break-word;
+  }
+  .section-title {
+    color: #fff;
+    font-size: clamp(1.75rem, 3vw, 2.375rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
   }
 
   /* ── Card surface with a highlight that follows the pointer ──────────── */
@@ -340,9 +401,11 @@
     inset: 0;
     background: radial-gradient(30rem circle at var(--spot-x, 50%) var(--spot-y, 0%), hsl(var(--brand) / 0.09), transparent 60%);
   }
-  .surface-card:hover::before,
-  .surface-card:hover::after {
-    opacity: 1;
+  @media (hover: hover) {
+    .surface-card:hover::before,
+    .surface-card:hover::after {
+      opacity: 1;
+    }
   }
 
   /* ── Scroll reveal: only ever applied by script, so the page reads without it ── */
@@ -365,6 +428,92 @@
   from {
     transform: translateY(-5.625rem);
     opacity: 0;
+  }
+}
+
+/* The LightBird mark drifts up and down: the logo of the home page's hero (home.css) and the mark of a guide. */
+@keyframes mark-float {
+  from {
+    transform: translateY(-5px);
+  }
+  to {
+    transform: translateY(5px);
+  }
+}
+
+/* The mark beside a guide's title drifts, unless the visitor asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .guide-page .guide-mark {
+    animation: mark-float 3.5s ease-in-out infinite alternate;
+  }
+
+  /* The mark's column is marked by its component once it has scrolled off screen: the drift holds still. */
+  .guide-page [data-offscreen] .guide-mark {
+    animation-play-state: paused;
+  }
+}
+
+@layer utilities {
+  /* Safari only knows the prefixed property, and nothing in the build adds prefixes. */
+  .select-none {
+    -webkit-user-select: none;
+  }
+}
+
+/*
+ * Without script the player cannot load anything, and its empty video element would paint a
+ * black box over the stage in a browser that shows one for a video with no source.
+ */
+@media (scripting: none) {
+  .lb-player video {
+    visibility: hidden;
+  }
+}
+
+/*
+ * Paper: content that waits for script to reveal it prints as it reads on screen, and the
+ * floating navigation and the skip link, which are for moving about the page, stay off it.
+ */
+@media print {
+  .reveal-waiting {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .island,
+  .skip-link {
+    display: none !important;
+  }
+}
+
+/*
+ * Forced colours replace every background, so a state shown by a background alone is lost.
+ * A switch draws its track and thumb in system colours, the current page in the island and
+ * the selected tab of the home page are filled with the system highlight, and a pressed quiet
+ * button is underlined.
+ */
+@media (forced-colors: active) {
+  [role="switch"] > [aria-hidden] {
+    outline: 1px solid ButtonText;
+  }
+  [role="switch"] > [aria-hidden] > span {
+    background: ButtonText;
+  }
+  [role="switch"][aria-checked="true"] > [aria-hidden] {
+    background: Highlight;
+  }
+  [role="switch"][aria-checked="true"] > [aria-hidden] > span {
+    background: HighlightText;
+  }
+  .island-link[aria-current],
+  .home-page [role="tab"][aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .btn-quiet[aria-pressed="true"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
   }
 }
 

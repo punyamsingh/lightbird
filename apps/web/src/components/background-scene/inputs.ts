@@ -2,6 +2,8 @@
 const FOCUS_ATTRIBUTE = "data-focus-mode";
 /** Marks the one element on a page, its main logo, that the icons keep clear of. */
 const KEEPER_ATTRIBUTE = "data-scene-keeper";
+/** Marks small text that an icon can drift behind. An icon over it does not light up. */
+const QUIET_ATTRIBUTE = "data-scene-quiet";
 
 export interface Inputs {
   /** Where the pointer is, in client pixels. Only meaningful while `pointerInside`. */
@@ -10,12 +12,19 @@ export interface Inputs {
   readonly pointerInside: boolean;
   /** How far the page is scrolled, as of the last scroll event. */
   readonly scrollY: number;
+  /**
+   * Counts what may have moved the page under the scene: a scroll, or a change to the
+   * document. A measurement of the page holds for as long as this stands still.
+   */
+  readonly pageMoves: number;
   /** Files are being dragged over the window. */
   readonly dragging: boolean;
   readonly focusMode: boolean;
   readonly reducedMotion: boolean;
   /** The element the icons keep clear of, if the page has one. */
   keeper(): Element | null;
+  /** The elements whose text no icon lights up over. */
+  quiet(): readonly Element[];
   dispose(): void;
 }
 
@@ -37,6 +46,8 @@ export function watchInputs(onChange: () => void): Inputs {
 
   let keeper: Element | null = null;
   let keeperStale = true;
+  let quiet: readonly Element[] = [];
+  let quietStale = true;
   // Entering a child fires before leaving its parent, so count how deep the drag is.
   let dragDepth = 0;
 
@@ -45,6 +56,7 @@ export function watchInputs(onChange: () => void): Inputs {
     pointerY: 0,
     pointerInside: false,
     scrollY: window.scrollY,
+    pageMoves: 0,
     dragging: false,
     focusMode: root.getAttribute(FOCUS_ATTRIBUTE) === "true",
     reducedMotion: motion.matches,
@@ -55,6 +67,14 @@ export function watchInputs(onChange: () => void): Inputs {
         keeperStale = false;
       }
       return keeper;
+    },
+
+    quiet() {
+      if (quietStale) {
+        quiet = [...document.querySelectorAll(`[${QUIET_ATTRIBUTE}]`)];
+        quietStale = false;
+      }
+      return quiet;
     },
 
     dispose() {
@@ -93,6 +113,7 @@ export function watchInputs(onChange: () => void): Inputs {
     "scroll",
     () => {
       inputs.scrollY = window.scrollY;
+      inputs.pageMoves++;
       onChange();
     },
     passive,
@@ -125,16 +146,18 @@ export function watchInputs(onChange: () => void): Inputs {
     passive,
   );
 
-  // The focus flag lives on the root, and the keeper comes and goes as pages change under the
-  // layout, so one observer on the root covers both.
+  // The focus flag lives on the root, and the keeper and the quiet text come and go as pages
+  // change under the layout, so one observer on the root covers all three.
   const pageChanges = new MutationObserver(() => {
     inputs.focusMode = root.getAttribute(FOCUS_ATTRIBUTE) === "true";
     keeperStale = true;
+    quietStale = true;
+    inputs.pageMoves++;
     onChange();
   });
   pageChanges.observe(root, {
     attributes: true,
-    attributeFilter: [FOCUS_ATTRIBUTE, KEEPER_ATTRIBUTE],
+    attributeFilter: [FOCUS_ATTRIBUTE, KEEPER_ATTRIBUTE, QUIET_ATTRIBUTE],
     childList: true,
     subtree: true,
   });

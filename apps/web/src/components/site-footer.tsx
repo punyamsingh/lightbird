@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BrandLockup } from "@/components/brand-lockup";
 import { footerLinks } from "@/lib/footer-links";
-import { pages } from "@/lib/site";
+import { LICENCE_LINE, pages } from "@/lib/site";
 
 /**
  * The quiet footer under every page. Its links are part of the server response, so every
@@ -27,7 +27,7 @@ export function SiteFooter() {
             ))}
           </ul>
         </nav>
-        <p className="basis-full">Free and open source · MIT licensed</p>
+        <p className="basis-full">{LICENCE_LINE}</p>
       </div>
     </footer>
   );

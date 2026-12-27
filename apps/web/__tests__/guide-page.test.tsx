@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import GuidePage, { generateMetadata, generateStaticParams } from "../src/app/[guide]/page";
 import { guides } from "../src/content/guides";
 import { pages, SITE_URL } from "../src/lib/site";
+import { all, decode } from "../test-utils/markup";
 
-// The stylesheet only holds an animation; there is nothing in it for a markup test to load.
-jest.mock("../src/app/[guide]/guide.css", () => ({}));
 jest.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -13,23 +14,6 @@ jest.mock("next/navigation", () => ({
 
 // These tests read the markup the server sends for a guide: what a crawler, or a browser that
 // has not run any script yet, receives.
-
-type Found = { attributes: Record<string, string>; text: string; inner: string };
-
-const decode = (text: string) =>
-  text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
-
-/** Every `tag` element in the markup, with its attributes, its markup and its text. */
-function all(markup: string, tag: string): Found[] {
-  const pattern = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, "g");
-  return [...markup.matchAll(pattern)].map(([, attributes, inner]) => ({
-    attributes: Object.fromEntries(
-      [...attributes.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map(([, name, value = ""]) => [name, decode(value)]),
-    ),
-    inner,
-    text: decode(inner.replace(/<[^>]+>/g, "")),
-  }));
-}
 
 const slugOf = (path: string) => path.slice(1);
 const render = async (slug: string) => renderToStaticMarkup(await GuidePage({ params: Promise.resolve({ guide: slug }) }));
@@ -53,6 +37,12 @@ describe("guide routes", () => {
         alternates: { canonical: `${SITE_URL}${page.path}` },
       });
     }
+  });
+
+  it("brings no stylesheet of its own, which would be one more request before a guide can be drawn", () => {
+    const route = join(__dirname, "../src/app/[guide]");
+    expect(readFileSync(join(route, "page.tsx"), "utf8")).not.toMatch(/\.css["']/);
+    expect(existsSync(join(route, "guide.css"))).toBe(false);
   });
 
   it("answers an unknown address with the not-found page", async () => {
@@ -81,13 +71,30 @@ describe.each(guides.map((guide) => [guide.page.path, guide] as const))("the gui
     expect(decode(markup)).toContain(guide.intro);
   });
 
+  it("sets its title and introduction as display type, by asking the introduction for that size", () => {
+    const [title] = all(markup, "h1");
+    expect(title.attributes.class.split(" ")).toEqual(
+      expect.arrayContaining(["page-title", "max-w-[38.75rem]", "text-[length:clamp(2.375rem,5vw,3.875rem)]"]),
+    );
+    const [introduction] = all(markup, "p").filter(({ text }) => text === guide.intro);
+    expect(introduction.attributes.class.split(" ")).toContain("text-[1.125rem]");
+    // Nothing styles the heading from the element around it.
+    const [, header = ""] = markup.match(/<header class="([^"]*)"/) ?? [];
+    expect(header).not.toBe("");
+    expect(decode(header)).not.toContain("[&");
+  });
+
   it("offers the guide's call to action as the primary button", () => {
     const buttons = all(markup, "a").filter(({ attributes }) => attributes.class?.includes("btn-primary"));
     expect(buttons).toHaveLength(1);
     expect(buttons[0].attributes.href).toBe(guide.action.href);
-    expect(buttons[0].text).toContain(guide.action.label);
-    // The arrow is decoration: a screen reader hears the label alone.
-    expect(buttons[0].inner).toContain('<span aria-hidden="true">→</span>');
+    // The arrow is decoration, and drawn: the label is all the text there is.
+    expect(buttons[0].text).toBe(guide.action.label);
+    expect(buttons[0].inner).toMatch(/<svg [^>]*aria-hidden="true"/);
+  });
+
+  it("types no arrow, which the site's typeface would leave to a fallback font", () => {
+    expect(markup.replace(/<pre\b[\s\S]*?<\/pre>/g, "")).not.toMatch(/[←↑→↓↖↗↘↙]/);
   });
 
   it("marks one square beside the title for the background scene, hidden from assistive technology", () => {
@@ -109,6 +116,16 @@ describe.each(guides.map((guide) => [guide.page.path, guide] as const))("the gui
       "Common questions",
       "More guides",
     ]);
+  });
+
+  it("keeps the #questions anchor on the questions' heading, which names their section", () => {
+    expect(all(markup, "h2").find(({ text }) => text === "Common questions")?.attributes.id).toBe("questions");
+    expect(markup.match(/\sid="questions"/g)).toHaveLength(1);
+
+    const named = all(markup, "section").filter(({ attributes }) => "aria-labelledby" in attributes);
+    expect(named.map(({ attributes }) => attributes["aria-labelledby"])).toEqual(["questions", "more-guides"]);
+    expect(all(named[0].inner, "h2").map(({ text }) => text)).toEqual(["Common questions"]);
+    expect(named[0].inner).toContain("<details");
   });
 
   it("renders every paragraph, numbered step and code sample on the server", () => {

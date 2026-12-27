@@ -1,5 +1,5 @@
 import { Reveal } from "@/components/reveal";
-import { pages } from "@/lib/site";
+import { LICENCE_LINE, pages } from "@/lib/site";
 import { ArrowLink } from "./arrow-link";
 import { INTRODUCTION_ID } from "./stage-hero";
 
@@ -13,13 +13,10 @@ export function Introduction() {
         className="inline-flex min-h-8 items-center gap-2.5 rounded-full border border-hairline-strong bg-white/[0.04] px-3.5 py-1 text-[0.8125rem] text-subtle"
       >
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_10px_hsl(var(--brand))]" />
-        Free and open source · MIT licensed
+        {LICENCE_LINE}
       </Reveal>
       <Reveal delay={80}>
-        <h1
-          id="home-title"
-          className="mt-6 max-w-[56.25rem] text-balance break-words text-[length:clamp(2.125rem,4.4vw,3.5rem)] font-semibold leading-[1.05] tracking-[-0.035em] text-white"
-        >
+        <h1 id="home-title" className="page-title mt-6 max-w-[56.25rem]">
           An online video player for your browser. <span className="text-[#8FA3B5]">A video toolkit for your app.</span>
         </h1>
       </Reveal>

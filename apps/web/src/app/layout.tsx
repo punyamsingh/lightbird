@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Orbitron } from "next/font/google";
 import "./globals.css";
 import "../../../../packages/ui/src/styles/responsive.css";
+// The pages' own stylesheets load here too. Each scopes its rules to its page, and a stylesheet
+// that belongs to a route is preloaded with every prefetch of that route and then goes unused.
+import "@/components/home/home.css";
+import "./docs/docs.css";
 import { BackgroundScene } from "@/components/background-scene";
 import { CardSpotlight } from "@/components/card-spotlight";
 import { SiteFooter } from "@/components/site-footer";

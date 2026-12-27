@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PlaygroundConfig } from "@/lib/playground-snippet";
+import { cn } from "@/lib/utils";
 import { applyPlayerAttributes } from "./player-attributes";
 import { PreviewFrame, PreviewTag } from "./preview-frame";
 
@@ -15,8 +16,8 @@ type WebComponentPreviewProps = {
 
 /**
  * A live `<lightbird-player>`. Importing the package registers the element, which happens
- * once the Web Component is first asked for; from then on the element is driven through
- * its attributes, exactly as the snippet drives it.
+ * when the preview is first shown; from then on the element is driven through its
+ * attributes, exactly as the snippet drives it.
  */
 export function WebComponentPreview({ config, dragging }: WebComponentPreviewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -57,10 +58,17 @@ export function WebComponentPreview({ config, dragging }: WebComponentPreviewPro
     >
       <div ref={hostRef} className="absolute inset-0" />
       {state !== "ready" ? (
-        <p role="status" className={`absolute inset-0 grid ${message}`}>
-          {state === "loading"
-            ? "Loading the preview…"
-            : "Couldn't load the preview. Check your connection and refresh."}
+        <p role="status" className={cn("absolute inset-0 grid", message)}>
+          {state === "loading" ? (
+            // Script creates the player. Where a browser runs none, the line that says so
+            // takes the place of a loading line that would never end.
+            <>
+              <span className="[@media(scripting:none)]:hidden">Loading the preview…</span>
+              <span className="hidden [@media(scripting:none)]:block">The preview needs JavaScript.</span>
+            </>
+          ) : (
+            "Couldn't load the preview. Check your connection and refresh."
+          )}
         </p>
       ) : (
         !hasVideo && (
@@ -68,7 +76,7 @@ export function WebComponentPreview({ config, dragging }: WebComponentPreviewPro
           // where the frame is wide enough, at the reader's text size, for it to stand on one
           // line clear of the tag above it and the control bar below.
           <div className="pointer-events-none absolute inset-0 [container-type:inline-size]">
-            <p className={`hidden h-full ${message} [@container_(min-width:16.75rem)]:grid`}>
+            <p className={cn("hidden h-full", message, "[@container_(min-width:16.75rem)]:grid")}>
               Drop a video here, or try a stream.
             </p>
           </div>

@@ -34,7 +34,8 @@ describe("stageHasFocus", () => {
 describe("TOUCH_ONLY", () => {
   // Where the navigation comes back over a paused video, the stylesheet has to make room for it.
   it("is the condition on which the stylesheet moves the video's top bar under the navigation", () => {
-    const styles = readFileSync(join(__dirname, "../src/components/home/home.css"), "utf8");
+    // A checkout may give the stylesheet Windows line endings; the rule below is written with "\n".
+    const styles = readFileSync(join(__dirname, "../src/components/home/home.css"), "utf8").replace(/\r\n/g, "\n");
     expect(styles).toContain(
       `@media ${TOUCH_ONLY} {\n  :root:not([data-focus-mode="true"]) .home-page .lb-topbar {\n    padding-top: calc(var(--island-bottom) + 0.5rem);`,
     );

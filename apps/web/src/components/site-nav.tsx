@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { pages } from "@/lib/site";
 import { ABOUT_SECTION_ID, activeNavItem, navItems } from "@/lib/site-nav";
+import { useSlidingHighlight } from "@/lib/use-sliding-highlight";
 
 /**
  * Whether the About section has reached the middle of the screen and not yet left the top.
@@ -39,19 +40,24 @@ function useScrolled(): boolean {
   return scrolled;
 }
 
-/** Lay the highlight over the current link, or hide it when no link is current. */
-function moveHighlight(nav: HTMLElement, pill: HTMLElement, slide: boolean) {
-  const current = nav.querySelector<HTMLElement>("[aria-current]");
-  if (!current) {
-    delete pill.dataset.placed;
-    return;
-  }
-  // A highlight that is just appearing has nowhere to slide from.
-  pill.style.transitionDuration = slide && "placed" in pill.dataset ? "" : "0s";
-  pill.style.width = `${current.offsetWidth}px`;
-  pill.style.height = `${current.offsetHeight}px`;
-  pill.style.transform = `translate(${current.offsetLeft}px, ${current.offsetTop}px)`;
-  pill.dataset.placed = "";
+const ISLAND_HEIGHT = "--island-height";
+
+/**
+ * Tell the pages how tall the island is, where that is not what the stylesheet already says.
+ * A custom property written on the root element restyles the whole page, and the height of
+ * one row of links is in the stylesheet, so most visits write nothing.
+ */
+function reportHeight(nav: HTMLElement) {
+  const root = document.documentElement;
+  const height = nav.getBoundingClientRect().height;
+  const measured = `${height}px`;
+  if (root.style.getPropertyValue(ISLAND_HEIGHT) === measured) return;
+  root.style.removeProperty(ISLAND_HEIGHT);
+  // The property is registered as a length (globals.css), so this is the stylesheet's value in
+  // pixels. A browser without registered properties gives back the expression, and is told.
+  const resting = parseFloat(getComputedStyle(root).getPropertyValue(ISLAND_HEIGHT));
+  if (Math.abs(resting - height) < 0.5) return;
+  root.style.setProperty(ISLAND_HEIGHT, measured);
 }
 
 /**
@@ -59,8 +65,12 @@ function moveHighlight(nav: HTMLElement, pill: HTMLElement, slide: boolean) {
  * once measured, a pill takes over and slides between links. While a video has the stage
  * (`data-focus-mode="true"` on the root element) the island steps aside, and comes back
  * for as long as it holds keyboard focus.
+ *
+ * The island is on screen on every page, so its links do not fetch their pages for being in
+ * view: a page is fetched when the visitor reaches for its link, with the pointer or the keyboard.
  */
 export function SiteNav() {
+  const router = useRouter();
   const pathname = usePathname();
   const aboutInView = useAboutInView(pathname === pages.home.path);
   const active = activeNavItem(pathname, aboutInView);
@@ -68,28 +78,15 @@ export function SiteNav() {
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    if (navRef.current && pillRef.current) moveHighlight(navRef.current, pillRef.current, true);
-  }, [active]);
-
-  // The links change size when the web font arrives or the text is resized, and wrap when
-  // it is very large: follow without sliding, and tell the pages how tall the island is.
-  useEffect(() => {
-    const nav = navRef.current;
-    const pill = pillRef.current;
-    if (!nav || !pill) return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => {
-      moveHighlight(nav, pill, false);
-      root.style.setProperty("--island-height", `${nav.getBoundingClientRect().height}px`);
-    });
-    observer.observe(nav);
-    for (const link of nav.querySelectorAll("a")) observer.observe(link);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--island-height");
-    };
-  }, []);
+  // The highlight lies on the current link and is hidden on a page that has none. Whenever the
+  // links change size, as when enlarged text wraps them, the pages hear how tall the island is.
+  useSlidingHighlight(navRef, pillRef, { items: "a", current: "[aria-current]", selection: active, onResize: reportHeight });
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty(ISLAND_HEIGHT);
+    },
+    [],
+  );
 
   return (
     <nav ref={navRef} aria-label="Main navigation" className="island" data-scrolled={scrolled ? "" : undefined}>
@@ -102,6 +99,9 @@ export function SiteNav() {
               // About is a place on the home page rather than a page of its own.
               aria-current={active === id ? (id === "about" ? "location" : "page") : undefined}
               className="island-link"
+              prefetch={false}
+              onPointerEnter={() => router.prefetch(href)}
+              onFocus={() => router.prefetch(href)}
             >
               {label}
             </Link>

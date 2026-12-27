@@ -7,8 +7,11 @@ type IconProps = {
   className?: string;
 };
 
-/** A decorative line icon on a 24 unit grid, drawn in the current text colour. */
-function Icon({ size = 18, className, children }: IconProps & { children: ReactNode }) {
+/**
+ * A decorative line icon on a 24 unit grid, drawn in the current text colour. The icons below
+ * are built on it; a page draws a symbol of its own by passing the paths as children.
+ */
+export function Icon({ size = 18, className, children }: IconProps & { children: ReactNode }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -79,6 +82,24 @@ export function ArrowDownIcon(props: IconProps) {
     <Icon {...props}>
       <path d="M12 5v14" />
       <path d="m6 13 6 6 6-6" />
+    </Icon>
+  );
+}
+
+/** Marks a link that leaves the site. */
+export function ArrowUpRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 17 17 7" />
+      <path d="M9 7h8v8" />
+    </Icon>
+  );
+}
+
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6 15 6-6 6 6" />
     </Icon>
   );
 }

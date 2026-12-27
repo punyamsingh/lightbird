@@ -67,6 +67,13 @@ describe("integrations", () => {
     expect(read("web-component/src/index.ts")).toContain("lightbird-player");
   });
 
+  it("says beside the Web Component's import what resolves a package name in a page", () => {
+    const { code } = byId("web-component");
+    const [, note] = code.match(/<script type="module">\n\s*\/\/ ([^\n]+)\n\s*import '@lightbird\/player';/) ?? [];
+    expect(note).toMatch(/\bbundler\b/);
+    expect(note).toMatch(/\bimport map\b/);
+  });
+
   it("calls the engine the way it is exported", () => {
     const { code } = byId("core");
     expect(code).toContain("import { createVideoPlayer } from '@lightbird/core';");

@@ -1,13 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import PlaygroundPage, { metadata } from "../src/app/playground/page";
 import { pages, SITE_URL } from "../src/lib/site";
+import { all, opening, textOf } from "../test-utils/markup";
 
 // These tests read the markup the server sends for the playground: what a crawler, or a
 // browser that has not run any script yet, receives. What the page does once its scripts are
 // running is covered in playground-components.test.tsx.
 
 // The React player is stood in for: it is the player's own business what it renders. The
-// Web Component's package is only imported in the browser, when that target is chosen.
+// Web Component's package is only imported in the browser, once the preview is on the page.
 jest.mock(
   "@lightbird/player-react",
   () => {
@@ -20,26 +21,9 @@ jest.mock(
   { virtual: true },
 );
 
-type Found = { attributes: Record<string, string>; text: string };
-
-const decode = (text: string) =>
-  text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
-
-const attributesOf = (source: string) =>
-  Object.fromEntries([...source.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map(([, name, value = ""]) => [name, decode(value)]));
-
-/** Every `tag` element in the markup, with its attributes and its text. */
-function all(source: string, tag: string): Found[] {
-  const pattern = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, "g");
-  return [...source.matchAll(pattern)].map(([, attributes, inner]) => ({
-    attributes: attributesOf(attributes),
-    text: decode(inner.replace(/<[^>]+>/g, "")),
-  }));
-}
-
 const markup = renderToStaticMarkup(<PlaygroundPage />);
 const main = all(markup, "main");
-const text = decode(markup.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+const text = textOf(markup);
 
 describe("the playground page", () => {
   it("has its own title, description and canonical address", () => {
@@ -82,25 +66,46 @@ describe("the playground page", () => {
     );
   });
 
-  it("offers both integrations in a named group, with React chosen", () => {
+  it("offers both integrations in a named group, with the Web Component chosen", () => {
     expect(markup).toContain('role="group" aria-label="Integration target"');
     const targets = all(markup, "button").filter(({ text: label }) => label === "React" || label === "Web Component");
-    // The note in the options offers the Web Component a second time; that one is not a toggle.
-    const toggles = targets.filter(({ attributes }) => "aria-pressed" in attributes);
-    expect(toggles.map(({ text: label, attributes }) => [label, attributes["aria-pressed"]])).toEqual([
-      ["React", "true"],
-      ["Web Component", "false"],
+    expect(targets.map(({ text: label, attributes }) => [label, attributes["aria-pressed"]])).toEqual([
+      ["React", "false"],
+      ["Web Component", "true"],
     ]);
   });
 
-  it("arrives with the React player and the code that renders it", () => {
-    expect(markup).toContain('data-testid="react-player"');
+  it("arrives with the Web Component's preview on its way and the code that renders the element", () => {
+    expect(markup).not.toContain('data-testid="react-player"');
+    // The element itself is created in the browser, once its package has been imported.
     expect(markup).not.toContain("<lightbird-player");
+    const [status] = all(markup, "p").filter(({ attributes }) => attributes.role === "status");
+    const [loading, withoutScript, ...others] = all(status.inner, "span");
+    expect(others).toEqual([]);
+    expect(loading.text).toBe("Loading the preview…");
+    // No script, no element: the frame says so, in place of a loading line that would never end.
+    expect(withoutScript.text).toBe("The preview needs JavaScript.");
+    const shown = (classes: string) => classes.split(" ").map((name) => name.replace("[@media(scripting:none)]:", "without script: "));
+    expect(shown(loading.attributes.class)).toEqual(["without script: hidden"]);
+    expect(shown(withoutScript.attributes.class)).toEqual(["hidden", "without script: block"]);
+    expect(all(markup, "code").map(({ text: tag }) => tag)).toContain("<lightbird-player>");
+
     const samples = all(markup, "pre").map(({ attributes, text: sample }) => [attributes["aria-label"], sample]);
-    expect(samples[0]).toEqual(["Install command", "$ npm install @lightbird/player-react"]);
+    expect(samples[0]).toEqual(["Install command", "$ npm install @lightbird/player"]);
     expect(samples[1][0]).toBe("Generated code snippet");
-    expect(samples[1][1]).toContain('import { LightBirdPlayer, Toaster } from "@lightbird/player-react";');
-    expect(samples[1][1]).toContain("<LightBirdPlayer />");
+    expect(samples[1][1]).toContain('import "@lightbird/player";');
+    expect(samples[1][1]).toContain(
+      '<lightbird-player\n  src="https://your-cdn.example.com/video.mp4"\n  controls\n></lightbird-player>',
+    );
+  });
+
+  it("arrives with the options within reach, and a way to choose a video", () => {
+    const [options] = opening(markup, "fieldset");
+    expect(options).not.toHaveProperty("disabled");
+    const switches = all(markup, "button").filter(({ attributes }) => attributes.role === "switch");
+    expect(switches.map(({ attributes }) => attributes["aria-checked"])).toEqual(["true", "false", "false", "false", "false"]);
+    expect(markup).not.toContain("zero-config drop-in");
+    expect(all(markup, "label").map(({ text: label }) => label)).toContain("Drop or browse a video");
   });
 
   it("names its three parts with headings, in the order they are used", () => {

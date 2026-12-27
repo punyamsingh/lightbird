@@ -2,7 +2,6 @@
  * @jest-environment jsdom
  */
 import { act, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { HomeStage } from "../src/components/home/home-stage";
 import { IntegrationTabs } from "../src/components/home/integration-tabs";
 import { integrations } from "../src/components/home/integrations";
@@ -10,6 +9,7 @@ import { QualityLadder } from "../src/components/home/quality-ladder";
 import { ShortcutKeycaps } from "../src/components/home/shortcut-keycaps";
 import { TOUCH_ONLY } from "../src/components/home/stage-focus";
 import { SubtitleSyncDemo } from "../src/components/home/subtitle-sync-demo";
+import { intersection, layOut, mountPoint, resize, resizing, setOnScreen } from "../test-utils/browser";
 
 // These tests run the interactive parts of the home page in a document. jsdom lays nothing
 // out and has no observers or media queries, so the tests play the browser's part. The
@@ -51,34 +51,10 @@ jest.mock("next/image", () => {
   return { __esModule: true, default: ({ alt }: { alt: string }) => createElement("img", { alt }) };
 });
 
-/** A stand-in for an observer class that remembers what each of its instances watches. */
-function fakeObserver<Callback>() {
-  const created: Array<{ notify: Callback; targets: Set<Element> }> = [];
-  class Observer {
-    readonly targets = new Set<Element>();
-    constructor(readonly notify: Callback) {
-      created.push(this);
-    }
-    observe(target: Element) {
-      this.targets.add(target);
-    }
-    unobserve(target: Element) {
-      this.targets.delete(target);
-    }
-    disconnect() {
-      this.targets.clear();
-    }
-  }
-  return { Observer, watching: (target: Element) => created.filter(({ targets }) => targets.has(target)) };
-}
-
-const intersection = fakeObserver<IntersectionObserverCallback>();
-const resizing = fakeObserver<ResizeObserverCallback>();
 const device = { reducedMotion: false, touchOnly: false };
 const pointerWatchers = new Set<() => void>();
 
 Object.assign(globalThis, {
-  IS_REACT_ACT_ENVIRONMENT: true,
   IntersectionObserver: intersection.Observer,
   ResizeObserver: resizing.Observer,
   matchMedia: (query: string) => {
@@ -100,26 +76,7 @@ function setTouchOnly(touchOnly: boolean) {
   });
 }
 
-/** Tell whoever watches `target` how much of it is on screen. */
-function setVisible(target: Element, intersectionRatio: number) {
-  act(() => {
-    for (const observer of intersection.watching(target)) {
-      observer.notify(
-        [{ target, intersectionRatio, isIntersecting: intersectionRatio > 0 } as IntersectionObserverEntry],
-        observer as unknown as IntersectionObserver,
-      );
-    }
-  });
-}
-
-let container: HTMLElement;
-let root: Root;
-const render = (element: ReactElement) => act(() => root.render(element));
-const one = <T extends Element = HTMLElement>(selector: string) => {
-  const found = container.querySelector<T>(selector);
-  if (!found) throw new Error(`Nothing matches ${selector}`);
-  return found;
-};
+const { container, render, unmount, one } = mountPoint();
 const click = (element: Element) => act(() => (element as HTMLElement).click());
 const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
   act(() => {
@@ -128,13 +85,9 @@ const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
 
 beforeEach(() => {
   jest.useFakeTimers();
-  container = document.body.appendChild(document.createElement("div"));
-  root = createRoot(container);
 });
 
 afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
   delete document.documentElement.dataset.focusMode;
   device.reducedMotion = false;
   device.touchOnly = false;
@@ -167,7 +120,7 @@ describe("HomeStage", () => {
 
   it("leaves the page alone while no video is open", () => {
     render(<HomeStage />);
-    setVisible(stage(), 1);
+    setOnScreen(stage(), 1);
     expect(focusMode()).toBeUndefined();
   });
 
@@ -182,17 +135,17 @@ describe("HomeStage", () => {
   it("gives the page back once less than half of the stage is on screen, and takes it again on the way up", () => {
     render(<HomeStage />);
     open();
-    setVisible(stage(), 0.4);
+    setOnScreen(stage(), 0.4);
     expect(focusMode()).toBeUndefined();
-    setVisible(stage(), 0);
+    setOnScreen(stage(), 0);
     expect(focusMode()).toBeUndefined();
-    setVisible(stage(), 0.6);
+    setOnScreen(stage(), 0.6);
     expect(focusMode()).toBe("true");
   });
 
   it("does not turn focus mode on for a video that opens while the stage is out of view", () => {
     render(<HomeStage />);
-    setVisible(stage(), 0);
+    setOnScreen(stage(), 0);
     open();
     expect(focusMode()).toBeUndefined();
   });
@@ -235,9 +188,8 @@ describe("HomeStage", () => {
     render(<HomeStage />);
     open();
     expect(focusMode()).toBe("true");
-    act(() => root.unmount());
+    unmount();
     expect(focusMode()).toBeUndefined();
-    root = createRoot(container);
   });
 
   it("plays the hero's entrance until the first video, and not again after it is closed", () => {
@@ -251,9 +203,9 @@ describe("HomeStage", () => {
   it("marks the stage while it is off screen, which holds its animations", () => {
     render(<HomeStage />);
     expect(stage().hasAttribute("data-offscreen")).toBe(false);
-    setVisible(stage(), 0);
+    setOnScreen(stage(), 0);
     expect(stage().hasAttribute("data-offscreen")).toBe(true);
-    setVisible(stage(), 0.2);
+    setOnScreen(stage(), 0.2);
     expect(stage().hasAttribute("data-offscreen")).toBe(false);
   });
 });
@@ -263,6 +215,7 @@ describe("IntegrationTabs", () => {
   const panels = () => [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
   const selected = () => tabs().map((tab) => tab.getAttribute("aria-selected"));
   const showing = () => panels().map((panel) => !panel.hidden);
+  const pill = () => one('[role="tablist"] > span');
 
   it("is a named tab list with one tab per integration, the first one selected", () => {
     render(<IntegrationTabs />);
@@ -327,13 +280,41 @@ describe("IntegrationTabs", () => {
     expect(selected()).toEqual(["true", "false", "false"]);
   });
 
+  it("lays the highlight over the selected tab at once, then slides it to the tab that is chosen", () => {
+    render(<IntegrationTabs />);
+    // The pill sits beside the tabs, whose own highlight gives way to it once it is placed.
+    expect(pill().getAttribute("aria-hidden")).toBe("true");
+    expect(pill().classList.contains("peer")).toBe(true);
+    expect(pill().dataset.placed).toBe("");
+    expect(pill().style.transitionDuration).toBe("0s");
+
+    layOut(tabs()[2], { left: 180, top: 3, width: 92, height: 44 });
+    click(tabs()[2]);
+    expect(pill().style).toMatchObject({ width: "92px", height: "44px", transform: "translate(180px, 3px)" });
+    expect(pill().style.transitionDuration).toBe("");
+  });
+
+  it("follows a tab that changes size or wraps, without sliding", () => {
+    render(<IntegrationTabs />);
+    click(tabs()[1]);
+
+    // A narrow card wraps the tabs: the second one lands on a row of its own.
+    layOut(tabs()[1], { left: 3, top: 47, width: 140, height: 44 });
+    resize(tabs()[1]);
+    expect(pill().style).toMatchObject({ width: "140px", transform: "translate(3px, 47px)" });
+    expect(pill().style.transitionDuration).toBe("0s");
+  });
+
   it("shows each command after a prompt that is neither read out nor copied", async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(<IntegrationTabs />);
     const command = one<HTMLElement>('[role="tabpanel"]:not([hidden]) code');
-    expect(command.textContent).toBe(`$ ${integrations[0].install}`);
-    expect(command.querySelector('[aria-hidden="true"]')?.textContent).toBe("$ ");
+    expect(command.textContent).toBe(integrations[0].install);
+    expect(command.parentElement?.textContent).toBe(`$ ${integrations[0].install}`);
+    const prompt = command.previousElementSibling as HTMLElement;
+    expect(prompt.textContent).toBe("$ ");
+    expect(prompt.getAttribute("aria-hidden")).toBe("true");
     await act(async () => one<HTMLButtonElement>('button[aria-label="Copy React install command"]').click());
     expect(writeText).toHaveBeenCalledWith(integrations[0].install);
     Reflect.deleteProperty(navigator, "clipboard");
@@ -427,11 +408,7 @@ describe("ShortcutKeycaps", () => {
 
   it("stops listening while the card is off screen", () => {
     render(<ShortcutKeycaps />);
-    act(() => {
-      for (const observer of intersection.watching(board())) {
-        observer.notify([{ target: board(), isIntersecting: false } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
-      }
-    });
+    setOnScreen(board(), false);
     press(document.body, "m");
     expect(lit()).toEqual([]);
   });
@@ -439,13 +416,7 @@ describe("ShortcutKeycaps", () => {
 
 describe("QualityLadder", () => {
   const playing = () => one(".text-link").textContent;
-  const leave = () =>
-    act(() => {
-      const ladder = container.firstElementChild as HTMLElement;
-      for (const observer of intersection.watching(ladder)) {
-        observer.notify([{ target: ladder, isIntersecting: false } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
-      }
-    });
+  const leave = () => setOnScreen(container.firstElementChild as HTMLElement, false);
 
   it("is decoration that steps through the renditions Auto picks", () => {
     render(<QualityLadder />);

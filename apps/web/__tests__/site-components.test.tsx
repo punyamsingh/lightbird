@@ -11,26 +11,14 @@ import { PageIntro } from "../src/components/page-intro";
 import { Reveal } from "../src/components/reveal";
 import { SiteFooter } from "../src/components/site-footer";
 import { SiteNav } from "../src/components/site-nav";
+import { all } from "../test-utils/markup";
 
 let mockPathname = "/";
-jest.mock("next/navigation", () => ({ usePathname: () => mockPathname }));
+jest.mock("next/navigation", () => ({ usePathname: () => mockPathname, useRouter: () => ({ prefetch: () => {} }) }));
 
 // These tests read the markup the server sends: what a crawler, or a browser that has not
 // run any script yet, receives. What the components do once their scripts are running is
 // covered in site-components-browser.test.tsx.
-
-type Found = { attributes: Record<string, string>; text: string };
-
-/** Every `tag` element in the markup, with its attributes and its text. */
-function all(markup: string, tag: string): Found[] {
-  const pattern = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, "g");
-  return [...markup.matchAll(pattern)].map(([, attributes, inner]) => ({
-    attributes: Object.fromEntries(
-      [...attributes.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map(([, name, value = ""]) => [name, value]),
-    ),
-    text: inner.replace(/<[^>]+>/g, ""),
-  }));
-}
 
 const render = (element: ReactElement) => renderToStaticMarkup(element);
 const rootTag = (markup: string) => markup.match(/^<([a-z0-9]+)/)?.[1];
@@ -167,6 +155,43 @@ describe("PageIntro", () => {
   });
 });
 
+describe("the size of a PageIntro's title", () => {
+  const intro = (size?: "large" | "display") =>
+    render(
+      <PageIntro label="Guide" title="Play MKV files" size={size}>
+        Open a local file.
+      </PageIntro>,
+    );
+  const classesOf = (markup: string, tag: string) => all(markup, tag)[0].attributes.class.split(" ");
+  const fontSizes = (classes: string[]) => classes.filter((name) => /^text-\[/.test(name));
+
+  it("is the page title recipe's own unless a size is asked for", () => {
+    expect(classesOf(intro(), "h1")).toContain("page-title");
+    expect(fontSizes(classesOf(intro(), "h1"))).toEqual([]);
+    expect(fontSizes(classesOf(intro(), "p"))).toEqual([]);
+  });
+
+  it("goes a step up for a large title, and leaves the introduction as it is", () => {
+    expect(fontSizes(classesOf(intro("large"), "h1"))).toEqual(["text-[length:clamp(2.375rem,5vw,3.75rem)]"]);
+    expect(classesOf(intro("large"), "p")).toEqual(classesOf(intro(), "p"));
+  });
+
+  it("sets a display title larger again on a shorter line, with the introduction a size up", () => {
+    const title = classesOf(intro("display"), "h1");
+    expect(fontSizes(title)).toEqual(["text-[length:clamp(2.375rem,5vw,3.875rem)]"]);
+    expect(title).toContain("max-w-[38.75rem]");
+
+    const introduction = classesOf(intro("display"), "p");
+    expect(fontSizes(introduction)).toEqual(["text-[1.125rem]"]);
+    // One distance from the title, not two for the stylesheet to choose between.
+    expect(introduction.filter((name) => name.startsWith("mt-"))).toEqual(["mt-[1.375rem]"]);
+  });
+
+  it.each([undefined, "large", "display"] as const)("styles its own heading at size %s: no class reaches in from outside", (size) => {
+    expect(intro(size)).not.toContain("[&amp;");
+  });
+});
+
 describe("CodeBlock", () => {
   it("keeps the code region named, grouped and reachable by keyboard", () => {
     const [pre] = all(render(<CodeBlock>npm install @lightbird/core</CodeBlock>), "pre");
@@ -196,10 +221,24 @@ describe("CodeBlock", () => {
     expect(markup.indexOf("<button")).toBeLessThan(markup.indexOf("<pre"));
   });
 
+  it("is a frame of its own unless it sits flush inside a card that has one", () => {
+    const frame = (markup: string) => (markup.match(/^<div class="([^"]*)"/)?.[1] ?? "").split(" ");
+    const framing = (classes: string[]) => classes.filter((name) => /^(border|rounded)\b/.test(name));
+    const sample = "const a = 1;\nconst b = 2;";
+
+    expect(framing(frame(render(<CodeBlock>{sample}</CodeBlock>)))).toEqual(["rounded-2xl", "border", "border-hairline"]);
+    const flush = render(<CodeBlock flush>{sample}</CodeBlock>);
+    expect(framing(frame(flush))).toEqual([]);
+    // Nothing is taken back with an important modifier: the classes are simply not there.
+    expect(flush).not.toMatch(/class="[^"]*!/);
+    // The surface and the clipping that keeps both focus rings inside stay.
+    expect(frame(flush)).toEqual(expect.arrayContaining(["overflow-hidden", "bg-black"]));
+  });
+
   it("renders every character of the sample, tinted or not", () => {
     const sample = 'import { LightBirdPlayer } from "@lightbird/player-react";\n\n// Mount it\nexport default LightBirdPlayer;';
     const [pre] = all(render(<CodeBlock>{sample}</CodeBlock>), "pre");
-    expect(pre.text.replace(/&quot;/g, '"')).toBe(sample);
+    expect(pre.text).toBe(sample);
   });
 });
 
@@ -214,7 +253,7 @@ describe("CopyButton", () => {
   });
 
   it("reserves a silent status region for the outcome", () => {
-    expect(all(markup, "span")).toEqual([{ attributes: { role: "status", class: "sr-only" }, text: "" }]);
+    expect(all(markup, "span")).toEqual([{ attributes: { role: "status", class: "sr-only" }, inner: "", text: "" }]);
   });
 });
 
@@ -249,7 +288,7 @@ describe("BrandLockup and LightBirdLogo", () => {
   });
 
   it("passes data attributes and classes to its root", () => {
-    const markup = render(<BrandLockup size="hero" className="mx-auto" data-scene-keeper />);
+    const markup = render(<BrandLockup size="md" className="mx-auto" data-scene-keeper />);
     expect(markup).toMatch(/^<span[^>]*data-scene-keeper="true"/);
     expect(markup).toMatch(/^<span[^>]*class="[^"]*\bmx-auto\b/);
   });

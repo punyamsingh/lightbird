@@ -560,6 +560,76 @@ describe("stepFlock: hover", () => {
     stepFlock(flock, frame({ pointer: { x: icon.x + icon.size * 0.7, y: icon.y } }));
     expect(icon.hover).toBe(0);
   });
+
+  describe("over quiet text", () => {
+    /** A row of text `gap` icon sizes to the right of the icon's centre, and far taller than the icon. */
+    const rowBeside = (icon: Icon, gap: number) => ({
+      left: icon.x + icon.size * gap,
+      right: icon.x + icon.size * gap + 300,
+      bottom: icon.y - 200,
+      top: icon.y + 200,
+    });
+
+    it("leaves the icon under the pointer dark while its halo would reach the text", () => {
+      const flock = wideFlock(8);
+      const [icon] = isolate(flock, 1);
+      const pointer = { x: icon.x, y: icon.y };
+
+      // The pointer is on the logo, not on the text: it is the halo that would cross the row.
+      stepFlock(flock, frame({ pointer, quiet: [rowBeside(icon, 0.8)] }));
+      expect(icon.hover).toBe(0);
+
+      stepFlock(flock, frame({ pointer, quiet: [rowBeside(icon, 1)] }));
+      expect(icon.hover).toBeGreaterThan(0);
+    });
+
+    it("counts an icon that lies inside the text, and one that only touches its corner", () => {
+      const flock = wideFlock(8);
+      const [icon] = isolate(flock, 1);
+      const pointer = { x: icon.x, y: icon.y };
+      const around = { left: icon.x - 300, right: icon.x + 300, bottom: icon.y - 10, top: icon.y + 10 };
+      const reach = icon.size * 0.6;
+      const corner = { left: icon.x + reach, right: icon.x + reach + 300, bottom: icon.y + reach, top: icon.y + reach + 20 };
+
+      stepFlock(flock, frame({ pointer, quiet: [around] }));
+      expect(icon.hover).toBe(0);
+      stepFlock(flock, frame({ pointer, quiet: [corner] }));
+      expect(icon.hover).toBe(0);
+
+      // Beside the corner on both axes, the same distance along each is further away than along one.
+      const further = icon.size * 0.7;
+      const clear = { left: icon.x + further, right: icon.x + further + 300, bottom: icon.y + further, top: icon.y + further + 20 };
+      stepFlock(flock, frame({ pointer, quiet: [clear] }));
+      expect(icon.hover).toBeGreaterThan(0);
+    });
+
+    it("looks at every row, and lights icons that are clear of them all", () => {
+      const flock = wideFlock(8);
+      const [first, second] = isolate(flock, 2);
+      const rows = [rowBeside(first, 50), rowBeside(first, 0.5)];
+
+      stepFlock(flock, frame({ pointer: { x: first.x, y: first.y }, quiet: rows }));
+      expect(first.hover).toBe(0);
+
+      // Rows far from the second icon leave it free to light up.
+      const far = [{ left: second.x + 5000, right: second.x + 5300, bottom: second.y, top: second.y + 20 }];
+      stepFlock(flock, frame({ pointer: { x: second.x, y: second.y }, quiet: far }));
+      expect(second.hover).toBeGreaterThan(0);
+    });
+
+    it("lets an icon that was lit fade once it drifts over the text", () => {
+      const flock = wideFlock(8);
+      const [icon] = isolate(flock, 1);
+      const pointer = { x: icon.x, y: icon.y };
+      const follow = () => Object.assign(pointer, { x: icon.x, y: icon.y });
+      run(flock, 1, frame({ pointer }), follow);
+      expect(icon.hover).toBe(1);
+
+      const quiet = [{ left: -10000, right: 10000, bottom: -10000, top: 10000 }];
+      run(flock, 5, frame({ pointer, quiet }), follow);
+      expect(icon.hover).toBe(0);
+    });
+  });
 });
 
 describe("resizeFlock", () => {

@@ -1,49 +1,32 @@
 /**
  * @jest-environment jsdom
  */
-import { act, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import { BrandLockup } from "../src/components/brand-lockup";
 import { CardSpotlight } from "../src/components/card-spotlight";
 import { CopyButton } from "../src/components/copy-button";
 import { Reveal } from "../src/components/reveal";
 import { SiteNav } from "../src/components/site-nav";
 import { ABOUT_SECTION_ID } from "../src/lib/site-nav";
+import { intersection, layOut, mountPoint, resize, resizing, setOnScreen } from "../test-utils/browser";
 
 // These tests run the components in a document, for what they do once their scripts are
 // running: observers, measurements, timers and the clipboard. jsdom lays nothing out and
 // has no observers or media queries, so the tests play the browser's part.
 
 let mockPathname = "/";
-jest.mock("next/navigation", () => ({ usePathname: () => mockPathname }));
-// The router's link needs a running application; a plain anchor stands in for it.
+const mockPrefetch = jest.fn();
+jest.mock("next/navigation", () => ({ usePathname: () => mockPathname, useRouter: () => ({ prefetch: mockPrefetch }) }));
+// The router's link needs a running application; a plain anchor stands in for it. It notes
+// what the link was told about fetching its page ahead of a click.
 jest.mock("next/link", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
-  return { __esModule: true, default: (props: object) => createElement("a", props) };
+  return {
+    __esModule: true,
+    default: ({ prefetch, ...props }: { prefetch?: boolean | null }) =>
+      createElement("a", { ...props, "data-prefetch": String(prefetch) }),
+  };
 });
-
-/** A stand-in for an observer class that remembers what each of its instances watches. */
-function fakeObserver<Callback>() {
-  const created: Array<{ notify: Callback; targets: Set<Element> }> = [];
-  class Observer {
-    readonly targets = new Set<Element>();
-    constructor(readonly notify: Callback) {
-      created.push(this);
-    }
-    observe(target: Element) {
-      this.targets.add(target);
-    }
-    unobserve(target: Element) {
-      this.targets.delete(target);
-    }
-    disconnect() {
-      this.targets.clear();
-    }
-  }
-  return { Observer, watching: (target: Element) => created.filter(({ targets }) => targets.has(target)) };
-}
-
-const intersection = fakeObserver<IntersectionObserverCallback>();
-const resizing = fakeObserver<ResizeObserverCallback>();
 
 // The device the tests pretend to run on. A media query that is not listed here throws,
 // so a component that starts asking a new one does not go unnoticed.
@@ -54,44 +37,44 @@ const mediaQueries: Record<string, () => boolean> = {
 };
 
 Object.assign(globalThis, {
-  IS_REACT_ACT_ENVIRONMENT: true,
   IntersectionObserver: intersection.Observer,
   ResizeObserver: resizing.Observer,
   matchMedia: (query: string) => ({ matches: mediaQueries[query]() }),
 });
 
-/** Tell whoever watches `target` that it came on screen or left it. */
-function setOnScreen(target: Element, isIntersecting: boolean) {
-  act(() => {
-    for (const observer of intersection.watching(target)) {
-      observer.notify([{ target, isIntersecting } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
-    }
-  });
-}
-
-/** Tell whoever watches `target` that its box changed. */
-function resize(target: Element) {
-  act(() => {
-    for (const observer of resizing.watching(target)) observer.notify([], observer as unknown as ResizeObserver);
-  });
-}
-
-let container: HTMLElement;
-let root: Root;
-const render = (element: ReactElement) => act(() => root.render(element));
-const unmount = () => act(() => root.unmount());
-
-beforeEach(() => {
-  container = document.body.appendChild(document.createElement("div"));
-  root = createRoot(container);
-});
+const { container, render, unmount } = mountPoint();
 
 afterEach(() => {
-  unmount();
-  document.body.innerHTML = "";
+  document.head.innerHTML = "";
   jest.restoreAllMocks();
+  mockPrefetch.mockClear();
   Object.assign(device, { hover: true, reducedMotion: false });
   Object.assign(window, { scrollY: 0 });
+});
+
+describe("BrandLockup as a link", () => {
+  const home = () => container.querySelector("a") as HTMLAnchorElement;
+
+  it("does not fetch the home page for being in view", () => {
+    render(<BrandLockup href="/" />);
+    expect(home().dataset.prefetch).toBe("false");
+  });
+
+  it("lets the router fetch the home page once the pointer reaches the link", () => {
+    render(<BrandLockup href="/" />);
+    // React hears a pointer entering an element as the pointer leaving the one before it.
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: home() }));
+      home().dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(home().dataset.prefetch).toBe("null");
+  });
+
+  it("lets the router fetch the home page once the keyboard reaches the link", () => {
+    render(<BrandLockup href="/" />);
+    act(() => home().focus());
+    expect(home().dataset.prefetch).toBe("null");
+  });
 });
 
 describe("SiteNav", () => {
@@ -110,14 +93,6 @@ describe("SiteNav", () => {
     section.id = ABOUT_SECTION_ID;
     return document.body.appendChild(section);
   };
-  /** Give a link the box that layout would have given it. */
-  const layOut = (element: HTMLElement, box: { left: number; top: number; width: number; height: number }) =>
-    Object.defineProperties(element, {
-      offsetLeft: { configurable: true, value: box.left },
-      offsetTop: { configurable: true, value: box.top },
-      offsetWidth: { configurable: true, value: box.width },
-      offsetHeight: { configurable: true, value: box.height },
-    });
 
   it("makes About the current item while its section is on screen, and Home again once it has left", () => {
     const about = addAboutSection();
@@ -205,6 +180,78 @@ describe("SiteNav", () => {
 
     unmount();
     expect(page.getPropertyValue("--island-height")).toBe("");
+  });
+
+  describe("where the stylesheet already gives the height of one row", () => {
+    const page = document.documentElement.style;
+    const measure = (nav: HTMLElement, height: number) => {
+      jest.spyOn(nav, "getBoundingClientRect").mockReturnValue({ height } as DOMRect);
+      resize(nav);
+    };
+    beforeEach(() => {
+      document.head.appendChild(document.createElement("style")).textContent = ":root { --island-height: 54px; }";
+    });
+
+    it("writes nothing while the island is that tall", () => {
+      const nav = renderAt("/docs");
+      const written = jest.spyOn(page, "setProperty");
+
+      measure(nav, 54);
+      // A device pixel of rounding is not a different height.
+      measure(nav, 54.2);
+
+      expect(written).not.toHaveBeenCalled();
+      expect(page.getPropertyValue("--island-height")).toBe("");
+    });
+
+    it("writes the height of an island that wraps, and takes it back when the island is one row again", () => {
+      const nav = renderAt("/docs");
+
+      measure(nav, 110);
+      expect(page.getPropertyValue("--island-height")).toBe("110px");
+      expect(getComputedStyle(document.documentElement).getPropertyValue("--island-height")).toBe("110px");
+
+      measure(nav, 54);
+      expect(page.getPropertyValue("--island-height")).toBe("");
+    });
+
+    it("leaves a height it has already written alone", () => {
+      const nav = renderAt("/docs");
+      measure(nav, 110);
+      const written = jest.spyOn(page, "setProperty");
+      const removed = jest.spyOn(page, "removeProperty");
+
+      measure(nav, 110);
+
+      expect(written).not.toHaveBeenCalled();
+      expect(removed).not.toHaveBeenCalled();
+    });
+  });
+
+  it("fetches no page for being in view: every link waits for the visitor to reach for it", () => {
+    renderAt("/docs");
+    const links = [...container.querySelectorAll("a")];
+
+    expect(links.map((item) => item.dataset.prefetch)).toEqual(["false", "false", "false", "false"]);
+    expect(mockPrefetch).not.toHaveBeenCalled();
+  });
+
+  it("fetches a page when the pointer reaches its link", () => {
+    renderAt("/docs");
+    // React hears a pointer entering an element as the pointer leaving the one before it.
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: link("Playground") }));
+      link("Playground").dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: document.body }));
+    });
+
+    expect(mockPrefetch.mock.calls).toEqual([["/playground"]]);
+  });
+
+  it("fetches a page when the keyboard reaches its link", () => {
+    renderAt("/docs");
+    act(() => link("About").focus());
+
+    expect(mockPrefetch.mock.calls).toEqual([["/#about"]]);
   });
 
   it("tightens once the page has scrolled, and relaxes back at the top", () => {

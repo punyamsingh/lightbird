@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent } from "react";
 import { NpmLink } from "@/components/docs/npm-link";
 import { currentSection, scrollTopToShow, toc, tocIds, type TocEntry } from "@/components/docs/toc";
 import { Eyebrow } from "@/components/eyebrow";
+import { ChevronUpIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 // An anchor can stop a fraction of a pixel short of the line it scrolls to.
@@ -70,9 +71,10 @@ function SectionLink({ entry, current, nested = false, onNavigate }: SectionLink
       href={`#${entry.id}`}
       aria-current={current === entry.id ? "location" : undefined}
       onClick={onNavigate}
-      // The ring is drawn inside the link: the list clips whatever spills over its edge.
+      // The ring is drawn inside the link: the list clips whatever spills over its edge. Forced
+      // colours drop the tint of the current section, so there it is underlined.
       className={cn(
-        "flex min-h-11 items-center rounded-lg pr-3.5 text-subtle transition-colors duration-300 hover:text-white focus-visible:-outline-offset-2 aria-[current]:bg-brand/[0.12] aria-[current]:text-white",
+        "flex min-h-11 items-center rounded-lg pr-3.5 text-subtle transition-colors duration-300 hover:text-white focus-visible:-outline-offset-2 aria-[current]:bg-brand/[0.12] aria-[current]:text-white forced-colors:aria-[current]:underline forced-colors:aria-[current]:decoration-2 forced-colors:aria-[current]:underline-offset-4",
         nested ? "pl-7 text-[0.8125rem]" : "pl-3.5 text-sm",
       )}
     >
@@ -141,34 +143,26 @@ export function DocsNav() {
       ref={nav}
       aria-labelledby={titleId}
       onBlur={closeWhenFocusLeaves}
+      // `docs-toc` is the hook of the page's stylesheet, which keeps focused content clear of the pill.
       className={cn(
-        "lg:sticky lg:top-island lg:max-h-[calc(100dvh-var(--island-clearance)-1.5rem)] lg:self-start lg:overflow-y-auto",
+        "docs-toc lg:sticky lg:top-island lg:max-h-[calc(100dvh-var(--island-clearance)-1.5rem)] lg:self-start lg:overflow-y-auto",
         "max-lg:pointer-events-none max-lg:fixed max-lg:inset-x-4 max-lg:bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-20 max-lg:mx-auto max-lg:flex max-lg:max-w-[18rem] max-lg:flex-col-reverse max-lg:items-center max-lg:gap-2 max-lg:transition-[opacity,visibility] max-lg:duration-300",
         pastEnd && "max-lg:invisible max-lg:opacity-0",
       )}
     >
-      {/* Opening the list takes a script, so without one the pill is left out. */}
+      {/* Opening the list takes a script, so without one the pill is left out. It is left off paper as well. */}
       <button
         ref={toggle}
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="pointer-events-auto inline-flex min-h-11 items-center gap-2.5 rounded-full border border-white/[0.12] bg-surface-1/90 pl-4 pr-3.5 text-sm font-medium text-white shadow-[0_12px_40px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.07)] backdrop-blur-[18px] backdrop-saturate-150 lg:hidden [@media(scripting:none)]:hidden"
+        className="pointer-events-auto inline-flex min-h-11 items-center gap-2.5 rounded-full border border-white/[0.12] bg-surface-1/90 pl-4 pr-3.5 text-sm font-medium text-white shadow-[0_12px_40px_rgb(0_0_0/0.55),inset_0_1px_0_rgb(255_255_255/0.07)] backdrop-blur-[18px] backdrop-saturate-150 lg:hidden print:hidden [@media(scripting:none)]:hidden"
       >
         On this page
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <ChevronUpIcon
           className={cn("size-4 text-subtle transition-transform duration-300 ease-brand", open && "rotate-180")}
-        >
-          <path d="m6 15 6-6 6 6" />
-        </svg>
+        />
       </button>
       <div
         ref={list}

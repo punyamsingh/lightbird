@@ -3,10 +3,16 @@ import type { Metadata } from "next";
 // Use the public production origin even when a page is built on a preview URL.
 export const SITE_URL = "https://lightbird.vercel.app";
 export const REPOSITORY_URL = "https://github.com/punyamsingh/lightbird";
-export const NPM_URL = "https://www.npmjs.com/package/@lightbird/core";
+/** The packages this repository publishes to npm, the engine first: the other two are built on it. */
+export const packageNames = ["@lightbird/core", "@lightbird/player-react", "@lightbird/player"] as const;
+/** The page of a published package on npm. */
+export const packageUrl = (name: (typeof packageNames)[number]) => `https://www.npmjs.com/package/${name}`;
+export const NPM_URL = packageUrl("@lightbird/core");
 export const SOCIAL_IMAGE = `${SITE_URL}/opengraph-image`;
-/** The project in one line, for the footer and for search engines. */
+/** The project in one line, for the About card and for search engines. */
 export const SITE_SUMMARY = "A free, open-source browser video player and JavaScript video player libraries.";
+/** What the project costs and how it is licensed, in one line: under every page and above the home page's title. */
+export const LICENCE_LINE = "Free and open source · MIT licensed";
 
 /**
  * Every public page. `label` is the page's short name in navigation and breadcrumbs.
@@ -110,7 +116,7 @@ export const projectStructuredData = {
       description: pages.home.description, isAccessibleForFree: true,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       license: `${REPOSITORY_URL}/blob/master/LICENSE`,
-      sameAs: [REPOSITORY_URL, NPM_URL, "https://www.npmjs.com/package/@lightbird/player-react", "https://www.npmjs.com/package/@lightbird/player"],
+      sameAs: [REPOSITORY_URL, ...packageNames.map(packageUrl)],
     },
     {
       "@type": "SoftwareSourceCode", "@id": `${SITE_URL}/#source`, name: "LightBird",

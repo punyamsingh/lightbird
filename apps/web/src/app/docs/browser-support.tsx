@@ -1,7 +1,11 @@
+import type { ReactNode } from "react";
 import { CodeBlock } from "@/components/code-block";
 import { SubHeading } from "@/components/docs/section";
 import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
+import { ArrowRightIcon } from "@/components/icons";
+import { inlineLinkClasses } from "@/components/inline-link";
 import { Reveal } from "@/components/reveal";
+import { cn } from "@/lib/utils";
 
 const browsers = [
   "Chrome desktop", "Firefox desktop", "Safari desktop", "Edge desktop",
@@ -35,6 +39,21 @@ const references = [
 
 const CROSS_ORIGIN_HEADERS = "Cross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp";
 
+/**
+ * The name of a feature. An arrow in it is drawn, because the site's typeface is loaded
+ * without one, and is read out as "to".
+ */
+function featureName(name: string): ReactNode {
+  const [from, to] = name.split(" → ");
+  if (to === undefined) return name;
+  return (
+    <>
+      {from} <ArrowRightIcon size={13} className="inline-block" />
+      <span className="sr-only">to</span> {to}
+    </>
+  );
+}
+
 /** Which browsers run each feature, the notes behind the table and what MKV playback needs from a host. */
 export function BrowserSupport() {
   return (
@@ -61,7 +80,7 @@ export function BrowserSupport() {
           <tbody>
             {features.map(([feature, support]) => (
               <TableRow key={feature}>
-                <RowHeader pinned className="max-w-[9.5rem] sm:max-w-none">{feature}</RowHeader>
+                <RowHeader pinned className="max-w-[9.5rem] sm:max-w-none">{featureName(feature)}</RowHeader>
                 {support.map((status, i) => <Cell key={browsers[i]}>{status}</Cell>)}
               </TableRow>
             ))}
@@ -120,7 +139,7 @@ export function BrowserSupport() {
           <li key={href}>
             <a
               href={href}
-              className="inline-flex min-h-11 items-center text-link underline underline-offset-4 transition-colors hover:text-link-hover"
+              className={cn("inline-flex min-h-11 items-center", inlineLinkClasses)}
             >
               {label}
             </a>

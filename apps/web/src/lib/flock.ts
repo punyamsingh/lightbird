@@ -54,6 +54,8 @@ const FIELD_RATE = 3;
 const HOVER_REACH = 0.42;
 const HOVER_IN_RATE = 9;
 const HOVER_OUT_RATE = 1.8;
+// The halo of a lit icon ends this many times the icon's size from its centre.
+const LIT_REACH = 0.9;
 
 const FADE_RATE = 2.2;
 /** How many places an icon that is joining is tried in before the bumps are left to make it room. */
@@ -70,6 +72,14 @@ export interface Point {
 
 export interface Circle extends Point {
   radius: number;
+}
+
+/** A rectangle in the flock's space, where y grows upward: `bottom` is the smaller y. */
+export interface Rect {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
 }
 
 export interface Icon {
@@ -121,6 +131,11 @@ export interface FlockStep {
   field: Circle | null;
   /** Where the pointer is, or null when it is not over the page. */
   pointer: Point | null;
+  /**
+   * Small text on the page that icons drift behind. An icon whose halo would reach into one of
+   * these stays unlit under the pointer, so the text keeps its contrast.
+   */
+  quiet?: readonly Rect[];
   /** Nothing drifts or tumbles; icons only move to stop overlapping or to leave the clear space. */
   reducedMotion: boolean;
 }
@@ -166,6 +181,18 @@ function sizeIcons(flock: Flock): void {
     icon.size = (SIZE_BASE + SIZE_BY_DEPTH * icon.depth * icon.depth) * scale;
     icon.radius = icon.size * BODY_RADIUS;
   }
+}
+
+/** Whether the halo of `icon`, were it lit, would reach into any of `rects`. */
+function reachesInto(icon: Icon, rects: readonly Rect[]): boolean {
+  const reach = icon.size * LIT_REACH;
+  for (const { left, right, bottom, top } of rects) {
+    // From the icon's centre to the nearest point of the rectangle.
+    const dx = icon.x - Math.min(Math.max(icon.x, left), right);
+    const dy = icon.y - Math.min(Math.max(icon.y, bottom), top);
+    if (dx * dx + dy * dy < reach * reach) return true;
+  }
+  return false;
 }
 
 /**
@@ -317,6 +344,7 @@ export function stepFlock(flock: Flock, step: FlockStep): boolean {
   const travel = step.reducedMotion ? 0 : dt;
   const scroll = step.reducedMotion ? 0 : step.scroll;
   const pointer = step.pointer;
+  const quiet = step.quiet;
   flock.time += travel;
 
   // The clear space follows the page's main logo, and eases shut where the logo was last seen.
@@ -438,7 +466,8 @@ export function stepFlock(flock: Flock, step: FlockStep): boolean {
     if (pointer) {
       const px = pointer.x - icon.x;
       const py = pointer.y - icon.y;
-      if (px * px + py * py < icon.size * icon.size * HOVER_REACH) over = 1;
+      const under = px * px + py * py < icon.size * icon.size * HOVER_REACH;
+      if (under && !(quiet && reachesInto(icon, quiet))) over = 1;
     }
     icon.hover = approach(icon.hover, over, over ? HOVER_IN_RATE : HOVER_OUT_RATE, dt);
     if (icon.hover !== over) unsettled = true;

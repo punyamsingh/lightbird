@@ -30,6 +30,8 @@ type RevealProps = {
   /** Milliseconds to hold back, to stagger neighbours. */
   delay?: number;
   className?: string;
+  /** The id of the heading that names the element, for one rendered as a section. */
+  "aria-labelledby"?: string;
   children: ReactNode;
 };
 
@@ -38,7 +40,7 @@ type RevealProps = {
  * so the page reads without scripts; under reduced motion, and for anything already on
  * screen when the page loads, it simply stays put.
  */
-export function Reveal({ as = "div", delay = 0, className, children }: RevealProps) {
+export function Reveal({ as = "div", delay = 0, className, "aria-labelledby": labelledBy, children }: RevealProps) {
   // Widened, because no single ref type satisfies every element in the union.
   const Tag = as as ElementType;
   const ref = useRef<HTMLElement>(null);
@@ -57,6 +59,7 @@ export function Reveal({ as = "div", delay = 0, className, children }: RevealPro
   return (
     <Tag
       ref={ref}
+      aria-labelledby={labelledBy}
       className={cn(className, phase === "waiting" && "reveal-waiting", phase === "in" && "reveal-in") || undefined}
       style={phase === "in" && delay > 0 ? { transitionDelay: `${delay}ms` } : undefined}
     >

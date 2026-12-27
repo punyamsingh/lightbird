@@ -8,7 +8,6 @@ import { MoreGuides } from "@/components/guide/more-guides";
 import { StructuredData } from "@/components/structured-data";
 import { guides } from "@/content/guides";
 import { pageMetadata, SITE_URL } from "@/lib/site";
-import "./guide.css";
 
 export const dynamicParams = false;
 type Props = { params: Promise<{ guide: string }> };
@@ -52,7 +51,7 @@ export default async function GuidePage({ params }: Props) {
                 )}
               </GuideSection>
             ))}
-            <GuideSection heading="Common questions">
+            <GuideSection heading="Common questions" id="questions">
               <GuideQuestions questions={guide.questions} />
             </GuideSection>
           </div>

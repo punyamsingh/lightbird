@@ -7,26 +7,13 @@ import { Introduction } from "../src/components/home/introduction";
 import { HERO_DESCRIPTION, HeroFootnotes, HeroLogo, HeroTitle, INTRODUCTION_ID } from "../src/components/home/stage-hero";
 import { REPOSITORY_URL } from "../src/lib/site";
 import { ABOUT_SECTION_ID } from "../src/lib/site-nav";
+import { all, textOf } from "../test-utils/markup";
 
 // These tests read the markup the server sends for the home page: what a crawler, or a
 // browser that has not run any script yet, receives. What the interactive cards do once
 // their scripts are running is covered in home-sections-browser.test.tsx.
 
-type Found = { attributes: Record<string, string>; text: string };
-
-/** Every `tag` element in the markup, with its attributes and its text. */
-function all(markup: string, tag: string): Found[] {
-  const pattern = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, "g");
-  return [...markup.matchAll(pattern)].map(([, attributes, inner]) => ({
-    attributes: Object.fromEntries(
-      [...attributes.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map(([, name, value = ""]) => [name, value]),
-    ),
-    text: inner.replace(/<[^>]+>/g, ""),
-  }));
-}
-
 const render = (element: ReactElement) => renderToStaticMarkup(element);
-const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const hrefs = (markup: string) => all(markup, "a").map(({ attributes }) => attributes.href);
 const headings = (markup: string) =>
   [...markup.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)].map(([, level, inner]) => [
@@ -85,6 +72,14 @@ describe("the hero in the player's empty state", () => {
     expect(introduction).toContain(`<section id="${INTRODUCTION_ID}"`);
   });
 
+  it("marks its two rows of small grey text as quiet, so no icon of the background lights up behind them", () => {
+    const quiet = [...hero.matchAll(/<(\w+) data-scene-quiet="[^"]*" class="([^" ]+)/g)].map(([, tag, name]) => [tag, name]);
+    expect(quiet).toEqual([
+      ["p", "home-hero-hint"],
+      ["div", "home-stage-foot"],
+    ]);
+  });
+
   it("adds no buttons of its own: the player brings Open video and Open URL", () => {
     expect(all(hero, "button")).toHaveLength(0);
   });
@@ -130,6 +125,12 @@ describe("the sections under the stage", () => {
 describe("Introduction", () => {
   it("states that the project is free and MIT licensed", () => {
     expect(textOf(introduction)).toContain("Free and open source · MIT licensed");
+  });
+
+  it("sets the h1 in the page title recipe that the other pages use", () => {
+    const [h1] = all(introduction, "h1");
+    expect(h1.attributes.class.split(" ")).toContain("page-title");
+    expect(all(gettingStarted, "h2")[0].attributes.class).toBe("section-title");
   });
 
   it("names its section by the h1", () => {
@@ -188,6 +189,26 @@ describe("FeatureGrid", () => {
       expect(textOf(features)).toContain(command);
     }
   });
+
+  it("sets each integration's sample flush in the card, with no class that has to override another", () => {
+    expect(features).not.toMatch(/class="[^"]*!/);
+    const panels = features.split('<div role="tabpanel"').slice(1);
+    for (const panel of panels) {
+      // The sample's own frame comes after the command row: it brings no border and no corners.
+      const [, frame = ""] = panel.match(/<div class="(overflow-hidden[^"]*)"/) ?? [];
+      expect(frame.split(" ").filter((name) => /^(border|rounded)\b/.test(name))).toEqual([]);
+    }
+    expect(panels).toHaveLength(3);
+  });
+
+  it("fades an integration's panel in whenever it is shown", () => {
+    // An element that was not displayed starts its animation over when it is displayed again.
+    const panels = all(features, "div").filter(({ attributes }) => attributes.role === "tabpanel");
+    expect(panels).toHaveLength(3);
+    for (const { attributes } of panels) {
+      expect(attributes.class.split(" ")).toEqual(expect.arrayContaining(["animate-in", "fade-in"]));
+    }
+  });
 });
 
 describe("GettingStarted", () => {
@@ -198,9 +219,9 @@ describe("GettingStarted", () => {
   });
 
   it("gives the three steps to watch as an ordered list", () => {
-    const lists = gettingStarted.match(/<ol[\s\S]*?<\/ol>/g) ?? [];
+    const lists = all(gettingStarted, "ol");
     expect(lists).toHaveLength(1);
-    expect(all(lists[0], "li").map(({ text }) => text.replace(/^\d+/, ""))).toEqual([
+    expect(all(lists[0].inner, "li").map(({ text }) => text.replace(/^\d+/, ""))).toEqual([
       "Choose Open video in the player above. No account is required.",
       "Use the playlist to queue more files.",
       "Use the subtitles menu to add captions.",
@@ -209,6 +230,14 @@ describe("GettingStarted", () => {
 
   it("links to the installation guide, the playground and the Web Component guide", () => {
     expect(hrefs(gettingStarted)).toEqual(["/docs#install", "/playground", "/web-component-video-player"]);
+  });
+
+  it("says that its two lists are lists, which Safari stops doing for a list without markers", () => {
+    const lists = [...all(gettingStarted, "ol"), ...all(gettingStarted, "ul")];
+    expect(lists.map(({ attributes }) => [attributes.role, attributes["aria-labelledby"]])).toEqual([
+      ["list", "getting-started-watch"],
+      ["list", "getting-started-build"],
+    ]);
   });
 });
 
@@ -229,6 +258,17 @@ describe("About", () => {
     const [card] = all(about, "a").filter(({ attributes }) => attributes.href === REPOSITORY_URL);
     expect(card.text).toContain("punyamsingh/lightbird");
     expect(card.text).toContain("Source and issues on GitHub");
+  });
+
+  it("lets the repository link wrap, so its arrow moves down before the address is squeezed", () => {
+    const [card] = all(about, "a").filter(({ attributes }) => attributes.href === REPOSITORY_URL);
+    expect(card.attributes.class.split(" ")).toContain("flex-wrap");
+    // The address may shrink, and asks for about a hundred pixels before it shares its row.
+    const [, text] = about.match(/<span class="([^"]*)"><code\b/) ?? [];
+    const [, basis] = text.match(/(?:^| )flex-\[1_1_([\d.]+)rem\](?: |$)/) ?? [];
+    expect(text.split(" ")).toContain("min-w-0");
+    expect(Number(basis)).toBeGreaterThan(0);
+    expect(Number(basis)).toBeLessThanOrEqual(6.5);
   });
 
   it("has a named navigation with a labelled list per column", () => {

@@ -7,12 +7,17 @@ import { cn } from "@/lib/utils";
  * grows no taller than the screen below the navigation, which keeps the whole player in view
  * on a phone held sideways. A minimum height given by a caller wins over that limit: a
  * player that needs the room gets it, and the page scrolls.
+ *
+ * On a phone the frame runs into the page's gutters, to within a quarter rem of the screen's
+ * edges: the control row of `<lightbird-player>` needs 352px, more than the column of a 360px
+ * screen. The width is in rem, like the gutters, and written as a media query because `max-*`
+ * takes no rem beside the pixel breakpoints of the theme.
  */
 export function PreviewFrame({ className, ...frame }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative aspect-video max-h-[calc(100svh-theme(spacing.island)-1rem)] overflow-hidden rounded-2xl border border-hairline-strong bg-[radial-gradient(90%_90%_at_50%_40%,#0A2238,#000_72%)] shadow-[0_30px_80px_rgb(0_0_0/0.5)]",
+        "relative aspect-video max-h-[calc(100svh-theme(spacing.island)-1rem)] overflow-hidden rounded-2xl border border-hairline-strong bg-[radial-gradient(90%_90%_at_50%_40%,#0A2238,#000_72%)] shadow-[0_30px_80px_rgb(0_0_0/0.5)] [@media(max-width:26.5rem)]:-mx-5",
         className,
       )}
       {...frame}
