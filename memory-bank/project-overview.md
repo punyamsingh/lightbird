@@ -249,6 +249,11 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
 - `use-magnet.ts` — adds a torrent, waits for metadata, returns one
   `PlaylistItem` per streamable video file (`type: 'stream'`, `source:
   'torrent'`). Torrent items reuse the existing stream-loading path.
+- The client is imported from `webtorrent/dist/webtorrent.min.js`, the browser
+  bundle that webtorrent publishes. The main entry of webtorrent imports Node
+  modules: up to 3.0.3 it broke the build of apps on webpack 5 and Vite 5 to 7,
+  and on Vite 8 it built but opening a magnet link threw `process is not
+  defined`. Do not import `webtorrent` itself except for its types.
 - Gated behind the `magnet-link-enabled` OpenFeature flag (see below); a
   one-time legal disclaimer is shown before first use.
 
@@ -408,9 +413,18 @@ file. The web app did not show it, because it compiles the packages from source.
   build with Vite. The Vite 5 to 7 dev server also needs `@lightbird/core` in
   `optimizeDeps.exclude`. The package README has the steps.
 
+### Builds in apps outside the workspace
+
+The web app compiles the packages from source with its own webpack settings, so it
+does not show when the published package needs configuration that its users do not have.
+`scripts/check-consumer-builds.js` packs `@lightbird/core`, installs it in a temporary
+app and builds the main and `react` entries with webpack 5 (`import` and `require`) and
+Vite 5, 7 and 8, all on default settings. CI runs it after the package build. It checks
+that the builds succeed, not that the result runs. `KEEP_CONSUMER_APP=1` keeps the app.
+
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry is 14.27 KB gzip against a 16 KB budget**
+exactly this reason. **The entry is 14.29 KB gzip against a 16 KB budget**
 (issue #104). The published JavaScript carries no source comments:
 `packages/lightbird/strip-comments.ts` removes them at build time, so writing one
 costs nothing against the budget. It keeps the comments bundlers act on
