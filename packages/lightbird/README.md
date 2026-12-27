@@ -76,11 +76,35 @@ names.
   render as text.
 - `ASSRenderer` draws ASS/SSA text onto a canvas and is visual only. Provide a
   matching WebVTT track or a transcript when offering styled captions.
-- `useKeyboardShortcuts` leaves Space and Enter to a control that has keyboard
-  focus, and skips a key that the focused control already handled. Pass your
-  player's root element as `{ scope }` and it also leaves every key to a
-  focused control elsewhere on the page. A handler that returns `false` did
-  nothing, and the key stays with the browser. Unit tests cover each of these.
+
+### Keyboard shortcuts
+
+`useKeyboardShortcuts` runs a shortcut unless the key belongs to something
+else on the page. Unit tests cover each of these rules.
+
+- **Text fields and focused controls.** No shortcut runs while a text field or
+  an open dialog has focus. Space and Enter are left to a control that has
+  keyboard focus, and a key that the focused control already handled is
+  skipped. The focused element is found through open shadow roots.
+- **The rest of the page.** Pass a ref to your player's root element as
+  `{ scope }`. A focused control elsewhere on the page then keeps the keys it
+  uses itself: Space, Enter, the four arrow keys, Home, End, Page Up and Page
+  Down. Every other key still runs its shortcut, so a link that kept focus
+  after a click does not switch off `F` or `?`. A focusable wrapper around the
+  player is not a control elsewhere, and neither is a control that a
+  fullscreen element covers.
+- **Parts rendered outside the root.** A toast or a portal counts as part of
+  your player when it carries the `data-lightbird-shortcut-scope` attribute or
+  sits inside an element that does.
+- **Handlers.** A handler that returns `false` did nothing, and the key stays
+  with the browser. So does a key whose action has no handler. Any other
+  return value takes the key, and a handler may be async.
+- **Command and the Windows key.** A key pressed with either is never a
+  shortcut, so Command+F and Command+R stay with the browser.
+- **Stored bindings.** `saveShortcuts` stores a rebound key together with its
+  Ctrl, Shift and Alt modifiers, and `loadShortcuts` restores them. A key
+  stored on its own, the format of earlier releases, keeps the modifiers of
+  the default binding.
 
 See the [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
 

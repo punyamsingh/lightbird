@@ -106,6 +106,18 @@ describe('LightBirdPlayer top bar', () => {
     expect(closeButton()).toContainElement(bar.querySelector('[data-icon="X"]'));
   });
 
+  it('gives the playlist button the round glass look of Close video', () => {
+    render(<LightBirdPlayer />);
+    addStream('Live Stream');
+    const trigger = screen.getByRole('button', { name: 'Playlist (1)' });
+    const glass = ['rounded-full', 'bg-white/10', 'text-white', 'backdrop-blur-md', 'hover:bg-white/20'];
+    expect(closeButton()).toHaveClass(...glass);
+    expect(trigger).toHaveClass(...glass, 'border', 'border-white/15');
+    // The look of the secondary button it is built on does not show through.
+    expect(trigger).not.toHaveClass('bg-secondary');
+    expect(trigger).not.toHaveClass('rounded-md');
+  });
+
   it('keeps the playlist button a labelled dialog opener', () => {
     render(<LightBirdPlayer />);
     addStream('Live Stream');

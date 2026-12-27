@@ -90,6 +90,8 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
       const el = videoRef.current;
       if (!el) return;
       el.playbackRate = r;
+      // The browser resets playbackRate to this value each time a source loads.
+      el.defaultPlaybackRate = r;
       setPlaybackRateState(r);
     },
     [videoRef]

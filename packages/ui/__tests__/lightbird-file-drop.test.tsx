@@ -211,3 +211,76 @@ describe('LightBirdPlayer dropped files', () => {
     expect(announcer()).toHaveTextContent('');
   });
 });
+
+describe('LightBirdPlayer focus after a drop', () => {
+  function HostPage() {
+    return (
+      <>
+        <a href="/docs">Docs</a>
+        <LightBirdPlayer />
+      </>
+    );
+  }
+  const link = () => screen.getByRole('link', { name: 'Docs' });
+  /** Focus as a mouse click leaves it: on the link, with no keyboard involved. */
+  function clickLink() {
+    fireEvent.mouseDown(link());
+    link().focus();
+    expect(link()).toHaveFocus();
+  }
+  function pressSpace() {
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    act(() => { (document.activeElement ?? document.body).dispatchEvent(event); });
+    return event;
+  }
+
+  beforeEach(() => {
+    jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('lets go of focus held by a control outside the player, so Space plays the dropped video', async () => {
+    render(<HostPage />);
+    clickLink();
+
+    await drop(movie);
+    await waitFor(() => expect(mockPanel.currentVideoIndex).toBe(0));
+
+    expect(document.body).toHaveFocus();
+    expect(pressSpace().defaultPrevented).toBe(true);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets go of it when subtitles are dropped on a loaded video', async () => {
+    render(<HostPage />);
+    await drop(movie);
+    await waitFor(() => expect(mockPlayer.getAudioTracks).toHaveBeenCalled());
+    clickLink();
+
+    await drop(subtitles);
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves focus inside the player where it is', async () => {
+    render(<HostPage />);
+    screen.getByRole('button', { name: 'Playlist (0)' }).focus();
+
+    await drop(movie);
+    await waitFor(() => expect(mockPanel.currentVideoIndex).toBe(0));
+
+    expect(screen.getByRole('button', { name: 'Playlist (1)' })).toHaveFocus();
+  });
+
+  it('leaves focus on the outside control when the drop is refused', async () => {
+    render(<HostPage />);
+    clickLink();
+
+    await drop(notes);
+    expect(link()).toHaveFocus();
+
+    await drop(subtitles);
+    expect(link()).toHaveFocus();
+    expect(pressSpace().defaultPrevented).toBe(false);
+  });
+});

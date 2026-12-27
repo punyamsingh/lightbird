@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createVideoPlayer } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 const mockPlayer = {
@@ -32,10 +33,18 @@ function press(key: string, init: KeyboardEventInit = {}) {
   return event;
 }
 
-async function openFile() {
+/** A key press whose handler starts work that settles later, such as a file that loads. */
+async function pressAndSettle(key: string) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  await act(async () => { (document.activeElement ?? document.body).dispatchEvent(event); });
+  return event;
+}
+
+/** Adds a file to the playlist. It starts loading only if nothing is current. */
+async function openFile(name = 'clip.mp4') {
   const input = document.querySelector('input[aria-label="Open video files"]')!;
   await act(async () => {
-    fireEvent.change(input, { target: { files: [new File(['video'], 'clip.mp4', { type: 'video/mp4' })] } });
+    fireEvent.change(input, { target: { files: [new File(['video'], name, { type: 'video/mp4' })] } });
   });
 }
 
@@ -69,6 +78,27 @@ describe('LightBirdPlayer shortcuts with no video open', () => {
     expect(screen.getByTestId('lb-announcer')).toHaveTextContent('');
   });
 
+  it('leaves N and P to the page while the playlist is empty', () => {
+    render(<LightBirdPlayer />);
+    expect(press('n').defaultPrevented).toBe(false);
+    expect(press('p').defaultPrevented).toBe(false);
+  });
+
+  it('leaves N and P to the page after Close video, and starts nothing', async () => {
+    render(<LightBirdPlayer />);
+    await openFile('first.mp4');
+    await openFile('second.mp4');
+    fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+    jest.mocked(createVideoPlayer).mockClear();
+
+    expect(press('n').defaultPrevented).toBe(false);
+    expect(press('p').defaultPrevented).toBe(false);
+
+    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+  });
+
   it('still opens the shortcut list with ?, typed with Shift', () => {
     render(<LightBirdPlayer />);
     const event = press('?', { shiftKey: true });
@@ -86,6 +116,23 @@ describe('LightBirdPlayer shortcuts with a video open', () => {
     const event = press(' ');
     expect(event.defaultPrevented).toBe(true);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves to a file added while the video was open on N, and back on P', async () => {
+    render(<HostPage />);
+    await openFile('first.mp4');
+    await openFile('second.mp4');
+    expect(video()).toHaveAttribute('aria-label', 'first.mp4');
+
+    const next = await pressAndSettle('n');
+
+    expect(next.defaultPrevented).toBe(true);
+    await waitFor(() => expect(video()).toHaveAttribute('aria-label', 'second.mp4'));
+    expect(createVideoPlayer).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'second.mp4' }), [], expect.any(Function));
+
+    await pressAndSettle('p');
+
+    await waitFor(() => expect(video()).toHaveAttribute('aria-label', 'first.mp4'));
   });
 
   it('leaves the arrow keys to a focused region elsewhere on the page', async () => {

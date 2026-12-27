@@ -177,6 +177,52 @@ describe('HLSPlayer.destroy', () => {
   it('is safe to call before initialize()', () => {
     expect(() => new HLSPlayer(HLS_URL).destroy()).not.toThrow();
   });
+
+  describe('while hls.js is still loading', () => {
+    // The source that replaced the stream before hls.js arrived.
+    const OTHER_SOURCE = 'https://example.com/other.mp4';
+
+    it('leaves the video element alone when hls.js is supported', async () => {
+      MockHls.isSupported.mockReturnValue(true);
+      const player = new HLSPlayer(HLS_URL);
+      const video = document.createElement('video');
+
+      const loading = player.initialize(video);
+      player.destroy();
+      video.src = OTHER_SOURCE;
+      const file = await loading;
+
+      expect(MockHls.instances).toHaveLength(0);
+      expect(video.src).toBe(OTHER_SOURCE);
+      expect(file).toEqual({ url: HLS_URL, qualityLevels: [] });
+      expect(player.getQualityLevels()).toEqual([]);
+    });
+
+    it('leaves the video element alone on the native HLS path', async () => {
+      MockHls.isSupported.mockReturnValue(false);
+      const player = new HLSPlayer(HLS_URL);
+      const video = document.createElement('video');
+
+      const loading = player.initialize(video);
+      player.destroy();
+      video.src = OTHER_SOURCE;
+      await loading;
+
+      expect(video.src).toBe(OTHER_SOURCE);
+    });
+
+    it('attaches nothing to an element that was closed', async () => {
+      const player = new HLSPlayer(HLS_URL);
+      const video = document.createElement('video');
+
+      const loading = player.initialize(video);
+      player.destroy();
+      await loading;
+
+      expect(MockHls.instances).toHaveLength(0);
+      expect(video.getAttribute('src')).toBeNull();
+    });
+  });
 });
 
 describe('HLSPlayer.getAudioTracks', () => {

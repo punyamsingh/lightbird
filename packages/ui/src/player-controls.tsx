@@ -127,6 +127,9 @@ export const PlayerControls = React.memo(function PlayerControls({
   const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
 
   const controlsRef = useRef<HTMLDivElement>(null);
+  // The kind of pointer that last pressed on the video surface. A ref, because
+  // the effect that reads it starts over whenever playback or a menu changes.
+  const surfacePointerType = useRef("");
   const compact = useCompactLayout(controlsRef, 1050);
   const [interacting, setInteracting] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -146,17 +149,32 @@ export const PlayerControls = React.memo(function PlayerControls({
       clearTimeout(timer);
       if (isPlaying && openMenus.size === 0 && !interacting) timer = setTimeout(() => setVisible(false), 3000);
     };
-    const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerType === "touch" && event.target === videoRef?.current) wake();
+    const onPointerDown = (event: PointerEvent) => {
+      surfacePointerType.current = event.pointerType;
+    };
+    // A mouse wakes the bars by moving, and so does a pen that hovers. A finger
+    // or a pen tip on the screen does not: its tap wakes them, in onClick.
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" && event.buttons > 0) return;
+      wake();
+    };
+    // The browser picks the target of a tap's click after pointerup. Bars that
+    // wake before the click would put a button that was hidden under the same
+    // tap, and the tap would press it. By the click the target is settled, and
+    // only a tap that landed on the picture wakes them.
+    const onClick = (event: MouseEvent) => {
+      if (surfacePointerType.current !== "mouse" && event.target === videoRef?.current) wake();
     };
     wake();
-    surface.addEventListener("pointermove", wake);
-    surface.addEventListener("pointerup", onPointerUp);
+    surface.addEventListener("pointerdown", onPointerDown);
+    surface.addEventListener("pointermove", onPointerMove);
+    surface.addEventListener("click", onClick);
     surface.addEventListener("focusin", wake);
     return () => {
       clearTimeout(timer);
-      surface.removeEventListener("pointermove", wake);
-      surface.removeEventListener("pointerup", onPointerUp);
+      surface.removeEventListener("pointerdown", onPointerDown);
+      surface.removeEventListener("pointermove", onPointerMove);
+      surface.removeEventListener("click", onClick);
       surface.removeEventListener("focusin", wake);
     };
   }, [videoRef, isPlaying, openMenus, interacting]);

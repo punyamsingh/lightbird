@@ -61,15 +61,13 @@ import { Film, ListVideo, FilePlus, Link as LinkIcon, X } from "lucide-react";
 const MAX_RETRIES = 3;
 
 /**
- * Shortcuts that work with no video open: help, fullscreen and moving through
- * the playlist. The rest act on the video, so without one their keys (Space,
- * the arrow keys) are left to the page.
+ * Shortcuts that work with no video open: the shortcut list and fullscreen.
+ * The rest act on the video or move on from it, so without one their keys
+ * (Space, the arrow keys, N and P) are left to the page.
  */
 const SHORTCUTS_WITHOUT_VIDEO: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>([
   "show-shortcuts",
   "fullscreen",
-  "next-item",
-  "prev-item",
 ]);
 const NOT_HANDLED = () => false;
 
@@ -90,9 +88,11 @@ export interface LightBirdPlayerProps {
    */
   emptyStateHint?: React.ReactNode;
   /**
-   * Keeps the playlist out of the way until it has an item: the sidebar takes
-   * up no space and the compact "Playlist" button is not shown. "Open URL"
-   * still opens it, and the first item added brings it in. Defaults to false.
+   * Keeps the playlist out of the way while no video is open. With an empty
+   * playlist the sidebar takes up no space and the compact "Playlist" button
+   * is not shown; "Open URL" still opens it. Opening a video brings the
+   * sidebar in, and closing the video folds it to its strip, which is hidden
+   * again once the last item is removed. Defaults to false.
    */
   hideEmptyPlaylist?: boolean;
   /**
@@ -122,6 +122,8 @@ const LightBirdPlayer = ({
   }, []);
   const openFileRef = useRef<HTMLInputElement>(null);
   const openVideoButtonRef = useRef<HTMLButtonElement>(null);
+  /** True from a keyboard activation of Open video until a pointer is used in the player. */
+  const openedFromKeyboardRef = useRef(false);
   const openUrlButtonRef = useRef<HTMLButtonElement>(null);
   const playlistTriggerRef = useRef<HTMLButtonElement>(null);
   const playlistOpenerRef = useRef<HTMLElement | null>(null);
@@ -274,8 +276,10 @@ const LightBirdPlayer = ({
       announceFullscreenRef.current = true;
       fullscreen.toggle();
     },
-    'next-item': () => handleNext(),
-    'prev-item': () => handlePrevious(),
+    // Through refs: these handlers are built once for many renders, and the
+    // step to the next item depends on the playlist of the latest one.
+    'next-item': () => handleNextRef.current(),
+    'prev-item': () => handlePreviousRef.current(),
     'screenshot': () => captureScreenshot(),
     'show-shortcuts': () => setShowShortcutsHelp((v: boolean) => !v),
     'next-chapter': () => {
@@ -408,6 +412,9 @@ const LightBirdPlayer = ({
   }, []);
 
   const processFile = useCallback(async (file: File, subtitleFiles: File[] = []) => {
+    // The loading screen covers the video that was open. Paused here, it does
+    // not play on with sound while the file loads.
+    if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
     releasePlayer();
     setIsLoading(true);
     setLoadingMessage("Initializing player...");
@@ -472,6 +479,52 @@ const LightBirdPlayer = ({
     setProcessingThroughput(null);
   }, [releasePlayer, replacedDuring, subtitles, toast]);
 
+  /**
+   * Plays a stream URL in the video element. Every stream starts here: one
+   * picked from the playlist, and one that is added while nothing is open.
+   */
+  const startStream = useCallback((url: string) => {
+    releasePlayer();
+    subtitles.reset();
+    setAudioTracks([]);
+    setActiveAudioTrack("0");
+    isStreamRef.current = true;
+    startStallDetection();
+    const el = videoRef.current;
+    if (!el) return;
+    if (!isHlsUrl(url)) {
+      el.src = url;
+      return;
+    }
+    // HLS streams play through hls.js, which exposes richer metadata
+    // (codec, bitrate, renditions) than the bare <video> element.
+    const player = createVideoPlayer(url);
+    playerRef.current = player;
+    player
+      .initialize(el)
+      .then(() => {
+        // hls.js loads on first use. The stream may have been closed or
+        // replaced by the time it attaches, so detach it again.
+        if (playerRef.current !== player) {
+          player.destroy();
+          return;
+        }
+        const refresh = () => {
+          if (playerRef.current !== player) return;
+          enrichMetadata(player.getMetadata?.() ?? {});
+          const tracks = player.getAudioTracks();
+          setAudioTracks(tracks);
+          setActiveAudioTrack((prev) => prev || tracks[0]?.id || "0");
+        };
+        // Re-enrich on manifest parse, quality switch, and audio updates.
+        player.onMetadataChange?.(refresh);
+        refresh();
+      })
+      .catch((error) => {
+        console.error(error);
+      });
+  }, [releasePlayer, subtitles, enrichMetadata]);
+
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
     if (!item) return;
@@ -484,50 +537,14 @@ const LightBirdPlayer = ({
     clearRetryTimer();
     retryCountRef.current = 0;
     if (item.type === "stream") {
-      releasePlayer();
-      subtitles.reset();
-      setAudioTracks([]);
-      setActiveAudioTrack("0");
-      isStreamRef.current = true;
-      startStallDetection();
-      if (isHlsUrl(item.url) && videoRef.current) {
-        // HLS streams play through hls.js, which exposes richer metadata
-        // (codec, bitrate, renditions) than the bare <video> element.
-        const player = createVideoPlayer(item.url);
-        playerRef.current = player;
-        player
-          .initialize(videoRef.current)
-          .then(() => {
-            // hls.js loads on first use. The stream may have been closed or
-            // replaced by the time it attaches, so detach it again.
-            if (playerRef.current !== player) {
-              player.destroy();
-              return;
-            }
-            const refresh = () => {
-              if (playerRef.current !== player) return;
-              enrichMetadata(player.getMetadata?.() ?? {});
-              const tracks = player.getAudioTracks();
-              setAudioTracks(tracks);
-              setActiveAudioTrack((prev) => prev || tracks[0]?.id || "0");
-            };
-            // Re-enrich on manifest parse, quality switch, and audio updates.
-            player.onMetadataChange?.(refresh);
-            refresh();
-          })
-          .catch((error) => {
-            console.error(error);
-          });
-      } else if (videoRef.current) {
-        videoRef.current.src = item.url;
-      }
+      startStream(item.url);
     } else if (item.file) {
       isStreamRef.current = false;
       stopStallDetection();
       const subs = subtitleFilesMapRef.current.get(item.name) ?? [];
       processFile(item.file, subs);
     }
-  }, [playlist.playlist, playlist.selectItem, subtitles, processFile, releasePlayer, enrichMetadata]);
+  }, [playlist.playlist, playlist.selectItem, processFile, startStream]);
 
   const handleSkipToNext = useCallback(() => {
     setPlayerError(null);
@@ -647,12 +664,17 @@ const LightBirdPlayer = ({
     if (!playlistShown) setFocusUrl(false);
   }, [playlistShown]);
 
-  // With hideEmptyPlaylist the sidebar starts closed. The first item opens it.
+  // With hideEmptyPlaylist the sidebar follows the video: it opens when a
+  // video opens and folds to its strip when the video is closed. An empty
+  // playlist hides it completely.
   const playlistEmpty = playlist.playlist.length === 0;
   const showPlaylistTrigger = !(hideEmptyPlaylist && playlistEmpty);
   useEffect(() => {
-    if (hideEmptyPlaylist && !playlistEmpty) setPlaylistOpen(true);
-  }, [hideEmptyPlaylist, playlistEmpty]);
+    if (!hideEmptyPlaylist) return;
+    // A sidebar that playback folded away stays folded once the video is closed.
+    wasAutoHiddenRef.current = false;
+    setPlaylistOpen(hasVideo);
+  }, [hideEmptyPlaylist, hasVideo]);
 
   /** `onAdded` receives the number of videos added, before the first one starts loading. */
   const handleFileChange = async (files: FileList, onAdded?: (videoCount: number) => void) => {
@@ -685,16 +707,31 @@ const LightBirdPlayer = ({
     }
   };
 
+  // A drop leaves focus where it was. A link or button elsewhere on the page
+  // that holds it from an earlier click would keep every key for itself, so
+  // the player lets that focus go when it takes the dropped files. The
+  // shortcuts then work as they do after Open video.
+  const releaseFocusOutsidePlayer = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && !containerRef.current?.contains(active)) {
+      active.blur();
+    }
+  };
+
   // Dropped files take the same path as files from the picker. Subtitles
   // dropped on their own go to the video that is already loaded.
   const handleFileDrop = (files: FileList) => {
     const { videoFiles, subtitleFiles } = playlist.parseFiles(files);
+    // A drop is made with the pointer, whatever opened the file picker before it.
+    openedFromKeyboardRef.current = false;
     if (videoFiles.length > 0) {
+      releaseFocusOutsidePlayer();
       if (compact) setMobilePlaylistOpen(false);
       void handleFileChange(files, (count) => announce(`Added ${count} ${count === 1 ? "video" : "videos"}`));
     } else if (subtitleFiles.length === 0) {
       toast({ title: "Cannot open these files", description: "Drop video or subtitle files.", variant: "destructive" });
     } else if (subtitles.managerRef.current) {
+      releaseFocusOutsidePlayer();
       void subtitles.addSubtitleFiles(subtitleFiles);
     } else {
       // Only a loaded video file can take subtitles. A stream cannot.
@@ -735,16 +772,15 @@ const LightBirdPlayer = ({
       items.forEach((item) => {
         playlist.appendItem({ ...item, id: crypto.randomUUID() });
       });
-      if (playlist.currentIndex === null && items.length > 0) {
-        const firstStream = items.find((i) => i.type === "stream");
-        if (firstStream && videoRef.current) {
-          playlist.selectItem(0);
-          videoRef.current.src = firstStream.url;
-          subtitles.reset();
-        }
+      // With nothing open, the first imported stream starts. The imported
+      // items follow the ones that were already in the playlist.
+      const firstStream = items.findIndex((i) => i.type === "stream");
+      if (playlist.currentIndex === null && firstStream !== -1) {
+        playlist.selectItem(playlist.playlist.length + firstStream);
+        startStream(items[firstStream].url);
       }
     },
-    [playlist, subtitles]
+    [playlist, startStream]
   );
 
   const handleAddStream = useCallback((url: string, name?: string) => {
@@ -758,14 +794,9 @@ const LightBirdPlayer = ({
     playlist.appendItem(newItem);
     if (playlist.currentIndex === null) {
       playlist.selectItem(newIndex);
-      if (videoRef.current) videoRef.current.src = url;
-      subtitles.reset();
-      setAudioTracks([]);
-      setActiveAudioTrack("0");
-      isStreamRef.current = true;
-      startStallDetection();
+      startStream(url);
     }
-  }, [playlist, subtitles]);
+  }, [playlist, startStream]);
 
   const handleAddMagnet = useCallback(async (uri: string): Promise<boolean> => {
     if (!hasAcceptedDisclaimer()) {
@@ -777,18 +808,13 @@ const LightBirdPlayer = ({
     items.forEach((item) => playlist.appendItem(item));
     if (playlist.currentIndex === null && items.length > 0) {
       playlist.selectItem(startIndex);
-      if (videoRef.current) videoRef.current.src = items[0].url;
-      subtitles.reset();
-      setAudioTracks([]);
-      setActiveAudioTrack("0");
-      isStreamRef.current = true;
-      startStallDetection();
+      startStream(items[0].url);
     }
     if (items.length > 1) {
       toast({ title: `${items.length} videos added from torrent`, description: magnet.torrentStatus.torrentName });
     }
     return true;
-  }, [magnet, playlist, subtitles, toast]);
+  }, [magnet, playlist, startStream, toast]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     acceptDisclaimer();
@@ -889,6 +915,10 @@ const LightBirdPlayer = ({
     }
   }, [playlist.currentIndex, playlist.playlist.length, loadVideo]);
 
+  // Read by the N and P shortcuts, which are declared before these callbacks.
+  const handleNextRef = useLatestRef(handleNext);
+  const handlePreviousRef = useLatestRef(handlePrevious);
+
   const handleSubtitleUpload = useCallback(() => {
     subtitleInputRef.current?.click();
   }, []);
@@ -971,12 +1001,34 @@ const LightBirdPlayer = ({
     openVideoButtonRef.current?.focus();
   }, [showEmptyState]);
 
+  // Open video goes away with the empty state. After a keyboard activation
+  // focus would fall to the page, and the next Tab would pass the control bar
+  // by, so it moves to the play button. After a mouse click it stays where it
+  // is: focus inside the control bar keeps the bar on screen.
+  useEffect(() => {
+    if (showEmptyState) return;
+    const fromKeyboard = openedFromKeyboardRef.current;
+    openedFromKeyboardRef.current = false;
+    if (!fromKeyboard || document.activeElement !== document.body) return;
+    containerRef.current
+      ?.querySelector<HTMLElement>('.lb-controls button[aria-label="Play"], .lb-controls button[aria-label="Pause"]')
+      ?.focus();
+  }, [showEmptyState]);
+
   // Removing the video that is open closes it. Left to the playlist hook, its
   // place would go to a neighbour that was never loaded, and the removed
   // video would play on under that neighbour's name.
   const handleRemoveItem = (index: number) => {
     if (index === playlist.currentIndex) closeVideo();
     playlist.removeItem(index);
+    // With hideEmptyPlaylist the last item takes the sidebar with it, and the
+    // button that removed it, so focus moves to the empty state.
+    if (hideEmptyPlaylist && !compact && playlist.playlist.length === 1) {
+      wasAutoHiddenRef.current = false;
+      setPlaylistOpen(false);
+      if (showEmptyState) openVideoButtonRef.current?.focus();
+      else focusOpenVideoRef.current = true;
+    }
   };
 
   // The top bar fades with the control bar, and the pointer hides with both.
@@ -1100,7 +1152,13 @@ const LightBirdPlayer = ({
 
   return (
     <OverlayContainer.Provider value={fullscreen.isFullscreen ? portalContainer : null}>
-    <div ref={attachContainer} className="lb-player flex flex-1 min-w-0 min-h-0 w-full h-full relative bg-black" data-compact={compact} {...dropZoneProps}>
+    <div
+      ref={attachContainer}
+      className="lb-player flex flex-1 min-w-0 min-h-0 w-full h-full relative bg-black"
+      data-compact={compact}
+      onPointerDownCapture={() => { openedFromKeyboardRef.current = false; }}
+      {...dropZoneProps}
+    >
       <div role="status" aria-atomic="true" className="sr-only" data-testid="lb-announcer">{announcement}</div>
       <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v" className="hidden" aria-label="Open video files" onChange={(event) => {
         if (event.target.files) void handleFileChange(event.target.files);
@@ -1131,7 +1189,8 @@ const LightBirdPlayer = ({
               <Button
                 ref={playlistTriggerRef}
                 variant="secondary"
-                className="lb-playlist-trigger pointer-events-auto shrink-0"
+                // Round translucent glass, like Close video beside it.
+                className="lb-playlist-trigger pointer-events-auto shrink-0 rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md hover:bg-white/20 hover:text-white"
                 aria-label={`Playlist (${playlist.playlist.length})`}
                 aria-haspopup={compact ? "dialog" : undefined}
                 aria-expanded={playlistShown}
@@ -1155,7 +1214,10 @@ const LightBirdPlayer = ({
           ref={videoRef}
           playsInline
           onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }}
-          className={cn("absolute inset-0 w-full h-full object-contain transition-all duration-300", isLoading && "invisible")}
+          // Only the filters and the zoom animate. A transition on every
+          // property also animates the browser's default border and colour
+          // away on the first frames, which shows as a bright frame.
+          className={cn("absolute inset-0 w-full h-full object-contain transition-[filter,transform] duration-300", isLoading && "invisible")}
           loop={playback.loop}
           onClick={() => { if (surfacePointerType.current !== "touch") playback.togglePlay(); }}
           crossOrigin="anonymous"
@@ -1168,7 +1230,9 @@ const LightBirdPlayer = ({
           processingProgress={processingProgress}
           eta={processingEta}
           throughputMBs={processingThroughput}
-          onCancel={cancellableProcessing ? releasePlayer : undefined}
+          // Cancel closes the file. Left as the current item, it would put
+          // its name over an empty picture, or over the video it replaced.
+          onCancel={cancellableProcessing ? handleCloseVideo : undefined}
         />
 
         <GestureFeedback feedback={gestures.feedback} />
@@ -1309,7 +1373,15 @@ const LightBirdPlayer = ({
               <div className="lb-empty-state-title mt-5 text-lg font-medium text-foreground">{emptyStateTitle}</div>
               <div className="lb-empty-state-description mt-1 text-sm text-muted-foreground">{emptyStateDescription}</div>
               <div className="lb-empty-state-actions mt-6 flex flex-wrap justify-center gap-3">
-                <Button ref={openVideoButtonRef} onClick={() => openFileRef.current?.click()} className="min-h-11"><FilePlus aria-hidden="true" /> Open video</Button>
+                <Button
+                  ref={openVideoButtonRef}
+                  className="min-h-11"
+                  onClick={(event) => {
+                    // A click that Enter or Space produces has no click count.
+                    openedFromKeyboardRef.current = event.detail === 0;
+                    openFileRef.current?.click();
+                  }}
+                ><FilePlus aria-hidden="true" /> Open video</Button>
                 <Button ref={openUrlButtonRef} variant="outline" className="min-h-11" onClick={() => {
                   setFocusUrl(true);
                   if (compact) openMobilePlaylist(true); else setPlaylistOpen(true);
@@ -1353,6 +1425,15 @@ const LightBirdPlayer = ({
         size={playlistSize}
         onToggle={() => {
           if (compact) {
+            // The sheet returns focus to the control that opened it. That
+            // control can go with the video: the top bar's button is removed
+            // with the last item, and the control bar's is inert once the
+            // video is closed. Focus then goes to the playlist button of the
+            // top bar if a video is open, and to Open video otherwise.
+            const opener = playlistOpenerRef.current;
+            if (!opener?.isConnected || opener.closest("[inert]")) {
+              playlistOpenerRef.current = (playlist.currentItem ? playlistTriggerRef.current : null) ?? openVideoButtonRef.current;
+            }
             setMobilePlaylistOpen(false);
             return;
           }

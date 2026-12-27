@@ -170,6 +170,26 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
     expect(loadingMessage()).not.toBeInTheDocument();
     expect(mockControls.audioTracks).toEqual([{ id: '0', name: 'Second audio', lang: 'en' }]);
   });
+
+  it('pauses the video that was playing, so it is not heard under the loading screen', async () => {
+    const first = fakePlayer();
+    const second = fakePlayer();
+    loadWith(first, second);
+    const pause = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    render(<LightBirdPlayer />);
+    await addFile('First.mkv');
+    await act(async () => { first.finishLoading(); });
+    await addFile('Second.mkv');
+    // Nothing was playing when the first file loaded.
+    expect(pause).not.toHaveBeenCalled();
+    Object.defineProperty(video(), 'paused', { configurable: true, get: () => false });
+
+    await select(1);
+
+    expect(loadingMessage()).toBeInTheDocument();
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.invocationCallOrder[0]).toBeLessThan(first.destroy.mock.invocationCallOrder[0]);
+  });
 });
 
 describe('LightBirdPlayer load that is cancelled or fails', () => {
@@ -185,6 +205,62 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
     expect(film.destroy).toHaveBeenCalledTimes(1);
     expect(loadingMessage()).not.toBeInTheDocument();
     expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('returns to the empty state when the first file is cancelled, with focus on Open video', async () => {
+    const film = fakePlayer();
+    loadWith(film);
+    const onCurrentItemChange = jest.fn();
+    render(<LightBirdPlayer onCurrentItemChange={onCurrentItemChange} />);
+    await addFile('Film.mkv');
+    expect(onCurrentItemChange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Film.mkv' }));
+    screen.getByRole('button', { name: 'Cancel' }).focus();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close video' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+    expect(onCurrentItemChange).toHaveBeenCalledTimes(2);
+    expect(onCurrentItemChange).toHaveBeenLastCalledWith(null);
+    expect(mockControls.isDisabled).toBe(true);
+    // The file stays in the playlist, so it can be picked again.
+    expect(mockPanel.playlist).toHaveLength(1);
+    expect(mockPanel.currentVideoIndex).toBeNull();
+  });
+
+  it('does not bring back the video that the cancelled file replaced', async () => {
+    const film = fakePlayer();
+    loadWith(film);
+    render(<LightBirdPlayer />);
+    addStream('Live');
+    expect(video()).toHaveAttribute('src', 'https://example.com/Live.webm');
+    await addFile('Film.mkv');
+    await select(1);
+    expect(loadingMessage()).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+
+    expect(video()).not.toHaveAttribute('src');
+    expect(screen.queryByText('Now playing')).not.toBeInTheDocument();
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+    expect(mockPanel.playlist).toHaveLength(2);
+    expect(mockPanel.currentVideoIndex).toBeNull();
+  });
+
+  it('ignores the cancelled file if its load still completes afterwards', async () => {
+    const film = fakePlayer(['English']);
+    // A player that cannot be cancelled finishes loading after Cancel.
+    film.cancel.mockImplementation(() => {});
+    loadWith(film);
+    render(<LightBirdPlayer />);
+    await addFile('Film.mkv');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
+
+    await act(async () => { film.finishLoading(); });
+
+    expect(screen.getByText('No video loaded')).toBeInTheDocument();
+    expect(mockControls.audioTracks).toEqual([]);
   });
 
   it('reports a file that cannot be loaded', async () => {

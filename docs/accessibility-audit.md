@@ -74,12 +74,19 @@ The Playback speed and Subtitles buttons keep fixed names. Their current value i
 
 Every control is a Tab stop in reading order: Seek, Previous video, Play, Next video, Mute, Volume, Subtitles, Playback speed, Settings, Fullscreen. CI checks this order in the React player with a video loaded. The top bar of the video comes before them: Close video, then the Playlist button of a narrow player. Popovers and dialogs trap focus and return it to their trigger when dismissed.
 
-The shortcuts in `keyboard-shortcuts.ts` work while focus is in the player or on nothing in particular. They step aside in a text field, in an open dialog, and while a link, button or scrollable region elsewhere on the page has focus. Defects fixed in the audit:
+The shortcuts in `keyboard-shortcuts.ts` work while focus is in the player or on nothing in particular. They step aside completely in a text field and in an open dialog. While a link, button, scrollable region or other control elsewhere on the page has focus, the keys that control uses itself stay with it: Space, Enter, the four arrow keys, Home, End, Page Up and Page Down. The other shortcuts, such as `F`, `M` and `?`, keep working. Defects fixed in the audit:
 
 - **Space on a focused button did the wrong thing.** A keyboard user who tabbed to Mute and pressed Space toggled playback. Space and Enter now belong to the control that has keyboard focus. After a mouse click on a control, Space still plays and pauses.
 - **Arrow keys on a focused slider acted twice.** An arrow key on the volume slider changed the volume by two steps, and the left and right arrows also moved the video. The shortcut handler now skips a key that the focused control has already handled.
-- **The player took keys from the rest of the page.** With focus on a code sample next to the player, an arrow key moved the video instead of scrolling the sample. After a mouse click on a button elsewhere on the page, Space played the video instead of pressing the button. The React player now passes its root element to `useKeyboardShortcuts`, which leaves every key to a focused control outside it.
-- **Space and the arrow keys did nothing on a page with an empty player.** The player took them although it had no video to act on, so the page did not scroll. With no video open, only the shortcuts that still have something to do are handled: the shortcut list, fullscreen, and next and previous in the playlist.
+- **The player took keys from the rest of the page.** With focus on a code sample next to the player, an arrow key moved the video instead of scrolling the sample. After a mouse click on a button elsewhere on the page, Space played the video instead of pressing the button. The React player now passes a ref to its root element to `useKeyboardShortcuts` as `scope`. A focused control outside the player then keeps Space, Enter, the arrow keys, Home, End, Page Up and Page Down. Letters, symbols and Ctrl+S still run their shortcuts, so a link that kept focus after a click does not switch off `F`, `M` or `?`. Any focused element outside the player counts as such a control, including a scroll region that the browser made focusable and a control inside a shadow root. Four things do not count:
+  - a focusable wrapper around the player, such as a tab panel, which takes focus when the video is clicked
+  - a focus target with a negative `tabindex` and no role, such as the destination of a skip link
+  - an element marked `data-lightbird-shortcut-scope`, which the player's notifications carry because they render outside its root
+  - a control that a fullscreen element covers
+- **Command and Windows key combinations ran shortcuts.** Command+F entered fullscreen instead of opening Find, and Command+R set an A-B loop point instead of reloading. A key pressed with Command or the Windows key is no longer a shortcut.
+- **Shortcuts ran while typing in a text field inside a shadow root.** The document reports only the host element as focused. The focused element is now looked up through open shadow roots, so typing there stays typing, and a button there keeps Space and Enter.
+- **Space and the arrow keys did nothing on a page with an empty player.** The player took them although it had no video to act on, so the page did not scroll. With no video open, only the shortcuts that still have something to do are handled: the shortcut list and fullscreen. A shortcut whose handler reports that it did nothing, or that has no handler, leaves its key to the browser.
+- **A rebound shortcut lost its modifiers.** Only the key was stored, so Screenshot rebound from Ctrl+S to plain `X` came back as Ctrl+X. The stored binding now holds the key and its Ctrl, Shift and Alt modifiers. Bindings stored by earlier releases still load.
 - **`?` did not open the shortcut list on most keyboards.** The key is typed with Shift, and the match required Shift to be up. Shift is now ignored for a symbol or digit unless the binding asks for it. Letters, Space and named keys still compare Shift exactly, so Shift with the right arrow stays a 30 second seek.
 - **The seek slider moved a twentieth of a second per key press.** It now moves 5 seconds per arrow key, 30 seconds with Shift, and 60 seconds with Page Up and Page Down. Home and End go to the start and the end.
 
@@ -91,12 +98,17 @@ Every interactive element shows a focus ring. Each `outline: none` in the code h
 
 Focus stays on a control when its state changes. Unit tests cover play to pause in both players, and CI checks it in Chromium. Web Component menus keep focus on the same item when their contents are rebuilt.
 
-Two React player controls remove themselves when used, so each one passes focus on. Unit tests cover both:
+Three React player controls remove themselves when used, so each one passes focus on. Unit tests cover all three:
 
 - **Close video** disappears with the video. Focus moves to Open video, the first action of the empty state.
+- **Cancel** on the loading screen disappears with the file it cancels. Focus moves to Open video and the status region says "Video closed", as with Close video.
 - **Collapse Playlist**, with `hideEmptyPlaylist` set and the playlist still empty, hides the whole sidebar. Focus returns to Open URL, the button that opened it. The hidden sidebar is `inert` and `aria-hidden`, so it holds no Tab stop and is not read.
 
 Open URL moves focus to the URL field of the playlist it opens. The sidebar also opens on its own: when playback pauses, when Close video ends playback, and when the first item is added under `hideEmptyPlaylist`. It does not take focus then. Unit tests cover all three, and a narrow player that grows wide after its playlist sheet was dismissed.
+
+Open video activated from the keyboard moves focus to Play once the video replaces the empty state, because the button it was on is gone. After a mouse click focus is not moved.
+
+Closing the playlist sheet of a narrow player returns focus to the button that opened it. If that button was removed or is inert by then, focus moves to the playlist button of the top bar, or to Open video when no video is open.
 
 - **Defect fixed: the URL field kept taking focus.** Once Open URL had been used, the field took focus every time the sidebar opened again, for example on pause. The playback shortcuts then stopped working, because focus sat in a text field.
 
@@ -107,7 +119,7 @@ While a video is current, a bar at the top of the video shows its name and the C
 - **The bar fades with the control bar.** Like the controls, a faded Close video button can still take keyboard focus, and the bar shows itself for as long as focus is inside it. The pointer hides at the same time and returns when it moves. Keyboard focus is not affected.
 - **Closing is announced.** The status region says "Video closed". The playlist is kept, so the video can be started again from it.
 - **Removing the current video closes it.** Remove from playlist on the video that is open returns to the empty state and says "Video closed" as well. Focus is not moved, because the playlist is still in use. In a narrow player the playlist is a modal dialog and the status region is outside it, so the message is not read there.
-- **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced.
+- **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced. An accepted drop releases focus held by a link or button outside the player, so Space and the arrow keys act on the dropped video.
 - **Dragging is never required.** Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
 
 Unit tests cover the names, the hidden icons, the focus moves, and the announcements. The axe scan of `/` with a video loaded takes in the bar, because it is on the page then.

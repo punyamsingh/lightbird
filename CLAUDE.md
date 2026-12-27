@@ -18,7 +18,7 @@ LightBird is a modern, lightweight video player built as a **pnpm monorepo** wit
 - `packages/lightbird/src/players/mkv-player.ts` — MKV player (FFmpeg.wasm)
 - `packages/lightbird/src/subtitles/subtitle-converter.ts` — SRT → VTT conversion
 - `packages/lightbird/src/subtitles/subtitle-manager.ts` — subtitle track management
-- `packages/lightbird/src/react/` — React hooks (11 files)
+- `packages/lightbird/src/react/` — React hooks (18 hooks, one file each)
 - `packages/ui/src/lightbird-player.tsx` — main player component
 - `packages/ui/src/player-controls.tsx` — playback controls UI
 - `packages/ui/src/playlist-panel.tsx` — playlist management UI

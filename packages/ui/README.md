@@ -15,12 +15,22 @@ npm install @lightbird/core @lightbird/player-react
 ```tsx
 "use client"
 
-import { LightBirdPlayer } from '@lightbird/player-react'
+import { FeatureFlagsProvider, LightBirdPlayer } from '@lightbird/player-react'
+import '@lightbird/player-react/styles.css'
 
 export default function VideoPage() {
-  return <LightBirdPlayer />
+  return (
+    <FeatureFlagsProvider>
+      <div style={{ height: '80dvh', minHeight: 320 }}>
+        <LightBirdPlayer />
+      </div>
+    </FeatureFlagsProvider>
+  )
 }
 ```
+
+The player reads its feature flags from `FeatureFlagsProvider` and does not
+render without one. It fills its parent, so the parent needs a height.
 
 ### Props
 
@@ -32,8 +42,8 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 | `emptyStateTitle` | `ReactNode` | `"No video loaded"` | Heading shown before a video is loaded. |
 | `emptyStateDescription` | `ReactNode` | `"Open a video from your device or paste a stream URL."` | Text under the heading. |
 | `emptyStateHint` | `ReactNode` | `"You can also drop video and subtitle files here."` | Small print under the buttons, shown on wider screens only. |
-| `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way until it has an item. The sidebar takes up no space and the "Playlist" button of a narrow player is not shown. "Open URL" still opens it, and the first item added brings it in. |
-| `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too. Not called on mount. |
+| `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way while no video is open. With an empty playlist the sidebar takes up no space and the "Playlist" button of a narrow player is not shown; "Open URL" still opens it. Opening a video brings the sidebar in. Closing the video folds it to its strip, and removing the last item hides it again. |
+| `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too, and so does Cancel while a file loads. Not called on mount. |
 
 ```tsx
 <LightBirdPlayer
@@ -58,6 +68,12 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
   playback, and the pointer hides with them.
 - Removing the current video from the playlist closes it in the same way. The
   other items stay, and none of them starts on its own.
+- **Cancel** on the loading screen of a large file closes that file in the same
+  way. The video it replaced does not come back, and it is paused as soon as
+  the loading screen covers it.
+- A stream URL added while nothing is open starts at once. An HLS URL
+  (`.m3u8`) plays through hls.js, whether it is typed into the URL field,
+  imported from an M3U playlist, or picked from the playlist later.
 
 ### Styling hooks
 
@@ -65,6 +81,10 @@ The empty state carries stable class names, so it can be restyled without
 depending on its markup: `lb-empty-state`, `lb-empty-state-content`,
 `lb-empty-state-icon`, `lb-empty-state-title`, `lb-empty-state-description`,
 `lb-empty-state-actions`, and `lb-empty-state-hint`.
+
+The playlist button of a narrow player (`lb-playlist-trigger`) sits in the top
+bar (`lb-topbar`) inside the video surface (`lb-video-surface`), where flex
+lays it out beside Close video.
 
 ### Tailwind CSS Setup
 
@@ -96,6 +116,16 @@ import '@lightbird/player-react/styles.css'
 - `<PlayerControls />` — Standalone control bar
 - `<PlaylistPanel />` — Standalone playlist sidebar
 - `<Toaster />` — Toast notification provider
+- `<ShortcutSettingsDialog />` — Dialog that rebinds the keyboard shortcuts
+
+Each toast carries the `data-lightbird-shortcut-scope` attribute. It marks an
+element that is rendered outside the player as part of it, so the playback
+shortcuts keep working while a toast has focus.
+
+In `ShortcutSettingsDialog`, a binding is the key together with Ctrl, Shift and
+Alt as they are held. A modifier pressed on its own does not end the capture,
+two bindings conflict only when both the key and the modifiers match, and
+Escape cancels the capture and leaves the dialog open.
 
 Two optional props help a custom layout behave like the drop-in player:
 
@@ -142,16 +172,27 @@ The React player is tested for the following:
   shortcuts work everywhere else in the player, and when nothing on the page
   has focus. A focused link, button or scrollable region outside the player
   keeps its own keys.
-- With no video open, Space and the arrow keys are left to the page.
+- With no video open, only the shortcut list (`?`) and fullscreen (`F`) answer.
+  Space, the arrow keys, N, P and the other playback keys are left to the page.
 - Sliders report readable values, such as `55%` for volume and
   `01:05 of 10:00` for the seek position.
 - A polite status region announces what each keyboard shortcut did.
 - WebVTT and SRT captions render as text in the page.
 
 - Pressing Play says "Playing", and pressing Pause says "Paused".
-- Close video moves focus to Open video and says "Video closed". Dropped
+- Close video moves focus to Open video and says "Video closed". Cancel on the
+  loading screen does the same. Dropped
   files say how many videos were added. Everything a drop does can also be
   done from the keyboard with Open video and the Subtitles menu.
+- Open video activated from the keyboard moves focus to Play once the video
+  replaces the empty state. After a mouse click focus is not moved.
+- Closing the playlist sheet of a narrow player returns focus to the button
+  that opened it. If that button is gone or disabled by then, focus moves to
+  the playlist button of the top bar, or to Open video when no video is open.
+- An accepted drop releases focus held by a control outside the player, so
+  the playback shortcuts act on the dropped video.
+- A touch on the video shows the hidden bars with its tap, not with the
+  press, so a tap never lands on a button that was hidden when it began.
 
 Unit tests cover these, and CI runs axe-core and keyboard checks in Chromium
 against the player with a video loaded. A second workflow runs the player under

@@ -55,6 +55,15 @@ describe('PlayerControls', () => {
     expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
   });
 
+  it('gives no element of the bar a transition on every property', () => {
+    // Such a transition also runs on first paint, from the browser's default
+    // colours, and shows the seek and volume tracks as bright bars.
+    const { container } = render(<PlayerControls {...defaultProps} />);
+    expect(screen.getByRole('slider', { name: 'Seek' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+    expect(container.querySelector('.transition-all')).toBeNull();
+  });
+
   it('shows 8 speed options when the speed selector is opened', () => {
     render(<PlayerControls {...defaultProps} />);
     const speedButton = screen.getByText('1x');
@@ -472,6 +481,99 @@ describe('controls auto-hide', () => {
     fireEvent.click(screen.getByRole('button', { name: /Opening/ }));
     act(() => { jest.advanceTimersByTime(3100); });
     expect(controls).toHaveAttribute('data-visible', 'false');
+  });
+
+  describe('waking the faded bar', () => {
+    /** A playing video whose bar has faded. */
+    function setupFaded() {
+      const surface = document.createElement('div');
+      const video = document.createElement('video');
+      const overlay = document.createElement('div');
+      surface.append(video, overlay);
+      render(<PlayerControls {...defaultProps} isPlaying videoRef={{ current: video }} />);
+      const controls = screen.getByRole('button', { name: 'Pause' }).closest('[data-visible]')!;
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+      return { controls, surface, video, overlay };
+    }
+    const finger = { pointerType: 'touch', buttons: 1 };
+    /** jsdom has no PointerEvent, so the two fields the bar reads are set on a mouse event. */
+    function pointer(type: string, target: Element, init: { pointerType: string; buttons: number }) {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, buttons: init.buttons });
+      Object.defineProperty(event, 'pointerType', { value: init.pointerType });
+      fireEvent(target, event);
+    }
+
+    it('stays faded while a finger presses, moves and lifts on the picture', () => {
+      const { controls, video } = setupFaded();
+      pointer('pointerdown', video, finger);
+      // A tap rarely holds still: a move of a pixel or two is still a tap.
+      pointer('pointermove', video, finger);
+      pointer('pointermove', video, finger);
+      pointer('pointerup', video, { pointerType: 'touch', buttons: 0 });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('wakes on the click that a tap on the picture produces, and fades again', () => {
+      const { controls, video } = setupFaded();
+      pointer('pointerdown', video, finger);
+      pointer('pointerup', video, { pointerType: 'touch', buttons: 0 });
+      fireEvent.click(video);
+      expect(controls).toHaveAttribute('data-visible', 'true');
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('does not wake on a tap that lands on something other than the picture', () => {
+      const { controls, overlay } = setupFaded();
+      pointer('pointerdown', overlay, finger);
+      pointer('pointerup', overlay, { pointerType: 'touch', buttons: 0 });
+      fireEvent.click(overlay);
+      expect(controls).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('wakes when the mouse moves, with or without a button held', () => {
+      const { controls, video } = setupFaded();
+      pointer('pointermove', video, { pointerType: 'mouse', buttons: 0 });
+      expect(controls).toHaveAttribute('data-visible', 'true');
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+      pointer('pointermove', video, { pointerType: 'mouse', buttons: 1 });
+      expect(controls).toHaveAttribute('data-visible', 'true');
+    });
+
+    it('leaves the bar faded on a mouse click that follows no movement', () => {
+      const { controls, video } = setupFaded();
+      pointer('pointerdown', video, { pointerType: 'mouse', buttons: 1 });
+      pointer('pointerup', video, { pointerType: 'mouse', buttons: 0 });
+      fireEvent.click(video);
+      expect(controls).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('wakes for a pen that hovers, and not for a pen tip that drags', () => {
+      const { controls, video } = setupFaded();
+      pointer('pointermove', video, { pointerType: 'pen', buttons: 1 });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+      pointer('pointermove', video, { pointerType: 'pen', buttons: 0 });
+      expect(controls).toHaveAttribute('data-visible', 'true');
+    });
+
+    it('remembers a mouse press when playback state restarts the listeners', () => {
+      const surface = document.createElement('div');
+      const video = document.createElement('video');
+      surface.append(video);
+      const videoRef = { current: video };
+      const { rerender } = render(<PlayerControls {...defaultProps} isPlaying videoRef={videoRef} />);
+      const controls = screen.getByRole('button', { name: 'Pause' }).closest('[data-visible]')!;
+      pointer('pointerdown', video, { pointerType: 'mouse', buttons: 1 });
+      // A prop the listeners depend on changes between the press and the click.
+      rerender(<PlayerControls {...defaultProps} isPlaying={false} videoRef={videoRef} />);
+      rerender(<PlayerControls {...defaultProps} isPlaying videoRef={videoRef} />);
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+      fireEvent.click(video);
+      expect(controls).toHaveAttribute('data-visible', 'false');
+    });
   });
 
   describe('onVisibilityChange', () => {

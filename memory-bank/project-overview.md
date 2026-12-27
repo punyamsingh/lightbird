@@ -31,15 +31,29 @@ Component. Decisions that later work must keep:
   leaves Space and Enter to a control that got focus from the keyboard. After a
   mouse click on a control, Space still plays and pauses. A widget that handles
   its own keys must call `preventDefault()`, as `SeekBar` does.
-- `useKeyboardShortcuts` takes an optional third argument, `{ scope }`: the
-  player's root element. With it, every key is left to a focused link, button
-  or scrollable region elsewhere on the page. `LightBirdPlayer` passes its
-  root. Focus on `<body>`, or on an element with `tabindex="-1"`, keeps the
-  shortcuts on.
-- A shortcut handler that returns `false` leaves the key to the browser.
-  `LightBirdPlayer` does this for every media shortcut while no video is
-  open, so Space and the arrow keys scroll the host page. Help, fullscreen,
-  and next and previous in the playlist still work then.
+- `useKeyboardShortcuts` takes an optional third argument, `{ scope }`: a ref
+  to the player's root element. With it, a focused control elsewhere on the
+  page keeps Space, Enter, the arrow keys, Home, End, Page Up and Page Down;
+  every other key still runs its shortcut, so a link that kept focus after a
+  click does not switch off `F`, `M` or `?`. Not outside controls: a wrapper
+  around the player, a focus target with a negative `tabindex` and no role,
+  an element inside `[data-lightbird-shortcut-scope]` (the player's toasts
+  carry it), and a control outside the fullscreen element. The focused element
+  is resolved through open shadow roots. `LightBirdPlayer` passes its root.
+- A shortcut handler that returns exactly `false` leaves the key to the
+  browser, and so does a binding with no handler. `LightBirdPlayer` returns
+  `false` for every media shortcut while no video is open, so Space and the
+  arrow keys scroll the host page. Help and fullscreen still work then; N and
+  P do not.
+- `matchesShortcut` never matches while Command or the Windows key is held,
+  so Command+F and Command+R stay the browser's.
+- `saveShortcuts` stores a rebound action as its key, or as `{ key,
+  modifiers }` when the modifiers differ from the default binding.
+  `loadShortcuts` reads both forms and skips malformed entries. Release 2.0.1
+  cannot read the object form.
+- ts-jest does not type-check test files here (`isolatedModules`). A test
+  that must fail on a type error has to run the compiler itself, as
+  `shortcut-handlers-types.test.ts` does.
 - `matchesShortcut` ignores Shift for a symbol or digit unless the binding
   asks for Shift, because `?` is typed with Shift on most keyboards. Letters,
   Space and named keys compare Shift exactly.
@@ -132,16 +146,38 @@ earlier behaviour.
   then a round Close video button and, in a narrow player, the playlist button
   (`lb-playlist-trigger`, name "Playlist (N)"). It fades with the controls.
 - **Close video** unloads the current item and keeps the playlist. Focus moves
-  to Open video and "Video closed" is announced. Every unload goes through one
-  `releasePlayer()` path, which also dispatches a `pause` event so state that
-  follows the video resets.
-- `hideEmptyPlaylist` keeps the playlist sidebar and its button away until the
-  playlist has an item. `onCurrentItemChange` reports the current item, or
-  `null`.
+  to Open video and "Video closed" is announced. Closing goes through
+  `unloadVideo()`, which calls `releasePlayer()`, empties the element and
+  dispatches a `pause` event so state that follows the video resets. Replacing
+  one video with another calls `releasePlayer()` only. Cancel on the loading
+  screen closes the same way, and a load that finishes after it is ignored.
+- **Starting a stream.** A stream added while nothing is open and a stream
+  picked from the playlist share one `startStream` path, so an HLS address
+  goes through `createVideoPlayer` (hls.js) whether it was typed into the URL
+  field, imported from an M3U file or selected later.
+- **Touch.** A finger or pen tip on the picture wakes faded bars in the click
+  handler, and only when the click lands on the video element. Waking on
+  `pointerup` let the same tap press the Close video button it had just shown.
+- **Focus handoffs.** Open video activated from the keyboard moves focus to
+  Play once the video replaces the empty state. A playlist sheet that closes
+  after its opener was removed sends focus to the top-bar playlist button, or
+  to Open video. An accepted drop blurs a control outside the player.
+- **Shortcut dialog.** A binding is captured with its Ctrl, Shift and Alt
+  modifiers; a modifier pressed alone and Meta combinations are ignored, and
+  Escape during a capture ends only the capture.
+- Transitions name their properties (`filter` and `transform` on the video,
+  `height` on slider tracks). `transition-all` made the first frame flash.
+- `hideEmptyPlaylist` keeps the playlist out of the way while no video is open.
+  An empty playlist hides the sidebar and its button. Opening a video opens the
+  sidebar, closing the video folds it to its strip, and removing the last item
+  hides it again with focus on Open video. The sidebar root carries
+  `data-state` (`open`, `collapsed` or `hidden`). `onCurrentItemChange` reports
+  the current item, or `null`.
 - `PlaylistPanel` gained `hideWhenEmpty` and `PlayerControls` gained
   `onVisibilityChange`. `LightBirdPlayerProps` is exported.
 - Behaviour that changed on purpose: removing the current playlist item closes
-  the video, and Cancel on the loading screen destroys the player.
+  the video, Cancel on the loading screen closes it too, and N and P do
+  nothing while no video is open.
 
 ### React Hooks (@lightbird/core/react)
 

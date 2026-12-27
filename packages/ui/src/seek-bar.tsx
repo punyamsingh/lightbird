@@ -147,7 +147,7 @@ export const SeekBar = React.memo(function SeekBar({
         onPointerCancel={() => setIsScrubbing(false)}
         className="w-full"
         trackClassName={cn(
-          "rounded-none transition-all duration-150 ease-out",
+          "rounded-none transition-[height] duration-150 ease-out",
           active ? "h-1.5" : "h-[3px]"
         )}
         rangeClassName={cn(

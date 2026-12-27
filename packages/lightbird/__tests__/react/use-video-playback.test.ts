@@ -51,6 +51,28 @@ describe("useVideoPlayback", () => {
     expect(el.playbackRate).toBe(2);
   });
 
+  it("setPlaybackRate keeps the speed for the next source", () => {
+    const el = makeVideoEl();
+    // A media element that follows the HTML load algorithm: each source that
+    // loads starts at the default playback rate.
+    let rate = 1;
+    let defaultRate = 1;
+    Object.defineProperty(el, "playbackRate", { get: () => rate, set: (r: number) => { rate = r; } });
+    Object.defineProperty(el, "defaultPlaybackRate", {
+      get: () => defaultRate,
+      set: (r: number) => { defaultRate = r; },
+    });
+    const loadNextSource = () => { rate = defaultRate; };
+
+    const ref = makeRef(el);
+    const { result } = renderHook(() => useVideoPlayback(ref));
+    act(() => result.current.setPlaybackRate(2));
+    loadNextSource();
+
+    expect(el.playbackRate).toBe(2);
+    expect(result.current.playbackRate).toBe(2);
+  });
+
   it("seek clamps to valid range", () => {
     const el = makeVideoEl();
     const ref = makeRef(el);

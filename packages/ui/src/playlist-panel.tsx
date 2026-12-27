@@ -337,6 +337,7 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
       <div
         {...inertProps(hidden)}
         aria-hidden={hidden || undefined}
+        data-state={compact ? undefined : hidden ? "hidden" : isOpen ? "open" : "collapsed"}
         className={cn(
           "lb-playlist h-full min-h-0 flex flex-col bg-card border-l border-border shrink-0 overflow-hidden",
           "transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
