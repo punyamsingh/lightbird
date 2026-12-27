@@ -130,7 +130,8 @@ export function BrowserSupport() {
         For a multithreaded integration, serve the document over HTTPS or localhost with
         both headers and check <code>window.crossOriginIsolated</code>. Serve{" "}
         <code>ffmpeg-core.js</code> and <code>ffmpeg-core.wasm</code> at the MKV
-        worker’s same-origin <code>/ffmpeg/</code> path.
+        worker’s same-origin <code>/ffmpeg/</code> path. Copy them from <code>dist/umd</code> of
+        the core package with webpack or Next.js, and from <code>dist/esm</code> with Vite.
         Under COEP, cross-origin assets need an appropriate CORS or CORP response.
         If isolation is unavailable, use a single-threaded build.
       </p>

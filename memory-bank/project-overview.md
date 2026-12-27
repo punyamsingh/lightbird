@@ -369,7 +369,7 @@ pnpm test --filter @lightbird/player-react  # UI only
 ```
 
 Test locations:
-- `packages/lightbird/__tests__/` — library and hook tests (42 suites)
+- `packages/lightbird/__tests__/` — library and hook tests (45 suites)
 - `packages/ui/__tests__/` — component tests (26 suites); shared test helpers
   live in `packages/ui/test-utils/`
 - `apps/web/__tests__/` — web-app tests (34 suites): pure logic (the flock
@@ -388,6 +388,25 @@ The base `@lightbird/core` entry must stay FFmpeg-free and lean:
 - `packages/lightbird/__tests__/bundle-budget.test.ts` asserts the same guarantee
   on the built artifacts as part of `pnpm turbo test` (turbo builds
   `@lightbird/core` before testing it).
+
+### FFmpeg worker in the published package
+
+The FFmpeg worker is a file of its own, `dist/workers/ffmpeg-worker.js`, and the only
+built file that imports `@ffmpeg/*` statically. Up to 3.0.3 it was not published at all,
+and every webpack or Vite build that imported `@lightbird/core` failed on the missing
+file. The web app did not show it, because it compiles the packages from source.
+
+- `src/workers/create-ffmpeg-worker.ts` is the one place that starts the worker. The
+  build rewrites its URL for each built file (`packages/lightbird/worker-url.ts`).
+- The CommonJS entries have no `import.meta`, and bundlers do not look for workers in
+  them. They require the ES module `dist/workers/create-ffmpeg-worker.js` when a worker
+  is first needed.
+- `scripts/check-package-files.js` fails when a built file of any of the three packages
+  points at a file that is not published. CI runs it after the build, and
+  `packages/lightbird/__tests__/package-files.test.ts` covers the core package.
+- Apps serve the FFmpeg core at `/ffmpeg/`: the `umd` build with webpack, the `esm`
+  build with Vite. The Vite 5 to 7 dev server also needs `@lightbird/core` in
+  `optimizeDeps.exclude`. The package README has the steps.
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
