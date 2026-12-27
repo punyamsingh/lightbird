@@ -221,6 +221,9 @@ async function upload(page, count = 1) {
     await page.getByRole('dialog', { name: 'Playlist' }).waitFor({ state: 'hidden' });
     await page.locator('.lb-player').evaluate(el => { el.style.width = '120px'; });
     const seek = page.getByTestId('seek-bar');
+    // The playlist's overlay is still fading out. A hover it blocks makes Playwright scroll the
+    // page and try again, which can move the bar away from the pointer and close the preview.
+    await uncovered(seek, 'seek bar is covered after the playlist closed');
     const seekBox = await seek.boundingBox();
     await seek.hover({ position: { x: seekBox.width - 1, y: seekBox.height / 2 } });
     const preview = await page.getByTestId('seek-preview').boundingBox();
