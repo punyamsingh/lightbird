@@ -34,6 +34,9 @@ jobs:
       - name: Files the packages point at
         run: node scripts/check-package-files.js
 
+      - name: Core in plain webpack and Vite apps
+        run: node scripts/check-consumer-builds.js
+
       - name: Public package exports
         run: |
           node apps/web/scripts/check-public-api.mjs
