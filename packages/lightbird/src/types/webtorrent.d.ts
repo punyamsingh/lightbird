@@ -70,3 +70,8 @@ declare module "webtorrent" {
   export default WebTorrent;
   export type { Torrent, TorrentFile, WebTorrentOptions, AddTorrentOptions };
 }
+
+// The same API, bundled for browsers with no imports left.
+declare module "webtorrent/dist/webtorrent.min.js" {
+  export { default } from "webtorrent";
+}

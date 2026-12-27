@@ -8,7 +8,7 @@ const mockWebTorrent = jest.fn(() => ({
   }),
 }));
 
-jest.mock("webtorrent", () => ({ __esModule: true, default: mockWebTorrent }));
+jest.mock("webtorrent/dist/webtorrent.min.js", () => ({ __esModule: true, default: mockWebTorrent }));
 
 import { getWebTorrentClient, destroyWebTorrentClient } from "../src/magnet-player";
 
