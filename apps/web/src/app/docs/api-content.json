@@ -223,15 +223,15 @@
       "Output options for encoding a captured frame."
     ],
     "loadShortcuts": [
-      "Read saved keyboard mappings, using defaults when needed.",
+      "Read the saved keyboard bindings, using the default for every action that has none. A saved binding holds its key and its Ctrl, Shift and Alt modifiers. A key saved on its own, the format of earlier releases, keeps the modifiers of the default binding. Malformed entries are ignored.",
       "const bindings = loadShortcuts();"
     ],
     "saveShortcuts": [
-      "Persist keyboard mappings.",
-      "saveShortcuts(bindings);"
+      "Persist keyboard bindings in localStorage. Only the bindings that differ from the defaults are stored, each with its key and its Ctrl, Shift and Alt modifiers.",
+      "// Rebind Screenshot from Ctrl+S to Shift+P.\nsaveShortcuts(\n  bindings.map((binding) =>\n    binding.action === 'screenshot'\n      ? { ...binding, key: 'P', modifiers: { shift: true } }\n      : binding,\n  ),\n);"
     ],
     "matchesShortcut": [
-      "Check whether a keyboard event matches a binding.",
+      "Check whether a keyboard event matches a binding. Ctrl and Alt must be held exactly as the binding says. So must Shift for letters, Space and named keys. For a symbol or digit, Shift is ignored unless the binding asks for it, because the keyboard layout decides whether it is needed. An event with Command or the Windows key held never matches.",
       "const matches = matchesShortcut(event, binding);"
     ],
     "isInteractiveElement": [
@@ -393,11 +393,11 @@
       "Source data used to fingerprint a video or derive a query."
     ],
     "useKeyboardShortcuts": [
-      "Dispatch playback actions from matching keyboard shortcuts.",
-      "useKeyboardShortcuts(bindings, { 'play-pause': togglePlay });"
+      "Dispatch playback actions from matching keyboard shortcuts. No shortcut runs in a text field or an open dialog, and Space and Enter stay with a control that has keyboard focus. Pass a ref to the player's root element as scope, and a focused control elsewhere on the page keeps the keys it uses itself: Space, Enter, the arrow keys, Home, End, Page Up and Page Down. Every other key still runs its shortcut. A part of the player that renders outside the root, such as a toast or a portal, counts as part of the player when it carries the data-lightbird-shortcut-scope attribute.",
+      "const playerRef = useRef<HTMLDivElement>(null);\n\nuseKeyboardShortcuts(\n  bindings,\n  { 'play-pause': togglePlay, mute: toggleMute },\n  { scope: playerRef },\n);\n\nreturn <div ref={playerRef}>{/* video and controls */}</div>;"
     ],
     "ShortcutHandlers": [
-      "Callbacks associated with keyboard shortcut actions."
+      "Callbacks for keyboard shortcut actions, keyed by action. A callback that returns false did nothing, and the key press is left to the browser. Any other return value takes the key, so a callback may be async. An action without a callback leaves its key to the browser."
     ],
     "useFullscreen": [
       "Read and toggle fullscreen state for a player container.",
@@ -459,8 +459,11 @@
   },
   "@lightbird/player-react": {
     "LightBirdPlayer": [
-      "Render the complete React player with its built-in controls and playlist. Pass emptyStateIcon to customize the decorative illustration shown before a video is loaded.",
-      "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer />"
+      "Render the complete React player with its built-in controls and playlist. Files can be opened from the empty state or dropped on the player, and Close video returns to the empty state without clearing the playlist, as does Cancel while a file is loading. Pass emptyStateIcon, emptyStateTitle, emptyStateDescription, and emptyStateHint to customize the screen shown before a video is loaded, hideEmptyPlaylist to keep the playlist out of the way while no video is open, and onCurrentItemChange to follow the current playlist item.",
+      "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer\n  emptyStateTitle=\"Drop a film to begin\"\n  hideEmptyPlaylist\n  onCurrentItemChange={(item) => console.log(item ? item.name : 'closed')}\n/>"
+    ],
+    "LightBirdPlayerProps": [
+      "Props for the drop-in player: the empty state content, hideEmptyPlaylist, and onCurrentItemChange. Every prop is optional."
     ],
     "PlayerControls": [
       "Render transport, track selection, and playback controls for a custom player.",
@@ -498,11 +501,11 @@
       "Props for the online subtitle search dialog."
     ],
     "ShortcutSettingsDialog": [
-      "Display and edit keyboard shortcuts.",
+      "Display and edit keyboard shortcuts. A binding is stored as its key together with the Ctrl, Shift and Alt modifiers held with it.",
       "<ShortcutSettingsDialog shortcuts={bindings} onSave={onSave} onClose={close} />"
     ],
     "Toaster": [
-      "Render toast notifications from the React player.",
+      "Render toast notifications from the React player. Each toast carries data-lightbird-shortcut-scope, so playback shortcuts keep working while a toast has focus.",
       "<Toaster />"
     ],
     "FeatureFlagsProvider": [

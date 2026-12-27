@@ -46,6 +46,10 @@ const Toast = React.forwardRef<
   return (
     <ToastPrimitives.Root
       ref={ref}
+      // The app mounts the Toaster outside the player. This attribute tells
+      // useKeyboardShortcuts that a toast holding focus is part of the
+      // player, so the playback keys keep working.
+      data-lightbird-shortcut-scope=""
       className={cn(toastVariants({ variant }), className)}
       {...props}
     />

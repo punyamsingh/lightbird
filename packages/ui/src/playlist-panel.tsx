@@ -32,6 +32,7 @@ import {
 } from "./primitives/tooltip";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./primitives/dialog";
 import { cn } from "./utils/cn";
+import { inertProps } from "./utils/inert";
 import {
   FilePlus,
   FolderOpen,
@@ -206,6 +207,12 @@ interface PlaylistPanelProps {
   focusUrl?: boolean;
   /** Element that opened the compact dialog; focus returns here on dismissal. */
   triggerRef?: React.RefObject<HTMLElement | null>;
+  /**
+   * When true, a closed sidebar with no items takes up no space and cannot be
+   * reached, instead of showing the collapsed strip. Open it with `isOpen`.
+   * Has no effect in the compact dialog. Defaults to false.
+   */
+  hideWhenEmpty?: boolean;
   onToggle: () => void;
   onTogglePin: () => void;
   onSizeChange: (size: PlaylistSize) => void;
@@ -230,6 +237,7 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
   onToggle,
   onTogglePin,
   onSizeChange, compact = false, sideSheet = false, focusUrl = false, triggerRef,
+  hideWhenEmpty = false,
 }) => {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -321,15 +329,22 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
     onReorder(sorted);
   };
 
+  // The full panel stays rendered while hidden, so the width transition slides
+  // real content in and out. Inert keeps focus and screen readers out of it.
+  const hidden = hideWhenEmpty && !compact && !isOpen && playlist.length === 0;
+
   const panel = (
       <div
+        {...inertProps(hidden)}
+        aria-hidden={hidden || undefined}
+        data-state={compact ? undefined : hidden ? "hidden" : isOpen ? "open" : "collapsed"}
         className={cn(
           "lb-playlist h-full min-h-0 flex flex-col bg-card border-l border-border shrink-0 overflow-hidden",
           "transition-[width] duration-300 ease-in-out motion-reduce:transition-none",
-          compact ? "w-full" : isOpen ? SIZE_WIDTHS[size] : "w-11",
+          compact ? "w-full" : hidden ? "w-0 border-l-0" : isOpen ? SIZE_WIDTHS[size] : "w-11",
         )}
       >
-      {!isOpen && !compact ? (
+      {!isOpen && !compact && !hidden ? (
         /* ── Collapsed drawer strip ── */
         <div className="flex flex-col items-center w-11 h-full shrink-0">
           <Tooltip>

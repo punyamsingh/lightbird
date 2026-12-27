@@ -6,7 +6,7 @@
  */
 
 // Full drop-in player
-export { default as LightBirdPlayer } from './lightbird-player'
+export { default as LightBirdPlayer, type LightBirdPlayerProps } from './lightbird-player'
 
 // Individual components (for custom layouts)
 export { default as PlayerControls } from './player-controls'

@@ -177,5 +177,42 @@ describe("usePlaylist", () => {
       // Give the effect time to run
       expect(result.current.playlist.length).toBeGreaterThanOrEqual(0);
     });
+
+    // A torrent item is a stream whose address is served by a service worker
+    // only while its torrent is alive, so it cannot play on a later visit.
+    function makeTorrentAndStream(): PlaylistItem[] {
+      const torrent: PlaylistItem = {
+        ...makeItem("Film.mkv", "stream"),
+        url: "/webtorrent/0123abcd/Film.mkv",
+        source: "torrent",
+      };
+      const stream = makeItem("Live", "stream");
+      stream.url = "http://example.com/live";
+      return [torrent, stream];
+    }
+
+    const savedNames = () =>
+      JSON.parse(localStorage.getItem("lightbird-playlist") ?? "[]").map(
+        (i: PlaylistItem) => i.name
+      );
+
+    it("does not persist torrent items to localStorage", () => {
+      const { result } = renderHook(() => usePlaylist());
+      const [torrent, stream] = makeTorrentAndStream();
+      act(() => result.current.appendItem(torrent));
+      act(() => result.current.appendItem(stream));
+
+      // Both stay in the playlist for this visit; only the plain stream is saved.
+      expect(result.current.playlist.map((i) => i.name)).toEqual(["Film.mkv", "Live"]);
+      expect(savedNames()).toEqual(["Live"]);
+    });
+
+    it("does not restore torrent items that an earlier visit saved", () => {
+      localStorage.setItem("lightbird-playlist", JSON.stringify(makeTorrentAndStream()));
+      const { result } = renderHook(() => usePlaylist());
+
+      expect(result.current.playlist.map((i) => i.name)).toEqual(["Live"]);
+      expect(savedNames()).toEqual(["Live"]);
+    });
   });
 });

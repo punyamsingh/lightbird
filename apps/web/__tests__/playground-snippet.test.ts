@@ -1,21 +1,22 @@
+import { defaultOptions, toConfig } from "../src/components/playground/options";
 import {
   generateSnippet,
-  defaultPlaygroundConfig,
   REACT_PACKAGE,
   WEB_COMPONENT_PACKAGE,
   WEB_COMPONENT_FEATURES,
   type PlaygroundConfig,
 } from "../src/lib/playground-snippet";
 
+/** The configuration the playground opens with, for a video at a test address. */
 function makeConfig(overrides: Partial<PlaygroundConfig> = {}): PlaygroundConfig {
-  return { ...defaultPlaygroundConfig(), src: "https://x.test/v.mp4", ...overrides };
+  return { ...toConfig(defaultOptions, "https://x.test/v.mp4"), ...overrides };
 }
 
 describe("generateSnippet — React target", () => {
   it("emits install command and import for the React package", () => {
     const { install, code, language } = generateSnippet(makeConfig(), "react");
     expect(install).toBe(`npm install ${REACT_PACKAGE}`);
-    expect(code).toContain(`import { LightBirdPlayer, Toaster } from "${REACT_PACKAGE}";`);
+    expect(code).toContain(`import { FeatureFlagsProvider, LightBirdPlayer, Toaster } from "${REACT_PACKAGE}";`);
     expect(code).toContain(`import "${REACT_PACKAGE}/styles.css";`);
     expect(language).toBe("tsx");
   });
@@ -23,6 +24,14 @@ describe("generateSnippet — React target", () => {
   it("renders the zero-config drop-in component", () => {
     const { code } = generateSnippet(makeConfig(), "react");
     expect(code).toContain("<LightBirdPlayer />");
+  });
+
+  it("renders the player inside the provider it reads its feature flags from", () => {
+    const { code } = generateSnippet(makeConfig(), "react");
+    const [, inside = ""] = code.match(/<FeatureFlagsProvider>\n([\s\S]*?)\n\s*<\/FeatureFlagsProvider>/) ?? [];
+    expect(inside).toContain("<LightBirdPlayer />");
+    // The provider is the only wrapper: one element is returned, so no fragment is needed.
+    expect(code).not.toContain("<>");
   });
 
   it("does not invent props that the drop-in does not accept", () => {
@@ -46,6 +55,26 @@ describe("generateSnippet — Web Component target", () => {
     expect(code).toContain("<lightbird-player");
     expect(code).toContain("></lightbird-player>");
     expect(language).toBe("html");
+  });
+
+  it("says what resolves the package name, on the line above the import", () => {
+    const lines = generateSnippet(makeConfig(), "web-component").code.split("\n").map((line) => line.trim());
+    const importLine = lines.indexOf(`import "${WEB_COMPONENT_PACKAGE}";`);
+    expect(lines[importLine - 1]).toBe(
+      "// A bundler that processes HTML, such as Vite, resolves this import. On a plain page, add an import map first.",
+    );
+    expect(lines.indexOf('<script type="module">')).toBeLessThan(importLine - 1);
+    expect(lines.indexOf("</script>")).toBe(importLine + 1);
+  });
+
+  it("names no attribute of the element in its comments", () => {
+    const comments = generateSnippet(makeConfig({ controls: false }), "web-component")
+      .code.split("\n")
+      .filter((line) => line.trim().startsWith("//"));
+    expect(comments).toHaveLength(2);
+    for (const name of ["src", "sources", "poster", "controls", "nativecontrols", "autoplay", "muted", "subtitles"]) {
+      expect(comments.join("\n")).not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
   });
 
   it("always includes the src attribute", () => {

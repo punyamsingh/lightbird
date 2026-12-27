@@ -3,9 +3,9 @@ name: Screen readers and captions
 # Runs the players under NVDA and VoiceOver, and checks captions in Firefox and
 # WebKit. It is separate from the Test workflow and only starts for changes
 # that can alter what a screen reader says or how captions show.
+# No branch filter: pull requests are stacked, so most do not target master.
 on:
   pull_request:
-    branches: [master, main]
     paths:
       - 'packages/ui/src/**'
       - 'packages/web-component/src/**'
@@ -26,7 +26,9 @@ jobs:
   check:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # VoiceOver needs about eleven minutes for its six tests when none is
+    # retried, and a retried test can add six more.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +38,9 @@ jobs:
             os: windows-2025
             browsers: firefox
           - name: VoiceOver in WebKit and Chrome, captions in WebKit
-            os: macos-15
+            # The Intel pool. Jobs for the arm64 pool were often cancelled after 15 minutes
+            # in the queue because no runner took them.
+            os: macos-15-intel
             browsers: webkit chromium
     defaults:
       run:

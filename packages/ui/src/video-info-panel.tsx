@@ -8,7 +8,7 @@ interface VideoInfoPanelProps {
 }
 
 function formatTime(seconds: number): string {
-  if (isNaN(seconds) || seconds === 0) return "—";
+  if (!Number.isFinite(seconds) || seconds === 0) return "—";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const s = Math.floor(seconds % 60);

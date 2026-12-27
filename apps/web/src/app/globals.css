@@ -2,65 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --site-header-padding-block: 0.375rem;
-    --site-header-padding-inline: 0.75rem;
-    --site-header-padding-top: max(var(--site-header-padding-block), env(safe-area-inset-top));
-    --site-header-padding-left: max(var(--site-header-padding-inline), env(safe-area-inset-left));
-    --site-header-padding-right: max(var(--site-header-padding-inline), env(safe-area-inset-right));
-    --site-header-height: calc(2.75rem + var(--site-header-padding-top) + var(--site-header-padding-block) + 1px);
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 207 100% 40%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 207 100% 40%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 207 100% 40%;
-    --radius: 0.5rem;
-  }
- 
-  .dark {
-    --background: 0 0% 13%;
-    --foreground: 0 0% 87%;
-    --card: 0 0% 10%;
-    --card-foreground: 0 0% 87%;
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 87%;
-    --primary: 207 100% 40%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 20%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 20%;
-    --muted-foreground: 0 0% 64%;
-    --accent: 207 100% 50%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 20%;
-    --input: 0 0% 20%;
-    --ring: 207 100% 40%;
-  }
+/*
+ * Registered as a length, so that script can ask what the height of the island resolves to in
+ * pixels (site-nav.tsx). The initial value is one row at the usual text size; the root sets
+ * the real one below.
+ */
+@property --island-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 54px;
 }
 
 @layer base {
+  /* LightBird is dark only: <html> always carries the "dark" class, so there is a single palette. */
+  :root {
+    color-scheme: dark;
+
+    /* Site palette. HSL channels, so Tailwind opacity modifiers such as border-link/60 work. */
+    --ground: 216 26.3% 3.7%; /* #07090C */
+    --surface-1: 214 23% 6%; /* #0C0F13 */
+    --surface-2: 214.3 25.9% 5.3%; /* #0A0D11 */
+    --subtle: 211 13% 68%; /* #A3ADB8 */
+    --dim: 211.2 11.6% 57.8%; /* #8793A0 */
+    --brand: 206.2 100% 55.1%; /* #1A9BFF */
+    --link: 206 100% 65%; /* #4DB2FF */
+    --link-hover: 207.1 100% 77.5%; /* #8CCBFF */
+    --hairline: rgb(255 255 255 / 0.08);
+    --hairline-strong: rgb(255 255 255 / 0.14);
+    --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+    /* Tokens the player (@lightbird/player-react) is compiled against. */
+    --background: var(--ground);
+    --foreground: 210 28.6% 94.5%; /* #EDF1F5 */
+    --card: var(--surface-1);
+    --card-foreground: var(--foreground);
+    --popover: var(--surface-2);
+    --popover-foreground: var(--foreground);
+    /* Button blue #0070CC. Too dark for text on these surfaces: text uses accent, link or brand. */
+    --primary: 207 100% 40%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 14% 20%; /* #2C323A */
+    --secondary-foreground: var(--foreground);
+    --muted: 214 14% 20%;
+    --muted-foreground: var(--subtle);
+    --accent: 207 100% 50%; /* #008CFF */
+    /* White reaches only 3.4:1 on the accent fill; the ground reaches 5.9:1. */
+    --accent-foreground: var(--ground);
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 0 0% 98%;
+    /* The player draws solid borders, so these are the two hairlines flattened onto the ground. */
+    --border: 210 6.9% 11.4%; /* #1B1D1F */
+    --input: 225 4.5% 17.3%; /* #2A2B2E */
+    --ring: var(--primary);
+    --radius: 0.5rem;
+
+    /*
+     * The floating navigation. Pages clear it with the "island" and "page-top" spacing keys.
+     * The height is one row of 44px links; the navigation replaces it with its measured
+     * height, which only differs once enlarged text wraps the links or outgrows that row.
+     */
+    --island-top: max(1rem, calc(env(safe-area-inset-top) + 0.5rem));
+    --island-height: calc(44px + 0.5rem + 2px);
+    --island-bottom: calc(var(--island-top) + var(--island-height));
+    --island-clearance: calc(var(--island-bottom) + 1.625rem);
+    --page-top: calc(var(--island-clearance) + 1rem);
+  }
+
   * {
     @apply border-border;
   }
+
+  /* Anchors and keyboard focus land below the island instead of underneath it. */
+  html {
+    scroll-padding-top: var(--island-clearance);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     @apply bg-background text-foreground;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--link));
+    outline-offset: 3px;
   }
 
   /* ── Thin, themed scrollbars ─────────────────────────────────────────── */
@@ -96,145 +125,415 @@
 }
 
 @layer components {
-  .site-header {
-    container: site-header / inline-size;
-    height: var(--site-header-height);
-    padding-top: var(--site-header-padding-top);
-    padding-bottom: var(--site-header-padding-block);
-    padding-left: var(--site-header-padding-left);
-    padding-right: var(--site-header-padding-right);
+  /* Page column: 1200px of content inside gutters that respect a landscape notch. */
+  .site-wrap {
+    width: 100%;
+    max-width: 78rem;
+    margin-inline: auto;
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
   }
 
-  @screen sm {
-    :root {
-      --site-header-padding-block: 0.75rem;
-      --site-header-padding-inline: 1.5rem;
+  /* ── Skip link ───────────────────────────────────────────────────────── */
+  .skip-link {
+    position: fixed;
+    top: max(0.75rem, env(safe-area-inset-top));
+    left: max(0.75rem, env(safe-area-inset-left));
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .skip-link:not(:focus) {
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ── Island navigation ───────────────────────────────────────────────── */
+  .island {
+    position: fixed;
+    top: var(--island-top);
+    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
+    z-index: 30;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 0.25rem;
+    /* Half of one row, so a single row is a pill and a wrapped island stays a soft rectangle. */
+    border-radius: calc(22px + 0.25rem + 1px);
+    border: 1px solid rgb(255 255 255 / 0.12);
+    background: hsl(var(--surface-1) / 0.66);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.07);
+    transition: transform 0.6s var(--ease), opacity 0.4s, background-color 0.4s, box-shadow 0.4s;
+    animation: island-in 0.9s var(--ease);
+  }
+  .island[data-scrolled] {
+    transform: translateY(-0.375rem);
+    background: hsl(var(--surface-1) / 0.9);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  }
+  /*
+   * Steps aside while a video has the stage, and returns as soon as it holds keyboard focus.
+   * Focus left on a link by the click that opened the page does not count. A browser
+   * without :has() drops the rule and keeps the island in view.
+   */
+  :root[data-focus-mode="true"] .island:not(:has(:focus-visible)) {
+    transform: translateY(calc(-100% - var(--island-top) - 0.5rem));
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* A dragged file passes through, so that one dropped on the island reaches the player under it. */
+  :root[data-file-drag] .island {
+    pointer-events: none;
+  }
+  .island-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+  .island-link {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    /* A touch target is measured in CSS pixels: in rem, enlarged text would double every row. */
+    min-height: 44px;
+    padding: 0 1.125rem;
+    border-radius: 999px;
+    color: hsl(var(--subtle));
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color 0.3s;
+  }
+  .island-link[aria-current] {
+    color: #fff;
+  }
+  /* Hover styles are for a pointer that hovers: after a tap they would stay until the next tap. */
+  @media (hover: hover) {
+    .island-link:hover {
+      color: #fff;
+    }
+  }
+  /* Inside the pill, so the ring never spills over the edge of the island. */
+  .island-link:focus-visible {
+    outline-offset: -2px;
+  }
+  /* The highlight as the server renders it; the sliding pill takes over once it is measured. */
+  .island-link[aria-current] {
+    background: rgb(255 255 255 / 0.11);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+  .island-pill[data-placed] ~ .island-list .island-link[aria-current] {
+    background: none;
+    box-shadow: none;
+  }
+  .island-pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.11);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.5s var(--ease), width 0.5s var(--ease), height 0.5s var(--ease), opacity 0.3s;
+  }
+  .island-pill[data-placed] {
+    opacity: 1;
+  }
+  @media (max-width: 719px) {
+    .island-link {
+      padding: 0 0.75rem;
+      font-size: 0.8125rem;
+    }
+  }
+  @media (max-width: 359px) {
+    .island-link {
+      padding: 0 0.625rem;
+    }
+  }
+
+  /*
+   * ── Buttons: add to an <a> or a <button> through buttonClasses() ───────
+   * The player on the home page renders the two buttons of its empty state itself, so they
+   * cannot carry a class: the selector lists give them the same recipe, the first one as the
+   * primary button and the second one as the ghost button. home.css holds what differs.
+   */
+  .btn,
+  .home-page .lb-empty-state-actions > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.375rem;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    transition: transform 0.3s var(--ease), box-shadow 0.3s, background-color 0.3s, border-color 0.3s;
+  }
+  .btn-primary,
+  .home-page .lb-empty-state-actions > button:first-child {
+    border-color: rgb(255 255 255 / 0.18);
+    background: hsl(var(--primary));
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 10px 36px hsl(var(--primary) / 0.5);
+  }
+  .btn-ghost,
+  .home-page .lb-empty-state-actions > button:last-child {
+    border-color: rgb(255 255 255 / 0.16);
+    background: rgb(255 255 255 / 0.05);
+    color: hsl(var(--foreground));
+  }
+  .btn-quiet {
+    border-color: var(--hairline-strong);
+    background: rgb(255 255 255 / 0.04);
+    color: hsl(var(--foreground));
+  }
+  .btn-quiet[aria-pressed="true"] {
+    border-color: hsl(var(--link) / 0.55);
+    background: hsl(var(--brand) / 0.1);
+    color: #fff;
+  }
+  /* Hover styles are for a pointer that hovers: after a tap they would stay until the next tap. */
+  @media (hover: hover) {
+    .btn-primary:hover,
+    .home-page .lb-empty-state-actions > button:first-child:hover {
+      transform: translateY(-2px);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 48px hsl(var(--accent) / 0.6);
+    }
+    .btn-ghost:hover,
+    .home-page .lb-empty-state-actions > button:last-child:hover {
+      transform: translateY(-2px);
+      border-color: rgb(255 255 255 / 0.28);
+      background: rgb(255 255 255 / 0.09);
+      color: #fff;
+    }
+    .btn-quiet:hover {
+      border-color: hsl(var(--link) / 0.55);
+      background: hsl(var(--brand) / 0.1);
+      color: #fff;
+    }
+  }
+  .btn-sm {
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.875rem;
+  }
+  /*
+   * After the hover rules, so a press still reads while the pointer is over the button. The
+   * player's buttons are named as their hover rules name them, as the first and the last one:
+   * a selector that weighs less than the hover rule's would lose to it wherever it stands.
+   */
+  .btn:active,
+  .home-page .lb-empty-state-actions > button:is(:first-child, :last-child):active {
+    transform: scale(0.98);
+  }
+
+  /*
+   * ── Titles ──────────────────────────────────────────────────────────────
+   * The title of a page, which is its h1, and the title of a section of a page. A utility
+   * beside the class changes one property of the recipe, as PageIntro does for a larger title.
+   */
+  .page-title {
+    color: #fff;
+    font-size: clamp(2.125rem, 4.4vw, 3.5rem);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    /* A word wider than a phone, as with much enlarged text, breaks rather than widen the page. */
+    overflow-wrap: break-word;
+  }
+  .section-title {
+    color: #fff;
+    font-size: clamp(1.75rem, 3vw, 2.375rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  /* ── Card surface with a highlight that follows the pointer ──────────── */
+  .surface-card {
+    position: relative;
+    /* Keeps the two highlight layers between the card's own background and its content. */
+    isolation: isolate;
+    border-radius: 1.25rem;
+    border: 1px solid var(--hairline);
+    background: hsl(var(--surface-1) / 0.94);
+  }
+  .surface-card::before,
+  .surface-card::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  /* A one pixel ring: the gradient shows only through the padding. */
+  .surface-card::before {
+    inset: -1px;
+    padding: 1px;
+    background: radial-gradient(20rem circle at var(--spot-x, 50%) var(--spot-y, 0%), hsl(var(--link) / 0.85), transparent 65%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .surface-card::after {
+    inset: 0;
+    background: radial-gradient(30rem circle at var(--spot-x, 50%) var(--spot-y, 0%), hsl(var(--brand) / 0.09), transparent 60%);
+  }
+  @media (hover: hover) {
+    .surface-card:hover::before,
+    .surface-card:hover::after {
+      opacity: 1;
+    }
+  }
+
+  /* ── Scroll reveal: only ever applied by script, so the page reads without it ── */
+  .reveal-waiting {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  .reveal-in {
+    transition: opacity 0.9s var(--ease), transform 0.9s var(--ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal-waiting {
+      opacity: 1;
+      transform: none;
     }
   }
 }
 
-/* Docs page animations */
-@keyframes docs-fade-in {
+@keyframes island-in {
   from {
+    transform: translateY(-5.625rem);
     opacity: 0;
-    transform: translateY(16px);
+  }
+}
+
+/* The LightBird mark drifts up and down: the logo of the home page's hero (home.css) and the mark of a guide. */
+@keyframes mark-float {
+  from {
+    transform: translateY(-5px);
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateY(5px);
   }
 }
 
-@keyframes docs-glow-pulse {
-  0%, 100% {
-    opacity: 0.4;
+/* The mark beside a guide's title drifts, unless the visitor asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .guide-page .guide-mark {
+    animation: mark-float 3.5s ease-in-out infinite alternate;
   }
-  50% {
-    opacity: 0.7;
-  }
-}
 
-.docs-fade-in {
-  animation: docs-fade-in 0.6s ease-out both;
-}
-
-.docs-section-hidden {
-  opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 0.6s ease-out, transform 0.6s ease-out;
-}
-
-.docs-section-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.docs-hero-glow {
-  position: absolute;
-  inset: -50% 0;
-  background: radial-gradient(
-    ellipse at center,
-    hsl(207 100% 50% / 0.12) 0%,
-    transparent 70%
-  );
-  animation: docs-glow-pulse 4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.docs-code-block {
-  position: relative;
-}
-
-.docs-copy-btn {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s;
-}
-
-.docs-code-block:hover .docs-copy-btn,
-.docs-code-block:focus-within .docs-copy-btn,
-.docs-copy-btn:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .docs-copy-btn {
-    opacity: 1;
-    pointer-events: auto;
+  /* The mark's column is marked by its component once it has scrolled off screen: the drift holds still. */
+  .guide-page [data-offscreen] .guide-mark {
+    animation-play-state: paused;
   }
 }
 
-/* Sidebar active indicator */
-.docs-nav-link {
-  position: relative;
-  transition: color 0.2s, padding-left 0.2s;
+@layer utilities {
+  /* Safari only knows the prefixed property, and nothing in the build adds prefixes. */
+  .select-none {
+    -webkit-user-select: none;
+  }
 }
 
-.docs-nav-link-active {
-  color: hsl(207 100% 50%);
-  padding-left: 4px;
+/*
+ * Without script the player cannot load anything, and its empty video element would paint a
+ * black box over the stage in a browser that shows one for a video with no source.
+ */
+@media (scripting: none) {
+  .lb-player video {
+    visibility: hidden;
+  }
 }
 
-.docs-nav-link-active::before {
-  content: "";
-  position: absolute;
-  left: -12px;
-  top: 2px;
-  bottom: 2px;
-  width: 2px;
-  background: hsl(207 100% 50%);
-  border-radius: 1px;
+/*
+ * Paper: content that waits for script to reveal it prints as it reads on screen, and the
+ * floating navigation and the skip link, which are for moving about the page, stay off it.
+ */
+@media print {
+  .reveal-waiting {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .island,
+  .skip-link {
+    display: none !important;
+  }
 }
 
-/* Tab underline */
-.docs-tab {
-  position: relative;
-  padding-bottom: 8px;
+/*
+ * Forced colours replace every background, so a state shown by a background alone is lost.
+ * A switch draws its track and thumb in system colours, the current page in the island and
+ * the selected tab of the home page are filled with the system highlight, and a pressed quiet
+ * button is underlined.
+ */
+@media (forced-colors: active) {
+  [role="switch"] > [aria-hidden] {
+    outline: 1px solid ButtonText;
+  }
+  [role="switch"] > [aria-hidden] > span {
+    background: ButtonText;
+  }
+  [role="switch"][aria-checked="true"] > [aria-hidden] {
+    background: Highlight;
+  }
+  [role="switch"][aria-checked="true"] > [aria-hidden] > span {
+    background: HighlightText;
+  }
+  .island-link[aria-current],
+  .home-page [role="tab"][aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .btn-quiet[aria-pressed="true"] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
 }
 
-.docs-tab-active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: hsl(207 100% 50%);
-  border-radius: 1px;
-}
-
+/*
+ * Reduced motion: every animation and transition finishes at once. Durations are cut
+ * rather than removed, so code waiting for an animation or transition to end still hears it.
+ */
 @media (prefers-reduced-motion: reduce) {
-  .docs-fade-in,
-  .docs-section-hidden,
-  .docs-section-visible {
-    animation: none;
-    transition: none;
-    opacity: 1;
-    transform: none;
-  }
-
-  .docs-hero-glow {
-    animation: none;
+  *,
+  ::before,
+  ::after {
+    animation-delay: -1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-delay: 0s !important;
+    transition-duration: 1ms !important;
   }
 }

@@ -23,8 +23,8 @@ async function listen(screenReader: ScreenReaderPlaywright, label: string, actio
 
 /**
  * What the screen reader said after an action that changes something without
- * moving focus. With `settle`, the capture stays open for a moment after the
- * action, so a status message that follows the first phrase is still heard.
+ * moving focus. With `settle`, the action takes that much longer to return.
+ * See `statusSettle` for when that helps and when it loses speech.
  */
 async function hear(
   screenReader: ScreenReaderPlaywright,
@@ -48,10 +48,84 @@ async function hear(
  */
 async function hearFocus(screenReader: ScreenReaderPlaywright, label: string, action: () => Promise<unknown>): Promise<string> {
   const { spoken, item } = await listen(screenReader, label, action);
-  if (process.platform !== 'darwin') return spoken;
-  // The capture can come back with the hint and no item. Ask VoiceOver what its cursor is on.
-  const current = item || clean(await screenReader.itemText());
-  return `${spoken} ${current}`.trim();
+  return process.platform === 'darwin' ? `${spoken} ${item}`.trim() : spoken;
+}
+
+const heard = (speech: string, part: string | RegExp) => (typeof part === 'string' ? speech.includes(part) : part.test(speech));
+
+/** Takes focus off whatever has it, also inside an open shadow root, where the document only names the host. */
+const releaseFocus = (page: Page) =>
+  page.evaluate(() => {
+    let focused = document.activeElement;
+    while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+    (focused as HTMLElement | null)?.blur();
+  });
+
+/**
+ * Moves focus to a control and checks what the screen reader said.
+ *
+ * VoiceOver's speech is read by asking for its last phrase again and again once
+ * the action has returned. On a busy machine a name can be spoken and replaced
+ * by its usage hint between two of those questions, and in Chrome some controls
+ * give VoiceOver no item text to fall back on. So a reading that lacks an
+ * expected part is taken again, up to twice, with focus moved away first. A
+ * control that has no name fails every reading.
+ *
+ * Every reading is checked for icon speech, also one that is taken again: an
+ * icon read once is a defect, whatever the next reading says.
+ */
+async function expectFocusSpeech(
+  page: Page,
+  screenReader: ScreenReaderPlaywright,
+  label: string,
+  control: Locator,
+  parts: Array<string | RegExp>,
+): Promise<void> {
+  let speech = '';
+  for (let reading = 1; reading <= 3; reading++) {
+    if (reading > 1) await releaseFocus(page);
+    const reads = reading > 1 ? `${label}, reading ${reading}` : label;
+    speech = await hearFocus(screenReader, reads, () => control.focus());
+    expectNoIcon(speech, reads);
+    if (parts.every((part) => heard(speech, part))) break;
+  }
+  expectSpeech(speech, label, ...parts);
+}
+
+/**
+ * How long an action that ends in a status message waits before it returns.
+ *
+ * NVDA sends everything it says as it says it, so a wait only gives a late
+ * message time to arrive. VoiceOver is asked for its last phrase, and only
+ * after the action has returned: a message spoken during a wait, and followed
+ * by a usage hint, is gone by then. Under VoiceOver the action returns at once
+ * and the capture, which goes on until the speech has been still for some
+ * seconds, hears the message whenever it comes.
+ */
+const statusSettle = process.platform === 'darwin' ? 0 : 1500;
+
+/**
+ * What the screen reader said after an action that ends in a status message.
+ *
+ * A reading without the message is taken again, up to twice, after `undo` has
+ * put the player back. The status region is polite, so a screen reader that is
+ * in the middle of another phrase can drop its message. A message that is never
+ * sent fails every reading.
+ */
+async function hearStatus(
+  screenReader: ScreenReaderPlaywright,
+  label: string,
+  message: RegExp,
+  action: () => Promise<unknown>,
+  undo: () => Promise<unknown>,
+): Promise<string> {
+  let speech = '';
+  for (let reading = 1; reading <= 3; reading++) {
+    if (reading > 1) await undo();
+    speech = await hear(screenReader, reading > 1 ? `${label}, reading ${reading}` : label, action, { settle: statusSettle });
+    if (message.test(speech)) break;
+  }
+  return speech;
 }
 
 /**
@@ -120,9 +194,7 @@ test.describe('React player', () => {
     await test.step('names every control, reads slider values, and reads no icons', async () => {
       for (const { role, name, says } of reactControls) {
         const label = `focus on ${name}`;
-        const speech = await hearFocus(screenReader, label, () => page.getByRole(role, { name, exact: true }).focus());
-        expectSpeech(speech, label, ...says);
-        expectNoIcon(speech, label);
+        await expectFocusSpeech(page, screenReader, label, page.getByRole(role, { name, exact: true }), says);
       }
     });
 
@@ -164,22 +236,25 @@ test.describe('React player', () => {
       await setLoop(true);
 
       await hearFocus(screenReader, 'focus on Play', () => page.getByRole('button', { name: 'Play', exact: true }).focus());
+      /** Presses the focused button and waits for the name it takes on. */
+      const press = async (becomes: 'Play' | 'Pause') => {
+        await page.keyboard.press('Enter');
+        await page.getByRole('button', { name: becomes, exact: true }).waitFor();
+      };
       // NVDA also reads the button's new name. VoiceOver does not, so the status message is what both share.
       let pausedAfterPlay = true;
-      const started = await hear(screenReader, 'Enter on Play', async () => {
-        await page.keyboard.press('Enter');
-        await page.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+      const started = await hearStatus(screenReader, 'Enter on Play', /\bplaying\b/, async () => {
+        await press('Pause');
         pausedAfterPlay = await paused();
-      }, { settle: 1500 });
+      }, () => press('Play'));
       expect(pausedAfterPlay).toBe(false);
       expectSpeech(started, 'Enter on Play', /\bplaying\b/);
 
       let pausedAfterPause = false;
-      const stopped = await hear(screenReader, 'Enter on Pause', async () => {
-        await page.keyboard.press('Enter');
-        await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+      const stopped = await hearStatus(screenReader, 'Enter on Pause', /\bpaused\b/, async () => {
+        await press('Play');
         pausedAfterPause = await paused();
-      }, { settle: 1500 });
+      }, () => press('Pause'));
       expect(pausedAfterPause).toBe(true);
       expectSpeech(stopped, 'Enter on Pause', /\bpaused\b/);
       await setLoop(false);
@@ -254,9 +329,11 @@ test.describe('<lightbird-player>', () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
     const play = 'focus on Play in the shadow root';
-    const entered = await hearFocus(screenReader, play, () => player.getByRole('button', { name: 'Play', exact: true }).focus());
-    expectSpeech(entered, play, 'play', 'button', 'demo player');
-    expectNoIcon(entered, play);
+    await expectFocusSpeech(page, screenReader, play, player.getByRole('button', { name: 'Play', exact: true }), [
+      'play',
+      'button',
+      'demo player',
+    ]);
 
     const controls: Array<{ role: 'button' | 'slider'; name: string; says: Array<string | RegExp> }> = [
       { role: 'button', name: 'Mute', says: ['mute', 'button'] },
@@ -267,9 +344,7 @@ test.describe('<lightbird-player>', () => {
     ];
     for (const { role, name, says } of controls) {
       const label = `focus on ${name} in the shadow root`;
-      const speech = await hearFocus(screenReader, label, () => player.getByRole(role, { name, exact: true }).focus());
-      expectSpeech(speech, label, ...says);
-      expectNoIcon(speech, label);
+      await expectFocusSpeech(page, screenReader, label, player.getByRole(role, { name, exact: true }), says);
     }
 
     // The selected item in a menu shows a check mark, which must not be read as part of its name.

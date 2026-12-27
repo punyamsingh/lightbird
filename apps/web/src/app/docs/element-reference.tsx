@@ -1,3 +1,5 @@
+import { SubHeading } from "@/components/docs/section";
+import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
 import { WEB_COMPONENT_FEATURES } from "@/lib/playground-snippet";
 import { ReferenceCode, ReferenceLink } from "./api-reference";
 
@@ -49,56 +51,66 @@ const events = [
   ["error", "Playback fails. Read the error message from detail.error."],
 ] as const;
 
-function MemberTable({ rows, label }: {
+const exampleClasses = "mt-1 block text-foreground [overflow-wrap:anywhere]";
+
+type MemberTableProps = {
   rows: ReadonlyArray<readonly [string, string, string, string]>;
+  /** Names the table, e.g. "Web Component attributes". */
   label: string;
-}) {
+  /** The heading of the first column: what one row is. */
+  member: string;
+};
+
+function MemberTable({ rows, label, member }: MemberTableProps) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-xl border border-white/[0.08]">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-foreground">
-            <th scope="col" className="px-3 py-2 text-left">{label}</th>
-            <th scope="col" className="px-3 py-2 text-left">Type</th>
-            <th scope="col" className="px-3 py-2 text-left">Usage</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, type, description, example]) => (
-            <tr key={name} className="border-t border-white/[0.08]">
-              <th scope="row" className="whitespace-nowrap p-3 text-left font-normal text-foreground"><code>{name}</code></th>
-              <td className="p-3"><code>{type}</code></td>
-              <td className="p-3">
-                <p>{description}</p>
-                <code className="mt-1 block text-xs text-foreground">{example}</code>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <TableCard label={label} className="min-w-[44rem]">
+      <thead>
+        <tr>
+          <ColumnHeader>{member}</ColumnHeader>
+          <ColumnHeader>Type</ColumnHeader>
+          <ColumnHeader>Usage</ColumnHeader>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, type, description, example]) => (
+          <TableRow key={name}>
+            <RowHeader className="whitespace-nowrap">
+              <code>{name}</code>
+            </RowHeader>
+            <Cell>
+              <code>{type}</code>
+            </Cell>
+            <Cell>
+              <p>{description}</p>
+              <code className={exampleClasses}>{example}</code>
+            </Cell>
+          </TableRow>
+        ))}
+      </tbody>
+    </TableCard>
   );
 }
 
+/** The `<lightbird-player>` element: its attributes, its properties and methods, and its events. */
 export function ElementReference() {
   return (
-    <div className="mt-8 space-y-4 text-sm text-muted-foreground">
-      <h3 id="web-component-attributes" className="scroll-mt-24 text-lg font-bold text-foreground">Attributes</h3>
-      <MemberTable rows={attributes} label="Attribute" />
+    <div className="mt-12 space-y-4 text-[0.9375rem] text-subtle">
+      <SubHeading id="web-component-attributes">Attributes</SubHeading>
+      <MemberTable rows={attributes} label="Web Component attributes" member="Attribute" />
       <p>Control features include <code>{WEB_COMPONENT_FEATURES.join(" ")}</code>.</p>
       <p>See the element’s <ReferenceLink id="web-component-PlaylistItem">PlaylistItem</ReferenceLink> and <ReferenceLink id="web-component-SubtitleSource">SubtitleSource</ReferenceLink> types.</p>
 
-      <h3 id="web-component-properties" className="scroll-mt-24 pt-4 text-lg font-bold text-foreground">Properties and methods</h3>
-      <ReferenceCode>{`const player = document.querySelector('lightbird-player')!;`}</ReferenceCode>
-      <MemberTable rows={propertiesAndMethods} label="Member" />
+      <SubHeading id="web-component-properties" className="pt-8">Properties and methods</SubHeading>
+      <ReferenceCode label="Example">{`const player = document.querySelector('lightbird-player')!;`}</ReferenceCode>
+      <MemberTable rows={propertiesAndMethods} label="Web Component properties and methods" member="Member" />
 
-      <h3 id="web-component-events" className="scroll-mt-24 pt-4 text-lg font-bold text-foreground">Events</h3>
+      <SubHeading id="web-component-events" className="pt-8">Events</SubHeading>
       <p>
         Every event is a <code>CustomEvent&lt;LightBirdEventDetail&gt;</code>. Its{" "}
         <ReferenceLink id="web-component-LightBirdEventDetail">detail</ReferenceLink> contains a playback snapshot.
         For native video in React, see <ReferenceLink id="api-hooks-useVideoPlayback">useVideoPlayback</ReferenceLink>.
       </p>
-      <ReferenceCode>{`import type { LightBirdEventDetail } from '@lightbird/player';
+      <ReferenceCode label="Example">{`import type { LightBirdEventDetail } from '@lightbird/player';
 
 const player = document.querySelector('lightbird-player')!;
 
@@ -108,15 +120,13 @@ function logPlayback(event: Event) {
 }
 
 player.addEventListener('timeupdate', logPlayback);`}</ReferenceCode>
-      <dl className="divide-y divide-white/[0.08] rounded-xl border border-white/[0.08]">
+      <dl className="divide-y divide-hairline rounded-2xl border border-hairline bg-surface-1/[0.94] text-sm">
         {events.map(([name, description]) => (
-          <div key={name} className="grid grid-cols-1 gap-1 px-4 py-2 sm:grid-cols-[10rem_1fr]">
-            <dt className="text-foreground"><code>{name}</code></dt>
+          <div key={name} className="grid grid-cols-1 gap-1 p-3.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-[1.125rem]">
+            <dt className="font-semibold text-white"><code>{name}</code></dt>
             <dd>
               <p>{description}</p>
-              <code className="mt-1 block break-words text-xs text-foreground">
-                {`player.addEventListener('${name}', logPlayback);`}
-              </code>
+              <code className={exampleClasses}>{`player.addEventListener('${name}', logPlayback);`}</code>
             </dd>
           </div>
         ))}

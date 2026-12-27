@@ -16,7 +16,9 @@ import {
 import { RadioGroup, RadioGroupItem } from "./primitives/radio-group";
 import { SubtitleSearchPanel, type SubtitleSearchPanelProps } from "./subtitle-search-panel";
 import { useCompactLayout } from "./hooks/use-compact-layout";
+import { useLatestRef } from "./hooks/use-latest-ref";
 import { cn } from "./utils/cn";
+import { inertProps } from "./utils/inert";
 
 interface PlayerControlsProps {
   isPlaying: boolean;
@@ -76,13 +78,15 @@ interface PlayerControlsProps {
   isDisabled?: boolean;
   onTogglePlaylist?: () => void;
   playlistCount?: number;
+  /**
+   * Reports whether the bar is showing: on mount, and each time it fades in
+   * or out during playback. Use it to fade other chrome together with the bar.
+   */
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
-// React 18 forwards inert as a string attribute. React 19 treats it as a boolean.
-const inertWhenDisabled = Number.parseInt(React.version, 10) >= 19 ? true : "";
-
 const formatTime = (time: number) => {
-  if (isNaN(time)) return "00:00";
+  if (!Number.isFinite(time)) return "00:00";
   const date = new Date(0);
   date.setSeconds(time);
   const timeString = date.toISOString().substr(11, 8);
@@ -116,12 +120,17 @@ export const PlayerControls = React.memo(function PlayerControls({
   abLoop = { pointA: null, pointB: null, isLooping: false }, onABLoopCycle,
   videoRef,
   fullscreenSupported = true, isDisabled = false, onTogglePlaylist, playlistCount = 0,
+  onVisibilityChange,
 }: PlayerControlsProps) {
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
-  const formattedDuration = useMemo(() => formatTime(duration), [duration]);
+  // A live stream, or a recording written without a length, has no duration.
+  const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
   const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
 
   const controlsRef = useRef<HTMLDivElement>(null);
+  // The kind of pointer that last pressed on the video surface. A ref, because
+  // the effect that reads it starts over whenever playback or a menu changes.
+  const surfacePointerType = useRef("");
   const compact = useCompactLayout(controlsRef, 1050);
   const [interacting, setInteracting] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -141,17 +150,32 @@ export const PlayerControls = React.memo(function PlayerControls({
       clearTimeout(timer);
       if (isPlaying && openMenus.size === 0 && !interacting) timer = setTimeout(() => setVisible(false), 3000);
     };
-    const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerType === "touch" && event.target === videoRef?.current) wake();
+    const onPointerDown = (event: PointerEvent) => {
+      surfacePointerType.current = event.pointerType;
+    };
+    // A mouse wakes the bars by moving, and so does a pen that hovers. A finger
+    // or a pen tip on the screen does not: its tap wakes them, in onClick.
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" && event.buttons > 0) return;
+      wake();
+    };
+    // The browser picks the target of a tap's click after pointerup. Bars that
+    // wake before the click would put a button that was hidden under the same
+    // tap, and the tap would press it. By the click the target is settled, and
+    // only a tap that landed on the picture wakes them.
+    const onClick = (event: MouseEvent) => {
+      if (surfacePointerType.current !== "mouse" && event.target === videoRef?.current) wake();
     };
     wake();
-    surface.addEventListener("pointermove", wake);
-    surface.addEventListener("pointerup", onPointerUp);
+    surface.addEventListener("pointerdown", onPointerDown);
+    surface.addEventListener("pointermove", onPointerMove);
+    surface.addEventListener("click", onClick);
     surface.addEventListener("focusin", wake);
     return () => {
       clearTimeout(timer);
-      surface.removeEventListener("pointermove", wake);
-      surface.removeEventListener("pointerup", onPointerUp);
+      surface.removeEventListener("pointerdown", onPointerDown);
+      surface.removeEventListener("pointermove", onPointerMove);
+      surface.removeEventListener("click", onClick);
       surface.removeEventListener("focusin", wake);
     };
   }, [videoRef, isPlaying, openMenus, interacting]);
@@ -167,6 +191,11 @@ export const PlayerControls = React.memo(function PlayerControls({
       window.removeEventListener("blur", release);
     };
   }, [interacting]);
+  const controlsVisible = !isPlaying || visible || openMenus.size > 0 || interacting;
+  const onVisibilityChangeRef = useLatestRef(onVisibilityChange);
+  useEffect(() => {
+    onVisibilityChangeRef.current?.(controlsVisible);
+  }, [controlsVisible, onVisibilityChangeRef]);
   const secondaryControls = (<>
             {audioTracks.length > 0 && (
               <Popover modal onOpenChange={(open) => setMenuOpen("secondary-0", open)}>
@@ -439,8 +468,8 @@ export const PlayerControls = React.memo(function PlayerControls({
         onPointerUp={() => setInteracting(false)}
         onPointerCancel={() => setInteracting(false)}
         onLostPointerCapture={() => setInteracting(false)}
-        data-visible={!isPlaying || visible || openMenus.size > 0 || interacting}
-        {...(isDisabled ? { inert: inertWhenDisabled } : {})}
+        data-visible={controlsVisible}
+        {...inertProps(isDisabled)}
         aria-disabled={isDisabled || undefined}
         className={cn(
           "lb-controls absolute bottom-0 left-0 right-0 px-2 sm:px-4 pb-3 pt-10 flex flex-col gap-1.5",

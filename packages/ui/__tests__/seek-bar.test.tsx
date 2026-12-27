@@ -297,3 +297,47 @@ describe('SeekBar — keyboard seeking', () => {
     expect(onSeek).toHaveBeenCalledWith(55);
   });
 });
+
+describe('SeekBar — video of unknown length', () => {
+  // A live stream and a recording written without a length report Infinity.
+  // NaN is what the element reports before it has metadata.
+  describe.each([Infinity, NaN])('duration %p', (duration) => {
+    function renderBar(props: Partial<React.ComponentProps<typeof SeekBar>> = {}) {
+      const onSeek = jest.fn();
+      const onSeekHover = jest.fn();
+      render(wrap(
+        <SeekBar progress={65} duration={duration} isPlaying={false} onSeek={onSeek} onSeekHover={onSeekHover} {...props} />,
+      ));
+      return { onSeek, onSeekHover, slider: screen.getByRole('slider', { name: 'Seek' }) };
+    }
+
+    it('reads the position alone, with no length after it', () => {
+      const { slider } = renderBar();
+      expect(slider).toHaveAttribute('aria-valuetext', '01:05');
+      expect(slider).toHaveAttribute('aria-valuemax', '0');
+    });
+
+    it('does not seek from the keyboard', () => {
+      const { onSeek, slider } = renderBar();
+      for (const key of ['ArrowRight', 'ArrowLeft', 'PageUp', 'Home', 'End']) fireEvent.keyDown(slider, { key });
+      expect(onSeek).not.toHaveBeenCalled();
+    });
+
+    it('shows no preview and reports no time while the pointer is over it', () => {
+      const { onSeekHover } = renderBar();
+      const bar = screen.getByTestId('seek-bar');
+      mockRect(bar);
+      fireEvent.mouseMove(bar, { clientX: 50 });
+      expect(screen.queryByTestId('seek-preview')).not.toBeInTheDocument();
+      expect(onSeekHover).not.toHaveBeenCalled();
+    });
+
+    it('draws no chapter ticks and no A-B loop markers', () => {
+      renderBar({ chapters, abLoop: { pointA: 10, pointB: 20, isLooping: true } });
+      expect(screen.queryByTestId('chapter-tick')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ab-marker-a')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ab-marker-b')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ab-loop-region')).not.toBeInTheDocument();
+    });
+  });
+});

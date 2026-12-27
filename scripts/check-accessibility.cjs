@@ -180,6 +180,92 @@ async function checkReactPlayer(browser, failures) {
   await page.close();
 }
 
+/** The pages around the player: axe, the skip link, and keys that belong to the page rather than the player. */
+async function checkSiteShell(browser, failures) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(15000);
+  const video = page.locator('.lb-video-surface video');
+  // Sections further down appear as they scroll into view, so visit them before a scan.
+  const scrollThrough = async () => {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let top = 0; top < height; top += 400) await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), top);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  };
+
+  const home = await page.goto(baseURL);
+  assert.equal(home.status(), 200, '/ response');
+  await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+
+  // The skip link is the first Tab stop and leads past the navigation.
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
+  assert(await skip.evaluate((link) => document.activeElement === link), 'The skip link is the first Tab stop');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => location.hash === '#content');
+  await page.keyboard.press('Tab');
+  assert(await page.evaluate(() => Boolean(document.activeElement.closest('main'))), 'Tab after the skip link lands in the main content');
+  assert.equal(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link').count(), 4, 'navigation links');
+
+  // With no video open, Space scrolls the page: the player has nothing to play.
+  await page.evaluate(() => { document.activeElement.blur(); scrollTo({ top: 0, behavior: 'instant' }); });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => scrollY > 0);
+  // "?" is typed with Shift on most keyboards.
+  await page.keyboard.press('Shift+?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard Shortcuts' });
+  await shortcuts.waitFor();
+  await page.keyboard.press('Escape');
+  await shortcuts.waitFor({ state: 'hidden' });
+
+  await scrollThrough();
+  await page.addScriptTag({ content: source });
+  failures.push(...await scan(page, '/ (empty player, whole page)'));
+
+  // With a video open, keys pressed on the page's own controls stay with those controls.
+  await page.locator('input[aria-label="Open video files"]').setInputFiles({
+    name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture,
+  });
+  await page.waitForFunction(() => document.querySelector('.lb-video-surface video').readyState >= 2);
+  await video.evaluate((el) => { el.pause(); el.currentTime = 0; });
+  const sample = page.locator('main pre[tabindex="0"]').first();
+  await sample.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await video.evaluate((el) => el.currentTime), 0, 'An arrow key on a focused code sample does not seek the video');
+  const sync = page.getByRole('group', { name: 'Subtitle sync demo' });
+  const offset = () => sync.locator('output').innerText();
+  const start = await offset();
+  await sync.getByRole('button', { name: 'Earlier', exact: true }).click();
+  await page.waitForFunction((before) => document.querySelector('[aria-label="Subtitle sync demo"] output').innerText !== before, start);
+  const clicked = await offset();
+  await page.keyboard.press('Space');
+  await page.waitForFunction((before) => document.querySelector('[aria-label="Subtitle sync demo"] output').innerText !== before, clicked);
+  assert.equal(await video.evaluate((el) => el.paused), true, 'Space on a clicked page button does not start the video');
+  console.log('PASS site shell skip link, page scrolling, shortcut help, and keys outside the player');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileHome = await page.goto(baseURL);
+  assert.equal(mobileHome.status(), 200, '/ response');
+  await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+  await scrollThrough();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '/ fits the mobile viewport');
+  await page.addScriptTag({ content: source });
+  failures.push(...await scan(page, '/ (mobile, empty player, whole page)'));
+
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const guide = await page.goto(new URL('/mkv-player', baseURL).href);
+    assert.equal(guide.status(), 200, '/mkv-player response');
+    await page.locator('main details').evaluateAll((entries) => {
+      for (const entry of entries) entry.open = true;
+    });
+    await scrollThrough();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `/mkv-player fits ${width}px`);
+    await page.addScriptTag({ content: source });
+    failures.push(...await scan(page, `/mkv-player (${width}x${height}, questions open)`));
+  }
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
@@ -203,9 +289,16 @@ async function main() {
     const playground = await page.goto(new URL('/playground', baseURL).href);
     assert.equal(playground.status(), 200, '/playground response');
     await page.addScriptTag({ content: source });
+    // The page opens on the Web Component. Once its player is up the page answers clicks,
+    // and the React player is asked for before its scan.
+    const integration = page.getByRole('group', { name: 'Integration target' });
+    await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
+    await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await integration.getByRole('button', { name: 'React', exact: true }).click();
+    await integration.getByRole('button', { name: 'React', exact: true, pressed: true }).waitFor();
+    await page.locator('main .lb-player').waitFor();
     failures.push(...await scan(page, '/playground (React)'));
 
-    const integration = page.getByRole('group', { name: 'Integration target' });
     await integration.getByRole('button', { name: 'Web Component' }).click();
     await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
     await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
@@ -259,6 +352,7 @@ async function main() {
     await page.close();
 
     await checkReactPlayer(browser, failures);
+    await checkSiteShell(browser, failures);
   } finally {
     await browser.close();
   }

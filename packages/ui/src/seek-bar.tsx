@@ -46,6 +46,12 @@ export const SeekBar = React.memo(function SeekBar({
   });
   const displayProgress = videoRef ? smooth : progress;
 
+  // A live stream, or a recording written without a length, reports Infinity,
+  // and NaN comes before the metadata. Neither gives the bar a scale, so it
+  // then shows the position only and does not seek.
+  const known = Number.isFinite(duration);
+  const length = known && duration > 0 ? duration : 0;
+
   const [seekHover, setSeekHover] = useState<{ ratio: number; time: number } | null>(null);
   const [isHovering, setIsHovering] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -53,11 +59,11 @@ export const SeekBar = React.memo(function SeekBar({
   const active = isHovering || isScrubbing;
 
   const handleSeekHover = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (duration <= 0) return;
+    if (length <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const time = ratio * duration;
+    const time = ratio * length;
     setSeekHover({ ratio, time });
     onSeekHover?.(time);
   };
@@ -65,7 +71,7 @@ export const SeekBar = React.memo(function SeekBar({
   // The slider's own key step is a twentieth of a second, far too fine to
   // seek with. Move in the same amounts as the player's seek shortcuts instead.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (duration <= 0) return;
+    if (length <= 0) return;
     const current = videoRef?.current?.currentTime ?? progress;
     let target: number;
     switch (e.key) {
@@ -87,14 +93,14 @@ export const SeekBar = React.memo(function SeekBar({
         target = 0;
         break;
       case "End":
-        target = duration;
+        target = length;
         break;
       default:
         return;
     }
     // Stops the slider's fine step and the document-level seek shortcut.
     e.preventDefault();
-    onSeek(Math.max(0, Math.min(duration, target)));
+    onSeek(Math.max(0, Math.min(length, target)));
   };
 
   const handleSeekLeave = () => {
@@ -135,11 +141,11 @@ export const SeekBar = React.memo(function SeekBar({
       )}
       <Slider
         aria-label="Seek"
-        aria-valuetext={`${formatTime(displayProgress)} of ${formatTime(duration)}`}
+        aria-valuetext={known ? `${formatTime(displayProgress)} of ${formatTime(duration)}` : formatTime(displayProgress)}
         value={[displayProgress]}
-        max={duration || 0}
+        max={length}
         step={0.05}
-        onValueChange={([val]) => onSeek(val)}
+        onValueChange={([val]) => { if (known) onSeek(val); }}
         onKeyDown={handleKeyDown}
         onPointerDown={() => setIsScrubbing(true)}
         onPointerUp={() => setIsScrubbing(false)}
@@ -147,7 +153,7 @@ export const SeekBar = React.memo(function SeekBar({
         onPointerCancel={() => setIsScrubbing(false)}
         className="w-full"
         trackClassName={cn(
-          "rounded-none transition-all duration-150 ease-out",
+          "rounded-none transition-[height] duration-150 ease-out",
           active ? "h-1.5" : "h-[3px]"
         )}
         rangeClassName={cn(
@@ -160,14 +166,14 @@ export const SeekBar = React.memo(function SeekBar({
           isScrubbing && "scale-125"
         )}
       />
-      {chapters.length > 0 && duration > 0 && chapters.slice(1).map((chapter) => (
+      {chapters.length > 0 && length > 0 && chapters.slice(1).map((chapter) => (
         <Tooltip key={chapter.index}>
           <TooltipTrigger asChild>
             <div
               data-testid="chapter-tick"
               style={{
                 position: 'absolute',
-                left: `${(chapter.startTime / duration) * 100}%`,
+                left: `${(chapter.startTime / length) * 100}%`,
                 top: '50%',
                 width: '2px',
                 height: active ? '10px' : '6px',
@@ -184,7 +190,7 @@ export const SeekBar = React.memo(function SeekBar({
           </TooltipContent>
         </Tooltip>
       ))}
-      {duration > 0 && abLoop.pointA !== null && abLoop.pointB !== null && (
+      {length > 0 && abLoop.pointA !== null && abLoop.pointB !== null && (
         <div
           data-testid="ab-loop-region"
           className={cn(
@@ -192,23 +198,23 @@ export const SeekBar = React.memo(function SeekBar({
             active ? "h-1.5" : "h-[3px]"
           )}
           style={{
-            left: `${(abLoop.pointA / duration) * 100}%`,
-            width: `${((abLoop.pointB - abLoop.pointA) / duration) * 100}%`,
+            left: `${(abLoop.pointA / length) * 100}%`,
+            width: `${((abLoop.pointB - abLoop.pointA) / length) * 100}%`,
           }}
         />
       )}
-      {duration > 0 && abLoop.pointA !== null && (
+      {length > 0 && abLoop.pointA !== null && (
         <div
           data-testid="ab-marker-a"
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 h-4 w-0.5 -translate-x-1/2 bg-primary"
-          style={{ left: `${(abLoop.pointA / duration) * 100}%` }}
+          style={{ left: `${(abLoop.pointA / length) * 100}%` }}
         />
       )}
-      {duration > 0 && abLoop.pointB !== null && (
+      {length > 0 && abLoop.pointB !== null && (
         <div
           data-testid="ab-marker-b"
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 h-4 w-0.5 -translate-x-1/2 bg-primary"
-          style={{ left: `${(abLoop.pointB / duration) * 100}%` }}
+          style={{ left: `${(abLoop.pointB / length) * 100}%` }}
         />
       )}
     </div>
