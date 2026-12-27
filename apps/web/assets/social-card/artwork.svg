@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- The social card without its words. The logo is a vector redraw of public/lightbird-logo.png, which is too small to fill this space. -->
+  <defs>
+    <linearGradient id="ground" gradientUnits="userSpaceOnUse" x1="142.5" y1="-142.5" x2="1057.5" y2="772.5">
+      <stop offset="0" stop-color="#0d1622"/>
+      <stop offset="0.55" stop-color="#101820"/>
+      <stop offset="1" stop-color="#0a1119"/>
+    </linearGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(923 296) scale(581 488)">
+      <stop offset="0" stop-color="#0084fa" stop-opacity="0.26"/>
+      <stop offset="0.7" stop-color="#0084fa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(923 296) scale(656 488)">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.75" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="lines" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M0 0.5H60M0.5 0V60" fill="none" stroke="#94b2d0" stroke-opacity="0.05"/>
+    </pattern>
+    <mask id="around-logo" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="630">
+      <rect width="1200" height="630" fill="url(#fade)"/>
+    </mask>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#003c8c" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="cone"><path d="M89 61H103L127.8 165C126 171 112 173.2 96 173.2C80 173.2 66 171 64.2 165Z"/></clipPath>
+    <g id="wing">
+      <path fill="#0084fa" d="M5 12L92 100V142L53 120L26 101L6 65L54 97L30 72Z"/>
+      <path fill="#0064e1" d="M10 104L53 120L74 131.5L69 149L38 136.5Z"/>
+      <path fill="#10141c" d="M10 104L33 134L42 138.2L36 130Z"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#ground)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect width="1200" height="630" fill="url(#lines)" mask="url(#around-logo)"/>
+
+  <g transform="translate(715 94) scale(2.146)" filter="url(#shadow)">
+    <use xlink:href="#wing"/>
+    <use xlink:href="#wing" transform="matrix(-1 0 0 1 192 0)"/>
+    <path fill="#10141c" d="M62 158.5H130Q133 158.5 134.5 161.5L139.5 176Q140.5 180.5 136 180.5H56Q51.5 180.5 52.5 176L57.5 161.5Q59 158.5 62 158.5Z"/>
+    <path fill="#007ef9" d="M62 156H130Q133 156 134.5 159L139.5 174Q140.5 178 136 178H56Q51.5 178 52.5 174L57.5 159Q59 156 62 156Z"/>
+    <path fill="#0084fa" d="M89 61H103L127.8 165C126 171 112 173.2 96 173.2C80 173.2 66 171 64.2 165Z"/>
+    <g clip-path="url(#cone)" fill="#f0f3f9">
+      <path d="M83 79.5Q96 83.5 109 79.5L113 99Q96 104 79 99Z"/>
+      <path d="M74 117Q96 123 118 117L123 138Q96 148 69 138Z"/>
+    </g>
+    <path fill="none" stroke="#10141c" stroke-width="2.2" stroke-linecap="round" d="M64.6 164.6C66.4 170.6 80 172.6 96 172.6C112 172.6 125.6 170.6 127.4 164.6"/>
+    <ellipse cx="96" cy="61" rx="7.5" ry="3" fill="#0084fa"/>
+    <ellipse cx="96" cy="61.3" rx="6.3" ry="2.1" fill="#101216"/>
+  </g>
+</svg>
