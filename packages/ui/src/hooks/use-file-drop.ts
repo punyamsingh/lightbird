@@ -2,13 +2,25 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 
 /** True for files dragged in from the device. Dragged text, links, and page elements carry other types. */
 function carriesFiles(dataTransfer: DataTransfer | null): boolean {
-  return Array.from(dataTransfer?.types ?? []).includes("Files");
+  const types = Array.from(dataTransfer?.types ?? []);
+  return types.includes("Files") && !types.includes("text/html");
+}
+
+/**
+ * An image dragged from a web page also counts as a file, and brings its markup along. It is not
+ * a video to play, but left alone it can open in place of the page. Refuses it, if it is one.
+ */
+function refuseImage(event: DragEvent): void {
+  if (!Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "none";
 }
 
 /**
  * Turns an element into a drop zone for files. Spread `dropZoneProps` onto it.
  * Drags that carry no files are left alone, so they keep their default
- * behaviour and other drag-and-drop code on the page is unaffected.
+ * behaviour and other drag-and-drop code on the page is unaffected. An image
+ * dragged from a web page is refused.
  */
 export function useFileDrop<T extends HTMLElement = HTMLElement>(onDrop: (files: FileList) => void) {
   const [isDraggingFiles, setDraggingFiles] = useState(false);
@@ -43,7 +55,7 @@ export function useFileDrop<T extends HTMLElement = HTMLElement>(onDrop: (files:
     },
     // A drop only fires on an element that cancels dragover.
     onDragOver: (event: DragEvent<T>) => {
-      if (!carriesFiles(event.dataTransfer)) return;
+      if (!carriesFiles(event.dataTransfer)) return refuseImage(event);
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
     },
@@ -57,7 +69,7 @@ export function useFileDrop<T extends HTMLElement = HTMLElement>(onDrop: (files:
       if (entered.current.size === 0) setDraggingFiles(false);
     },
     onDrop: (event: DragEvent<T>) => {
-      if (!carriesFiles(event.dataTransfer)) return;
+      if (!carriesFiles(event.dataTransfer)) return refuseImage(event);
       event.preventDefault();
       endDrag();
       onDrop(event.dataTransfer.files);

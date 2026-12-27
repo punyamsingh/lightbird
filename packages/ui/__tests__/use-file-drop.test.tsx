@@ -7,6 +7,11 @@ const video = new File(['video'], 'clip.webm', { type: 'video/webm' });
 const withFiles = { dataTransfer: { types: ['Files'], files: [video] } };
 const withText = { dataTransfer: { types: ['text/plain'], files: [] } };
 
+// What a browser sends for an image dragged from a page, such as a logo.
+const withImage = {
+  dataTransfer: { types: ['text/uri-list', 'text/html', 'Files'], files: [new File(['png'], 'logo.png', { type: 'image/png' })] },
+};
+
 function DropZone() {
   const { isDraggingFiles, dropZoneProps } = useFileDrop<HTMLDivElement>(onDrop);
   return (
@@ -65,6 +70,16 @@ describe('useFileDrop', () => {
     expect(fireEvent.dragOver(zone, withText)).toBe(true);
     expect(dragging()).toBe(false);
     expect(fireEvent.drop(zone, withText)).toBe(true);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('refuses an image dragged from a page, which also counts as a file', () => {
+    const { zone, dragging } = setup();
+    fireEvent.dragEnter(zone, withImage);
+    expect(dragging()).toBe(false);
+    // Cancelled, so the browser does not open the image in place of the page.
+    expect(fireEvent.dragOver(zone, withImage)).toBe(false);
+    expect(fireEvent.drop(zone, withImage)).toBe(false);
     expect(onDrop).not.toHaveBeenCalled();
   });
 
