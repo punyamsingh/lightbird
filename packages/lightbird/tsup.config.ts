@@ -1,4 +1,13 @@
 import { defineConfig } from 'tsup'
+import { stripComments } from './strip-comments'
+
+// Every entry ships without its source comments. Editors read the docs from the .d.ts files.
+const plugins = [
+  {
+    name: 'strip-comments',
+    renderChunk: (code: string) => ({ code: stripComments(code) }),
+  },
+]
 
 export default defineConfig([
   // Main entry (framework-agnostic core)
@@ -8,6 +17,7 @@ export default defineConfig([
     dts: true,
     splitting: true,
     treeshake: true,
+    plugins,
     // Output is cleaned once by the package script, before parallel entries.
     clean: false,
     outDir: 'dist',
@@ -26,6 +36,7 @@ export default defineConfig([
     dts: true,
     splitting: true,
     treeshake: true,
+    plugins,
     outDir: 'dist',
     external: [
       'react',
@@ -41,6 +52,7 @@ export default defineConfig([
     dts: true,
     splitting: true,
     treeshake: true,
+    plugins,
     outDir: 'dist',
     external: [
       'react',

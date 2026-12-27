@@ -36,82 +36,6 @@ export interface VideoPlayer {
   onMetadataChange?(callback: () => void): () => void;
 }
 
-class SimplePlayerAdapter implements VideoPlayer {
-  private player: SimplePlayer;
-
-  constructor(file: File, externalSubtitles: File[] = []) {
-    this.player = new SimplePlayer(file, externalSubtitles);
-  }
-
-  async initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile> {
-    return await this.player.initialize(videoElement);
-  }
-
-  getAudioTracks(): AudioTrack[] {
-    return this.player.getAudioTracks();
-  }
-
-  getSubtitles(): Subtitle[] {
-    return this.player.getSubtitles();
-  }
-
-  async switchAudioTrack(trackId: string): Promise<void> {
-    return await this.player.switchAudioTrack(trackId);
-  }
-
-  async switchSubtitle(trackId: string): Promise<void> {
-    return await this.player.switchSubtitle(trackId);
-  }
-
-  destroy(): void {
-    this.player.destroy();
-  }
-}
-
-class MKVPlayerAdapter implements VideoPlayer {
-  private player: MKVPlayer;
-
-  constructor(file: File, onProgress?: (progress: number) => void) {
-    this.player = new MKVPlayer(file, onProgress);
-  }
-
-  async initialize(videoElement: HTMLVideoElement): Promise<ProcessedFile> {
-    return await this.player.initialize(videoElement);
-  }
-
-  getAudioTracks(): AudioTrack[] {
-    return this.player.getAudioTracks();
-  }
-
-  getSubtitles(): Subtitle[] {
-    return this.player.getSubtitles();
-  }
-
-  getChapters(): Chapter[] {
-    return this.player.getChapters();
-  }
-
-  async switchAudioTrack(trackId: string): Promise<void> {
-    return await this.player.switchAudioTrack(trackId);
-  }
-
-  async switchSubtitle(trackId: string): Promise<void> {
-    return await this.player.switchSubtitle(trackId);
-  }
-
-  destroy(): void {
-    this.player.destroy();
-  }
-
-  cancel(): void {
-    this.player.cancel();
-  }
-
-  get tracksReady(): Promise<void> {
-    return this.player.tracksReady;
-  }
-}
-
 export function createVideoPlayer(
   source: File | string,
   externalSubtitles: File[] = [],
@@ -129,12 +53,9 @@ export function createVideoPlayer(
 
   // Smart format detection for File sources
   if (MKVPlayer.isCompatible(source)) {
-    return new MKVPlayerAdapter(source, onProgress);
-  } else if (SimplePlayer.isCompatible(source)) {
-    return new SimplePlayerAdapter(source, externalSubtitles);
-  } else {
-    // Fallback to simple player for unknown formats
-    return new SimplePlayerAdapter(source, externalSubtitles);
+    return new MKVPlayer(source, onProgress);
   }
+  // Everything else, unknown formats included, goes to the browser's own player.
+  return new SimplePlayer(source, externalSubtitles);
 }
 

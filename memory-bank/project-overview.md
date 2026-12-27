@@ -380,8 +380,12 @@ The base `@lightbird/core` entry must stay FFmpeg-free and lean:
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **Current headroom is ~0.30 KB gzip** — assume the next
-addition to the base entry needs the same treatment.
+exactly this reason. **The entry is 14.27 KB gzip against a 16 KB budget**
+(issue #104). The published JavaScript carries no source comments:
+`packages/lightbird/strip-comments.ts` removes them at build time, so writing one
+costs nothing against the budget. It keeps the comments bundlers act on
+(`@__PURE__`, `webpackIgnore`, `@vite-ignore`) and licence notices. Editors read
+the documentation from the `.d.ts` files, which are not changed.
 
 ---
 
