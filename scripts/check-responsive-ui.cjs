@@ -29,6 +29,42 @@ async function bounded(locator, page) {
     return box && box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
   }, 'element outside viewport: ' + JSON.stringify(await locator.boundingBox()), 2000);
 }
+const navigation = page => page.getByRole('navigation', { name: 'Main navigation' });
+const focusMode = page => page.evaluate(() => document.documentElement.dataset.focusMode === 'true');
+// A click in the middle of the element reaches it: nothing floats over it.
+async function uncovered(locator, message) {
+  await poll(() => locator.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return Boolean(hit) && el.contains(hit);
+  }), message, 3000);
+}
+// Links and buttons of the page that an overflow-hidden ancestor cuts off. The page can fit
+// its width and still lose a control this way, for example when text is enlarged.
+async function clippedControls(page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  // Scroll through the page first, so sections that wait to be revealed are in place.
+  for (let y = 0; y < height; y += 400) await page.evaluate(top => scrollTo({ top, behavior: 'instant' }), y);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(1000);
+  return page.evaluate(() => {
+    const cut = [];
+    for (const control of document.querySelectorAll('main a[href], main button')) {
+      if (control.closest('.lb-player, [aria-hidden="true"], [hidden]')) continue;
+      const box = control.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      for (let parent = control.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+        if (!['hidden', 'clip'].includes(getComputedStyle(parent).overflowX)) continue;
+        const frame = parent.getBoundingClientRect();
+        if (box.left < frame.left - 1.5 || box.right > frame.right + 1.5) {
+          cut.push((control.getAttribute('aria-label') || control.textContent).trim().slice(0, 40));
+          break;
+        }
+      }
+    }
+    return cut;
+  });
+}
 async function upload(page, count = 1) {
   const files = Array.from({ length: count }, (_, index) => ({
     name: `Video ${index + 1} with a long filename to exercise playlist truncation.webm`, mimeType: 'video/webm', buffer: fixture,
@@ -62,6 +98,11 @@ async function upload(page, count = 1) {
       await poll(async () => (await page.locator('.lb-player').getAttribute('data-compact')) === String(width < 1024), 'layout did not settle');
       await fits(page);
       await bounded(page.getByRole('button', { name: 'Open video', exact: true }), page);
+      // The site navigation floats over the stage. It must leave the player's actions free.
+      await bounded(navigation(page), page);
+      await uncovered(page.getByRole('button', { name: 'Open video', exact: true }), 'Open video is covered');
+      await uncovered(page.getByRole('button', { name: 'Open URL', exact: true }), 'Open URL is covered');
+      assert(!(await focusMode(page)), 'focus mode without a video');
       if (width < 1024) {
         await page.getByRole('button', { name: 'Open URL', exact: true }).click();
         await bounded(page.getByRole('dialog', { name: 'Playlist' }), page);
@@ -79,6 +120,10 @@ async function upload(page, count = 1) {
       }
       await page.getByRole('button', { name: 'Play', exact: true }).click();
       await page.waitForFunction(() => !document.querySelector('video').paused);
+      // A playing video has the page to itself: the navigation steps aside.
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await poll(() => focusMode(page), 'page did not step back for the playing video');
+      await poll(() => navigation(page).evaluate(el => getComputedStyle(el).pointerEvents === 'none'), 'navigation stayed over the playing video');
       const video = await page.locator('video').elementHandle();
       // Rotation changes layout without replacing the video or resetting position.
       await page.locator('video').evaluate(video => { video.currentTime = 2; video.pause(); });
@@ -132,8 +177,20 @@ async function upload(page, count = 1) {
         await last.click();
         await dialog.waitFor({ state: 'hidden' });
       }
+      // Closing the video returns to the empty stage and brings the navigation back.
+      await page.locator('video').evaluate(video => video.pause());
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      const close = page.getByRole('button', { name: 'Close video', exact: true });
+      await uncovered(close, 'Close video is covered');
+      await close.click();
+      await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+      await poll(() => page.getByRole('button', { name: 'Open video', exact: true }).evaluate(el => el === document.activeElement), 'focus not moved to Open video');
+      await poll(async () => !(await focusMode(page)), 'focus mode outlived the video');
+      await bounded(navigation(page), page);
+      await uncovered(page.getByRole('button', { name: 'Open video', exact: true }), 'Open video is covered after closing');
+      await fits(page);
       assert.deepEqual(errors, [], 'uncaught application errors');
-      console.log(`PASS ${width}x${height}: layout, sources, playback, rotation, menus${width < 1024 ? ', long playlist, focus' : ''}`);
+      console.log(`PASS ${width}x${height}: layout, sources, playback, focus mode, rotation, menus, close${width < 1024 ? ', long playlist, focus' : ''}`);
       await page.close();
     }
     // Exercise the published CSS without the app's separately imported overrides.
@@ -150,12 +207,18 @@ async function upload(page, count = 1) {
     await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
     await page.locator('.lb-player').evaluate(el => { el.style.flex = 'none'; el.style.width = '390px'; });
     await poll(async () => await page.locator('.lb-player').getAttribute('data-compact') === 'true', 'embed did not adapt');
-    await page.locator('.lb-playlist-trigger').click();
+    // The home page hides the playlist while it is empty, so Open URL is the way in.
+    assert.equal(await page.locator('.lb-playlist-trigger').count(), 0, 'empty player offered a playlist button');
+    await page.getByRole('button', { name: 'Open URL', exact: true }).click();
     await bounded(page.getByRole('dialog', { name: 'Playlist' }), page);
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('dialog', { name: 'Playlist' }).waitFor({ state: 'hidden' });
     await upload(page);
     await page.locator('video').evaluate(video => video.pause());
+    await page.locator('.lb-playlist-trigger').click();
+    await bounded(page.getByRole('dialog', { name: 'Playlist' }), page);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Playlist' }).waitFor({ state: 'hidden' });
     await page.locator('.lb-player').evaluate(el => { el.style.width = '120px'; });
     const seek = page.getByTestId('seek-bar');
     const seekBox = await seek.boundingBox();
@@ -187,6 +250,9 @@ async function upload(page, count = 1) {
     await scaled.addStyleTag({ content: 'html { font-size: 200%; }' });
     await fits(scaled);
     await bounded(scaled.getByRole('button', { name: 'Open video', exact: true }), scaled);
+    await bounded(scaled.getByRole('button', { name: 'Open URL', exact: true }), scaled);
+    assert.deepEqual(await clippedControls(scaled), [], 'controls cut off at 200% text');
+    await fits(scaled);
     await scaled.getByRole('button', { name: 'Open URL', exact: true }).click();
     await bounded(scaled.getByRole('dialog', { name: 'Playlist' }), scaled);
     await scaled.getByRole('textbox', { name: 'Video URL' }).fill(`${baseURL}/missing-video.webm`);

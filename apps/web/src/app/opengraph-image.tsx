@@ -1,14 +1,23 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "LightBird — free browser video player, React components and Web Components";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function SocialImage() {
+/** The file the site serves as its logo, as an address the image renderer can draw from. */
+async function logoAddress(): Promise<string> {
+  const file = await readFile(join(process.cwd(), "public/lightbird-logo.png"));
+  return `data:image/png;base64,${file.toString("base64")}`;
+}
+
+export default async function SocialImage() {
+  const logo = await logoAddress();
   return new ImageResponse(
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "72px", background: "#101820", color: "#f1f5f9", fontFamily: "sans-serif" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-        <svg width="72" height="72" viewBox="0 0 72 72"><rect width="72" height="72" rx="18" fill="#008cff" /><path d="M29 20L53 36L29 52Z" fill="white" /></svg>
+        <img src={logo} width={72} height={72} alt="" />
         <div style={{ fontSize: 46, fontWeight: 700, letterSpacing: "6px", color: "#39a6ff" }}>LIGHTBIRD</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

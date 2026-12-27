@@ -1,0 +1,653 @@
+/*
+ * Home page only: every rule styles something inside .home-page, the class of the page's
+ * <main>. Two of them first look outside it for a condition: whether the page is in focus
+ * mode, and whether the background scene has its canvas.
+ *
+ * The first part dresses the player's empty state as the hero, through the player's
+ * lb-empty-state-* hooks. The last part is every animation of the page, kept together so
+ * that all of it sits behind one motion preference. Anything a utility class can say is said
+ * in the components instead.
+ */
+
+/* ── Stage ───────────────────────────────────────────────────────────────── */
+
+/* One screen tall, and a size container so the hero can answer to its height as well. */
+.home-page .home-stage {
+  position: relative;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  /* Room for the island, the headline and the two buttons, or for a video with its controls. */
+  min-height: 240px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hairline);
+  container: home-stage / size;
+}
+
+/* With nothing loaded the stage is a window onto the background scene. A video gets black. */
+.home-page .lb-player:has(.lb-empty-state),
+.home-page .lb-video-surface:has(> .lb-empty-state) {
+  background-color: transparent;
+}
+
+/*
+ * The hero. The top padding clears the island and the bottom padding matches it, so the hero
+ * rests on the centre of the stage with the footer in the space underneath.
+ */
+.home-page .lb-empty-state {
+  /* How far the clear zone reaches above and below the hero. Never more than the padding. */
+  --hero-zone: 70px;
+  --hero-logo: 120px;
+  align-items: safe center;
+  padding: max(104px, var(--island-clearance)) max(1.5rem, env(safe-area-inset-right)) 104px
+    max(1.5rem, env(safe-area-inset-left));
+  overflow-x: hidden;
+}
+.home-page .lb-empty-state::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 520px;
+  max-width: 80%;
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, hsl(var(--link) / 0.85), transparent);
+}
+
+/*
+ * A playlist folded to its strip narrows the stage by the strip's width. The same width on
+ * the other side keeps the hero under the island.
+ */
+.home-page .lb-player:has(.lb-playlist[data-state="collapsed"]) .lb-empty-state {
+  --playlist-strip: 2.75rem;
+  padding-left: calc(max(1.5rem, env(safe-area-inset-left)) + var(--playlist-strip));
+}
+.home-page .lb-player:has(.lb-playlist[data-state="collapsed"]) .lb-empty-state::before {
+  left: calc(50% + var(--playlist-strip) / 2);
+}
+
+/*
+ * A grid with every part on its own row, so one more cell can lie under all of them: a soft
+ * clear zone that keeps the drifting icons from sitting behind the headline and the buttons.
+ * The column is left unpositioned on purpose. The stage footer inside it is placed against
+ * the whole empty state.
+ */
+.home-page .lb-empty-state-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  /* Wide enough for the two buttons side by side, even where the headline is all that is left. */
+  min-width: min(100%, 20rem);
+  max-width: none;
+  isolation: isolate;
+  transition: opacity 0.5s var(--ease);
+}
+/* While files hover over the player, the hero steps back and leaves the word to "Drop to play". */
+.home-page .lb-player:has(> .lb-drop-overlay) .lb-empty-state-content {
+  opacity: 0.15;
+}
+/*
+ * The zone is as black as the ground the scene paints, which is darker than the page. So it
+ * arrives with the scene's canvas and fades in as that does: without the scene there are no
+ * icons to keep away, and the zone would show as a dark patch.
+ */
+.home-page .lb-empty-state-content::before {
+  content: "";
+  grid-area: 1 / 1 / 6 / 2;
+  /* The player centres the column's children; this one has to fill its area instead. */
+  place-self: stretch;
+  margin: calc(var(--hero-zone) * -1) -150px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.94) 58%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+:root:has([data-background-scene] > canvas) .home-page .lb-empty-state-content::before {
+  opacity: 1;
+}
+.home-page .lb-empty-state-icon {
+  grid-area: 1 / 1;
+}
+.home-page .lb-empty-state-title {
+  grid-area: 2 / 1;
+  margin-top: 0;
+}
+.home-page .lb-empty-state-description {
+  grid-area: 3 / 1;
+  max-width: 32.5rem;
+  margin-top: 1.25rem;
+  color: hsl(var(--subtle));
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.home-page .lb-empty-state-actions {
+  grid-area: 4 / 1;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+/* The player shows its hint on wide screens only. Here it also carries the stage footer. */
+.home-page .lb-empty-state-hint {
+  display: block;
+  grid-area: 5 / 1;
+  margin-top: 0;
+}
+
+.home-page .home-hero-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--hero-logo);
+  height: var(--hero-logo);
+}
+.home-page .home-hero-logo::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 520px;
+  height: 520px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, hsl(var(--brand) / 0.22), hsl(var(--brand) / 0.05) 55%, transparent);
+  pointer-events: none;
+}
+.home-page .home-hero-logo img {
+  position: relative;
+  filter: drop-shadow(0 0 34px hsl(var(--brand) / 0.6));
+}
+
+.home-page .home-hero-wordmark {
+  margin-top: 1.75rem;
+  /* Balances the tracking after the last letter, so the word sits centred. */
+  padding-left: 0.34em;
+  color: hsl(var(--brand));
+  font-size: 0.9375rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.34em;
+}
+.home-page .home-hero-headline {
+  margin-top: 0.875rem;
+  color: #fff;
+  font-size: clamp(2.375rem, 5vw, 3.875rem);
+  /*
+   * Follows the width of the video area, and gives way on a short stage. The lower bound
+   * shrinks with a narrow or short stage too, so enlarged text still fits a line.
+   */
+  font-size: clamp(min(2.375rem, 12.5cqi, 10cqb), min(5cqi, 12cqb), 3.875rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+/* Each line is a slot its text rises into. The padding keeps descenders inside the slot. */
+.home-page .home-hero-line {
+  display: block;
+  margin-bottom: -0.1em;
+  padding-bottom: 0.1em;
+  overflow: hidden;
+}
+.home-page .home-hero-line > span {
+  display: block;
+}
+
+/*
+ * The player's two buttons take the site's button recipe from globals.css: the first is the
+ * primary button, the second the ghost button. Only what differs is here. A rule that sets
+ * a property the recipe also sets names the stage as well, so it wins wherever the two
+ * stylesheets land in the page.
+ */
+.home-page .home-stage .lb-empty-state-actions > button {
+  height: auto;
+  /* In pixels: enlarged text makes the button taller through its label, not twice over. */
+  min-height: 48px;
+}
+.home-page .lb-empty-state-actions > button svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* The player gives its second button a shadow of its own. */
+.home-page .lb-empty-state-actions > button:last-child {
+  box-shadow: none;
+}
+/* The site's focus ring. The player draws its own inside its frame, in its own colour. */
+.home-page .lb-empty-state-actions > button:focus-visible,
+.home-page .home-stage-cue:focus-visible {
+  outline: 2px solid hsl(var(--link));
+  outline-offset: 3px;
+}
+
+.home-page .home-hero-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.375rem;
+  color: hsl(var(--dim));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.home-page .home-hero-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  padding: 0 0.375rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 0.375rem;
+  background: rgb(255 255 255 / 0.05);
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+}
+
+/* The footer of the stage: the formats on one side, the way down the page on the other. */
+.home-page .home-stage-foot {
+  position: absolute;
+  right: max(1.5rem, env(safe-area-inset-right));
+  /* Clear of the home indicator of a phone. */
+  bottom: max(1.125rem, env(safe-area-inset-bottom));
+  left: max(1.5rem, env(safe-area-inset-left));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+}
+/* Outside the clear zone an icon can drift behind this row, and the dimmer grey would not hold 4.5:1 over one. */
+.home-page .home-stage-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.125rem;
+  color: hsl(var(--subtle));
+}
+.home-page .home-stage-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: hsl(var(--subtle));
+  transition: color 0.3s;
+}
+/* For a pointer that hovers: after a tap the colour would stay until the next tap. */
+@media (hover: hover) {
+  .home-page .home-stage-cue:hover {
+    color: #fff;
+  }
+}
+
+/* A narrow video area: full-width buttons, and a centred footer. */
+@container lb-video (width < 45em) {
+  .home-page .lb-empty-state-actions {
+    width: 100%;
+  }
+  .home-page .home-stage .lb-empty-state-actions > button {
+    flex: 1 1 8.75rem;
+    padding-inline: 1rem;
+  }
+  .home-page .home-stage-foot {
+    justify-content: center;
+    text-align: center;
+  }
+  .home-page .home-stage-formats {
+    justify-content: center;
+  }
+}
+@container lb-video (width < 40em) {
+  /*
+   * With a video closed and others still listed, a narrow player keeps its Playlist button
+   * in the top corner, where the island would cover it.
+   */
+  .home-page .lb-video-surface:has(> .lb-empty-state) > .lb-topbar {
+    padding-top: calc(var(--island-bottom) + 0.5rem);
+  }
+}
+
+/*
+ * A video area with room to spare sets the title and the buttons of its top bar further in
+ * from the corners, as the rest of the page is spaced.
+ */
+@container lb-video (width >= 30em) {
+  .home-page .lb-topbar {
+    padding: max(1.375rem, env(safe-area-inset-top)) max(1.375rem, env(safe-area-inset-right)) 0
+      max(1.75rem, env(safe-area-inset-left));
+  }
+}
+
+/*
+ * On a touch screen the navigation is back whenever the video is not playing (stage-focus.ts).
+ * The top bar of the video then starts under it.
+ */
+@media (hover: none) and (pointer: coarse) {
+  :root:not([data-focus-mode="true"]) .home-page .lb-topbar {
+    padding-top: calc(var(--island-bottom) + 0.5rem);
+  }
+  /* The bar moves with the navigation, over the same time and along the same curve. */
+  .home-page .lb-topbar {
+    transition: padding-top 0.6s var(--ease);
+  }
+}
+
+/*
+ * A shorter stage gives up, in this order: the formats, the hint, the description, the logo
+ * and the cue, and last the wordmark, so the two buttons are always on screen. The steps
+ * are in em: they follow enlarged text as well as a small window.
+ */
+@container home-stage (height < 50em) and (width < 30em) {
+  .home-page .home-stage-formats,
+  .home-page .home-hero-hint {
+    display: none;
+  }
+}
+@container home-stage (height < 46em) {
+  .home-page .lb-empty-state {
+    --hero-logo: 96px;
+    padding-top: var(--island-clearance);
+    padding-bottom: 70px;
+  }
+  .home-page .home-stage-formats {
+    display: none;
+  }
+  .home-page .home-stage-foot {
+    justify-content: flex-end;
+  }
+}
+@container home-stage (height < 46em) and (width < 45em) {
+  .home-page .home-stage-foot {
+    justify-content: center;
+  }
+}
+@container home-stage (height < 41em) {
+  .home-page .lb-empty-state {
+    --hero-logo: 80px;
+  }
+  .home-page .home-hero-hint {
+    display: none;
+  }
+  .home-page .home-hero-wordmark {
+    margin-top: 1.25rem;
+  }
+  .home-page .lb-empty-state-description {
+    margin-top: 1rem;
+  }
+  .home-page .lb-empty-state-actions {
+    margin-top: 1.5rem;
+  }
+}
+@container home-stage (height < 41em) and (width < 22em) {
+  .home-page .lb-empty-state-description {
+    display: none;
+  }
+}
+@container home-stage (height < 36em) {
+  .home-page .lb-empty-state {
+    --hero-logo: 72px;
+  }
+  .home-page .lb-empty-state-description {
+    display: none;
+  }
+}
+@container home-stage (height < 30em) {
+  .home-page .lb-empty-state {
+    --hero-zone: 1rem;
+    padding-top: calc(var(--island-bottom) + 0.5rem);
+    /* The cue is all that is left of the footer: leave it its strip. */
+    padding-bottom: calc(44px + 1.375rem);
+  }
+  .home-page .lb-empty-state-icon {
+    display: none;
+  }
+  .home-page .home-hero-wordmark {
+    margin-top: 0;
+  }
+  /* So close to its edges, the zone stays dark almost all the way out. */
+  .home-page .lb-empty-state-content::before {
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.94) 80%, transparent);
+  }
+}
+@container home-stage (height < 22em) {
+  .home-page .lb-empty-state {
+    padding-bottom: 1rem;
+  }
+  .home-page .home-stage-foot {
+    display: none;
+  }
+}
+/* Sooner on a narrow stage, where the two buttons are stacked. */
+@container home-stage (height < 17em) or ((height < 20em) and (width < 22em)) {
+  .home-page .home-hero-wordmark {
+    display: none;
+  }
+  .home-page .home-hero-headline {
+    margin-top: 0;
+  }
+  .home-page .lb-empty-state-actions {
+    margin-top: 1rem;
+  }
+}
+/* Dropping files and pressing keys are not for a touch screen. */
+@media (hover: none) and (pointer: coarse) {
+  .home-page .home-hero-hint {
+    display: none;
+  }
+}
+/*
+ * The player hides every decoration on a short landscape screen. The buttons keep their
+ * icons and the cue its arrow.
+ */
+.home-page .lb-empty-state-actions > button svg[aria-hidden],
+.home-page .home-stage-cue svg[aria-hidden] {
+  display: block;
+}
+
+/* ── Feature cards ───────────────────────────────────────────────────────── */
+
+/*
+ * The sync control is one row: Sync, Earlier, the offset, Later. Where a narrow card or
+ * enlarged text leaves no room for that row, the offset joins its label and the two buttons
+ * take a row of their own. The step is in em, so it follows the text size.
+ */
+.home-page .home-sync {
+  container: home-sync / inline-size;
+}
+@container home-sync (width < 12em) {
+  .home-page .home-sync-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.25rem;
+  }
+  /* As wide as the row and no taller than nothing: it ends the row of the label and the offset. */
+  .home-page .home-sync-controls::after {
+    content: "";
+    flex-basis: 100%;
+  }
+  .home-page .home-sync-controls > button {
+    order: 1;
+  }
+  .home-page .home-sync-controls > output {
+    min-width: 0;
+  }
+}
+
+/*
+ * The shortcuts are two columns of a key and what it does. Where two columns would push a
+ * word out of the panel, they become one, and a word with no room beside its key moves
+ * under it.
+ */
+.home-page .home-keycaps {
+  container: home-keycaps / inline-size;
+}
+@container home-keycaps (width < 17em) {
+  .home-page .home-keycaps-keys {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-page .home-keycaps-keys > span {
+    flex-wrap: wrap;
+  }
+}
+
+/*
+ * The way of a local file is a row of three stops. In a panel too narrow for the row they
+ * stand in a column, and the two links between them stand upright.
+ */
+.home-page .home-flow {
+  container: home-flow / inline-size;
+}
+@container home-flow (width < 13.5em) {
+  .home-page .home-flow-stops {
+    flex-direction: column;
+  }
+  .home-page .home-flow-stops > span {
+    flex: none;
+    min-width: 0;
+    height: 1.25rem;
+  }
+  .home-page .home-flow-stops > span:first-of-type {
+    width: 1px;
+  }
+  .home-page .home-flow-stops > span:last-of-type {
+    width: 0;
+    border-width: 0 0 0 1px;
+  }
+  /* The courier runs along a row. */
+  .home-page .home-art-courier {
+    display: none;
+  }
+}
+
+/* ── Page ────────────────────────────────────────────────────────────────── */
+
+/* The About card closes this page, so the footer after it needs no rule above it. */
+.home-page + footer {
+  border-top-color: transparent;
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+
+/* Art that has scrolled off screen is marked by its component and holds still. */
+.home-page [data-offscreen] {
+  --home-motion: paused;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The entrance, once per visit: the stage drops the attribute when a video is opened. */
+  .home-page .home-stage[data-entrance] .home-hero-logo {
+    animation: home-pop 1.2s var(--ease) both;
+  }
+  .home-page .home-stage[data-entrance] .home-hero-wordmark {
+    animation: home-fade-up 0.9s var(--ease) 0.25s both;
+  }
+  .home-page .home-stage[data-entrance] .home-hero-line > span {
+    animation: home-rise 1s var(--ease) 0.35s both;
+  }
+  .home-page .home-stage[data-entrance] .home-hero-line + .home-hero-line > span {
+    animation-delay: 0.45s;
+  }
+  .home-page .home-stage[data-entrance] .lb-empty-state-description {
+    animation: home-fade-up 0.9s var(--ease) 0.6s both;
+  }
+  .home-page .home-stage[data-entrance] .lb-empty-state-actions {
+    animation: home-fade-up 0.9s var(--ease) 0.72s both;
+  }
+  .home-page .home-stage[data-entrance] .home-hero-hint {
+    animation: home-fade-up 0.9s var(--ease) 0.84s both;
+  }
+  .home-page .home-stage[data-entrance] .home-stage-foot {
+    animation: home-fade-in 1.2s ease 1.1s both;
+  }
+
+  .home-page .home-hero-logo img {
+    /* The keyframes are the site's (globals.css): the mark of a guide drifts the same way. */
+    animation: mark-float 3.5s ease-in-out infinite alternate var(--home-motion, running);
+  }
+  .home-page .home-stage-cue svg {
+    animation: home-nudge 1.8s ease-in-out infinite alternate var(--home-motion, running);
+  }
+
+  /* Feature cards. Each rests in the state it would show with motion turned off. */
+  .home-page .home-art-caption {
+    animation: home-caption 5s ease-in-out infinite var(--home-motion, running);
+  }
+  .home-page .home-art-progress {
+    animation: home-progress 16s linear infinite var(--home-motion, running);
+  }
+  .home-page .home-art-courier {
+    animation: home-travel 2.6s var(--ease) infinite var(--home-motion, running);
+  }
+}
+
+/* The logo is the largest paint of the page: it is visible from its first frame. */
+/* Almost clear, not clear: a logo that is painted from its first frame counts as shown then. */
+@keyframes home-pop {
+  from {
+    opacity: 0.02;
+    transform: scale(0.82);
+    filter: blur(10px);
+  }
+}
+@keyframes home-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+@keyframes home-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes home-rise {
+  from {
+    transform: translateY(110%);
+  }
+}
+@keyframes home-nudge {
+  to {
+    transform: translateY(4px);
+  }
+}
+@keyframes home-caption {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  20%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes home-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+/* The courier is as long as its track less the dot it carries: its own length is the whole way. */
+@keyframes home-travel {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    transform: translateX(100%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
