@@ -15,10 +15,7 @@ const browsers = process.platform === 'win32'
 export default withGuidepup({
   testDir: './screen-reader',
   outputDir: './test-results/screen-reader',
-  // The longest test takes about three and a half minutes under VoiceOver in
-  // Chrome, where most phrases are followed by a usage hint of some twenty
-  // words. Three minutes ended it during its last steps on every run.
-  timeout: 6 * 60_000,
+  timeout: 4 * 60_000,
   // Starting a screen reader and reading its speech back is not fully steady.
   retries: 2,
   reportSlowTests: null,
