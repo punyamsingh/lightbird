@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buttonClasses } from "@/components/button-link";
 import { generateSnippet } from "@/lib/playground-snippet";
 import { cn } from "@/lib/utils";
-import { defaultOptions, hostedPlaceholder, SAMPLES, toConfig, type PlaygroundOptions } from "./options";
+import {
+  defaultOptions,
+  hostedPlaceholder,
+  SAMPLES,
+  toConfig,
+  type PlaygroundOptions,
+  type PreviewUrls,
+} from "./options";
 import { OptionsPanel } from "./options-panel";
 import { ReactPreview } from "./react-preview";
 import { SnippetCard } from "./snippet-card";
@@ -33,6 +40,8 @@ export function Workbench() {
   const [target] = useTarget();
   const isWebComponent = target === "web-component";
   const [options, setOptions] = useState(defaultOptions);
+  // The two addresses as the preview has them: a step behind the fields while one is typed.
+  const [appliedUrls, setAppliedUrls] = useState<PreviewUrls>({ poster: "", subtitleUrl: "" });
   // What the preview plays, and what the snippet shows in its place.
   const [video, setVideo] = useState(noVideo);
   const objectUrl = useRef<string | null>(null);
@@ -43,19 +52,26 @@ export function Workbench() {
   }, []);
   useEffect(() => releaseObjectUrl, [releaseObjectUrl]);
 
+  // The playlist plays in place of the single video, so a video that has just been chosen
+  // would stay out of sight for as long as the playlist stayed on.
+  const show = useCallback((chosen: typeof noVideo) => {
+    setVideo(chosen);
+    setOptions((current) => (current.playlist ? { ...current, playlist: false } : current));
+  }, []);
+
   const loadFile = useCallback(
     (file: File) => {
       releaseObjectUrl();
       const src = URL.createObjectURL(file);
       objectUrl.current = src;
-      setVideo({ src, snippetSrc: hostedPlaceholder(file.name) });
+      show({ src, snippetSrc: hostedPlaceholder(file.name) });
     },
-    [releaseObjectUrl],
+    [releaseObjectUrl, show],
   );
 
   const loadSample = (url: string) => {
     releaseObjectUrl();
-    setVideo({ src: url, snippetSrc: url });
+    show({ src: url, snippetSrc: url });
   };
 
   const fileDrop = useFileDrop(loadFile);
@@ -64,9 +80,17 @@ export function Workbench() {
     (changes: Partial<PlaygroundOptions>) => setOptions((current) => ({ ...current, ...changes })),
     [],
   );
+  const applyUrls = useCallback(
+    (urls: Partial<PreviewUrls>) => setAppliedUrls((current) => ({ ...current, ...urls })),
+    [],
+  );
 
   // Kept stable between renders: the preview applies its configuration whenever it changes.
-  const previewConfig = useMemo(() => toConfig(options, video.src), [options, video.src]);
+  // It takes the two addresses as they were last committed, while the snippet follows the fields.
+  const previewConfig = useMemo(
+    () => toConfig({ ...options, ...appliedUrls }, video.src),
+    [options, appliedUrls, video.src],
+  );
   const snippet = useMemo(
     () => generateSnippet(toConfig(options, video.snippetSrc), target),
     [options, video.snippetSrc, target],
@@ -99,6 +123,9 @@ export function Workbench() {
                 className="peer sr-only"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
+                  // Let go of the file: an input that still holds it reports nothing when the
+                  // same file is chosen again, as after a sample took its place.
+                  event.target.value = "";
                   if (file) loadFile(file);
                 }}
               />
@@ -126,8 +153,9 @@ export function Workbench() {
               ))}
             </div>
             <p className={cn(note, "mt-3.5")}>
-              Everything runs in your browser — files never leave your machine. MP4/WebM play natively; HLS
-              (.m3u8) and MKV lazy-load the core engine on demand.
+              Everything runs in your browser — files never leave your machine. The browser plays MP4 and
+              WebM itself. For an address that ends in .m3u8 or .mkv the element loads the core engine on
+              demand; a file from your device is always played by the browser.
             </p>
           </>
         ) : (
@@ -143,6 +171,8 @@ export function Workbench() {
       <OptionsPanel
         options={options}
         onChange={changeOptions}
+        appliedUrls={appliedUrls}
+        onApplyUrls={applyUrls}
         className="lg:col-start-2 lg:row-span-2 lg:row-start-1"
       />
       <SnippetCard snippet={snippet} className="lg:col-start-1 lg:row-start-2" />

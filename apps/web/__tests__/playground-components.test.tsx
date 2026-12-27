@@ -95,6 +95,16 @@ const type = (input: HTMLInputElement, value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+/** Move on from a field, as Tab or a click elsewhere does. */
+const leave = (input: HTMLInputElement) =>
+  act(() => {
+    input.focus();
+    input.blur();
+  });
+const press = (input: HTMLInputElement, key: string, init: KeyboardEventInit = {}) =>
+  act(() => void input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init })));
+// The line under a URL field that says how to bring the preview in step with what is typed.
+const howToApply = (label: string) => field(label).parentElement!.querySelector("[aria-live]")!;
 
 const player = () => one("lightbird-player");
 const attributes = () => Object.fromEntries([...player().attributes].map(({ name, value }) => [name, value]));
@@ -102,6 +112,25 @@ const code = () => one('[aria-label="Generated code snippet"]').textContent ?? "
 const install = () => one('[aria-label="Install command"] code').textContent;
 const video = (name: string) => new File(["video"], name, { type: "video/webm" });
 const frame = () => player().parentElement!.parentElement!;
+const fileInput = () => one<HTMLInputElement>('input[type="file"]');
+/**
+ * Choose a file in the picker. Like the browser, the input reports a choice only when it
+ * differs from the file it already holds, and lets go of that file when its value is emptied.
+ */
+function browse(file: File) {
+  const input = fileInput();
+  if (input.files?.[0]?.name === file.name) return;
+  let files = [file];
+  Object.defineProperty(input, "files", { configurable: true, get: () => files });
+  Object.defineProperty(input, "value", {
+    configurable: true,
+    get: () => (files.length ? `C:\\fakepath\\${files[0].name}` : ""),
+    set: () => void (files = []),
+  });
+  act(() => void input.dispatchEvent(new Event("change", { bubbles: true })));
+}
+// What the page says under the file control about how each kind of video is played.
+const playbackNote = () => one('section[aria-labelledby="playground-preview"] > p').textContent;
 
 type Drag = { files?: File[]; types?: string[]; relatedTarget?: Element | null };
 /** Send `target` a drag event as the browser does while something is held over the page. */
@@ -385,9 +414,11 @@ describe("with the Web Component as the target, which the page opens on", () => 
     expect(attributes().controls).toBe("");
   });
 
-  it("adds the poster and the subtitle track as they are typed, and drops them when cleared", async () => {
+  it("adds the poster and the subtitle track once each address is finished, and drops them once it is cleared", async () => {
     type(field("Poster URL"), " https://x.test/poster.jpg ");
+    leave(field("Poster URL"));
     type(field("Subtitle URL"), "https://x.test/captions.srt");
+    leave(field("Subtitle URL"));
     expect(attributes().poster).toBe("https://x.test/poster.jpg");
     expect(JSON.parse(attributes().subtitles)).toEqual([
       { src: "https://x.test/captions.srt", label: "Subtitles", srclang: "en" },
@@ -397,8 +428,100 @@ describe("with the Web Component as the target, which the page opens on", () => 
 
     type(field("Poster URL"), "");
     type(field("Subtitle URL"), "   ");
+    expect(code()).not.toContain("poster=");
+    expect(code()).not.toContain("subtitles=");
+    // The preview keeps what it has until the visitor is done with the field.
+    expect(attributes().poster).toBe("https://x.test/poster.jpg");
+    expect(attributes()).toHaveProperty("subtitles");
+
+    press(field("Poster URL"), "Enter");
+    leave(field("Subtitle URL"));
     expect(attributes()).not.toHaveProperty("poster");
     expect(attributes()).not.toHaveProperty("subtitles");
+  });
+
+  it("keeps an address that is still being typed away from the element, and shows it in the code", () => {
+    const before = attributes();
+    // Every address on the way to the finished one would otherwise be requested by the browser.
+    for (const partial of ["h", "https://x.te", "https://x.test/poster.jpg"]) {
+      type(field("Poster URL"), partial);
+      expect(attributes()).toEqual(before);
+      expect(code()).toContain(`\n  poster="${partial}"\n`);
+    }
+
+    type(field("Subtitle URL"), "https://x.test/captions.srt");
+    expect(attributes()).toEqual(before);
+    expect(code()).toContain("\n  subtitles=");
+  });
+
+  it("applies a typed address when Enter is pressed, in that field alone", () => {
+    type(field("Poster URL"), "https://x.test/poster.jpg");
+    type(field("Subtitle URL"), "https://x.test/captions.vtt");
+
+    press(field("Poster URL"), "a");
+    expect(attributes()).not.toHaveProperty("poster");
+    // Enter that only confirms a word being composed is not the end of the address.
+    press(field("Poster URL"), "Enter", { isComposing: true });
+    expect(attributes()).not.toHaveProperty("poster");
+
+    press(field("Poster URL"), "Enter");
+    expect(attributes().poster).toBe("https://x.test/poster.jpg");
+    expect(attributes()).not.toHaveProperty("subtitles");
+
+    press(field("Subtitle URL"), "Enter");
+    expect(JSON.parse(attributes().subtitles)).toEqual([
+      { src: "https://x.test/captions.vtt", label: "Subtitles", srclang: "en" },
+    ]);
+  });
+
+  it("applies a typed address when the field is left", () => {
+    type(field("Poster URL"), "https://x.test/poster.jpg");
+    type(field("Subtitle URL"), "https://x.test/captions.vtt");
+
+    leave(field("Subtitle URL"));
+    expect(attributes()).not.toHaveProperty("poster");
+    expect(JSON.parse(attributes().subtitles)).toEqual([
+      { src: "https://x.test/captions.vtt", label: "Subtitles", srclang: "en" },
+    ]);
+
+    leave(field("Poster URL"));
+    expect(attributes().poster).toBe("https://x.test/poster.jpg");
+  });
+
+  it("says how to apply a typed address while the preview is behind it, once and not with every key", () => {
+    const line = howToApply("Poster URL");
+    expect(line.getAttribute("aria-live")).toBe("polite");
+    expect(line.textContent).toBe("");
+    expect(howToApply("Subtitle URL").textContent).toBe("");
+
+    type(field("Poster URL"), "h");
+    expect(line.textContent).toBe("Press Enter or leave the field to update the preview.");
+    expect(howToApply("Subtitle URL").textContent).toBe("");
+
+    // A screen reader reads the line out whenever it changes, so more typing must leave it be.
+    const changes = new MutationObserver(() => undefined);
+    changes.observe(line, { childList: true, characterData: true, subtree: true });
+    type(field("Poster URL"), "https://x.test/poster.jpg");
+    expect(changes.takeRecords()).toEqual([]);
+    changes.disconnect();
+
+    press(field("Poster URL"), "Enter");
+    expect(line.textContent).toBe("");
+
+    // Space around the address is not part of it, and typing the applied address back is no change.
+    type(field("Poster URL"), "https://x.test/poster.jpg ");
+    expect(line.textContent).toBe("");
+    type(field("Poster URL"), "");
+    expect(line.textContent).toBe("Press Enter or leave the field to update the preview.");
+    type(field("Poster URL"), "https://x.test/poster.jpg");
+    expect(line.textContent).toBe("");
+  });
+
+  it("says under the poster field why the preview may not show an image the code will", () => {
+    expect(text(field("Poster URL").getAttribute("aria-describedby"))).toBe(
+      "This page is cross-origin isolated, so the preview shows a poster from another site only when that " +
+        "site sends Cross-Origin-Resource-Policy: cross-origin. A page that is not isolated has no such limit.",
+    );
   });
 
   it("labels the file control, plays the chosen file and shows a hosted address in the code", async () => {
@@ -413,6 +536,62 @@ describe("with the Web Component as the target, which the page opens on", () => 
     expect(code()).toContain('\n  src="https://your-cdn.example.com/My%20clip.webm"\n');
     expect(code()).not.toContain("blob:");
     expect(pressed(sampleButton("Big Buck Bunny").parentElement!)).toEqual([]);
+  });
+
+  it("says that the element chooses the engine by the end of the address, which a file from the device lacks", () => {
+    browse(new File(["video"], "film.mkv", { type: "video/x-matroska" }));
+    // The address a file is played from in this tab ends in no extension, so the browser plays it.
+    expect(attributes().src).toMatch(/^blob:playground\/\d+$/);
+    expect(code()).toContain('\n  src="https://your-cdn.example.com/film.mkv"\n');
+    expect(playbackNote()).toBe(
+      "Everything runs in your browser — files never leave your machine. The browser plays MP4 and WebM " +
+        "itself. For an address that ends in .m3u8 or .mkv the element loads the core engine on demand; " +
+        "a file from your device is always played by the browser.",
+    );
+  });
+
+  it("plays a file that is chosen a second time, after a sample took its place", async () => {
+    browse(video("clip.webm"));
+    const first = attributes().src;
+    expect(first).toMatch(/^blob:playground\//);
+    // The input has let go of the file, so the browser reports the next choice whatever it is.
+    expect(fileInput().value).toBe("");
+
+    await click(sampleButton("Big Buck Bunny"));
+    expect(attributes().src).toBe(SAMPLES[0].url);
+
+    browse(video("clip.webm"));
+    expect(attributes().src).toMatch(/^blob:playground\//);
+    expect(attributes().src).not.toBe(first);
+    expect(pressed(sampleButton("Big Buck Bunny").parentElement!)).toEqual([]);
+  });
+
+  it("switches the playlist off when a sample is pressed, so the sample is what plays", async () => {
+    await click(switchNamed("Playlist"));
+    await click(sampleButton("Sintel"));
+
+    expect(switchNamed("Playlist").getAttribute("aria-checked")).toBe("false");
+    expect(attributes()).not.toHaveProperty("sources");
+    expect(attributes().src).toBe(SAMPLES[1].url);
+    expect(code()).toContain(`\n  src="${SAMPLES[1].url}"\n`);
+    expect(code()).not.toContain("sources=");
+    expect(pressed(sampleButton("Sintel").parentElement!)).toEqual(["Sintel"]);
+  });
+
+  it("switches the playlist off when a file is chosen or dropped, so the file is what plays", async () => {
+    await click(switchNamed("Playlist"));
+    browse(video("chosen.webm"));
+    expect(switchNamed("Playlist").getAttribute("aria-checked")).toBe("false");
+    expect(attributes()).not.toHaveProperty("sources");
+    expect(attributes().src).toMatch(/^blob:playground\//);
+    expect(code()).toContain('\n  src="https://your-cdn.example.com/chosen.webm"\n');
+
+    await click(switchNamed("Playlist"));
+    expect(attributes()).not.toHaveProperty("src");
+    drag(frame(), "drop", { files: [video("dropped.webm")] });
+    expect(switchNamed("Playlist").getAttribute("aria-checked")).toBe("false");
+    expect(attributes()).not.toHaveProperty("sources");
+    expect(code()).toContain('\n  src="https://your-cdn.example.com/dropped.webm"\n');
   });
 
   it("takes a file dropped on the preview, and lets go of it when a sample replaces it", async () => {

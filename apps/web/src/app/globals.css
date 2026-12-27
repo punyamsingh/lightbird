@@ -195,6 +195,10 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* A dragged file passes through, so that one dropped on the island reaches the player under it. */
+  :root[data-file-drag] .island {
+    pointer-events: none;
+  }
   .island-list {
     display: flex;
     flex-wrap: wrap;

@@ -8,21 +8,36 @@ import { ABOUT_SECTION_ID, activeNavItem, navItems } from "@/lib/site-nav";
 import { useSlidingHighlight } from "@/lib/use-sliding-highlight";
 
 /**
- * Whether the About section has reached the middle of the screen and not yet left the top.
- * The root is the upper half of the viewport, so About stays current to the end of the page.
+ * Whether the About section has reached the middle of the screen and not yet left the top, or
+ * the page is at its end. The section is the last on the page, and in a window taller than the
+ * section and the footer together it never rises into the upper half.
  */
 function useAboutInView(onHomePage: boolean): boolean {
   const [inView, setInView] = useState(false);
   useEffect(() => {
     const section = onHomePage ? document.getElementById(ABOUT_SECTION_ID) : null;
     if (!section) return;
+    let inUpperHalf = false;
+    const atEnd = () => {
+      const { scrollHeight } = document.documentElement;
+      // A page too short to scroll is at its end from the start, with nothing of About in view.
+      return scrollHeight > window.innerHeight && window.innerHeight + window.scrollY >= scrollHeight - 1;
+    };
+    const update = () => setInView(inUpperHalf || atEnd());
     const observer = new IntersectionObserver(
-      (entries) => setInView(entries[entries.length - 1].isIntersecting),
+      (entries) => {
+        inUpperHalf = entries[entries.length - 1].isIntersecting;
+        update();
+      },
       { rootMargin: "0px 0px -50% 0px" },
     );
     observer.observe(section);
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
     return () => {
       observer.disconnect();
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
       setInView(false);
     };
   }, [onHomePage]);

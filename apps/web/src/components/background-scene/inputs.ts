@@ -1,3 +1,5 @@
+import { watchFileDrag } from "@/components/file-drag";
+
 /** Set to "true" on the root element while a video plays; the scene steps back for it. */
 const FOCUS_ATTRIBUTE = "data-focus-mode";
 /** Marks the one element on a page, its main logo, that the icons keep clear of. */
@@ -28,10 +30,6 @@ export interface Inputs {
   dispose(): void;
 }
 
-function carriesFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes("Files") ?? false;
-}
-
 /**
  * Keeps track of everything on the page that the scene reacts to, and calls `onChange` when any
  * of it changes. It only listens: every handler is passive and nothing is ever cancelled.
@@ -48,8 +46,6 @@ export function watchInputs(onChange: () => void): Inputs {
   let keeperStale = true;
   let quiet: readonly Element[] = [];
   let quietStale = true;
-  // Entering a child fires before leaving its parent, so count how deep the drag is.
-  let dragDepth = 0;
 
   const inputs = {
     pointerX: 0,
@@ -83,13 +79,6 @@ export function watchInputs(onChange: () => void): Inputs {
     },
   };
 
-  const setDragging = (dragging: boolean) => {
-    if (!dragging) dragDepth = 0;
-    if (inputs.dragging === dragging) return;
-    inputs.dragging = dragging;
-    onChange();
-  };
-
   window.addEventListener(
     "pointermove",
     (event) => {
@@ -119,23 +108,10 @@ export function watchInputs(onChange: () => void): Inputs {
     passive,
   );
 
-  window.addEventListener(
-    "dragenter",
-    (event) => {
-      if (!carriesFiles(event)) return;
-      dragDepth++;
-      setDragging(true);
-    },
-    capturing,
-  );
-  window.addEventListener(
-    "dragleave",
-    (event) => {
-      if (carriesFiles(event) && --dragDepth <= 0) setDragging(false);
-    },
-    capturing,
-  );
-  window.addEventListener("drop", () => setDragging(false), capturing);
+  watchFileDrag((dragging) => {
+    inputs.dragging = dragging;
+    onChange();
+  }, listeners.signal);
 
   motion.addEventListener(
     "change",

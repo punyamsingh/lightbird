@@ -517,6 +517,19 @@ describe("stepFlock: reduced motion", () => {
     expect(places(flock)).toEqual(settled);
   });
 
+  it("stores no speed in an icon it holds still, so none darts off when motion returns", () => {
+    const flock = wideFlock(7);
+    const field: Circle = { x: 720, y: 540, radius: 126 };
+    const step = frame({ reducedMotion: true, field });
+
+    // The icons within reach of the clear space are pushed on every step, and go nowhere.
+    let frames = 0;
+    while (stepFlock(flock, step)) expect(++frames).toBeLessThan(600);
+    run(flock, 2, step);
+
+    for (const icon of inPlay(flock)) expect([icon.vx, icon.vy]).toEqual([icon.driftX, icon.driftY]);
+  });
+
   it("still lights the icon under the pointer", () => {
     const flock = wideFlock(7);
     const [icon] = flock.icons;

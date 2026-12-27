@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { Eyebrow } from "@/components/eyebrow";
 import { WEB_COMPONENT_FEATURES } from "@/lib/playground-snippet";
 import { cn } from "@/lib/utils";
-import { toggleFeature, type PlaygroundOptions } from "./options";
+import { toggleFeature, type PlaygroundOptions, type PreviewUrls } from "./options";
 import { useTarget } from "./target";
 
 type SwitchRowProps = {
@@ -50,11 +50,17 @@ type UrlFieldProps = {
   placeholder: string;
   hint?: string;
   value: string;
+  /** The address the preview uses, which follows `value` only when it is committed. */
+  applied: string;
   onChange: (value: string) => void;
+  /** The visitor has finished with the address: Enter was pressed, or the field was left. */
+  onCommit: () => void;
 };
 
-function UrlField({ label, placeholder, hint, value, onChange }: UrlFieldProps) {
+function UrlField({ label, placeholder, hint, value, applied, onChange, onCommit }: UrlFieldProps) {
   const id = useId();
+  // Space around an address is not part of it.
+  const pending = value.trim() !== applied.trim();
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-[0.8125rem] text-subtle">
@@ -69,12 +75,24 @@ function UrlField({ label, placeholder, hint, value, onChange }: UrlFieldProps) 
         type="url"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onCommit}
+        onKeyDown={(event) => {
+          // Enter that confirms a word being composed is not the end of the address.
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) onCommit();
+        }}
         placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         aria-describedby={hint ? `${id}-hint` : undefined}
         className="h-11 min-w-0 rounded-[0.625rem] border border-hairline-strong bg-black px-3 text-base text-foreground placeholder:text-[#6F7B88] md:text-sm"
       />
+      {/*
+        Always on the page, and worded the same whatever is typed: a screen reader reads the
+        line out when it appears, not again with every key. Empty, it takes up no room.
+      */}
+      <p aria-live="polite" className="text-xs/normal text-subtle empty:-mt-1.5">
+        {pending && "Press Enter or leave the field to update the preview."}
+      </p>
       {hint && (
         <p id={`${id}-hint`} className="mt-1.5 text-xs/normal text-dim">
           {hint}
@@ -87,6 +105,9 @@ function UrlField({ label, placeholder, hint, value, onChange }: UrlFieldProps) 
 type OptionsPanelProps = {
   options: PlaygroundOptions;
   onChange: (changes: Partial<PlaygroundOptions>) => void;
+  /** The addresses the preview uses, and the way to bring one in line with its field. */
+  appliedUrls: PreviewUrls;
+  onApplyUrls: (urls: Partial<PreviewUrls>) => void;
   className?: string;
 };
 
@@ -95,7 +116,7 @@ type OptionsPanelProps = {
  * takes none of them, so while it is the target they are shown switched off, as what the
  * other target offers, and on a narrow screen they step aside for the code.
  */
-export function OptionsPanel({ options, onChange, className }: OptionsPanelProps) {
+export function OptionsPanel({ options, onChange, appliedUrls, onApplyUrls, className }: OptionsPanelProps) {
   const [target, setTarget] = useTarget();
   const isReact = target === "react";
   const id = useId();
@@ -215,15 +236,20 @@ export function OptionsPanel({ options, onChange, className }: OptionsPanelProps
         <UrlField
           label="Poster URL"
           placeholder="https://…/poster.jpg"
+          hint="This page is cross-origin isolated, so the preview shows a poster from another site only when that site sends Cross-Origin-Resource-Policy: cross-origin. A page that is not isolated has no such limit."
           value={options.poster}
+          applied={appliedUrls.poster}
           onChange={(poster) => onChange({ poster })}
+          onCommit={() => onApplyUrls({ poster: options.poster })}
         />
         <UrlField
           label="Subtitle URL"
           placeholder="https://…/captions.vtt (or .srt)"
           hint="Adds a track so the control bar's CC picker appears. .srt is converted to VTT automatically."
           value={options.subtitleUrl}
+          applied={appliedUrls.subtitleUrl}
           onChange={(subtitleUrl) => onChange({ subtitleUrl })}
+          onCommit={() => onApplyUrls({ subtitleUrl: options.subtitleUrl })}
         />
 
         <p className="border-t border-hairline pt-4 text-xs/normal text-dim">

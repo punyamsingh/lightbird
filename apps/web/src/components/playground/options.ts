@@ -42,6 +42,13 @@ export type PlaygroundOptions = {
   subtitleUrl: string;
 };
 
+/**
+ * The two addresses as the preview uses them. They follow the fields only once the visitor has
+ * finished with one: set on the element with every key, each partly typed address would be
+ * requested by the browser, and some of those belong to somebody else.
+ */
+export type PreviewUrls = Pick<PlaygroundOptions, "poster" | "subtitleUrl">;
+
 /** The player's own defaults: the styled control bar with every feature, and nothing else. */
 export const defaultOptions: PlaygroundOptions = {
   controls: true,

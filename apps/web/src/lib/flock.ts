@@ -456,6 +456,13 @@ export function stepFlock(flock: Flock, step: FlockStep): boolean {
       }
     }
 
+    // An icon that is held still would store every push and bump as speed, and dart off with it
+    // when motion returns.
+    if (step.reducedMotion) {
+      icon.vx = icon.driftX;
+      icon.vy = icon.driftY;
+    }
+
     const speed = Math.sqrt(icon.vx * icon.vx + icon.vy * icon.vy);
     if (speed > MAX_SPEED) {
       icon.vx *= MAX_SPEED / speed;

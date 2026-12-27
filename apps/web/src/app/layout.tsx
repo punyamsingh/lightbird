@@ -8,6 +8,8 @@ import "@/components/home/home.css";
 import "./docs/docs.css";
 import { BackgroundScene } from "@/components/background-scene";
 import { CardSpotlight } from "@/components/card-spotlight";
+import { FileDropGuard } from "@/components/file-drop-guard";
+import { HistorySync } from "@/components/history-sync";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { StructuredData } from "@/components/structured-data";
@@ -62,6 +64,8 @@ export default function RootLayout({
             <SiteFooter />
           </div>
           <CardSpotlight />
+          <FileDropGuard />
+          <HistorySync />
           <Toaster />
         </FeatureFlagsProvider>
       </body>

@@ -303,6 +303,14 @@ describe("globals.css", () => {
     });
   });
 
+  it("lets a dragged file through the island, so that one dropped there reaches the player under it", () => {
+    const rules = naming(globals, ":root[data-file-drag] .island");
+    // One rule, under no media query: nothing but the drag decides it.
+    expect(rules.map(({ conditions, declarations }) => ({ conditions, declarations }))).toEqual([
+      { conditions: ["layer components"], declarations: { "pointer-events": { value: "none", important: false } } },
+    ]);
+  });
+
   it("registers the island's height as a length, so that script can read it in pixels", () => {
     const registered: Record<string, string> = {};
     globals.walkAtRules("property", (property) => {

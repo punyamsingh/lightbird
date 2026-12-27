@@ -57,20 +57,29 @@ export function startScene(host: HTMLElement): RunningScene | null {
   let quiet: Rect[] = [];
   let measuredAt = -Infinity;
   let measuredMoves = -1;
+  let measuredPinned = false;
 
   /**
-   * Measuring forces layout, so a measurement is kept until the page scrolls, the document or
-   * the viewport changes, or the measurement has reached its age.
+   * Measuring forces layout, so a measurement is kept until the page scrolls, the document,
+   * the viewport or the motion setting changes, or the measurement has reached its age.
    */
   const measure = (now: number): void => {
-    if (measuredMoves === inputs.pageMoves && now - measuredAt < MEASUREMENT_MAX_AGE) return;
+    // Under reduced motion the icons stand still while the page scrolls, so the clear space
+    // does too: it stays where the logo is with the page at the top. Following the logo up the
+    // window would sweep it through icons that cannot drift out of its way.
+    const pinned = inputs.reducedMotion;
+    if (measuredMoves === inputs.pageMoves && measuredPinned === pinned && now - measuredAt < MEASUREMENT_MAX_AGE) return;
     measuredMoves = inputs.pageMoves;
+    measuredPinned = pinned;
     measuredAt = now;
 
     const box = inputs.keeper()?.getBoundingClientRect();
     if (box && box.width > 0) {
+      // Read here, beside the box it belongs with: `inputs.scrollY` is as old as the last
+      // scroll event.
+      const scrolled = pinned ? window.scrollY : 0;
       field.x = box.left + box.width / 2;
-      field.y = height - (box.top + box.height / 2);
+      field.y = height - (box.top + scrolled + box.height / 2);
       field.radius = box.width * KEEPER_REACH;
       keeper = field;
     } else {

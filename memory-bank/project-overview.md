@@ -180,6 +180,19 @@ earlier behaviour.
 - Behaviour that changed on purpose: removing the current playlist item closes
   the video, Cancel on the loading screen closes it too, and N and P do
   nothing while no video is open.
+- **Torrents**: Close video on a torrent item, or removing the last torrent
+  item, stops the torrent and drops its items. A second magnet link replaces
+  the first one's items. Torrent items are never written to localStorage.
+- **Unplayable items** are skipped for one pass over the playlist at most
+  (`failedInARowRef`). A user action or loaded data resets the count.
+- A video may report `duration = Infinity` (live streams, browser
+  recordings). Anything that formats or divides by a duration must check
+  `Number.isFinite`.
+- Playback state also follows `emptied`: replacing the source fires no
+  `pause`. Progress is saved from the last reported position, not read from
+  the element, which may already hold the next source.
+- `openAddedFile()` opens a file after its length is known. Two additions can
+  finish in either order, so it finds the item by id.
 
 ### React Hooks (@lightbird/core/react)
 
@@ -294,6 +307,11 @@ The site was redesigned in one pass. What later work should keep:
   the player's actions, focus mode while playing, Close video, no control cut
   off at 200% text, the skip link, keys that belong to the page, and axe on
   the home page and a guide.
+- **`HistorySync`** hands history entries made by plain `#` links to the
+  router, without which Back changes the address and not the page, and turns
+  smooth scrolling off while Back or Forward restores a position.
+- **`FileDropGuard`** refuses a file dropped outside the player on every page;
+  the browser would open it in place of the site.
 
 ### Interactive Playground (`/playground`, issue #55)
 

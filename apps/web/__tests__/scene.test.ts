@@ -181,7 +181,7 @@ function fakePage({ width = 1440, height = 900, reducedMotion = false, webgl = t
       window.scrollY = scrollY;
       window.dispatchEvent(new Event("scroll"));
     },
-    drag(type: "dragenter" | "dragleave" | "drop", types: string[] = ["Files"]) {
+    drag(type: "dragenter" | "dragleave" | "drop" | "dragend", types: string[] = ["Files"]) {
       window.dispatchEvent(Object.assign(new Event(type), { dataTransfer: { types } }));
     },
   };
@@ -504,6 +504,41 @@ describe("under reduced motion", () => {
     expect(page.model.flock.time).toBe(0);
   });
 
+  it("keeps the clear space in its place while the page scrolls its logo away, so no icon is moved", () => {
+    const { page } = atRest();
+    page.setKeeper({ left: 660, top: 200, width: 120, height: 120 });
+    page.untilRest();
+    const before = places(page.icons);
+    const { x, y } = page.model.flock.field;
+
+    // The page scrolls 150 pixels, and its logo rides up the window with it.
+    page.slideKeeper({ left: 660, top: 50, width: 120, height: 120 });
+    page.scrollTo(150);
+    page.untilRest();
+
+    expect(moved(before, page.icons, 0)).toBe(0);
+    expect(page.model.flock.field).toMatchObject({ x, y });
+  });
+
+  it("moves the clear space to where the logo stands at the top of the page, as soon as the setting is switched on", () => {
+    const page = fakePage();
+    // The page was opened 150 pixels down, so its logo stands that much higher in the window.
+    page.window.scrollY = 150;
+    page.keeper.box = { left: 660, top: 50, width: 120, height: 120 };
+    running(page);
+    page.frame(240);
+    // With motion the clear space follows the logo up the window. It has just been measured
+    // again, so only the setting can ask for another look.
+    page.mutate();
+    page.frame();
+    expect(page.model.flock.field.y).toBe(790);
+
+    page.setReducedMotion(true);
+    page.frame();
+    // It now lies where the logo stands when the page is at the top, and scrolling leaves it there.
+    expect(page.model.flock.field.y).toBe(640);
+  });
+
   it("still lights the icon under the pointer, and lets it fade when the pointer leaves", () => {
     const { page } = atRest();
     const [icon] = page.icons;
@@ -577,6 +612,22 @@ describe("files dragged over the window", () => {
     expect(page.model.excite).toBe(1);
 
     page.drag("drop");
+    page.untilRest();
+    expect(page.model.excite).toBe(0);
+  });
+
+  it("stop the glow when the drag is called off, whatever it was still over", () => {
+    const { page } = atRest();
+
+    page.drag("dragenter");
+    page.drag("dragenter");
+    page.drag("dragend");
+    page.untilRest();
+    expect(page.model.excite).toBe(0);
+
+    // The count starts afresh with the next drag.
+    page.drag("dragenter");
+    page.drag("dragleave");
     page.untilRest();
     expect(page.model.excite).toBe(0);
   });

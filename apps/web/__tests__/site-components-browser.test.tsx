@@ -43,13 +43,16 @@ Object.assign(globalThis, {
 });
 
 const { container, render, unmount } = mountPoint();
+const { innerHeight } = window;
 
 afterEach(() => {
   document.head.innerHTML = "";
   jest.restoreAllMocks();
   mockPrefetch.mockClear();
   Object.assign(device, { hover: true, reducedMotion: false });
-  Object.assign(window, { scrollY: 0 });
+  Object.assign(window, { scrollY: 0, innerHeight });
+  // Back to a page with no height, which is all jsdom knows.
+  Reflect.deleteProperty(document.documentElement, "scrollHeight");
 });
 
 describe("BrandLockup as a link", () => {
@@ -93,6 +96,18 @@ describe("SiteNav", () => {
     section.id = ABOUT_SECTION_ID;
     return document.body.appendChild(section);
   };
+  const scrollTo = (scrollY: number) =>
+    act(() => {
+      Object.assign(window, { scrollY });
+      window.dispatchEvent(new Event("scroll"));
+    });
+  /** Say how tall the page and the window are. A resize is how the browser reports either. */
+  const layOutPage = (scrollHeight: number, windowHeight: number) =>
+    act(() => {
+      Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: scrollHeight });
+      Object.assign(window, { innerHeight: windowHeight });
+      window.dispatchEvent(new Event("resize"));
+    });
 
   it("makes About the current item while its section is on screen, and Home again once it has left", () => {
     const about = addAboutSection();
@@ -104,6 +119,57 @@ describe("SiteNav", () => {
 
     setOnScreen(about, false);
     expect(current()).toEqual([["Home", "page"]]);
+  });
+
+  it("makes About the current item at the end of the page, where a tall window keeps its section in the lower half", () => {
+    const about = addAboutSection();
+    layOutPage(3000, 1920);
+    renderAt("/");
+    setOnScreen(about, false);
+    expect(current()).toEqual([["Home", "page"]]);
+
+    scrollTo(1080);
+    expect(current()).toEqual([["About", "location"]]);
+    // One observer on the section, as before: the end of the page is read from the scroll.
+    expect(intersection.watching(about)).toHaveLength(1);
+
+    scrollTo(1000);
+    expect(current()).toEqual([["Home", "page"]]);
+  });
+
+  it("notices the end of the page when the window grows to reach it", () => {
+    addAboutSection();
+    layOutPage(3000, 1000);
+    renderAt("/");
+    scrollTo(1080);
+    expect(current()).toEqual([["Home", "page"]]);
+
+    layOutPage(3000, 1920);
+    expect(current()).toEqual([["About", "location"]]);
+  });
+
+  it("keeps Home current on a home page too short to scroll, which is at its end from the start", () => {
+    const about = addAboutSection();
+    layOutPage(700, 768);
+    renderAt("/");
+    setOnScreen(about, false);
+    scrollTo(0);
+    expect(current()).toEqual([["Home", "page"]]);
+  });
+
+  it("stops measuring the page when the visitor leaves the home page", () => {
+    addAboutSection();
+    layOutPage(3000, 1920);
+    renderAt("/");
+    scrollTo(1080);
+    expect(current()).toEqual([["About", "location"]]);
+
+    renderAt("/docs");
+    const measured = jest.fn(() => 3000);
+    Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, get: measured });
+    scrollTo(1000);
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(measured).not.toHaveBeenCalled();
   });
 
   it("starts watching the About section when the visitor arrives on the home page, and stops when they leave", () => {
@@ -256,11 +322,6 @@ describe("SiteNav", () => {
 
   it("tightens once the page has scrolled, and relaxes back at the top", () => {
     const nav = renderAt("/docs");
-    const scrollTo = (scrollY: number) =>
-      act(() => {
-        Object.assign(window, { scrollY });
-        window.dispatchEvent(new Event("scroll"));
-      });
     expect(nav.hasAttribute("data-scrolled")).toBe(false);
 
     scrollTo(25);
