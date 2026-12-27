@@ -268,7 +268,7 @@ The site was redesigned in one pass. What later work should keep:
   `.section-title` recipes and the `mark-float` keyframe. Hover styles sit
   under `@media (hover: hover)`.
 - **Background scene**: `lib/flock.ts` is the simulation, with no rendering in
-  it; `components/background-scene/*` draws it with three.js in one instanced
+  it; `components/background-scene/*` draws it with plain WebGL 2 in one instanced
   draw call, loaded when the browser is idle. 80 logo icons from 768px wide,
   48 below. Icons never overlap, and an element with `data-scene-keeper`
   (the hero logo, the guide mark) keeps them away. The icon under the pointer
@@ -434,4 +434,4 @@ addition to the base entry needs the same treatment.
 9. **React as optional peer dep** — only needed for `@lightbird/core/react` subpath
 10. **Docs page server/client islands** — `apps/web/src/app/docs/page.tsx` is a server component holding all static content (prose, tables, API reference, page structure). Only the interactive pieces hydrate as client islands: `DocsNav` (rail, narrow "On this page" control, scroll spy), `InstallTabs` (tabbed install UI), `CopyButton` (inside the server-rendered `CodeBlock`), and `Reveal` (scroll-triggered fade-in)
 11. **The home page hero is the player's empty state** — the stage holds the real player from first paint, so opening a file needs no handover between a landing section and a player. The hero is passed in through the player's `emptyState*` props
-12. **Background scene split into simulation and rendering** — `lib/flock.ts` has no three.js in it and is unit-tested; three.js loads lazily and is in no first-paint chunk
+12. **Background scene split into simulation and rendering** — `lib/flock.ts` does no drawing and is unit-tested; `painter.ts` draws with plain WebGL 2 and no library, loads lazily and is in no first-paint chunk

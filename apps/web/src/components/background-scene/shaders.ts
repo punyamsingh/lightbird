@@ -5,6 +5,12 @@ import { QUAD_SCALE } from "./scene-model";
  * radians, a resting tint, and how lit and how faded it is.
  */
 export const vertexShader = /* glsl */ `
+precision highp float;
+
+// The viewport, in CSS pixels, with the origin at its bottom-left corner.
+uniform vec2 viewport;
+
+attribute vec2 aCorner;
 attribute vec2 aCenter;
 attribute float aSize;
 attribute vec3 aTurn;
@@ -17,20 +23,20 @@ varying float vHover;
 varying float vFade;
 
 void main() {
-  vUv = position.xy + 0.5;
+  vUv = aCorner + 0.5;
   vTint = aTint;
   vHover = aGlow.x;
   vFade = aGlow.y;
 
-  // Turn the quad about z, then y, then x. The camera is orthographic, so depth drops out and
+  // Turn the quad about z, then y, then x. There is no perspective, so depth drops out and
   // the two tumbling turns only foreshorten the quad.
   vec3 s = sin(aTurn);
   vec3 c = cos(aTurn);
-  vec2 corner = position.xy * aSize;
+  vec2 corner = aCorner * aSize;
   vec2 spun = vec2(corner.x * c.z - corner.y * s.z, corner.x * s.z + corner.y * c.z);
   vec2 tumbled = vec2(spun.x * c.y, spun.y * c.x + spun.x * s.x * s.y);
 
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(aCenter + tumbled, 0.0, 1.0);
+  gl_Position = vec4((aCenter + tumbled) / viewport * 2.0 - 1.0, 0.0, 1.0);
 }
 `;
 
@@ -40,6 +46,8 @@ void main() {
  * free. Output is premultiplied.
  */
 export const fragmentShader = /* glsl */ `
+precision highp float;
+
 uniform sampler2D map;
 
 varying vec2 vUv;
