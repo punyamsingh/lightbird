@@ -38,7 +38,9 @@ jobs:
             os: windows-2025
             browsers: firefox
           - name: VoiceOver in WebKit and Chrome, captions in WebKit
-            os: macos-15
+            # The Intel pool. Jobs for the arm64 pool were often cancelled after 15 minutes
+            # in the queue because no runner took them.
+            os: macos-15-intel
             browsers: webkit chromium
     defaults:
       run:
