@@ -51,6 +51,7 @@ Every control has an accessible name, and every icon is hidden from assistive te
 | Audio tracks | Button with `aria-expanded`, opening a labeled radio group | Button with `aria-expanded`, opening items with `aria-pressed` |
 | Playback speed | Button with `aria-expanded`, opening a labeled radio group | Items with `aria-pressed` in Settings |
 | Playlist | Button with `aria-expanded`, opening a labeled dialog | Button with `aria-expanded`, opening items with `aria-pressed` |
+| Close video | Button named Close video, shown while a video is current | Not offered |
 | Loop | Button with `aria-pressed` in Settings | Not offered |
 | A-B loop | Button in Settings whose name is the next step | Not offered |
 | Frame export | Screenshot button in Settings | Not offered |
@@ -71,12 +72,15 @@ The Playback speed and Subtitles buttons keep fixed names. Their current value i
 
 ## Keyboard
 
-Every control is a Tab stop in reading order: Seek, Previous video, Play, Next video, Mute, Volume, Subtitles, Playback speed, Settings, Fullscreen. CI checks this order in the React player with a video loaded. Popovers and dialogs trap focus and return it to their trigger when dismissed.
+Every control is a Tab stop in reading order: Seek, Previous video, Play, Next video, Mute, Volume, Subtitles, Playback speed, Settings, Fullscreen. CI checks this order in the React player with a video loaded. The top bar of the video comes before them: Close video, then the Playlist button of a narrow player. Popovers and dialogs trap focus and return it to their trigger when dismissed.
 
-The shortcuts in `keyboard-shortcuts.ts` work wherever focus is, except in a text field or an open dialog. Defects fixed in the audit:
+The shortcuts in `keyboard-shortcuts.ts` work while focus is in the player or on nothing in particular. They step aside in a text field, in an open dialog, and while a link, button or scrollable region elsewhere on the page has focus. Defects fixed in the audit:
 
 - **Space on a focused button did the wrong thing.** A keyboard user who tabbed to Mute and pressed Space toggled playback. Space and Enter now belong to the control that has keyboard focus. After a mouse click on a control, Space still plays and pauses.
 - **Arrow keys on a focused slider acted twice.** An arrow key on the volume slider changed the volume by two steps, and the left and right arrows also moved the video. The shortcut handler now skips a key that the focused control has already handled.
+- **The player took keys from the rest of the page.** With focus on a code sample next to the player, an arrow key moved the video instead of scrolling the sample. After a mouse click on a button elsewhere on the page, Space played the video instead of pressing the button. The React player now passes its root element to `useKeyboardShortcuts`, which leaves every key to a focused control outside it.
+- **Space and the arrow keys did nothing on a page with an empty player.** The player took them although it had no video to act on, so the page did not scroll. With no video open, only the shortcuts that still have something to do are handled: the shortcut list, fullscreen, and next and previous in the playlist.
+- **`?` did not open the shortcut list on most keyboards.** The key is typed with Shift, and the match required Shift to be up. Shift is now ignored for a symbol or digit unless the binding asks for it. Letters, Space and named keys still compare Shift exactly, so Shift with the right arrow stays a 30 second seek.
 - **The seek slider moved a twentieth of a second per key press.** It now moves 5 seconds per arrow key, 30 seconds with Shift, and 60 seconds with Page Up and Page Down. Home and End go to the start and the end.
 
 The Web Component registers no document-level shortcuts. Its custom seek slider uses the same keyboard steps as the React player, so a single arrow press changes the reported position on short clips. Its other buttons and range inputs use native keyboard behavior.
@@ -86,6 +90,27 @@ The Web Component registers no document-level shortcuts. Its custom seek slider 
 Every interactive element shows a focus ring. Each `outline: none` in the code has a replacement ring. The audit found one that did not: subtitle search results showed only a faint background tint when focused, and now show a ring.
 
 Focus stays on a control when its state changes. Unit tests cover play to pause in both players, and CI checks it in Chromium. Web Component menus keep focus on the same item when their contents are rebuilt.
+
+Two React player controls remove themselves when used, so each one passes focus on. Unit tests cover both:
+
+- **Close video** disappears with the video. Focus moves to Open video, the first action of the empty state.
+- **Collapse Playlist**, with `hideEmptyPlaylist` set and the playlist still empty, hides the whole sidebar. Focus returns to Open URL, the button that opened it. The hidden sidebar is `inert` and `aria-hidden`, so it holds no Tab stop and is not read.
+
+Open URL moves focus to the URL field of the playlist it opens. The sidebar also opens on its own: when playback pauses, when Close video ends playback, and when the first item is added under `hideEmptyPlaylist`. It does not take focus then. Unit tests cover all three, and a narrow player that grows wide after its playlist sheet was dismissed.
+
+- **Defect fixed: the URL field kept taking focus.** Once Open URL had been used, the field took focus every time the sidebar opened again, for example on pause. The playback shortcuts then stopped working, because focus sat in a text field.
+
+## Close video and dropped files
+
+While a video is current, a bar at the top of the video shows its name and the Close video button. The name is ordinary text, and the video element keeps it as its accessible name. Close video is a 44 pixel button whose icon is hidden from assistive technology.
+
+- **The bar fades with the control bar.** Like the controls, a faded Close video button can still take keyboard focus, and the bar shows itself for as long as focus is inside it. The pointer hides at the same time and returns when it moves. Keyboard focus is not affected.
+- **Closing is announced.** The status region says "Video closed". The playlist is kept, so the video can be started again from it.
+- **Removing the current video closes it.** Remove from playlist on the video that is open returns to the empty state and says "Video closed" as well. Focus is not moved, because the playlist is still in use. In a narrow player the playlist is a modal dialog and the status region is outside it, so the message is not read there.
+- **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced.
+- **Dragging is never required.** Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
+
+Unit tests cover the names, the hidden icons, the focus moves, and the announcements. The axe scan of `/` with a video loaded takes in the bar, because it is on the page then.
 
 ## Screen readers
 
@@ -120,6 +145,8 @@ The checks found two defects, both fixed: the Play button was silent under Voice
 
 - **Chapter and fullscreen announcements, and the loading message.** The sample video has no chapters, and the checks do not enter fullscreen.
 - **Quality and audio-track radio groups.** They need a stream with several qualities or audio tracks. They use the same radio group component as Playback speed and Subtitles.
+- **Close video and dropped files.** The screen reader checks do not press Close video or drop a file, so "Video closed" and "Added 2 videos" have not been heard under NVDA or VoiceOver.
+- **Contrast of the title over the picture.** The title sits on a dark gradient that is sized to keep it readable over a white frame. axe cannot measure text over video, and the figure has not been measured in a browser.
 - **The Web Component's Play button under VoiceOver.** The component has no status region, so it likely says nothing when pressed, as the React player did before the fix.
 - **Safari.** WebKit stands in for it, as with captions.
 - **A person's judgment.** The checks confirm what is said. They do not judge whether it is easy to follow.

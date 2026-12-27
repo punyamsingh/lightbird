@@ -473,6 +473,57 @@ describe('controls auto-hide', () => {
     act(() => { jest.advanceTimersByTime(3100); });
     expect(controls).toHaveAttribute('data-visible', 'false');
   });
+
+  describe('onVisibilityChange', () => {
+    function setupWithSurface(onVisibilityChange: (visible: boolean) => void, isPlaying = true) {
+      const surface = document.createElement('div');
+      const video = document.createElement('video');
+      surface.append(video);
+      const videoRef = { current: video };
+      const result = render(
+        <PlayerControls {...defaultProps} isPlaying={isPlaying} videoRef={videoRef} onVisibilityChange={onVisibilityChange} />,
+      );
+      const controls = screen.getByRole('slider', { name: 'Seek' }).closest('[data-visible]')!;
+      return { ...result, controls, surface, videoRef };
+    }
+
+    it('reports the value of data-visible on mount and each time the bar fades', () => {
+      const onVisibilityChange = jest.fn();
+      const { controls, surface } = setupWithSurface(onVisibilityChange);
+      expect(controls).toHaveAttribute('data-visible', 'true');
+      expect(onVisibilityChange.mock.calls).toEqual([[true]]);
+
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(controls).toHaveAttribute('data-visible', 'false');
+      expect(onVisibilityChange.mock.calls).toEqual([[true], [false]]);
+
+      fireEvent.pointerMove(surface);
+      expect(controls).toHaveAttribute('data-visible', 'true');
+      expect(onVisibilityChange.mock.calls).toEqual([[true], [false], [true]]);
+    });
+
+    it('reports nothing further while the bar stays up during a pause', () => {
+      const onVisibilityChange = jest.fn();
+      const { controls } = setupWithSurface(onVisibilityChange, false);
+      act(() => { jest.advanceTimersByTime(10_000); });
+      expect(controls).toHaveAttribute('data-visible', 'true');
+      expect(onVisibilityChange.mock.calls).toEqual([[true]]);
+    });
+
+    it('does not report again when only the callback or another prop changes', () => {
+      const first = jest.fn();
+      const second = jest.fn();
+      const { rerender, videoRef } = setupWithSurface(first);
+      rerender(<PlayerControls {...defaultProps} isPlaying videoRef={videoRef} progress={10} onVisibilityChange={second} />);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
+
+      // The next change goes to the callback that was passed last.
+      act(() => { jest.advanceTimersByTime(3100); });
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second.mock.calls).toEqual([[false]]);
+    });
+  });
 });
 
 describe('PlayerControls — accessibility', () => {

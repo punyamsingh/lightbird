@@ -1,7 +1,7 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2026-12-26
-> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79).
+> **Last updated:** 2026-12-27
+> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options (December 2026).
 
 ---
 
@@ -31,6 +31,18 @@ Component. Decisions that later work must keep:
   leaves Space and Enter to a control that got focus from the keyboard. After a
   mouse click on a control, Space still plays and pauses. A widget that handles
   its own keys must call `preventDefault()`, as `SeekBar` does.
+- `useKeyboardShortcuts` takes an optional third argument, `{ scope }`: the
+  player's root element. With it, every key is left to a focused link, button
+  or scrollable region elsewhere on the page. `LightBirdPlayer` passes its
+  root. Focus on `<body>`, or on an element with `tabindex="-1"`, keeps the
+  shortcuts on.
+- A shortcut handler that returns `false` leaves the key to the browser.
+  `LightBirdPlayer` does this for every media shortcut while no video is
+  open, so Space and the arrow keys scroll the host page. Help, fullscreen,
+  and next and previous in the playlist still work then.
+- `matchesShortcut` ignores Shift for a symbol or digit unless the binding
+  asks for Shift, because `?` is typed with Shift on most keyboards. Letters,
+  Space and named keys compare Shift exactly.
 - `SeekBar` seeks 5 seconds per arrow key, 30 with Shift, and 60 with Page Up
   and Page Down.
 - The Web Component's seek slider handles the same keys with the same steps in
@@ -100,6 +112,37 @@ apps/web/src/app/page.tsx
         └── PlayerErrorDisplay
 ```
 
+### React player shell (December 2026)
+
+Additions to `LightBirdPlayer`. Each new prop is optional and defaults to the
+earlier behaviour.
+
+- **Empty state.** `emptyStateIcon`, `emptyStateTitle`,
+  `emptyStateDescription` and `emptyStateHint` replace its parts. The two
+  actions keep their names, "Open video" and "Open URL", which the CI browser
+  scripts and the screen-reader checks rely on. Stable classes:
+  `lb-empty-state-content`, `-icon`, `-title`, `-description`, `-actions`,
+  `-hint`.
+- **Drag and drop** (`hooks/use-file-drop.ts`). Video and subtitle files can be
+  dropped anywhere on the player. The overlay (`lb-drop-overlay`) says "Drop to
+  play" or "Drop to add". A drop of subtitles only loads them for the current
+  video. Each drop is announced, and everything it does has a button too.
+- **Top bar** (`lb-topbar`, `now-playing.tsx`). Shows "Now playing", the title
+  without its extension, and the extension as a tag (`utils/media-name.ts`),
+  then a round Close video button and, in a narrow player, the playlist button
+  (`lb-playlist-trigger`, name "Playlist (N)"). It fades with the controls.
+- **Close video** unloads the current item and keeps the playlist. Focus moves
+  to Open video and "Video closed" is announced. Every unload goes through one
+  `releasePlayer()` path, which also dispatches a `pause` event so state that
+  follows the video resets.
+- `hideEmptyPlaylist` keeps the playlist sidebar and its button away until the
+  playlist has an item. `onCurrentItemChange` reports the current item, or
+  `null`.
+- `PlaylistPanel` gained `hideWhenEmpty` and `PlayerControls` gained
+  `onVisibilityChange`. `LightBirdPlayerProps` is exported.
+- Behaviour that changed on purpose: removing the current playlist item closes
+  the video, and Cancel on the loading screen destroys the player.
+
 ### React Hooks (@lightbird/core/react)
 
 | Hook | Responsibility |
@@ -108,7 +151,7 @@ apps/web/src/app/page.tsx
 | `use-video-filters.ts` | Brightness/contrast/saturation/hue/zoom + rAF-batched CSS |
 | `use-subtitles.ts` | Subtitle management with onError/onSuccess callbacks |
 | `use-playlist.ts` | Playlist state, file parsing, reorder, localStorage persistence |
-| `use-keyboard-shortcuts.ts` | Keyboard event binding |
+| `use-keyboard-shortcuts.ts` | Keyboard event binding, optionally scoped to the player root |
 | `use-fullscreen.ts` | Fullscreen enter/exit/detect |
 | `use-progress-persistence.ts` | localStorage save (debounced 5s) and restore |
 | `use-media-session.ts` | MediaSession API: metadata, hardware key handlers |
@@ -179,9 +222,9 @@ pnpm test --filter @lightbird/player-react  # UI only
 ```
 
 Test locations:
-- `packages/lightbird/__tests__/` — library tests (18 files)
-- `packages/lightbird/__tests__/react/` — hook tests (14 files)
-- `packages/ui/__tests__/` — component tests (5 files)
+- `packages/lightbird/__tests__/` — library and hook tests (42 suites)
+- `packages/ui/__tests__/` — component tests (26 suites); shared test helpers
+  live in `packages/ui/test-utils/`
 - `apps/web/__tests__/` — web-app unit tests (2 files), covering framework-agnostic
   app logic such as the playground snippet generator and the subtitle proxy helper
 

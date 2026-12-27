@@ -5,11 +5,14 @@
 .lb-player button:focus-visible, .lb-player a:focus-visible {
   outline: 2px solid hsl(var(--primary)); outline-offset: 2px;
 }
-.lb-playlist-trigger {
-  min-height: 44px;
-  top: max(.75rem, env(safe-area-inset-top));
-  right: max(.75rem, env(safe-area-inset-right));
+/* Top bar of the video: the current title, Close video, and the playlist button of a narrow player. */
+.lb-topbar {
+  padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
 }
+/* The title and Close video fade with the control bar. The playlist button stays. */
+.lb-topbar[data-visible="false"]:not(:focus-within) > :not(.lb-playlist-trigger) { opacity: 0; pointer-events: none; }
+.lb-playlist-trigger { min-height: 44px; }
+.lb-video-surface[data-idle="true"] { cursor: none; }
 .lb-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 .lb-controls[aria-disabled="true"] { visibility: hidden; }
 .lb-controls[data-visible="false"] { pointer-events: none; }
@@ -61,6 +64,21 @@
 @container lb-video (max-width: 479px) {
   .lb-volume, .lb-controls button[aria-label="Previous video"], .lb-controls button[aria-label="Next video"] { display: none; }
   .lb-controls { padding-inline: .5rem; }
+  .lb-topbar { gap: .5rem; padding-left: max(.75rem, env(safe-area-inset-left)); }
+  .lb-now-playing-title { font-size: 1rem; }
+  /* Beside Close video the playlist button keeps only its count, which leaves the title more room. */
+  .lb-close-video + .lb-playlist-trigger { padding-inline: .75rem; }
+  .lb-close-video + .lb-playlist-trigger .lb-playlist-trigger-word { display: none; }
+}
+/* Fixed sizes, so that two 44px buttons still fit a 120px player at any text size. */
+@container lb-video (max-width: 199px) {
+  .lb-topbar {
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  }
+  .lb-now-playing { display: none; }
+  .lb-topbar > .lb-close-video, .lb-topbar > .lb-playlist-trigger { width: 44px; height: 44px; padding: 0; }
+  .lb-playlist-trigger-label { display: none; }
 }
 @media (hover: none), (pointer: coarse) {
   .lb-item-action { opacity: 1; }

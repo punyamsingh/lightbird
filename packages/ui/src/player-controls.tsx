@@ -16,7 +16,9 @@ import {
 import { RadioGroup, RadioGroupItem } from "./primitives/radio-group";
 import { SubtitleSearchPanel, type SubtitleSearchPanelProps } from "./subtitle-search-panel";
 import { useCompactLayout } from "./hooks/use-compact-layout";
+import { useLatestRef } from "./hooks/use-latest-ref";
 import { cn } from "./utils/cn";
+import { inertProps } from "./utils/inert";
 
 interface PlayerControlsProps {
   isPlaying: boolean;
@@ -76,10 +78,12 @@ interface PlayerControlsProps {
   isDisabled?: boolean;
   onTogglePlaylist?: () => void;
   playlistCount?: number;
+  /**
+   * Reports whether the bar is showing: on mount, and each time it fades in
+   * or out during playback. Use it to fade other chrome together with the bar.
+   */
+  onVisibilityChange?: (visible: boolean) => void;
 }
-
-// React 18 forwards inert as a string attribute. React 19 treats it as a boolean.
-const inertWhenDisabled = Number.parseInt(React.version, 10) >= 19 ? true : "";
 
 const formatTime = (time: number) => {
   if (isNaN(time)) return "00:00";
@@ -116,6 +120,7 @@ export const PlayerControls = React.memo(function PlayerControls({
   abLoop = { pointA: null, pointB: null, isLooping: false }, onABLoopCycle,
   videoRef,
   fullscreenSupported = true, isDisabled = false, onTogglePlaylist, playlistCount = 0,
+  onVisibilityChange,
 }: PlayerControlsProps) {
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
   const formattedDuration = useMemo(() => formatTime(duration), [duration]);
@@ -167,6 +172,11 @@ export const PlayerControls = React.memo(function PlayerControls({
       window.removeEventListener("blur", release);
     };
   }, [interacting]);
+  const controlsVisible = !isPlaying || visible || openMenus.size > 0 || interacting;
+  const onVisibilityChangeRef = useLatestRef(onVisibilityChange);
+  useEffect(() => {
+    onVisibilityChangeRef.current?.(controlsVisible);
+  }, [controlsVisible, onVisibilityChangeRef]);
   const secondaryControls = (<>
             {audioTracks.length > 0 && (
               <Popover modal onOpenChange={(open) => setMenuOpen("secondary-0", open)}>
@@ -439,8 +449,8 @@ export const PlayerControls = React.memo(function PlayerControls({
         onPointerUp={() => setInteracting(false)}
         onPointerCancel={() => setInteracting(false)}
         onLostPointerCapture={() => setInteracting(false)}
-        data-visible={!isPlaying || visible || openMenus.size > 0 || interacting}
-        {...(isDisabled ? { inert: inertWhenDisabled } : {})}
+        data-visible={controlsVisible}
+        {...inertProps(isDisabled)}
         aria-disabled={isDisabled || undefined}
         className={cn(
           "lb-controls absolute bottom-0 left-0 right-0 px-2 sm:px-4 pb-3 pt-10 flex flex-col gap-1.5",

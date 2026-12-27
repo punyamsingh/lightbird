@@ -393,11 +393,11 @@
       "Source data used to fingerprint a video or derive a query."
     ],
     "useKeyboardShortcuts": [
-      "Dispatch playback actions from matching keyboard shortcuts.",
-      "useKeyboardShortcuts(bindings, { 'play-pause': togglePlay });"
+      "Dispatch playback actions from matching keyboard shortcuts. Pass the player's root element as scope to leave keys to focused controls elsewhere on the page.",
+      "useKeyboardShortcuts(bindings, { 'play-pause': togglePlay }, { scope: playerRef });"
     ],
     "ShortcutHandlers": [
-      "Callbacks associated with keyboard shortcut actions."
+      "Callbacks associated with keyboard shortcut actions. A callback that returns false leaves the key press to the browser."
     ],
     "useFullscreen": [
       "Read and toggle fullscreen state for a player container.",
@@ -459,8 +459,11 @@
   },
   "@lightbird/player-react": {
     "LightBirdPlayer": [
-      "Render the complete React player with its built-in controls and playlist. Pass emptyStateIcon to customize the decorative illustration shown before a video is loaded.",
-      "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer />"
+      "Render the complete React player with its built-in controls and playlist. Files can be opened from the empty state or dropped on the player, and Close video returns to the empty state without clearing the playlist. Pass emptyStateIcon, emptyStateTitle, emptyStateDescription, and emptyStateHint to customize the screen shown before a video is loaded, hideEmptyPlaylist to keep the playlist out of sight until it has an item, and onCurrentItemChange to follow the current playlist item.",
+      "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer\n  emptyStateTitle=\"Drop a film to begin\"\n  hideEmptyPlaylist\n  onCurrentItemChange={(item) => console.log(item ? item.name : 'closed')}\n/>"
+    ],
+    "LightBirdPlayerProps": [
+      "Props for the drop-in player: the empty state content, hideEmptyPlaylist, and onCurrentItemChange. Every prop is optional."
     ],
     "PlayerControls": [
       "Render transport, track selection, and playback controls for a custom player.",

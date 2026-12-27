@@ -22,6 +22,50 @@ export default function VideoPage() {
 }
 ```
 
+### Props
+
+Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
+
+| Prop | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `emptyStateIcon` | `ReactNode` | A film icon | Decorative illustration shown before a video is loaded. |
+| `emptyStateTitle` | `ReactNode` | `"No video loaded"` | Heading shown before a video is loaded. |
+| `emptyStateDescription` | `ReactNode` | `"Open a video from your device or paste a stream URL."` | Text under the heading. |
+| `emptyStateHint` | `ReactNode` | `"You can also drop video and subtitle files here."` | Small print under the buttons, shown on wider screens only. |
+| `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way until it has an item. The sidebar takes up no space and the "Playlist" button of a narrow player is not shown. "Open URL" still opens it, and the first item added brings it in. |
+| `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too. Not called on mount. |
+
+```tsx
+<LightBirdPlayer
+  emptyStateTitle="Drop a film to begin"
+  emptyStateDescription="Files play in this browser and are not uploaded."
+  hideEmptyPlaylist
+  onCurrentItemChange={(item) => console.log(item ? item.name : 'closed')}
+/>
+```
+
+### Opening and closing videos
+
+- **Open video** and **Open URL** on the empty state open a file picker and the
+  playlist's URL field.
+- Video files dropped anywhere on the player are added to the playlist, and the
+  first one starts if nothing is playing. A subtitle file dropped together with
+  a video is paired with it. Subtitle files dropped on their own are added to
+  the video file that is loaded.
+- While a video is current, a bar at the top shows its name and a **Close
+  video** button. Closing unloads the video and returns to the empty state. The
+  playlist is kept. The bar fades together with the control bar during
+  playback, and the pointer hides with them.
+- Removing the current video from the playlist closes it in the same way. The
+  other items stay, and none of them starts on its own.
+
+### Styling hooks
+
+The empty state carries stable class names, so it can be restyled without
+depending on its markup: `lb-empty-state`, `lb-empty-state-content`,
+`lb-empty-state-icon`, `lb-empty-state-title`, `lb-empty-state-description`,
+`lb-empty-state-actions`, and `lb-empty-state-hint`.
+
 ### Tailwind CSS Setup
 
 Add to your `tailwind.config.ts`:
@@ -52,6 +96,16 @@ import '@lightbird/player-react/styles.css'
 - `<PlayerControls />` — Standalone control bar
 - `<PlaylistPanel />` — Standalone playlist sidebar
 - `<Toaster />` — Toast notification provider
+
+Two optional props help a custom layout behave like the drop-in player:
+
+- `PlayerControls` takes `onVisibilityChange(visible)`. It reports whether the
+  bar is showing, on mount and each time it fades in or out during playback, so
+  other chrome can fade with it. The value matches the bar's `data-visible`
+  attribute.
+- `PlaylistPanel` takes `hideWhenEmpty`. A closed sidebar with no items then
+  takes up no space and is removed from the tab order and the accessibility
+  tree, instead of showing the collapsed strip.
 
 ## Requirements
 
@@ -85,13 +139,19 @@ The React player is tested for the following:
 - Every control is a Tab stop in reading order with a visible focus ring.
   Popovers trap focus and return it to their trigger.
 - Space and Enter activate the control that has keyboard focus. The playback
-  shortcuts work everywhere else.
+  shortcuts work everywhere else in the player, and when nothing on the page
+  has focus. A focused link, button or scrollable region outside the player
+  keeps its own keys.
+- With no video open, Space and the arrow keys are left to the page.
 - Sliders report readable values, such as `55%` for volume and
   `01:05 of 10:00` for the seek position.
 - A polite status region announces what each keyboard shortcut did.
 - WebVTT and SRT captions render as text in the page.
 
 - Pressing Play says "Playing", and pressing Pause says "Paused".
+- Close video moves focus to Open video and says "Video closed". Dropped
+  files say how many videos were added. Everything a drop does can also be
+  done from the keyboard with Open video and the Subtitles menu.
 
 Unit tests cover these, and CI runs axe-core and keyboard checks in Chromium
 against the player with a video loaded. A second workflow runs the player under
