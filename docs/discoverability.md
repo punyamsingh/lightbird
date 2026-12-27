@@ -1,9 +1,14 @@
 # LightBird discoverability
 
 The website serves the online player and developer integrations. Its canonical
-production origin is `https://lightbird.vercel.app`, matching the package and
+production origin is `https://lightbird.app`, matching the package and
 repository links. Change `apps/web/src/lib/site.ts` and public documentation links
 if the official domain changes. Redirect the old domain when moving sites.
+
+The domain is registered and has its DNS at Cloudflare; Vercel hosts the site.
+`www.lightbird.app` and the former address, `lightbird.vercel.app`, should both
+redirect permanently to `lightbird.app`. Keep the second redirect: npm pages of
+releases made before the move link to it.
 
 ## What the site publishes
 
@@ -25,7 +30,7 @@ if the official domain changes. Redirect the old domain when moving sites.
    file `googlec1d412ad5b561781.html` remains in `apps/web/public`; it must be
    reachable at the production site root. The file's presence alone does not
    prove ownership has been verified in Search Console.
-3. Submit `https://lightbird.vercel.app/sitemap.xml` in Search Console. Inspect
+3. Submit `https://lightbird.app/sitemap.xml` in Search Console. Inspect
    the home page and the four guide URLs; request indexing where appropriate.
 4. Check Google's rendered page and structured-data inspection. Valid metadata
    and schema do not guarantee indexing, rankings, or a particular rich result.

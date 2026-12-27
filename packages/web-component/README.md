@@ -10,7 +10,7 @@ engine (and FFmpeg.wasm, for MKV) only the first time they are needed.
 
 ## Requirements
 
-See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+See the [browser support matrix](https://lightbird.app/docs#browser-support)
 for custom elements, streaming, media codecs, and FFmpeg.wasm requirements.
 
 ## Install

@@ -1,6 +1,6 @@
 # LightBird — online video player and JavaScript video toolkit
 
-**[Use the player](https://lightbird.vercel.app)** · **[Documentation](https://lightbird.vercel.app/docs)** · **[Integration playground](https://lightbird.vercel.app/playground)** · **[Contributing](CONTRIBUTING.md)**
+**[Use the player](https://lightbird.app)** · **[Documentation](https://lightbird.app/docs)** · **[Integration playground](https://lightbird.app/playground)** · **[Contributing](CONTRIBUTING.md)**
 
 LightBird is a free, open-source browser video player with local file playback,
 subtitles, playlists, MKV processing, and HLS streaming. It also provides a
@@ -9,16 +9,16 @@ JavaScript engine, a ready-made React player, and a framework-independent
 
 ## Watch videos in your browser
 
-Open **[LightBird](https://lightbird.vercel.app)** and choose **Open video** for a
+Open **[LightBird](https://lightbird.app)** and choose **Open video** for a
 local file, or **Open URL** for an accessible remote video or stream. No account
 is required. Local files are read in the browser rather than uploaded to a video
 server. Remote streams, app assets, and optional online subtitle search use the
 network separately.
 
-- **[MKV player](https://lightbird.vercel.app/mkv-player)** — browser-side media
+- **[MKV player](https://lightbird.app/mkv-player)** — browser-side media
   processing with FFmpeg.wasm, embedded track selection, and chapters when available.
 - **MP4 and WebM** — native playback when the browser supports the file's codecs.
-- **[HLS / M3U8 player](https://lightbird.vercel.app/hls-player)** — accessible
+- **[HLS / M3U8 player](https://lightbird.app/hls-player)** — accessible
   streams, with quality selection when multiple renditions are available.
 - **Subtitles and controls** — SRT, VTT, ASS/SSA, playback speed, keyboard shortcuts,
   fullscreen, video adjustments, and screenshots, subject to browser support.
@@ -27,15 +27,15 @@ network separately.
 
 MKV is a container, not a codec. Remuxing does not make every codec playable;
 large files can exceed a device's memory. Remote sources need appropriate access
-and CORS headers. See the [browser requirements](https://lightbird.vercel.app/docs#browser-support).
+and CORS headers. See the [browser requirements](https://lightbird.app/docs#browser-support).
 
 ## Add a video player to your app
 
 | Package | Use it for | Start here |
 | --- | --- | --- |
-| [`@lightbird/core`](packages/lightbird) | Framework-independent engine and React hooks | [API documentation](https://lightbird.vercel.app/docs#api) |
-| [`@lightbird/player-react`](packages/ui) | Ready-made React controls and playlist | [React video player guide](https://lightbird.vercel.app/react-video-player) |
-| [`@lightbird/player`](packages/web-component) | Vue, Svelte, Angular, Solid, or plain HTML | [Web Component guide](https://lightbird.vercel.app/web-component-video-player) |
+| [`@lightbird/core`](packages/lightbird) | Framework-independent engine and React hooks | [API documentation](https://lightbird.app/docs#api) |
+| [`@lightbird/player-react`](packages/ui) | Ready-made React controls and playlist | [React video player guide](https://lightbird.app/react-video-player) |
+| [`@lightbird/player`](packages/web-component) | Vue, Svelte, Angular, Solid, or plain HTML | [Web Component guide](https://lightbird.app/web-component-video-player) |
 
 ### React
 

@@ -2,7 +2,7 @@
 
 Drop-in React video player component powered by [@lightbird/core](https://www.npmjs.com/package/@lightbird/core). Full controls, playlist, subtitles, chapters — one import.
 
-**[Documentation](https://lightbird.vercel.app/docs)** | **[Live Demo](https://lightbird.vercel.app)** | **[GitHub](https://github.com/punyamsingh/lightbird)**
+**[Documentation](https://lightbird.app/docs)** | **[Live Demo](https://lightbird.app)** | **[GitHub](https://github.com/punyamsingh/lightbird)**
 
 ## Install
 
@@ -151,12 +151,12 @@ Two optional props help a custom layout behave like the drop-in player:
 - `@lightbird/core` (included as dependency)
 - `react` ^18.0.0 || ^19.0.0
 - `react-dom` ^18.0.0 || ^19.0.0
-- See the [browser support matrix](https://lightbird.vercel.app/docs#browser-support)
+- See the [browser support matrix](https://lightbird.app/docs#browser-support)
   for browser versions and feature requirements.
 
 ## Documentation
 
-Full API reference at **[lightbird.vercel.app/docs](https://lightbird.vercel.app/docs)**
+Full API reference at **[lightbird.app/docs](https://lightbird.app/docs)**
 
 ## Stability & Versioning
 

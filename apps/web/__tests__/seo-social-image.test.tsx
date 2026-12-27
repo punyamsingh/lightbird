@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
 import SocialImage, { contentType, size } from "../src/app/opengraph-image";
+import { SITE_URL } from "../src/lib/site";
 
 // The card that a link to the site unfolds into. The renderer loads itself in a way the test
 // runner cannot follow, so a stand-in keeps what it was asked to draw and at what size.
@@ -52,6 +53,6 @@ describe("the social card", () => {
     mockDrawn.length = 0;
     await SocialImage();
     const words = elements(mockDrawn[0]).flatMap(({ props }) => (typeof props.children === "string" ? [props.children] : []));
-    expect(words).toEqual(expect.arrayContaining(["LIGHTBIRD", "lightbird.vercel.app"]));
+    expect(words).toEqual(expect.arrayContaining(["LIGHTBIRD", new URL(SITE_URL).host]));
   });
 });

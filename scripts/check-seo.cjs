@@ -5,7 +5,10 @@ const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
-const canonicalOrigin = 'https://lightbird.vercel.app';
+// The site keeps its address in one place. This script cannot import TypeScript, so it reads the line.
+const siteFile = join(__dirname, '../apps/web/src/lib/site.ts');
+const canonicalOrigin = readFileSync(siteFile, 'utf8').match(/^export const SITE_URL = "([^"]+)";/m)?.[1];
+assert(canonicalOrigin, `SITE_URL not found in ${siteFile}`);
 const paths = ['/', '/docs', '/playground', '/mkv-player', '/hls-player', '/react-video-player', '/web-component-video-player'];
 
 (async () => {
