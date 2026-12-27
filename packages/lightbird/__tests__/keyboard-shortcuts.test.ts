@@ -113,6 +113,51 @@ describe("matchesShortcut", () => {
     expect(matchesShortcut(makeKeyEvent("?", { shiftKey: true, altKey: true }), help)).toBe(false);
   });
 
+  describe("a symbol that the keyboard layout needs AltGr or Option for", () => {
+    const chapter = DEFAULT_SHORTCUTS.find((b) => b.action === "prev-chapter")!;
+    const altGr = { ctrlKey: true, altKey: true, modifierAltGraph: true };
+    const onPlatform = (platform: string) =>
+      jest.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    afterEach(() => jest.restoreAllMocks());
+
+    it("matches with AltGr, which Windows reports as Ctrl and Alt", () => {
+      expect(matchesShortcut(makeKeyEvent("[", altGr), chapter)).toBe(true);
+      // Some browsers leave Ctrl and Alt out.
+      expect(matchesShortcut(makeKeyEvent("[", { modifierAltGraph: true }), chapter)).toBe(true);
+    });
+
+    it("does not take Ctrl and Alt for AltGr", () => {
+      expect(matchesShortcut(makeKeyEvent("[", { ctrlKey: true, altKey: true }), chapter)).toBe(false);
+    });
+
+    it("matches with Option on a Mac, and not with Alt elsewhere", () => {
+      onPlatform("MacIntel");
+      expect(matchesShortcut(makeKeyEvent("[", { altKey: true }), chapter)).toBe(true);
+      expect(matchesShortcut(makeKeyEvent("[", { altKey: true, ctrlKey: true }), chapter)).toBe(false);
+      onPlatform("Win32");
+      expect(matchesShortcut(makeKeyEvent("[", { altKey: true }), chapter)).toBe(false);
+    });
+
+    it("leaves letters and named keys alone", () => {
+      const mute = DEFAULT_SHORTCUTS.find((b) => b.action === "mute")!;
+      const seek = DEFAULT_SHORTCUTS.find((b) => b.action === "seek-forward-5")!;
+      expect(matchesShortcut(makeKeyEvent("m", altGr), mute)).toBe(false);
+      expect(matchesShortcut(makeKeyEvent("ArrowRight", altGr), seek)).toBe(false);
+      onPlatform("MacIntel");
+      expect(matchesShortcut(makeKeyEvent("ArrowRight", { altKey: true }), seek)).toBe(false);
+    });
+
+    it("still matches a binding that was recorded with AltGr held", () => {
+      const recorded = { ...chapter, modifiers: { ctrl: true, alt: true } };
+      expect(matchesShortcut(makeKeyEvent("[", altGr), recorded)).toBe(true);
+      expect(matchesShortcut(makeKeyEvent("["), recorded)).toBe(false);
+    });
+
+    it("leaves it to the system with the Meta key held", () => {
+      expect(matchesShortcut(makeKeyEvent("[", { ...altGr, metaKey: true }), chapter)).toBe(false);
+    });
+  });
+
   it("matches a digit that the keyboard produces with Shift held", () => {
     // A French keyboard needs Shift for the digits.
     const binding = { ...DEFAULT_SHORTCUTS[0], key: "1" };

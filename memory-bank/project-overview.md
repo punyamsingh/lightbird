@@ -56,7 +56,9 @@ Component. Decisions that later work must keep:
   `shortcut-handlers-types.test.ts` does.
 - `matchesShortcut` ignores Shift for a symbol or digit unless the binding
   asks for Shift, because `?` is typed with Shift on most keyboards. Letters,
-  Space and named keys compare Shift exactly.
+  Space and named keys compare Shift exactly. Ctrl and Alt are ignored for a
+  symbol that was typed with AltGr, or with Option on a Mac: a German keyboard
+  types `[` and `]`, the chapter shortcuts, that way.
 - `SeekBar` seeks 5 seconds per arrow key, 30 with Shift, and 60 with Page Up
   and Page Down.
 - The Web Component's seek slider handles the same keys with the same steps in
