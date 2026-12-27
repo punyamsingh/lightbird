@@ -373,6 +373,17 @@ describe("with the Web Component as the target, which the page opens on", () => 
     expect(attributes().src).toBe(SAMPLES[1].url);
   });
 
+  it("presses no sample button while the playlist plays, and the chosen one again once it is off", async () => {
+    await click(sampleButton("Big Buck Bunny"));
+    const samples = sampleButton("Big Buck Bunny").parentElement!;
+
+    await click(switchNamed("Playlist"));
+    expect(pressed(samples)).toEqual([]);
+
+    await click(switchNamed("Playlist"));
+    expect(pressed(samples)).toEqual(["Big Buck Bunny"]);
+  });
+
   it("needs no video to play the sample playlist", async () => {
     await click(switchNamed("Playlist"));
     expect(JSON.parse(attributes().sources)).toEqual(SAMPLE_PLAYLIST);
