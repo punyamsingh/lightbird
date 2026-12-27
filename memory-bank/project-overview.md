@@ -481,6 +481,10 @@ the documentation from the `.d.ts` files, which are not changed.
 | List virtualisation | @tanstack/react-virtual | 3.x |
 | Testing | Jest + ts-jest + RTL | Jest 30, RTL 16 |
 
+The playback compatibility suite generates media and serves it over loopback
+for Chromium smoke checks and benchmarks. It verifies presented frames
+independently of audio-only playback. [Setup and fixture catalog](../tests/media-fixtures/README.md).
+
 ---
 
 ## Key Architectural Decisions

@@ -54,7 +54,10 @@ jobs:
       - name: Install browser for responsive checks
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Responsive, SEO, and accessibility browser checks
+      - name: Install media fixture generator
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Responsive, SEO, accessibility, and playback browser checks
         run: |
           pnpm --filter web exec next start -p 9002 > /tmp/lightbird-browser.log 2>&1 &
           server_pid=$!
@@ -62,6 +65,7 @@ jobs:
           pnpm test:responsive
           pnpm test:seo
           pnpm test:accessibility
+          pnpm test:media
 
       - name: Browser server logs
         if: failure()
