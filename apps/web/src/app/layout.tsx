@@ -1,12 +1,29 @@
 import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono, Orbitron } from "next/font/google";
 import "./globals.css";
 import "../../../../packages/ui/src/styles/responsive.css";
-import { SiteHeader } from "@/components/site-header";
+import { BackgroundScene } from "@/components/background-scene";
+import { CardSpotlight } from "@/components/card-spotlight";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteNav } from "@/components/site-nav";
 import { StructuredData } from "@/components/structured-data";
 import { isPreviewDeployment, pageMetadata, pages, projectStructuredData, SITE_URL } from "@/lib/site";
 import { Toaster, FeatureFlagsProvider } from "@lightbird/player-react";
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+// Self-hosted at build time, so the cross-origin isolation headers never meet a font request.
+const geist = Geist({ subsets: ["latin"], display: "swap", variable: "--font-geist" });
+const geistMono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "--font-geist-mono" });
+// Only the wordmark is set in Orbitron, always at its heaviest weight.
+const orbitron = Orbitron({ subsets: ["latin"], weight: "900", display: "swap", variable: "--font-orbitron" });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  colorScheme: "dark",
+  themeColor: "#07090C",
+};
 
 export const metadata: Metadata = {
   ...pageMetadata(pages.home),
@@ -21,20 +38,26 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="min-h-dvh font-body antialiased">
+    // data-scroll-behavior lets the router skip the smooth scroll when the page changes.
+    <html
+      lang="en"
+      className={`${geist.variable} ${geistMono.variable} ${orbitron.variable} dark`}
+      data-scroll-behavior="smooth"
+    >
+      <body className="min-h-dvh font-sans antialiased">
         <StructuredData data={projectStructuredData} />
         <FeatureFlagsProvider>
-          <SiteHeader />
-          {children}
+          <a href="#content" className="skip-link">
+            Skip to content
+          </a>
+          <BackgroundScene />
+          <SiteNav />
+          {/* Lifts the pages and the footer above the background scene. */}
+          <div className="relative z-[1]">
+            {children}
+            <SiteFooter />
+          </div>
+          <CardSpotlight />
           <Toaster />
         </FeatureFlagsProvider>
       </body>

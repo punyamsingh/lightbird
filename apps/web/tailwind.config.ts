@@ -1,5 +1,8 @@
 import type {Config} from 'tailwindcss';
 
+const sans = ['var(--font-geist)', 'system-ui', 'sans-serif'];
+const mono = ['var(--font-geist-mono)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'];
+
 export default {
   darkMode: ['class'],
   content: [
@@ -10,9 +13,14 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['Roboto', 'sans-serif'],
-        headline: ['Orbitron', 'sans-serif'],
-        code: ['monospace'],
+        sans,
+        mono,
+        // Only the LIGHTBIRD wordmark.
+        wordmark: ['var(--font-orbitron)', ...sans],
+        // Older names still used across the pages and the player.
+        body: sans,
+        headline: sans,
+        code: mono,
       },
       colors: {
         background: 'hsl(var(--background))',
@@ -48,18 +56,41 @@ export default {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
-        chart: {
-          '1': 'hsl(var(--chart-1))',
-          '2': 'hsl(var(--chart-2))',
-          '3': 'hsl(var(--chart-3))',
-          '4': 'hsl(var(--chart-4))',
-          '5': 'hsl(var(--chart-5))',
+        // Site palette. The tokens above belong to the player.
+        ground: 'hsl(var(--ground))',
+        // The ground at 80%, for sections that let the background scene shimmer through.
+        veil: 'hsl(var(--ground) / 0.8)',
+        surface: {
+          '1': 'hsl(var(--surface-1))',
+          '2': 'hsl(var(--surface-2))',
         },
+        hairline: {
+          DEFAULT: 'var(--hairline)',
+          strong: 'var(--hairline-strong)',
+        },
+        brand: 'hsl(var(--brand))',
+        link: {
+          DEFAULT: 'hsl(var(--link))',
+          hover: 'hsl(var(--link-hover))',
+        },
+        subtle: 'hsl(var(--subtle))',
+        dim: 'hsl(var(--dim))',
+      },
+      spacing: {
+        // Top padding of a solid band the island rests on, such as the bar above the player.
+        'island-band': 'calc(var(--island-bottom) + 0.5rem)',
+        // Bottom edge of the island plus breathing room: sticky offsets and scroll margins.
+        island: 'var(--island-clearance)',
+        // Top padding for a page that starts under the island.
+        'page-top': 'var(--page-top)',
       },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
+      },
+      transitionTimingFunction: {
+        brand: 'var(--ease)',
       },
       keyframes: {
         'accordion-down': {

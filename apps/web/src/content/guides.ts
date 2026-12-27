@@ -1,11 +1,19 @@
 import { pages, type SearchPage } from "@/lib/site";
 
+/**
+ * A code sample under a caption that says what it is written in. The caption gives the sample a
+ * header row for its copy button; without one, a one-line command shares its row with the button
+ * and is cut short in the column of a guide. Keep the caption to short words: it shares that row
+ * with the button, and with enlarged text on a phone a long word pushes the button out of sight.
+ */
+type GuideSample = { label: string; code: string };
 type GuideSection = {
   heading: string;
   paragraphs?: string[];
   steps?: string[];
-  code?: string;
+  sample?: GuideSample;
 };
+export type GuideQuestion = { question: string; answer: string };
 export type Guide = {
   page: SearchPage;
   heading: string;
@@ -13,7 +21,7 @@ export type Guide = {
   intro: string;
   action: { href: string; label: string };
   sections: GuideSection[];
-  questions: { question: string; answer: string }[];
+  questions: GuideQuestion[];
 };
 
 export const guides: readonly Guide[] = [
@@ -86,7 +94,7 @@ export const guides: readonly Guide[] = [
       {
         heading: "Embed an HLS stream with a Web Component",
         paragraphs: ["Install @lightbird/player and import it in your application's browser entry point. Replace the example URL with a stream you control, then use the playground to explore available controls."],
-        code: `import '@lightbird/player';\n\n// In your HTML template:\n<lightbird-player\n  src="https://your-stream.example/live.m3u8"\n  controls\n></lightbird-player>`,
+        sample: { label: "JS + HTML", code: `import '@lightbird/player';\n\n// In your HTML template:\n<lightbird-player\n  src="https://your-stream.example/live.m3u8"\n  controls\n></lightbird-player>` },
       },
     ],
     questions: [
@@ -103,12 +111,12 @@ export const guides: readonly Guide[] = [
     sections: [
       {
         heading: "Install the React player",
-        code: "npm install @lightbird/core @lightbird/player-react react react-dom",
+        sample: { label: "npm", code: "npm install @lightbird/core @lightbird/player-react react react-dom" },
         paragraphs: ["The React player supports React 18 and 19. The @lightbird/core package provides the underlying engine and hooks; the React package provides the controls and playlist interface."],
       },
       {
         heading: "Render a player with a bounded height",
-        code: `"use client";\n\nimport { FeatureFlagsProvider, LightBirdPlayer } from '@lightbird/player-react';\nimport '@lightbird/player-react/styles.css';\n\nexport default function VideoPage() {\n  return (\n    <FeatureFlagsProvider>\n      <div style={{ height: '80dvh', minHeight: 320 }}>\n        <LightBirdPlayer />\n      </div>\n    </FeatureFlagsProvider>\n  );\n}`,
+        sample: { label: "TSX", code: `"use client";\n\nimport { FeatureFlagsProvider, LightBirdPlayer } from '@lightbird/player-react';\nimport '@lightbird/player-react/styles.css';\n\nexport default function VideoPage() {\n  return (\n    <FeatureFlagsProvider>\n      <div style={{ height: '80dvh', minHeight: 320 }}>\n        <LightBirdPlayer />\n      </div>\n    </FeatureFlagsProvider>\n  );\n}` },
         paragraphs: [
           "The component includes file opening and playlist management, so users can select local videos without your app uploading them to a server. Give the player a container with an explicit height; its compact controls and playlist presentation adapt to the available width.",
           "FeatureFlagsProvider initializes flags on the client through process.env.NEXT_PUBLIC_UNLEASH_URL and process.env.NEXT_PUBLIC_UNLEASH_CLIENT_KEY. Next.js supplies these replacements; Vite applications must explicitly define both expressions at build time, even as empty strings when remote flags are unused. See the repository README for the Vite configuration and OpenFeature domain compatibility notes.",
@@ -139,11 +147,11 @@ export const guides: readonly Guide[] = [
       {
         heading: "Install and register the custom element",
         paragraphs: ["Install the package, then import it once in your browser entry point. A bundler resolves the npm import; a bare package name in an ordinary browser script requires a compatible import map or build setup."],
-        code: `npm install @lightbird/player\n\n// Browser entry point, processed by your bundler:\nimport '@lightbird/player';`,
+        sample: { label: "npm + JS", code: `npm install @lightbird/player\n\n// Browser entry point, processed by your bundler:\nimport '@lightbird/player';` },
       },
       {
         heading: "Add a video to an HTML or framework template",
-        code: `<lightbird-player\n  src="/videos/example.mp4"\n  poster="/images/poster.jpg"\n  controls\n></lightbird-player>`,
+        sample: { label: "HTML", code: `<lightbird-player\n  src="/videos/example.mp4"\n  poster="/images/poster.jpg"\n  controls\n></lightbird-player>` },
         paragraphs: [
           "The src attribute identifies the video, and controls enables LightBird's styled control bar. MP4 and WebM use browser playback; HLS and MKV sources load the relevant core engine when needed. Browser codecs, remote-source access, and MKV hosting requirements still apply.",
           "In frameworks that validate custom tags, declare lightbird-player as a custom element using that framework's supported configuration. The package README includes plain HTML, Vue, and Svelte examples to help you wire attributes and events correctly.",
@@ -151,7 +159,7 @@ export const guides: readonly Guide[] = [
       },
       {
         heading: "Choose controls and listen to media events",
-        code: `<lightbird-player\n  src="/videos/example.mp4"\n  controls="play seek volume time fullscreen"\n></lightbird-player>\n\n<script type="module">\n  const player = document.querySelector('lightbird-player');\n  player.addEventListener('timeupdate', (event) => {\n    console.log(event.detail.currentTime);\n  });\n</script>`,
+        sample: { label: "HTML", code: `<lightbird-player\n  src="/videos/example.mp4"\n  controls="play seek volume time fullscreen"\n></lightbird-player>\n\n<script type="module">\n  const player = document.querySelector('lightbird-player');\n  player.addEventListener('timeupdate', (event) => {\n    console.log(event.detail.currentTime);\n  });\n</script>` },
         paragraphs: [
           "A controls allow-list lets you choose which features appear. The element redispatches media events as CustomEvents with playback state in event.detail. It also exposes methods such as play() and pause() for integration with the rest of your app.",
           "Shadow DOM keeps the built-in styles scoped to the component. Use the documented CSS parts and --lb-accent custom property to adjust its appearance. Subtitle sources and playlist sources are available through the documented attributes and properties.",
@@ -165,3 +173,8 @@ export const guides: readonly Guide[] = [
     ],
   },
 ];
+
+/** Every guide except `current`, in the order they are published: what a guide offers to read next. */
+export function otherGuides(current: Guide): Guide[] {
+  return guides.filter(({ page }) => page.path !== current.page.path);
+}

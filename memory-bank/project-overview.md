@@ -1,7 +1,7 @@
 # LightBird — Project Overview
 
 > **Last updated:** 2026-12-27
-> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options (December 2026).
+> **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options, and the web app was redesigned around them (December 2026).
 
 ---
 
@@ -102,14 +102,16 @@ multithreaded FFmpeg integrations.
 
 ```text
 apps/web/src/app/page.tsx
-└── @lightbird/player-react: PlayerErrorBoundary
-    └── @lightbird/player-react: LightBirdPlayer (coordinator)
-        ├── PlayerControls
-        ├── PlaylistPanel
-        ├── VideoOverlay
-        ├── SubtitleOverlay
-        ├── GestureFeedback
-        └── PlayerErrorDisplay
+└── components/home/home-stage.tsx: HomeStage
+    └── @lightbird/player-react: PlayerErrorBoundary
+        └── @lightbird/player-react: LightBirdPlayer (coordinator)
+            ├── NowPlaying (top bar)
+            ├── PlayerControls
+            ├── PlaylistPanel
+            ├── VideoOverlay
+            ├── SubtitleOverlay
+            ├── GestureFeedback
+            └── PlayerErrorDisplay
 ```
 
 ### React player shell (December 2026)
@@ -189,18 +191,63 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   `useBooleanFlagValue` hooks resolve. The magnet UI is hidden when the flag
   is off.
 
+### Web app design (December 2026)
+
+The site was redesigned in one pass. What later work should keep:
+
+- **Shell** (`app/layout.tsx`): skip link, `BackgroundScene`, `SiteNav`, the
+  page, `SiteFooter`. `SiteNav` is a floating island with Home, Playground,
+  Docs and About (`/#about`). No page shows a version number. GitHub is linked
+  from the About card on the home page only, and `/docs` keeps one npm link.
+  The footer carries the five discovery links that `scripts/check-seo.cjs`
+  expects on every page.
+- **Tokens and type** (`globals.css`, `tailwind.config.ts`): ground `#07090C`,
+  hairline borders, brand `#1A9BFF`. Geist for text, Geist Mono for code and
+  labels, Orbitron for the LIGHTBIRD wordmark only. Fonts come from
+  `next/font`, because the site's COEP header blocks an external font host.
+  The player reads the same tokens, so a token change restyles the player.
+  Arbitrary `duration-[…]` classes generate nothing here (they clash with
+  tailwindcss-animate); write `[transition-duration:…]`.
+- **Background scene**: `lib/flock.ts` is the simulation, with no rendering in
+  it; `components/background-scene/*` draws it with three.js in one instanced
+  draw call, loaded when the browser is idle. 80 logo icons from 768px wide,
+  48 below. Icons never overlap, and an element with `data-scene-keeper`
+  (the hero logo, the guide mark) keeps them away. The icon under the pointer
+  glows. Under reduced motion it is drawn once and stays still.
+- **Home** (`components/home/*`): `HomeStage` is one viewport tall and holds
+  the real player; the hero is the player's empty state, passed through the
+  `emptyState*` props, with `hideEmptyPlaylist`. While a video has the stage,
+  `<html data-focus-mode="true">` hides the island and fades the scene. The
+  rule is the pure `stageHasFocus()` in `stage-focus.ts`: a video is open and
+  at least half the stage is on screen; on a touch-only device also only while
+  the video plays, because a swipe on the picture does not scroll. The page's
+  single `h1` is in the Introduction section below the stage.
+- **Shared pieces**: `PageIntro` (breadcrumb and the page's `h1`), `Card`,
+  `CodeBlock` and `HighlightedCode`, `CopyButton`, `ButtonLink`, `Reveal`,
+  `BrandLockup`, `LightBirdLogo`, `lib/tab-keys.ts` for tab lists.
+- **Docs** (`app/docs/*`, `components/docs/*`): a rail on wide screens and an
+  "On this page" control on narrow ones (`docs-nav.tsx`, logic in `toc.ts`).
+  Section ids are unchanged.
+- **Guides** (`app/[guide]/*`, `components/guide/*`, content in
+  `content/guides.ts`): each code sample carries a caption.
+- **CI browser scripts** now also check the shell: the island does not cover
+  the player's actions, focus mode while playing, Close video, no control cut
+  off at 200% text, the skip link, keys that belong to the page, and axe on
+  the home page and a guide.
+
 ### Interactive Playground (`/playground`, issue #55)
 
 `apps/web/src/app/playground/` adds a client-side playground that drives library
 adoption — load a video, tweak options, copy a snippet:
 
-- `playground.tsx` — integration-target tabs (React / Web Component) plus a live
-  install + code panel with copy buttons. The **Web Component** tab drops/sample-
-  loads a video into a live `<lightbird-player>` (created imperatively once the
-  `@lightbird/player` package auto-registers) and toggles `controls` / `autoplay`
-  / `muted` / `poster` with immediate effect; local files preview via an object
-  URL while the snippet shows a CDN placeholder. The **React** tab renders the
-  zero-config `<LightBirdPlayer />` drop-in.
+- `components/playground/*` — `Workbench` holds the integration-target switch
+  (React / Web Component), the preview, the options panel and the install and
+  code card with copy buttons. The **Web Component** target loads a dropped
+  file or a sample into a live `<lightbird-player>` and applies each option at
+  once; local files preview via an object URL while the snippet shows a
+  placeholder address. It opens with no video, and the samples are HLS streams
+  that play under the site's cross-origin isolation. The **React** target
+  renders the zero-config `<LightBirdPlayer />` drop-in.
 - `src/lib/playground-snippet.ts` — pure, unit-tested snippet generator matching
   the real APIs: the React drop-in takes no props; the Web Component emits only
   its supported attributes. Tested in
@@ -225,8 +272,9 @@ Test locations:
 - `packages/lightbird/__tests__/` — library and hook tests (42 suites)
 - `packages/ui/__tests__/` — component tests (26 suites); shared test helpers
   live in `packages/ui/test-utils/`
-- `apps/web/__tests__/` — web-app unit tests (2 files), covering framework-agnostic
-  app logic such as the playground snippet generator and the subtitle proxy helper
+- `apps/web/__tests__/` — web-app tests (34 suites): pure logic (the flock
+  simulation, the playground snippet generator, the subtitle proxy helper) and
+  component tests of the pages. Files named `*-browser.test.tsx` run in jsdom
 
 Shared setup: `jest.setup.ts` (root)
 
@@ -305,4 +353,6 @@ addition to the base entry needs the same treatment.
 7. **useSubtitles onError callback** — decouples hook from toast UI (LightBirdPlayer passes toast callback)
 8. **FFmpeg.wasm is zero-cost for native playback** — `@ffmpeg/*` is an optional dependency reached only through a dynamic `import()` (`getFFmpeg`) and the lazily-created Web Worker. The base `@lightbird/core` entry contains no FFmpeg code, so apps that only play MP4/WebM download zero FFmpeg bytes. Enforced by a CI bundle-size budget (`scripts/check-core-bundle.js`). A `@lightbird/core/lite` subpath was evaluated and rejected — the base entry is already FFmpeg-free, so a lite subpath would only shave the small `MKVPlayer` glue while fragmenting the API (issue #54).
 9. **React as optional peer dep** — only needed for `@lightbird/core/react` subpath
-10. **Docs page server/client islands** — `apps/web/src/app/docs/page.tsx` is a server component holding all static content (prose, tables, API reference, page structure). Only four interactive pieces hydrate as client islands: `DocsNav` (sidebar + mobile nav + scroll spy), `CodeBlock` (copy-to-clipboard), `InstallTabs` (tabbed install UI), and `FadeSection` (scroll-triggered fade-in)
+10. **Docs page server/client islands** — `apps/web/src/app/docs/page.tsx` is a server component holding all static content (prose, tables, API reference, page structure). Only the interactive pieces hydrate as client islands: `DocsNav` (rail, narrow "On this page" control, scroll spy), `InstallTabs` (tabbed install UI), `CopyButton` (inside the server-rendered `CodeBlock`), and `Reveal` (scroll-triggered fade-in)
+11. **The home page hero is the player's empty state** — the stage holds the real player from first paint, so opening a file needs no handover between a landing section and a player. The hero is passed in through the player's `emptyState*` props
+12. **Background scene split into simulation and rendering** — `lib/flock.ts` has no three.js in it and is unit-tested; three.js loads lazily and is in no first-paint chunk

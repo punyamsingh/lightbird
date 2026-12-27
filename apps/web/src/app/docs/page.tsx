@@ -1,139 +1,84 @@
+import type { ReactNode } from "react";
+import { ButtonLink } from "@/components/button-link";
+import { Card } from "@/components/card";
+import { CodeBlock } from "@/components/code-block";
+import { InstallCommand } from "@/components/docs/install-command";
+import { NpmLink } from "@/components/docs/npm-link";
+import { DocsSection } from "@/components/docs/section";
+import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
+import { PageIntro } from "@/components/page-intro";
+import { Reveal } from "@/components/reveal";
 import { pageMetadata, pages } from "@/lib/site";
-import { DiscoveryLinks } from "@/components/discovery-links";
-import { ApiEntries } from "./api-reference";
-import { ElementReference } from "./element-reference";
+import { ApiEntries, ApiHeading } from "./api-reference";
 import { BrowserSupport } from "./browser-support";
-import { CodeBlock } from "./code-block";
 import { DocsNav } from "./docs-nav";
-import { FadeSection } from "./fade-section";
+import { ElementReference } from "./element-reference";
 import { InstallTabs } from "./install-tabs";
 
 export const metadata = pageMetadata(pages.docs);
 
-/* ------------------------------------------------------------------ */
-/*  Static UI pieces                                                   */
-/* ------------------------------------------------------------------ */
+const STATS = ["8+ formats", "11 React hooks", "Zero server", "MKV native"];
 
-function SectionHeading({
-  id,
-  children,
-  sub = false,
-}: {
-  id: string;
-  children: React.ReactNode;
-  sub?: boolean;
-}) {
-  const Tag = sub ? "h3" : "h2";
+function Icon({ children }: { children: ReactNode }) {
   return (
-    <Tag
-      id={id}
-      className={`scroll-mt-24 font-headline tracking-wide ${
-        sub
-          ? "text-lg font-bold mt-10 mb-4 text-foreground"
-          : "text-2xl font-bold mt-20 mb-8 text-foreground"
-      }`}
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-[1.375rem] shrink-0 text-link"
     >
       {children}
-    </Tag>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Feature cards                                                      */
-/* ------------------------------------------------------------------ */
-
-function FilmIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-      <line x1="7" y1="2" x2="7" y2="22" />
-      <line x1="17" y1="2" x2="17" y2="22" />
-      <line x1="2" y1="12" x2="22" y2="12" />
-      <line x1="2" y1="7" x2="7" y2="7" />
-      <line x1="2" y1="17" x2="7" y2="17" />
-      <line x1="17" y1="7" x2="22" y2="7" />
-      <line x1="17" y1="17" x2="22" y2="17" />
     </svg>
   );
 }
 
-function SubtitleIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      <line x1="7" y1="9" x2="15" y2="9" />
-      <line x1="7" y1="13" x2="12" y2="13" />
-    </svg>
-  );
-}
-
-function HeadphoneIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-      <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-    </svg>
-  );
-}
-
-function ShieldIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      <polyline points="9 12 11 14 15 10" />
-    </svg>
-  );
-}
-
-const FEATURES = [
+const REASONS = [
   {
-    icon: <FilmIcon />,
+    icon: (
+      <Icon>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18M3 15h18M8 4v16M16 4v16" />
+      </Icon>
+    ),
     title: "MKV in the Browser",
-    description:
-      "Play MKV files directly — no server transcoding. FFmpeg.wasm handles remuxing client-side.",
+    description: "Play MKV files directly — no server transcoding. FFmpeg.wasm handles remuxing client-side.",
   },
   {
-    icon: <SubtitleIcon />,
+    icon: (
+      <Icon>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M7 15h3M13 15h4M7 11h6" />
+      </Icon>
+    ),
     title: "Full Subtitle Pipeline",
-    description:
-      "SRT, VTT, ASS/SSA with encoding detection, sync offset, and styled rendering.",
+    description: "SRT, VTT, ASS/SSA with encoding detection, sync offset, and styled rendering.",
   },
   {
-    icon: <HeadphoneIcon />,
+    icon: (
+      <Icon>
+        <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+        <rect x="3" y="14" width="4" height="6" rx="1.5" />
+        <rect x="17" y="14" width="4" height="6" rx="1.5" />
+      </Icon>
+    ),
     title: "Audio Track Switching",
-    description:
-      "Multiple audio tracks in MKV containers. Switch between them without reloading.",
+    description: "Multiple audio tracks in MKV containers. Switch between them without reloading.",
   },
   {
-    icon: <ShieldIcon />,
+    icon: (
+      <Icon>
+        <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />
+        <path d="m9 12 2 2 4-4" />
+      </Icon>
+    ),
     title: "Zero Server Needed",
-    description:
-      "Everything runs in the browser. Your videos never leave the device.",
+    description: "Everything runs in the browser. Your videos never leave the device.",
   },
 ];
-
-function FeatureCard({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="group relative bg-[hsl(0,0%,10%)] border border-white/[0.06] rounded-xl p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_8px_30px_hsl(207,100%,50%,0.08)] hover:border-white/[0.1]">
-      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[hsl(207,100%,50%)] to-transparent rounded-t-xl" />
-      <div className="text-[hsl(207,100%,60%)] mb-4">{icon}</div>
-      <h3 className="text-base font-semibold mb-2 text-foreground">{title}</h3>
-      <p className="text-sm text-muted-foreground leading-relaxed">{description}</p>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Feature table                                                      */
-/* ------------------------------------------------------------------ */
 
 const ALL_FEATURES = [
   ["Formats", "MP4, WebM, AVI, MOV, WMV, FLV, OGV, MKV"],
@@ -147,35 +92,10 @@ const ALL_FEATURES = [
   ["Errors", "Auto-retry with backoff, error recovery UI, stall detection"],
 ];
 
-function FeatureTable() {
-  return (
-    <div role="group" aria-label="Player features" tabIndex={0} className="overflow-x-auto rounded-xl border border-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">
-            <th className="text-left p-4 font-semibold text-foreground w-36">Category</th>
-            <th className="text-left p-4 font-semibold text-foreground">Features</th>
-          </tr>
-        </thead>
-        <tbody className="text-muted-foreground">
-          {ALL_FEATURES.map(([cat, features], i) => (
-            <tr
-              key={cat}
-              className={i < ALL_FEATURES.length - 1 ? "border-b border-white/[0.04]" : ""}
-            >
-              <td className="p-4 font-medium text-foreground">{cat}</td>
-              <td className="p-4">{features}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+/** A list written with slashes, such as brightness/contrast, may break after any of them. */
+function breakableAfterSlashes(text: string): ReactNode[] {
+  return text.split(/(?<=\/)/).flatMap((part, index) => (index === 0 ? [part] : [<wbr key={index} />, part]));
 }
-
-/* ------------------------------------------------------------------ */
-/*  API Reference                                                      */
-/* ------------------------------------------------------------------ */
 
 const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
 <script type="module">
@@ -189,10 +109,6 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
   poster="cover.jpg"
 ></lightbird-player>`;
 
-/* ------------------------------------------------------------------ */
-/*  Bundle size                                                         */
-/* ------------------------------------------------------------------ */
-
 // Gzipped transfer sizes, measured from the latest `tsup` build of the
 // published packages. See scripts/check-core-bundle.js for the CI budget.
 const BUNDLE_SIZES = [
@@ -201,16 +117,8 @@ const BUNDLE_SIZES = [
     "~12 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
-  [
-    "@lightbird/core/react",
-    "~9 KB",
-    "Optional subpath: 11 headless React hooks.",
-  ],
-  [
-    "@lightbird/player-react",
-    "~21 KB + 6 KB CSS",
-    "Optional: styled drop-in components.",
-  ],
+  ["@lightbird/core/react", "~9 KB", "Optional subpath: 11 headless React hooks."],
+  ["@lightbird/player-react", "~21 KB + 6 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
     "~3 KB",
@@ -223,250 +131,195 @@ const BUNDLE_SIZES = [
   ],
 ];
 
-function BundleSizeTable() {
-  return (
-    <div role="group" aria-label="Package bundle sizes" tabIndex={0} className="overflow-x-auto rounded-xl border border-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)]">
-            <th className="text-left p-4 font-semibold text-foreground">Package</th>
-            <th className="text-left p-4 font-semibold text-foreground w-40">Gzipped</th>
-            <th className="text-left p-4 font-semibold text-foreground">When it loads</th>
-          </tr>
-        </thead>
-        <tbody className="text-muted-foreground">
-          {BUNDLE_SIZES.map(([pkg, size, when], i) => (
-            <tr
-              key={pkg}
-              className={i < BUNDLE_SIZES.length - 1 ? "border-b border-white/[0.04]" : ""}
-            >
-              <td className="p-4 font-mono text-xs text-foreground whitespace-nowrap">{pkg}</td>
-              <td className="p-4 font-medium text-foreground">{size}</td>
-              <td className="p-4">{when}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Page (server component)                                            */
-/* ------------------------------------------------------------------ */
+const proseClasses = "mt-4 text-pretty text-subtle";
+const noteClasses = "mt-4 text-sm text-subtle";
 
 export default function DocsPage() {
   return (
     <>
       <DocsNav />
 
-      <main className="max-w-4xl px-6 py-16 sm:px-10 lg:px-16">
-        {/* ---- Hero ---- */}
-        <section id="overview" className="relative mb-24 scroll-mt-24">
-          <div className="docs-hero-glow" />
-          <div className="relative">
-            <h1 className="text-4xl sm:text-5xl font-headline font-black tracking-tight mb-5 text-[hsl(207,100%,60%)]">
-              LightBird documentation
-            </h1>
-            <p className="text-xl sm:text-2xl text-muted-foreground mb-8 max-w-xl leading-relaxed">
-              A browser video engine, React player, and Web Component.
-            </p>
-            <div className="flex flex-wrap gap-3 mb-10">
-              {[
-                "8+ formats",
-                "11 React hooks",
-                "Zero server",
-                "MKV native",
-              ].map((stat) => (
-                <span
-                  key={stat}
-                  className="px-3 py-1.5 text-xs font-medium rounded-full border border-white/[0.08] bg-white/[0.03] text-muted-foreground"
-                >
-                  {stat}
-                </span>
-              ))}
-            </div>
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <CodeBlock className="flex-1 max-w-sm">npm install @lightbird/core</CodeBlock>
-              <a
-                href="/"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-medium text-sm hover:bg-primary/90 transition-colors"
-              >
-                Try the demo
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </a>
-              <a
-                href="/playground"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-white/[0.12] font-medium text-sm hover:bg-white/[0.04] transition-colors"
-              >
-                Open Playground
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </a>
-            </div>
+      {/*
+        Inline code is set a size down. In running text it takes the full text colour, and a
+        path or type too long for the line breaks instead of widening the page.
+      */}
+      <main
+        id="content"
+        className="min-w-0 max-w-[51.25rem] [&_:is(p,li,dd)_code]:text-foreground [&_:is(p,li,dd)_code]:[overflow-wrap:anywhere] [&_:is(p,li,dd,th,td)_code]:text-[0.8125rem]"
+      >
+        <section id="overview" className="pb-[5.5rem] pt-4">
+          {/* The documentation's title is set a step larger than the other pages' titles. */}
+          <PageIntro
+            label="Docs"
+            title="LightBird documentation"
+            className="[&_h1]:text-[length:clamp(2.375rem,5vw,3.75rem)]"
+          />
+          <p className="mt-4 max-w-[40rem] text-pretty text-lg leading-[1.6] text-subtle">
+            A browser video engine, React player, and Web Component.
+          </p>
+          <ul className="mt-4 flex flex-wrap gap-x-[1.375rem] gap-y-1.5 font-mono text-xs text-subtle">
+            {STATS.map((stat) => (
+              <li key={stat}>{stat}</li>
+            ))}
+          </ul>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <InstallCommand command="npm install @lightbird/core" className="max-w-[26.25rem] flex-[1_1_20rem]" />
+            <ButtonLink href={pages.home.path}>
+              Try the demo <span aria-hidden="true">→</span>
+            </ButtonLink>
+            <ButtonLink href={pages.playground.path} variant="ghost">
+              Open Playground <span aria-hidden="true">→</span>
+            </ButtonLink>
           </div>
         </section>
 
-        {/* ---- Features ---- */}
-        <FadeSection>
-          <section id="features" className="mb-20 scroll-mt-24">
-            <SectionHeading id="features-heading">Why LightBird?</SectionHeading>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {FEATURES.map((f) => (
-                <FeatureCard key={f.title} {...f} />
-              ))}
-            </div>
-          </section>
-        </FadeSection>
+        <DocsSection id="features" title="Why LightBird?">
+          <div className="mt-7 grid grid-cols-[repeat(auto-fit,minmax(min(18.75rem,100%),1fr))] gap-4">
+            {REASONS.map(({ icon, title, description }, index) => (
+              <Reveal key={title} delay={index % 2 === 1 ? 80 : 0}>
+                <Card as="article" className="flex h-full flex-col gap-3 p-6">
+                  {icon}
+                  <h3 className="text-[1.0625rem] font-semibold leading-tight tracking-[-0.02em] text-white">{title}</h3>
+                  <p className="text-pretty text-[0.9375rem] text-subtle">{description}</p>
+                </Card>
+              </Reveal>
+            ))}
+          </div>
+        </DocsSection>
 
-        {/* ---- Installation ---- */}
-        <FadeSection>
-          <section id="install" className="mb-20 scroll-mt-24">
-            <SectionHeading id="install-heading">Installation</SectionHeading>
+        <DocsSection id="install" title="Installation">
+          <Reveal className="mt-7">
             <InstallTabs />
-          </section>
-        </FadeSection>
+          </Reveal>
+          <p className="mt-1">
+            <NpmLink />
+          </p>
+        </DocsSection>
 
-        {/* ---- All Features ---- */}
-        <FadeSection>
-          <section id="all-features" className="mb-20 scroll-mt-24">
-            <SectionHeading id="all-features-heading">All Features</SectionHeading>
-            <FeatureTable />
-          </section>
-        </FadeSection>
+        <DocsSection id="all-features" title="All Features">
+          <Reveal className="mt-7">
+            <TableCard label="Player features">
+              <thead>
+                <tr>
+                  <ColumnHeader>Category</ColumnHeader>
+                  <ColumnHeader>Features</ColumnHeader>
+                </tr>
+              </thead>
+              <tbody>
+                {ALL_FEATURES.map(([category, features]) => (
+                  <TableRow key={category}>
+                    <RowHeader className="whitespace-nowrap">{category}</RowHeader>
+                    <Cell>{breakableAfterSlashes(features)}</Cell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </TableCard>
+          </Reveal>
+        </DocsSection>
 
-        {/* ---- API Reference ---- */}
-        <FadeSection>
-          <section id="api" className="mb-20 scroll-mt-24">
-            <SectionHeading id="api-heading">API Reference</SectionHeading>
+        {/* The entries are not wrapped in a reveal: each one is a link target, and a target must not move. */}
+        <DocsSection id="api" title="API Reference">
+          <div id="api-core" className="mt-6">
+            <ApiHeading id="api-core-heading" title="Core" entryPoint="@lightbird/core" />
+            <ApiEntries entryPoint="@lightbird/core" />
+          </div>
 
-            <div id="api-core" className="scroll-mt-24 mb-12">
-              <SectionHeading id="api-core-heading" sub>
-                Core &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core</code>
-              </SectionHeading>
-              <ApiEntries entryPoint="@lightbird/core" />
-            </div>
+          <div id="api-search" className="mt-12">
+            <ApiHeading id="api-search-heading" title="Subtitle Search" entryPoint="@lightbird/core/search" />
+            <ApiEntries entryPoint="@lightbird/core/search" />
+          </div>
 
-            <div id="api-search" className="scroll-mt-24 mb-12">
-              <SectionHeading id="api-search-heading" sub>
-                Subtitle Search &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core/search</code>
-              </SectionHeading>
-              <ApiEntries entryPoint="@lightbird/core/search" />
-            </div>
+          <div id="api-hooks" className="mt-12">
+            <ApiHeading id="api-hooks-heading" title="React Hooks" entryPoint="@lightbird/core/react" />
+            <p className={noteClasses}>
+              Call these hooks inside a React component. Pass a ref attached to your video or player container
+              where the signature calls for one.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/react" />
+          </div>
 
-            <div id="api-hooks" className="scroll-mt-24 mb-12">
-              <SectionHeading id="api-hooks-heading" sub>
-                React Hooks &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/core/react</code>
-              </SectionHeading>
-              <p className="mb-4 text-sm text-muted-foreground">
-                Call these hooks inside a React component. Pass a ref attached to your video or player container
-                where the signature calls for one.
-              </p>
-              <ApiEntries entryPoint="@lightbird/core/react" />
-            </div>
+          <div id="api-ui" className="mt-12">
+            <ApiHeading id="api-ui-heading" title="UI Components" entryPoint="@lightbird/player-react" />
+            <ApiEntries entryPoint="@lightbird/player-react" />
+            <p className={noteClasses}>
+              Import <code>@lightbird/player-react/styles.css</code> for the precompiled player styles.
+              Import <code>@lightbird/player-react/responsive.css</code> for the responsive styles alone.
+            </p>
+            <CodeBlock className="mt-3.5" copyLabel="Copy styles import">
+              {"import '@lightbird/player-react/styles.css';"}
+            </CodeBlock>
+          </div>
+        </DocsSection>
 
-            <div id="api-ui" className="scroll-mt-24">
-              <SectionHeading id="api-ui-heading" sub>
-                UI Components &mdash; <code className="text-sm font-normal font-code text-muted-foreground">@lightbird/player-react</code>
-              </SectionHeading>
-              <ApiEntries entryPoint="@lightbird/player-react" />
-              <p className="mt-4 text-sm text-muted-foreground">
-                Import <code>@lightbird/player-react/styles.css</code> for the precompiled player styles.
-                Import <code>@lightbird/player-react/responsive.css</code> for the responsive styles alone.
-              </p>
-              <CodeBlock className="mt-3">{"import '@lightbird/player-react/styles.css';"}</CodeBlock>
-            </div>
-          </section>
-        </FadeSection>
-
-        {/* ---- Web Component ---- */}
-        <FadeSection>
-          <section id="web-component" className="mb-20 scroll-mt-24">
-            <SectionHeading id="web-component-heading">
-              Web Component &mdash;{" "}
-              <code className="text-base font-normal font-code text-muted-foreground">
+        <DocsSection
+          id="web-component"
+          title={
+            <>
+              Web Component{" "}
+              {/* Moves to the next line whole, and breaks only where it is wider than the line. */}
+              <code className="inline-block max-w-full text-base font-normal tracking-normal text-subtle [overflow-wrap:anywhere]">
                 @lightbird/player
               </code>
-            </SectionHeading>
-            <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-              The{" "}
-              <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">
-                &lt;lightbird-player&gt;
-              </code>{" "}
-              custom element wraps{" "}
-              <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">
-                @lightbird/core
-              </code>{" "}
-              as a framework-agnostic Web Component — usable in Vue, Svelte, Angular, Solid, or
-              plain HTML with no React dependency. It uses Shadow DOM for style encapsulation and
-              lazy-loads the core engine (and FFmpeg.wasm, for MKV) only when an HLS or MKV source
-              is first encountered.
-            </p>
-            <CodeBlock>{WC_USAGE}</CodeBlock>
-            <ElementReference />
-            <h3 className="mt-8 mb-4 text-lg font-bold text-foreground">Package exports</h3>
+            </>
+          }
+        >
+          <p className={proseClasses}>
+            The <code>&lt;lightbird-player&gt;</code> custom element wraps <code>@lightbird/core</code> as a
+            framework-agnostic Web Component — usable in Vue, Svelte, Angular, Solid, or plain HTML with no
+            React dependency. It uses Shadow DOM for style encapsulation and lazy-loads the core engine (and
+            FFmpeg.wasm, for MKV) only when an HLS or MKV source is first encountered.
+          </p>
+          <Reveal className="mt-7">
+            <CodeBlock label="HTML" copyLabel="Copy Web Component example">
+              {WC_USAGE}
+            </CodeBlock>
+          </Reveal>
+          <ElementReference />
+          <div className="mt-12">
+            <ApiHeading id="web-component-exports" title="Package exports" entryPoint="@lightbird/player" showPackage={false} />
             <ApiEntries entryPoint="@lightbird/player" />
-          </section>
-        </FadeSection>
-
-        {/* ---- Bundle Size ---- */}
-        <FadeSection>
-          <section id="bundle-size" className="mb-20 scroll-mt-24">
-            <SectionHeading id="bundle-size-heading">Bundle Size</SectionHeading>
-            <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-              LightBird&apos;s &ldquo;lightweight&rdquo; promise is enforced, not assumed. The
-              base{" "}
-              <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">
-                @lightbird/core
-              </code>{" "}
-              entry contains <strong className="text-foreground">zero FFmpeg.wasm code</strong> —
-              FFmpeg is reached only through a dynamic <code className="text-foreground text-xs bg-white/5 px-1.5 py-0.5 rounded">import()</code>
-              {" "}and a lazily-created Web Worker. An app that only plays MP4/WebM downloads none
-              of the multi-megabyte FFmpeg payload. A CI bundle-size budget fails the build if the
-              base entry grows past its threshold or regains a static FFmpeg import.
-            </p>
-            <BundleSizeTable />
-            <p className="text-sm text-muted-foreground mt-4">
-              Sizes are gzipped transfer sizes measured from the latest build.
-            </p>
-          </section>
-        </FadeSection>
-
-        {/* ---- Browser Support ---- */}
-        <FadeSection>
-          <section id="browser-support" className="mb-20 scroll-mt-24">
-            <SectionHeading id="browser-support-heading">Browser Support</SectionHeading>
-            <BrowserSupport />
-          </section>
-        </FadeSection>
-
-        {/* ---- Footer ---- */}
-        <footer className="mt-16 pt-8 border-t border-white/[0.06] text-center text-sm text-muted-foreground">
-          <div className="flex justify-center gap-6 mb-4">
-            <a
-              href="https://github.com/punyamsingh/lightbird"
-              className="hover:text-foreground transition-colors"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.npmjs.com/package/@lightbird/core"
-              className="hover:text-foreground transition-colors"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              npm
-            </a>
-            <span>MIT License</span>
           </div>
-          <p className="mb-6">Built by Punyam Singh</p>
-        </footer>
-        <div className="mt-12 border-t border-border pt-8"><DiscoveryLinks /></div>
+        </DocsSection>
+
+        <DocsSection id="bundle-size" title="Bundle Size">
+          <p className={proseClasses}>
+            LightBird&apos;s &ldquo;lightweight&rdquo; promise is enforced, not assumed. The base{" "}
+            <code>@lightbird/core</code> entry contains{" "}
+            <strong className="font-semibold text-foreground">zero FFmpeg.wasm code</strong> — FFmpeg is reached
+            only through a dynamic <code>import()</code> and a lazily-created Web Worker. An app that only plays
+            MP4/WebM downloads none of the multi-megabyte FFmpeg payload. A CI bundle-size budget fails the build
+            if the base entry grows past its threshold or regains a static FFmpeg import.
+          </p>
+          <Reveal className="mt-7">
+            <TableCard label="Package bundle sizes" className="min-w-[44rem]">
+              <thead>
+                <tr>
+                  <ColumnHeader>Package</ColumnHeader>
+                  <ColumnHeader>Gzipped</ColumnHeader>
+                  <ColumnHeader>When it loads</ColumnHeader>
+                </tr>
+              </thead>
+              <tbody>
+                {BUNDLE_SIZES.map(([name, size, loads]) => (
+                  <TableRow key={name}>
+                    <RowHeader className="whitespace-nowrap">
+                      {name.startsWith("@") ? <code>{name}</code> : name}
+                    </RowHeader>
+                    <Cell>
+                      <span className="whitespace-nowrap font-mono text-[0.8125rem] text-foreground">{size}</span>
+                    </Cell>
+                    <Cell>{loads}</Cell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </TableCard>
+          </Reveal>
+          <p className={noteClasses}>Sizes are gzipped transfer sizes measured from the latest build.</p>
+        </DocsSection>
+
+        <DocsSection id="browser-support" title="Browser Support">
+          <BrowserSupport />
+        </DocsSection>
       </main>
     </>
   );

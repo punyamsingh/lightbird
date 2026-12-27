@@ -1,3 +1,8 @@
+import { CodeBlock } from "@/components/code-block";
+import { SubHeading } from "@/components/docs/section";
+import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
+import { Reveal } from "@/components/reveal";
+
 const browsers = [
   "Chrome desktop", "Firefox desktop", "Safari desktop", "Edge desktop",
   "Safari on iOS", "Chrome on Android",
@@ -28,48 +33,48 @@ const references = [
   ["Cross-origin isolation", "https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated"],
 ] as const;
 
+const CROSS_ORIGIN_HEADERS = "Cross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp";
+
+/** Which browsers run each feature, the notes behind the table and what MKV playback needs from a host. */
 export function BrowserSupport() {
   return (
-    <div className="space-y-4 text-sm text-muted-foreground">
+    <div className="mt-4 space-y-4 text-[0.9375rem] text-subtle">
       <p>
         The column headings give LightBird’s baseline browser targets. A version in a cell
         raises the minimum for that feature. Treat these as capability targets. Media codecs,
         device memory, and browser settings can affect playback.
       </p>
-      <div
-        className="overflow-x-auto rounded-xl border border-white/[0.06] focus-visible:outline focus-visible:outline-2"
-        role="region"
-        aria-label="Browser support matrix"
-        tabIndex={0}
-      >
-        <table className="w-full min-w-[55rem] text-left text-sm">
+      <Reveal>
+        {/* The feature names stay in view while the browsers scroll past on a narrow screen. */}
+        <TableCard label="Browser support matrix" className="min-w-[50rem]">
           <caption className="sr-only">LightBird features by browser and minimum version</caption>
-          <thead className="border-b border-white/[0.06] bg-[hsl(0,0%,10%)] text-foreground">
+          <thead>
             <tr>
-              <th scope="col" className="p-3">Feature</th>
+              <ColumnHeader pinned>Feature</ColumnHeader>
               {browsers.map((browser, i) => (
-                <th key={browser} scope="col" className="p-3">
+                <ColumnHeader key={browser}>
                   {browser}<br />{baseline[i]}
-                </th>
+                </ColumnHeader>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.04]">
+          <tbody>
             {features.map(([feature, support]) => (
-              <tr key={feature}>
-                <th scope="row" className="p-3 font-medium text-foreground">{feature}</th>
-                {support.map((status, i) => <td key={browsers[i]} className="p-3">{status}</td>)}
-              </tr>
+              <TableRow key={feature}>
+                <RowHeader pinned className="max-w-[9.5rem] sm:max-w-none">{feature}</RowHeader>
+                {support.map((status, i) => <Cell key={browsers[i]}>{status}</Cell>)}
+              </TableRow>
             ))}
           </tbody>
-        </table>
-      </div>
+        </TableCard>
+      </Reveal>
       <p>
-        <strong>Supported</strong> uses a browser capability. <strong>Polyfilled</strong> uses
+        <strong className="font-semibold text-foreground">Supported</strong> uses a browser capability.{" "}
+        <strong className="font-semibold text-foreground">Polyfilled</strong> uses
         LightBird code or a library. Below a feature’s minimum, that feature is unavailable
         or degraded as described below and other playback paths remain available.
       </p>
-      <ol className="list-decimal space-y-2 pl-5">
+      <ol className="list-decimal space-y-2 pl-5 marker:text-dim">
         <li>
           MP4 and HLS depend on the underlying codecs. Firefox can depend on operating-system
           codecs for H.264 and AAC. On iOS below 17.4, use MP4 or HLS for reliable playback.
@@ -93,9 +98,7 @@ export function BrowserSupport() {
           When the API is missing, the hook skips OS integration and the player’s controls still work.
         </li>
       </ol>
-      <h3 id="browser-requirements" className="scroll-mt-24 pt-4 font-headline text-lg font-bold text-foreground">
-        Requirements
-      </h3>
+      <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>
       <p>
         LightBird ships the single-threaded <code>@ffmpeg/core</code> in a Web Worker. That
         build needs WebAssembly, workers, and access to the FFmpeg JavaScript and WASM files.
@@ -103,14 +106,7 @@ export function BrowserSupport() {
         optional multithreaded core such as <code>@ffmpeg/core-mt</code>.
       </p>
       <p>The hosted app serves these response headers on all routes.</p>
-      <pre
-        role="group"
-        aria-label="Cross-origin response headers"
-        tabIndex={0}
-        className="overflow-x-auto rounded-xl border border-white/[0.06] p-4 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <code>{"Cross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp"}</code>
-      </pre>
+      <CodeBlock label="Response headers" copyLabel="Copy response headers">{CROSS_ORIGIN_HEADERS}</CodeBlock>
       <p>
         For a multithreaded integration, serve the document over HTTPS or localhost with
         both headers and check <code>window.crossOriginIsolated</code>. Serve{" "}
@@ -119,9 +115,16 @@ export function BrowserSupport() {
         Under COEP, cross-origin assets need an appropriate CORS or CORP response.
         If isolation is unavailable, use a single-threaded build.
       </p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-2">
+      <ul aria-label="Sources" className="flex flex-wrap gap-x-5">
         {references.map(([label, href]) => (
-          <li key={href}><a href={href} className="underline hover:text-foreground">{label}</a></li>
+          <li key={href}>
+            <a
+              href={href}
+              className="inline-flex min-h-11 items-center text-link underline underline-offset-4 transition-colors hover:text-link-hover"
+            >
+              {label}
+            </a>
+          </li>
         ))}
       </ul>
     </div>
