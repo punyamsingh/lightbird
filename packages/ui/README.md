@@ -167,7 +167,7 @@ minor version.
 
 All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
-[release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
+[release policy](https://github.com/punyamsingh/lightbird/blob/release/CONTRIBUTING.md#stability--versioning).
 
 ## Accessibility
 
@@ -213,7 +213,7 @@ passed in full.
 
 Not verified: Safari itself, and the chapter, fullscreen, quality, and audio
 track announcements. See the
-[accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
+[accessibility audit](https://github.com/punyamsingh/lightbird/blob/release/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

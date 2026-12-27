@@ -21,6 +21,10 @@ Conventional Commits preset. See the [release policy](../CONTRIBUTING.md#stabili
 The [public API inventory](../docs/public-api.md) records the shipped entry
 points and CI checks that both declaration formats match it.
 
+The default branch is `release` (renamed from `master` on 2026-12-27). Merges to
+it publish the npm packages and deploy the site. No other branch name can start
+with `release/`, because git cannot hold both.
+
 ### Site address
 
 The production origin is `https://lightbird.app`, set once in `apps/web/src/lib/site.ts`.

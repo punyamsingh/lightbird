@@ -65,7 +65,7 @@ Exports marked `@experimental` may change or be removed in a minor version.
 
 All three LightBird packages share one release version. Mark breaking commits
 with `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer. See the
-[release policy](https://github.com/punyamsingh/lightbird/blob/master/CONTRIBUTING.md#stability--versioning).
+[release policy](https://github.com/punyamsingh/lightbird/blob/release/CONTRIBUTING.md#stability--versioning).
 
 ## Accessibility
 
@@ -106,7 +106,7 @@ else on the page. Unit tests cover each of these rules.
   stored on its own, the format of earlier releases, keeps the modifiers of
   the default binding.
 
-See the [accessibility audit](https://github.com/punyamsingh/lightbird/blob/master/docs/accessibility-audit.md) for the verdict on each area.
+See the [accessibility audit](https://github.com/punyamsingh/lightbird/blob/release/docs/accessibility-audit.md) for the verdict on each area.
 
 ## License
 

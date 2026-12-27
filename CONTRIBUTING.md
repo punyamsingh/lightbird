@@ -56,7 +56,7 @@ incompatible changes to stable APIs to a major release. APIs marked
 `@experimental` may change or be removed in a minor release.
 See the [public API inventory](./docs/public-api.md) for the supported entry points.
 
-LightBird releases all three packages together from `master`. The highest bump
+LightBird releases all three packages together from `release`. The highest bump
 requested by commits since the last release tag sets one shared version for all
 three packages. Commit scopes describe what changed and do not select packages.
 The release workflow updates the package manifests and creates one shared
@@ -67,7 +67,7 @@ during the 0.x series. The renamed package reached `1.0.0` with the other two
 packages. Renaming a published package or removing a stable import path after
 1.0 requires a major release across the workspace.
 
-From a clean `master` checkout with GitHub push access, run
+From a clean `release` checkout with GitHub push access, run
 `pnpm exec semantic-release --dry-run --no-ci` to preview the next version and release notes.
 
 ## Development Workflow
@@ -96,7 +96,7 @@ New features require new tests:
 ## What happens when your PR is merged
 
 - CI runs tests on every push and PR
-- When merged to `master`, semantic-release analyzes the commit message
+- When merged to `release`, semantic-release analyzes the commit message
 - If the commits qualify for a release, the workflow publishes all three packages at the shared version
 - A GitHub release is created with auto-generated changelog
 

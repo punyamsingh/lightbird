@@ -3,7 +3,7 @@ name: Screen readers and captions
 # Runs the players under NVDA and VoiceOver, and checks captions in Firefox and
 # WebKit. It is separate from the Test workflow and only starts for changes
 # that can alter what a screen reader says or how captions show.
-# No branch filter: pull requests are stacked, so most do not target master.
+# No branch filter: pull requests are stacked, so most do not target release.
 on:
   pull_request:
     # `changed` hashes these files and some more. Add a new entry there too.
