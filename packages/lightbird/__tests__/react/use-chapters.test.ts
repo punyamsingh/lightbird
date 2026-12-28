@@ -201,7 +201,9 @@ describe("useChapters with an MKV that has two chapters", () => {
   });
 
   function openMkv(native: boolean) {
-    jest.spyOn(MKVPlayer, "_canPlayNatively").mockResolvedValue(native);
+    jest.spyOn(MKVPlayer, "_canPlayNatively").mockImplementation(
+      async (_url, _timeout, _signal, confirmAudioOnly) => native || !confirmAudioOnly,
+    );
     const videoRef = makeVideoRef();
     const player = new MKVPlayer(new File(["mkv"], "film.mkv"));
     const { result } = renderHook(() => useChapters(videoRef, { current: player }));

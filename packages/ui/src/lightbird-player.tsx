@@ -479,11 +479,15 @@ const LightBirdPlayer = ({
       }
     } catch (error) {
       console.error(error);
-      toast({
-        title: "Failed to process video",
-        description: "There was an error loading the video file. It might be an unsupported format.",
-        variant: "destructive",
-      });
+      if (error instanceof Error && error.name === "MKVVideoCodecError") {
+        setPlayerError({ type: "decode", message: error.message, recoverable: false, retryable: false });
+      } else {
+        toast({
+          title: "Failed to process video",
+          description: "There was an error loading the video file. It might be an unsupported format.",
+          variant: "destructive",
+        });
+      }
     }
     setCancellableProcessing(false);
     setIsLoading(false);

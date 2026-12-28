@@ -45,6 +45,7 @@ function generateFixtures(directory, { benchmark = false } = {}) {
   encode([...video(), ...silence], ['-t', '4', '-c:v', 'libvpx-vp9', '-crf', '35', '-b:v', '0',
     '-threads:v', '1', '-g', '48', '-c:a', 'libopus', '-b:a', '32k'], 'native.webm');
   encode(silence, ['-t', '4', ...aac, '-movflags', '+faststart'], 'audio-only.m4a');
+  encode(silence, ['-t', '4', ...aac], 'audio-only.mkv');
   encode([...video(), ...silence], ['-t', '4', ...mpeg4, ...aac], 'audio-with-unsupported-video.mkv');
   encode(video(), ['-t', '4', ...h264, '-g', '48'], 'video-only.mkv');
   encode(video(), ['-t', '4', ...mpeg4], 'legacy.avi');

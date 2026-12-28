@@ -19,6 +19,7 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `native.mp4` | H.264 Main level 3.0, AAC LC | `libx264 -g 48`, `aac`, `+faststart` |
 | `native.webm` | VP9 Profile 0, Opus | `libvpx-vp9 -g 48`, `libopus` |
 | `audio-only.m4a` | AAC LC only, no video or keyframes | `anullsrc`, `aac`, `+faststart` |
+| `audio-only.mkv` | AAC LC only, no video or keyframes | `anullsrc`, `aac`, Matroska muxer |
 | `audio-with-unsupported-video.mkv` | MPEG-4 Part 2 Simple Profile, AAC LC | `mpeg4 -g 48`, `aac` |
 | `video-only.mkv` | H.264 Main level 3.0 only | `libx264 -g 48` |
 | `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
@@ -43,7 +44,7 @@ Use a bounded Range or HEAD request first when inspecting `large.mp4`. A full re
 
 ## Browser and fixture checks
 
-With the Lightbird web app running on port 9002, run `pnpm test:media`. Use `LIGHTBIRD_TEST_URL` to target another Lightbird web app instance. The command verifies stream metadata, keyframes, delivery modes and live playlist rollover, then uses the site's React player to observe actual frames from MP4, WebM and both HLS masters. The intentional audio-only control uses a native audio element and requires a decoded audio byte count and advancing playback.
+With the Lightbird web app running on port 9002, run `pnpm test:media`. Use `LIGHTBIRD_TEST_URL` to target another Lightbird web app instance. The command verifies stream metadata, keyframes, delivery modes and live playlist rollover, then observes frames from MP4, WebM, video-only MKV and both HLS masters. It checks decoded audio and advancing playback for the audio-only controls and verifies that the mixed-codec MKV shows an actionable error with no presented frame.
 
 To reproduce the roadmap readiness defect, point the browser check at the web app from the recorded release commit. [Baseline eeb8bf8](https://github.com/punyamsingh/lightbird/commit/eeb8bf8d3125abe120a1e9d5c4f9d54c73994bb1).
 

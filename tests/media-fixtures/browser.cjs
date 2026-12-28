@@ -7,9 +7,13 @@ const { withFixtures } = require('./server.cjs');
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
 
-async function inPlayer(browser, url, useStream, check) {
+async function inPlayer(browser, url, useStream, check, { failure, pausedFrame } = {}) {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   page.setDefaultTimeout(15000);
+  let ffmpegLoaded = false;
+  page.on('response', response => {
+    if (response.ok() && response.url().endsWith('/ffmpeg/ffmpeg-core.wasm')) ffmpegLoaded = true;
+  });
   try {
     await page.goto(appURL, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
@@ -35,7 +39,19 @@ async function inPlayer(browser, url, useStream, check) {
         buffer: Buffer.from(await response.arrayBuffer()),
       });
     }
+    if (failure) {
+      await page.getByRole('alert').getByText(failure).waitFor({ timeout: 30000 });
+      assert(ffmpegLoaded, 'the FFmpeg fallback should load before the terminal error');
+      assert.deepEqual(await video.evaluate(element => element.fixturePlayback), {
+        canplay: false, playing: false, frame: null,
+      });
+      return;
+    }
     await page.waitForFunction(() => document.querySelector('video').fixturePlayback.canplay);
+    if (pausedFrame) {
+      await page.waitForFunction(() => document.querySelector('video').fixturePlayback.frame?.presentedFrames > 0);
+      assert(await video.evaluate(element => element.paused), 'opening the MKV should leave playback paused');
+    }
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await check(page, video);
   } finally {
@@ -107,6 +123,23 @@ withFixtures(async url => {
         assert.equal(evidence.width, 0);
         assert.equal(evidence.frame, null);
         console.log('Readiness defect on baseline', evidence);
+      });
+    } else {
+      await inPlayer(browser, `${url}/slow/native.mp4`, true, async (page, video) => {
+        console.log('Paced MP4 frame', await checkPresentedFrame(page, video));
+      });
+      await inPlayer(browser, `${url}/range/video-only.mkv`, false, async (page, video) => {
+        console.log('Paused MKV frame', await checkPresentedFrame(page, video));
+      }, { pausedFrame: true });
+      await inPlayer(browser, `${url}/range/audio-only.mkv`, false, async (page, video) => {
+        await page.waitForFunction(() => {
+          const element = document.querySelector('video');
+          return element.currentTime >= 0.25 && element.webkitAudioDecodedByteCount > 0;
+        });
+        assert.equal(await video.evaluate(element => element.fixturePlayback.frame), null);
+      });
+      await inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
+        failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
       });
     }
   } finally {

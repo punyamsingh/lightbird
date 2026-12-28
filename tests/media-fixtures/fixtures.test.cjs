@@ -19,6 +19,7 @@ test('generated playback corpus', async t => {
         'native.mp4': [['h264', 'Main'], ['aac', 'LC']],
         'native.webm': [['vp9', 'Profile 0'], ['opus', undefined]],
         'audio-only.m4a': [['aac', 'LC']],
+        'audio-only.mkv': [['aac', 'LC']],
         'audio-with-unsupported-video.mkv': [['mpeg4', 'Simple Profile'], ['aac', 'LC']],
         'video-only.mkv': [['h264', 'Main']],
         'legacy.avi': [['mpeg4', 'Simple Profile']],
@@ -28,7 +29,7 @@ test('generated playback corpus', async t => {
       for (const [name, streams] of Object.entries(expected)) {
         const file = join(directory, name);
         assert.deepEqual(inspect(file, '-show_streams').streams.map(s => [s.codec_name, s.profile]), streams, name);
-        if (name === 'audio-only.m4a') continue;
+        if (name === 'audio-only.m4a' || name === 'audio-only.mkv') continue;
         const { packets } = inspect(file, '-select_streams', 'v:0',
           '-show_packets', '-show_entries', 'packet=pts_time,dts_time,flags');
         const times = packets.filter(packet => packet.flags.includes('K'))
