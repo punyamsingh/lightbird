@@ -4,8 +4,8 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { join } = require('node:path');
 
 function installPageProbe() {
-  const longTasks = [];
-  if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+  const longTasks = PerformanceObserver.supportedEntryTypes.includes('longtask') ? [] : null;
+  if (longTasks) {
     new PerformanceObserver(list => longTasks.push(...list.getEntries().map(e => ({
       at: e.startTime, ms: e.duration,
     })))).observe({ type: 'longtask', buffered: true });
@@ -16,6 +16,7 @@ function installPageProbe() {
     qoe: [],
     start(element, isMoviHls) {
       this.element = element;
+      element.addEventListener('ended', () => { this.endedAt = performance.now(); }, { once: true });
       this.presentationProbe = isMoviHls ? 'adaptive canvas draw after native frame callback' : 'player frame callback';
       element.addEventListener('movi-qoe', event => {
         this.qoe.push(event.detail);
@@ -229,6 +230,14 @@ async function switchAudio(page, movi, timeout) {
   }
 }
 
+function measureFrameGaps(frames, start, end, endedAt) {
+  if (!(end > start)) return null;
+  const gaps = frames.slice(1).map((frame, i) => frame.at - frames[i].at);
+  if (endedAt == null || endedAt > end) gaps.push(end - (frames.at(-1)?.at ?? start));
+  const stalls = gaps.filter(ms => ms > 250);
+  return { count: stalls.length, ms: stalls.reduce((sum, ms) => sum + ms, 0) };
+}
+
 async function runTrial(context, { lane, item, origin, directory, timeout, soak, cache, browserCdp, reportTransfers }) {
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
@@ -302,7 +311,7 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
         sourceStart: probe?.sourceStart, presentationProbe: probe?.presentationProbe,
         softwareAttribute: element?.getAttribute('sw') ?? null,
         softwarePrompt: element?.shadowRoot?.querySelector('[part~="error-software-button"]')?.checkVisibility() ?? false,
-        frames: probe?.frames || [], longTasks: probe?.longTasks || [],
+        frames: probe?.frames || [], longTasks: probe?.longTasks ?? null, endedAt: probe?.endedAt,
         qoe: probe?.qoe || [], quality: quality && {
           total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames,
         },
@@ -312,12 +321,12 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
     start = snapshot?.sourceStart ?? start;
     const first = snapshot?.frames.find(frame => frame.at >= start);
     const steady = snapshot?.frames.filter(frame => frame.at >= steadyStart && frame.at <= steadyEnd) || [];
-    const gaps = steady.slice(1).map((frame, i) => frame.at - steady[i].at).filter(ms => ms > 250);
+    const gaps = snapshot ? measureFrameGaps(steady, steadyStart, steadyEnd, snapshot.endedAt) : null;
     if (outcome === 'ok' && steady.length < 2) {
       outcome = 'no-sustained-frames';
       detail = 'Fewer than two presented frames in the steady playback window';
     }
-    const tasks = snapshot?.longTasks.filter(task => task.at >= start) || [];
+    const tasks = Number.isFinite(start) ? snapshot?.longTasks?.filter(task => task.at >= start) : null;
     const qoe = snapshot?.qoe || [];
     const frameEpoch = first && snapshot.epoch + first.at;
     return {
@@ -328,14 +337,14 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
       presentationProbe: snapshot?.presentationProbe ?? null,
       network: frameEpoch ? { ...reportNetwork(frameEpoch), ...reportTransfers(frameEpoch) } : null,
       seekMs, audioSwitchMs, steadyMs: steadyEnd !== undefined ? steadyEnd - steadyStart : null,
-      presentedInWindow: steady.length, frameGapsOver250Ms: steady.length >= 2 ? gaps.length : null,
-      gapMs: steady.length >= 2 ? gaps.reduce((a, b) => a + b, 0) : null,
+      presentedInWindow: steady.length, frameGapsOver250Ms: gaps?.count ?? null,
+      gapMs: gaps?.ms ?? null,
       framesReported: snapshot?.quality?.total ?? null, dropsReported: snapshot?.quality?.dropped ?? null,
       mainThreadTaskMs: after && before ? (after.TaskDuration - before.TaskDuration) * 1000 : null,
       chromiumCpuMs: cpuAfter && cpuBefore ? [...cpuAfter].reduce((total, [pid, seconds]) =>
         total + Math.max(0, seconds - (cpuBefore.get(pid) ?? 0)) * 1000, 0) : null,
       peakJsHeapBytes: heap.length ? Math.max(...heap) : null,
-      longTaskCount: tasks.length, longTaskMs: tasks.reduce((sum, task) => sum + task.ms, 0),
+      longTaskCount: tasks?.length ?? null, longTaskMs: tasks?.reduce((sum, task) => sum + task.ms, 0) ?? null,
       mediaClockLeadMs: steady.length ? steady.map(frame => (frame.clock - frame.mediaTime) * 1000) : [],
       avDriftMs: null, peakWasmBytes: null, peakRendererBytes: null,
       decoder: qoe.findLast(event => event.type === 'heartbeat')?.decoder ?? null,
@@ -355,4 +364,4 @@ async function identifyBrowser(browser, browserCdp, origin) {
   };
 }
 
-module.exports = { identifyBrowser, runTrial, installPageProbe, measureNetwork };
+module.exports = { identifyBrowser, runTrial, installPageProbe, measureNetwork, measureFrameGaps };

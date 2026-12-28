@@ -89,17 +89,18 @@ function makeMarkdown(metadata, groups) {
     ...metadata.builds.map(build => `- ${build.name} · ${build.id}`),
     '',
     'Times are milliseconds. Start is load to first presented frame. Bytes count same-origin response bodies received before that frame.',
-    'Successful trials presented at least two frames in the steady window. A dash indicates that the counter has no samples.',
+    'Steady trials presented at least two frames in the steady window. Each percentile uses trials that recorded that metric. Start includes trials that presented a first frame even if they failed to sustain playback.',
     '',
-    '| Workload | Build | Cache | Steady/attempts | Start p50 / p95 / SD | Pre-frame KiB p50 | Seek p50 / p95 | Audio switch p50 / p95 |',
+    '| Workload | Build | Cache | Steady/attempts | Start p50 / p95 / SD (n) | Pre-frame KiB p50 (n) | Seek p50 / p95 (n) | Audio switch p50 / p95 (n) |',
     '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
   ];
   for (const group of groups) {
     const { firstFrameMs, bytesBeforeFrame, seekMs, audioSwitchMs } = group;
     lines.push(`| ${group.case} | ${group.lane} | ${group.cache} | ${group.steady}/${group.attempts} `
-      + `| ${display(firstFrameMs.p50)} / ${display(firstFrameMs.p95)} / ${display(firstFrameMs.sd)} `
-      + `| ${display(bytesBeforeFrame.p50 === null ? null : bytesBeforeFrame.p50 / 1024)} `
-      + `| ${display(seekMs.p50)} / ${display(seekMs.p95)} | ${display(audioSwitchMs.p50)} / ${display(audioSwitchMs.p95)} |`);
+      + `| ${display(firstFrameMs.p50)} / ${display(firstFrameMs.p95)} / ${display(firstFrameMs.sd)} (${firstFrameMs.n}) `
+      + `| ${display(bytesBeforeFrame.p50 === null ? null : bytesBeforeFrame.p50 / 1024)} (${bytesBeforeFrame.n}) `
+      + `| ${display(seekMs.p50)} / ${display(seekMs.p95)} (${seekMs.n}) `
+      + `| ${display(audioSwitchMs.p50)} / ${display(audioSwitchMs.p95)} (${audioSwitchMs.n}) |`);
   }
   lines.push('', 'The JSON and CSV contain individual trials, failure reasons and the remaining counters.', '');
   return lines.join('\n');
@@ -115,4 +116,4 @@ async function writeReport(directory, metadata, rows) {
   ]);
 }
 
-module.exports = { distribution, summarize, makeCsv, writeReport };
+module.exports = { distribution, summarize, makeCsv, makeMarkdown, writeReport };

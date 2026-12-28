@@ -3,9 +3,9 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
-const { measureNetwork } = require('./browser.cjs');
+const { measureNetwork, measureFrameGaps } = require('./browser.cjs');
 const { summarizeTransfers } = require('./origin.cjs');
-const { distribution, summarize, makeCsv } = require('./report.cjs');
+const { distribution, summarize, makeCsv, makeMarkdown } = require('./report.cjs');
 
 test('counts only same-origin bytes observed before the presented frame', async () => {
   const cdp = new EventEmitter();
@@ -29,19 +29,30 @@ test('counts only same-origin bytes observed before the presented frame', async 
   ], 1010200), { bytes: 900, mediaBytes: 400 });
 });
 
+test('counts a stall through the end of the window unless playback ended', () => {
+  const frames = [{ at: 10 }, { at: 50 }];
+  assert.deepEqual(measureFrameGaps(frames, 0, 1200), { count: 1, ms: 1150 });
+  assert.deepEqual(measureFrameGaps(frames, 0, 1200, 65), { count: 0, ms: 0 });
+  assert.deepEqual(measureFrameGaps([...frames, { at: 1100 }], 0, 1200), { count: 1, ms: 1050 });
+  assert.equal(measureFrameGaps([], undefined, undefined), null);
+});
+
 test('keeps timeouts, zero counts and unavailable samples distinct in summaries and CSV', () => {
   const base = { case: 'local-mkv', lane: 'baseline', cache: 'cold', mediaClockLeadMs: [] };
   const failed = { ...base, sample: 1, outcome: 'timeout', detail: 'No "frame", timed out', firstFrameMs: null };
   const fast = { ...base, sample: 2, outcome: 'ok', firstFrameMs: 10, seekMs: 0 };
-  const slow = { ...base, sample: 3, outcome: 'ok', firstFrameMs: 30, seekMs: 20 };
+  const slow = { ...base, sample: 3, outcome: 'no-sustained-frames', firstFrameMs: 30, seekMs: 20 };
   assert.deepEqual(distribution([undefined, null, 10, 30]), { n: 2, p50: 20, p95: 29, sd: 10, min: 10, max: 30 });
   const [group] = summarize([failed, fast, slow]);
   assert.equal(group.attempts, 3);
-  assert.equal(group.steady, 2);
+  assert.equal(group.steady, 1);
   assert.equal(group.firstFrameMs.n, 2);
   assert.equal(group.peakWasmBytes.n, 0);
   assert.equal(group.seekMs.min, 0);
   const csv = makeCsv([failed, fast, slow]);
   assert.match(csv, /timeout,"No ""frame"", timed out"/);
   assert.equal(csv.trim().split('\n').length, 4);
+  const markdown = makeMarkdown({ browser: {}, environment: {}, settings: {}, builds: [] }, [group]);
+  assert.match(markdown, /1\/3 \| 20\.0 \/ 29\.0 \/ 10\.0 \(2\)/);
+  assert.match(markdown, /— \/ — \(0\)/);
 });
