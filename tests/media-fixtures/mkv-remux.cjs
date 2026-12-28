@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
 async function withForcedRemux(browser, appURL, fixtureURL, check) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(30000);
   try {
     await page.addInitScript(() => {
@@ -35,6 +35,7 @@ async function withForcedRemux(browser, appURL, fixtureURL, check) {
       buffer: Buffer.from(await response.arrayBuffer()),
     });
     await page.waitForFunction(() => document.querySelector('video').src.startsWith('blob:'));
+    await page.getByRole('button', { name: 'Subtitles', exact: true }).waitFor();
     await check(page, page.locator('video'));
   } finally {
     await page.close();
