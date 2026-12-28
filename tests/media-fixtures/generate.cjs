@@ -32,7 +32,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:01.00,0:00:03.00,Fixture,,0,0,0,,{\\i1}Synthetic caption{\\i0}
 `;
 
-function generateFixtures(directory) {
+function generateFixtures(directory, { benchmark = false } = {}) {
   mkdirSync(directory, { recursive: true });
   const ffmpeg = process.env.FFMPEG || 'ffmpeg';
   function encode(inputs, options, output, cwd = directory) {
@@ -73,6 +73,22 @@ function generateFixtures(directory) {
       `${name}/index.m3u8`);
   }
   writeFileSync(join(directory, 'hls', 'master.m3u8'), master.join('\n') + '\n');
+
+  if (benchmark) {
+    encode([...video(), ...silence, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'], [
+      '-map', '0:v', '-map', '1:a', '-map', '2:a', '-t', '12', ...h264, '-g', '48', ...aac,
+      '-metadata:s:a:0', 'title=Main', '-metadata:s:a:0', 'language=eng', '-disposition:a:0', 'default',
+      '-metadata:s:a:1', 'title=Alternate', '-metadata:s:a:1', 'language=spa', '-disposition:a:1', '0',
+    ], 'benchmark-tracks.mkv');
+    encode([...video(), ...silence], ['-t', '15', ...h264, '-g', '144', ...aac, '-movflags', '+faststart'], 'long-gop.mp4');
+    const uhd = [...video('3840x2160'), ...silence];
+    encode(uhd, ['-t', '4', '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high',
+      '-pix_fmt', 'yuv420p', '-threads:v', '2', '-g', '48', '-sc_threshold', '0',
+      ...aac, '-movflags', '+faststart'], 'uhd-h264.mp4');
+    encode(uhd, ['-t', '4', '-c:v', 'libx265', '-preset', 'ultrafast', '-profile:v', 'main10',
+      '-pix_fmt', 'yuv420p10le', '-x265-params', 'pools=2:frame-threads=1:keyint=48:scenecut=0:log-level=error',
+      '-tag:v', 'hvc1', ...aac, '-movflags', '+faststart'], 'uhd-hevc.mp4');
+  }
 }
 
 module.exports = { generateFixtures, hlsDuration };
