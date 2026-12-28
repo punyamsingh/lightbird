@@ -51,8 +51,19 @@ function generateFixtures(directory, { benchmark = false } = {}) {
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
   writeFileSync(join(directory, 'bitmap.sup'), bitmapCaption());
-  encode([...video(), ...silence, ...silence, '-i', 'styled.ass', '-i', 'bitmap.sup'], [
+  writeFileSync(join(directory, 'chapters.ffmeta'), `;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=2000
+[CHAPTER]
+TIMEBASE=1/1000
+START=2000
+END=4000
+`);
+  encode([...video(), ...silence, ...silence, '-i', 'styled.ass', '-i', 'bitmap.sup', '-i', 'chapters.ffmeta'], [
     '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:s', '-map', '4:s',
+    '-map_chapters', '5', '-metadata:c:0', 'title=Intro', '-metadata:c:1', 'title=End',
     '-t', '4', ...h264, '-g', '48', ...aac, '-c:s', 'copy',
     '-metadata:s:a:0', 'title=Main', '-metadata:s:a:0', 'language=eng',
     '-metadata:s:a:1', 'title=Alternate', '-metadata:s:a:1', 'language=spa',

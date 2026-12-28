@@ -37,11 +37,13 @@ test('generated playback corpus', async t => {
         assert(times[0] >= 0 && times[0] < 0.05, name);
         assert(Math.abs(times[1] - times[0] - 2) < 0.05, name);
       }
-      const { streams } = inspect(join(directory, 'tracks.mkv'), '-show_streams');
+      const { streams, chapters } = inspect(join(directory, 'tracks.mkv'), '-show_streams', '-show_chapters');
       assert.deepEqual(streams.slice(1, 3).map(s => [s.tags.title, s.tags.language]),
         [['Main', 'eng'], ['Alternate', 'spa']]);
       assert.deepEqual(streams.slice(3).map(s => [s.tags.title, s.disposition.forced]),
         [['Styled text', 0], ['Bitmap', 1]]);
+      assert.deepEqual(chapters.map(chapter => [chapter.tags?.title, Number(chapter.start_time), Number(chapter.end_time)]),
+        [['Intro', 0, 2], ['End', 2, 4]]);
     });
 
     await t.test('identical media under range, ignore-range, paced and failed delivery', async () => {

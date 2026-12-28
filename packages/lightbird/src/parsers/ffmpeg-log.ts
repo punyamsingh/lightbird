@@ -1,3 +1,5 @@
+export const streamHeader = /^\s*Stream #\d+:\d+(?:\((\w+)\))?: (Video|Audio|Subtitle): (.+)$/i;
+
 /**
  * Cuts an FFmpeg log down to the input description of its first run.
  *

@@ -1,7 +1,7 @@
 import type { AudioTrack, Subtitle, Chapter } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
-import { firstInputDescription } from "../parsers/ffmpeg-log";
+import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
 import { getLanguageName } from "../utils/language-names";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
@@ -98,9 +98,7 @@ export function parseStreamInfo(logs: string): {
       current = null;
     }
 
-    const streamMatch = line.match(
-      /Stream #\d+:\d+(?:\((\w+)\))?: (Video|Audio|Subtitle): (.+)$/i,
-    );
+    const streamMatch = streamHeader.exec(line);
 
     if (streamMatch) {
       const [, lang, type, rest] = streamMatch;
@@ -161,9 +159,6 @@ function formatTrackName(index: number, t: TrackInfo): string {
 
 /** Map parsed audio streams to AudioTrack metadata (VLC-style names). */
 function buildAudioTracks(tracks: TrackInfo[]): AudioTrack[] {
-  if (tracks.length === 0) {
-    return [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
-  }
   return tracks.map((t, i) => ({
     id: String(i),
     name: formatTrackName(i, t),
@@ -287,7 +282,7 @@ export class MKVPlayer {
     this.pendingOperations.delete(id);
 
     if (type === 'ERROR') {
-      pending.reject(new Error(msg.error));
+      pending.reject(msg.code === 'INVALID_AUDIO_TRACK' ? new RangeError(msg.error) : new Error(msg.error));
     } else {
       pending.resolve(msg);
     }
@@ -402,6 +397,7 @@ export class MKVPlayer {
 
     // VLC-style names
     this.playerFile.audioTracks = buildAudioTracks(audioTracks);
+    if (audioTracks.length === 0) this.playerFile.activeAudioTrack = '-1';
     this.playerFile.subtitleTracks = buildSubtitleTracks(
       subtitleTracks,
       this.subtitleTrackMap,
@@ -409,8 +405,8 @@ export class MKVPlayer {
   }
 
   private async _remux(audioTrackIndex: number): Promise<string> {
-    // Cache hit: return the previously remuxed URL instantly (no FFmpeg)
-    const cached = this.remuxCache.get(audioTrackIndex);
+    // The initial remux at cache key 0 can also be a video-only MP4.
+    const cached = this.playerFile.audioTracks[audioTrackIndex] && this.remuxCache.get(audioTrackIndex);
     if (cached) return cached;
 
     const opId = crypto.randomUUID();
@@ -421,6 +417,7 @@ export class MKVPlayer {
         file: this.file,
         fileName: this.file.name,
         audioTrackIndex,
+        requireAudio: true,
       },
     });
 
@@ -462,15 +459,16 @@ export class MKVPlayer {
   async switchAudioTrack(trackId: string): Promise<void> {
     if (!this.videoElement) return;
 
-    const trackIndex = parseInt(trackId, 10);
-    if (isNaN(trackIndex)) return;
-
-    this.playerFile.activeAudioTrack = trackId;
+    const trackIndex = Number(trackId);
+    if (!Number.isSafeInteger(trackIndex) || trackIndex < 0 || String(trackIndex) !== trackId) {
+      throw new RangeError(`Invalid MKV audio track ID ${trackId}`);
+    }
 
     const currentTime = this.videoElement.currentTime;
     const wasPlaying = !this.videoElement.paused;
 
     const url = await this._remux(trackIndex);
+    this.playerFile.activeAudioTrack = trackId;
     this.playerFile.videoUrl = url;
     this.videoElement.src = url;
 
