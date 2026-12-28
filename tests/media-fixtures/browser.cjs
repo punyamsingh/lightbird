@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { withFixtures } = require('./server.cjs');
+const { checkMkvRemux } = require('./mkv-remux.cjs');
 
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
@@ -85,6 +86,7 @@ withFixtures(async url => {
   });
   try {
     console.log(`Chromium ${browser.version()}`);
+    if (!baseline) await checkMkvRemux(browser, appURL, url);
     for (const [name, stream] of [
       ['native.mp4', false], ['native.webm', false], ['hls/master.m3u8', true], ['live/master.m3u8', true],
     ]) {

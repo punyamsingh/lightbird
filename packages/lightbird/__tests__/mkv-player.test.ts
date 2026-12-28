@@ -541,6 +541,47 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
     expect(player.getChapters()[1]).toMatchObject({ startTime: 2, endTime: 4 });
   });
 
+  it('clears the audio selection for a video-only remux and rejects explicit track 0', async () => {
+    const player = new MKVPlayer(makeFile());
+    const videoEl = document.createElement('video');
+    const revoke = jest.spyOn(URL, 'revokeObjectURL');
+    jest.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:input').mockReturnValueOnce('blob:video-only');
+    await initializeSuccess(player, videoEl, '  Stream #0:0: Video: h264');
+
+    expect(player.getAudioTracks()).toEqual([]);
+    expect(player.getActiveAudioTrack()).toBe('-1');
+    expect(videoEl.src).toBe('blob:video-only');
+    const switched = player.switchAudioTrack('0');
+    const request = mockWorkerInstance.postMessage.mock.calls.at(-1)[0];
+    expect(request).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 0, requireAudio: true } });
+    simulateWorkerMessage({ id: request.id, type: 'ERROR', error: 'No audio track 0', code: 'INVALID_AUDIO_TRACK' });
+    await expect(switched).rejects.toBeInstanceOf(RangeError);
+    expect(videoEl.src).toBe('blob:video-only');
+    expect(player.getActiveAudioTrack()).toBe('-1');
+
+    player.destroy();
+    expect(revoke).toHaveBeenCalledWith('blob:input');
+    expect(revoke).toHaveBeenCalledWith('blob:video-only');
+    expect(mockWorkerInstance.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the previous audio selection after an invalid track switch', async () => {
+    const player = new MKVPlayer(makeFile());
+    const videoEl = document.createElement('video');
+    await initializeSuccess(player, videoEl, REMUX_LOG);
+    const previousSource = videoEl.src;
+
+    await expect(player.switchAudioTrack('1x')).rejects.toBeInstanceOf(RangeError);
+    expect(mockWorkerInstance.postMessage).toHaveBeenCalledTimes(1);
+
+    const switched = player.switchAudioTrack('2');
+    const request = mockWorkerInstance.postMessage.mock.calls.at(-1)[0];
+    simulateWorkerMessage({ id: request.id, type: 'ERROR', error: 'No audio track 2', code: 'INVALID_AUDIO_TRACK' });
+    await expect(switched).rejects.toBeInstanceOf(RangeError);
+    expect(player.getActiveAudioTrack()).toBe('0');
+    expect(videoEl.src).toBe(previousSource);
+  });
+
   it('asks FFmpeg for the stream of the listed track when switching', async () => {
     const player = new MKVPlayer(makeFile());
     await initializeSuccess(player, document.createElement('video'), REMUX_LOG);
@@ -550,7 +591,7 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
     expect(lastRequest()).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 0 } });
 
     const switched = player.switchAudioTrack(player.getAudioTracks()[1].id);
-    expect(lastRequest()).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 1 } });
+    expect(lastRequest()).toMatchObject({ type: 'REMUX', payload: { audioTrackIndex: 1, requireAudio: true } });
     simulateWorkerMessage({ id: lastRequest().id, type: 'REMUX_DONE', data: new Uint8Array(), logs: '' });
     await switched;
 
@@ -568,6 +609,18 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
 // ---------------------------------------------------------------------------
 
 describe('MKVPlayer.initialize() native path', () => {
+  it('clears the provisional track when the native source probes as video-only', async () => {
+    jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(true);
+    const player = new MKVPlayer(makeFile());
+    const result = await player.initialize(document.createElement('video'));
+    const [{ id }] = mockWorkerInstance.postMessage.mock.calls[0];
+    simulateWorkerMessage({ id, type: 'PROBE_DONE', logs: '  Stream #0:0: Video: h264' });
+    await player.tracksReady;
+
+    expect(result.audioTracks).toEqual([]);
+    expect(result.activeAudioTrack).toBe('-1');
+  });
+
   it('returns immediately and discovers tracks via background PROBE', async () => {
     jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(true);
     jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:probe-url');

@@ -2,6 +2,7 @@
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
+import { streamHeader } from '../parsers/ffmpeg-log';
 
 // ─── Message Protocol ────────────────────────────────────────────────────────
 
@@ -14,6 +15,8 @@ export type WorkerInbound =
         file: File;
         fileName: string;
         audioTrackIndex: number;
+        /** Explicit switches require a matching stream even on video-only inputs. */
+        requireAudio?: true;
       };
     }
   | {
@@ -40,7 +43,7 @@ export type WorkerOutbound =
   | { id: string; type: 'REMUX_DONE'; data: Uint8Array; logs: string }
   | { id: string; type: 'PROBE_DONE'; logs: string }
   | { id: string; type: 'EXTRACT_SUBTITLE_DONE'; srtText: string }
-  | { id: string; type: 'ERROR'; error: string };
+  | { id: string; type: 'ERROR'; error: string; code?: 'INVALID_AUDIO_TRACK' };
 
 // ─── FFmpeg Instance (worker-local, not the main-thread singleton) ───────────
 
@@ -133,16 +136,30 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
           await ff.exec(['-i', payload.fileName]);
         } catch { /* non-zero exit expected with no output */ }
 
+        const { audioTrackIndex, requireAudio } = payload;
+        const audioTrackCount = logs.filter(line => streamHeader.exec(line)?.[2].toLowerCase() === 'audio').length;
+        const videoOnly = audioTrackCount === 0 && audioTrackIndex === 0 && !requireAudio;
+        if (!videoOnly && (!Number.isInteger(audioTrackIndex) || audioTrackIndex < 0 || audioTrackIndex >= audioTrackCount)) {
+          self.postMessage({
+            id,
+            type: 'ERROR',
+            code: 'INVALID_AUDIO_TRACK',
+            error: `No MKV audio track at index ${audioTrackIndex}`,
+          } satisfies WorkerOutbound);
+          return;
+        }
+
+        const audioArgs = videoOnly ? [] : ['-map', `0:a:${audioTrackIndex}`, '-c:a', 'aac'];
         outputName = `output_${Date.now()}.mp4`;
-        await ff.exec([
+        const exitCode = await ff.exec([
           '-i', payload.fileName,
           '-map', '0:v:0',
-          '-map', `0:a:${payload.audioTrackIndex}`,
+          ...audioArgs,
           '-c:v', 'copy',
-          '-c:a', 'aac',
           '-movflags', 'frag_keyframe+empty_moov',
           outputName,
         ]);
+        if (exitCode !== 0) throw new Error(`FFmpeg remux failed (exit code ${exitCode})`);
 
         const data = await ff.readFile(outputName) as Uint8Array;
 
