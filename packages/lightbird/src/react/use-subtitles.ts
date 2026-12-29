@@ -40,12 +40,15 @@ export function useSubtitles(options?: UseSubtitlesOptions) {
 
   const addSubtitleFiles = useCallback(
     async (files: File[]) => {
-      if (!managerRef.current) return;
+      const manager = managerRef.current;
+      if (!manager) return;
       try {
-        await managerRef.current.addSubtitleFiles(files);
-        setSubtitles(managerRef.current.getSubtitles());
+        await manager.addSubtitleFiles(files);
+        if (managerRef.current !== manager) return;
+        setSubtitles(manager.getSubtitles());
         options?.onSuccess?.(`Added ${files.length} subtitle file(s).`);
       } catch (error) {
+        if (managerRef.current !== manager) return;
         console.error("Failed to add subtitles:", error);
         options?.onError?.("Failed to add subtitles");
       }
