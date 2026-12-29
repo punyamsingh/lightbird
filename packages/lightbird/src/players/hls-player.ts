@@ -202,7 +202,7 @@ export class HLSPlayer implements VideoPlayer {
     return Promise.resolve();
   }
 
-  switchSubtitle(trackId: string): Promise<void> {
+  switchSubtitle(trackId?: string): Promise<void> {
     const playlist = this.playlistSubtitles.find(({ subtitle }) => subtitle.id === trackId);
     const browser = this.browserSubtitles;
     const selected = browser.find(({ subtitle }) => subtitle.id === trackId);
@@ -296,9 +296,8 @@ export class HLSPlayer implements VideoPlayer {
   /**
    * Subscribe to HLS events that change the info-panel metadata or the track
    * and quality menus (manifest parsed, levels updated, quality level switched,
-   * audio tracks updated, audio track switching). On the native-HLS path it
-   * reports changes to the browser's audio track list. Returns an unsubscribe
-   * function.
+   * and audio or subtitle track updates and switches). On the native HLS path
+   * it reports changes to the browser's audio and text tracks.
    */
   onMetadataChange(callback: () => void): () => void {
     const hls = this.hls;

@@ -1217,18 +1217,21 @@ const LightBirdPlayer = ({
       try {
         const downloaded = await subtitleSearch.download(result);
         if (selectionRef.current !== requestedSelection) return;
-        await subtitles.addSubtitleFromText(
+        const applied = await subtitles.addSubtitleFromText(
           downloaded.content,
           downloaded.fileName,
           result.language,
           downloaded.format
         );
+        if (applied && playerRef.current?.getActiveSubtitleTrackId) {
+          await handleSubtitleChange(applied.id);
+        }
       } catch {
         // download() already reported the failure through the error toast,
         // and a cancelled download is not a failure worth reporting at all.
       }
     },
-    [playlist.currentItem, subtitleSearch, subtitles]
+    [handleSubtitleChange, playlist.currentItem, subtitleSearch, subtitles]
   );
 
   const subtitleSearchProps = useMemo(

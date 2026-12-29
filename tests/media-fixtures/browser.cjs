@@ -70,6 +70,8 @@ async function checkPresentedFrame(page, video) {
 
 async function checkHlsSubtitles(page, video) {
   await checkPresentedFrame(page, video);
+  // Keep the eight-second fixture open while menus, seeks and segment loads finish.
+  await video.evaluate(element => { element.pause(); element.currentTime = 1.25; });
   const button = page.getByRole('button', { name: 'Subtitles', exact: true });
   const checkCue = async text => {
     await page.waitForFunction(expected => {
@@ -90,7 +92,7 @@ async function checkHlsSubtitles(page, video) {
   await choose('Spanish');
   await checkCue('Fixture Spanish');
   await choose('Signs (forced)');
-  await video.evaluate(element => { element.currentTime = 5; });
+  await video.evaluate(element => { element.currentTime = 5.25; });
   await checkCue('Fixture signs');
   await choose('Off');
   await page.waitForFunction(() => !Array.from(document.querySelector('video').textTracks)
