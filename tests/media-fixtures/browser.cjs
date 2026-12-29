@@ -69,6 +69,8 @@ async function checkPresentedFrame(page, video) {
 }
 
 async function checkHlsSubtitles(page, video) {
+  // Use the desktop controls so the subtitle menu has its own button.
+  await page.setViewportSize({ width: 1600, height: 900 });
   await checkPresentedFrame(page, video);
   // Keep the eight-second fixture open while menus, seeks and segment loads finish.
   await video.evaluate(element => { element.pause(); element.currentTime = 1.25; });
