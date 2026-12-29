@@ -77,6 +77,28 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(player.onMetadataChange).toHaveBeenCalledTimes(1);
   });
 
+  it('follows the audio track the engine selects when a manifest update replaces the list', async () => {
+    const engine = player as typeof player & { getActiveAudioTrackId: jest.Mock };
+    engine.getActiveAudioTrackId = jest.fn(() => '2');
+    const track = (id: string) => ({ id, name: `Track ${id}`, lang: 'en' });
+    player.getAudioTracks.mockReturnValue(['0', '1', '2'].map(track));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(HLS, 'Live'); });
+    expect(mockControls.activeAudioTrack).toBe('2');
+    const update = player.onMetadataChange.mock.calls[0][0];
+
+    // The old track is gone and the engine moved to the second one, not the first.
+    player.getAudioTracks.mockReturnValue(['0', '1'].map(track));
+    engine.getActiveAudioTrackId.mockReturnValue('1');
+    act(() => update());
+    expect(mockControls.activeAudioTrack).toBe('1');
+
+    // The engine reports nothing while it changes groups: keep the selection.
+    engine.getActiveAudioTrackId.mockReturnValue(null);
+    act(() => update());
+    expect(mockControls.activeAudioTrack).toBe('1');
+  });
+
   it('gives any other URL to the video element', () => {
     render(<LightBirdPlayer />);
     act(() => mockPanel.onAddStream(WEBM, 'Clip'));

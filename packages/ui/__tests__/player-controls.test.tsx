@@ -429,6 +429,36 @@ describe('PlayerControls — quality selector', () => {
     fireEvent.click(screen.getByText('Auto'));
     expect(onSetQualityLevel).toHaveBeenCalledWith(-1);
   });
+
+  it('keeps Auto selected and names the rendition that is playing', () => {
+    render(
+      <PlayerControls
+        {...defaultProps}
+        qualityLevels={mockQualityLevels}
+        currentQualityLevel={1}
+        requestedQualityLevel={-1}
+        onSetQualityLevel={jest.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /quality/i }));
+    expect(screen.getByRole('radio', { name: 'Auto (playing 720p)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^720p/ })).not.toBeChecked();
+  });
+
+  it('does not call a pinned level active before it plays', () => {
+    render(
+      <PlayerControls
+        {...defaultProps}
+        qualityLevels={mockQualityLevels}
+        currentQualityLevel={1}
+        requestedQualityLevel={0}
+        onSetQualityLevel={jest.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /quality/i }));
+    expect(screen.getByRole('radio', { name: '1080p · 8 Mbps' })).toBeChecked();
+    expect(screen.queryByText('(active)')).not.toBeInTheDocument();
+  });
 });
 
 

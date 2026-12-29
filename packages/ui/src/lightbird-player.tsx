@@ -197,7 +197,7 @@ const LightBirdPlayer = ({
       filters.setFilters({ ...filters.filters, brightness: Math.round(v * 200) }),
   });
   const { metadata: videoMetadata, enrichMetadata } = useVideoInfo(videoRef, playlist.currentItem?.file ?? null);
-  const { qualityLevels, currentLevel: currentQualityLevel, setLevel: setQualityLevel } = useHlsQuality(playerRef);
+  const { qualityLevels, currentLevel: currentQualityLevel, requestedLevel: requestedQualityLevel, setLevel: setQualityLevel } = useHlsQuality(playerRef);
   useProgressPersistence(videoRef, playlist.currentItem?.name ?? null);
   const { chapters, currentChapter, goToChapter } = useChapters(videoRef, playerRef);
   // Default to enabled: the feature shows unless Unleash explicitly turns it off.
@@ -567,7 +567,13 @@ const LightBirdPlayer = ({
           enrichMetadata(player.getMetadata?.() ?? {});
           const tracks = player.getAudioTracks();
           setAudioTracks(tracks);
-          setActiveAudioTrack((prev) => prev || tracks[0]?.id || "0");
+          // A manifest update can drop or renumber the old track, and the engine
+          // picks the replacement. Show its choice. Without one, keep the
+          // previous selection while it is still listed.
+          const engineTrack = player.getActiveAudioTrackId?.();
+          setActiveAudioTrack((prev) =>
+            [engineTrack, prev].find((id) => tracks.some((track) => track.id === id))
+              ?? tracks[0]?.id ?? "0");
         };
         // Re-enrich on manifest parse, quality switch, and audio updates.
         player.onMetadataChange?.(refresh);
@@ -1443,6 +1449,7 @@ const LightBirdPlayer = ({
             activeAudioTrack={activeAudioTrack}
             qualityLevels={qualityLevels}
             currentQualityLevel={currentQualityLevel}
+            requestedQualityLevel={requestedQualityLevel}
             onSetQualityLevel={setQualityLevel}
             tracksLoading={tracksLoading}
             onPlayPause={shortcutHandlers['play-pause']}

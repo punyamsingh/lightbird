@@ -31,27 +31,28 @@ export interface ShortcutBinding {
   };
 }
 
-export const DEFAULT_SHORTCUTS: ShortcutBinding[] = /* @__PURE__ */ ([
-  { action: 'play-pause',       label: 'Play / Pause',         key: ' ' },
-  { action: 'seek-forward-5',   label: 'Seek Forward 5s',      key: 'ArrowRight' },
-  { action: 'seek-backward-5',  label: 'Seek Backward 5s',     key: 'ArrowLeft' },
-  { action: 'seek-forward-30',  label: 'Seek Forward 30s',     key: 'ArrowRight', modifiers: { shift: true } },
-  { action: 'seek-backward-30', label: 'Seek Backward 30s',    key: 'ArrowLeft',  modifiers: { shift: true } },
-  { action: 'volume-up',        label: 'Volume Up',            key: 'ArrowUp' },
-  { action: 'volume-down',      label: 'Volume Down',          key: 'ArrowDown' },
-  { action: 'mute',             label: 'Toggle Mute',          key: 'm' },
-  { action: 'fullscreen',       label: 'Toggle Fullscreen',    key: 'f' },
-  { action: 'next-item',        label: 'Next in Playlist',     key: 'n' },
-  { action: 'prev-item',        label: 'Previous in Playlist', key: 'p' },
-  { action: 'screenshot',       label: 'Screenshot',           key: 's', modifiers: { ctrl: true } },
-  { action: 'show-shortcuts',   label: 'Show Shortcuts Help',  key: '?' },
-  { action: 'next-chapter',     label: 'Next Chapter',         key: ']' },
-  { action: 'prev-chapter',     label: 'Previous Chapter',     key: '[' },
-  { action: 'frame-step-forward',  label: 'Step Forward One Frame',  key: '.' },
-  { action: 'frame-step-backward', label: 'Step Backward One Frame', key: ',' },
-  { action: 'loop-toggle',         label: 'Toggle Loop',             key: 'l' },
-  { action: 'ab-loop-cycle',       label: 'A-B Loop (Set/Cycle)',    key: 'r' },
-] satisfies Omit<ShortcutBinding, 'defaultKey'>[]).map((s) => ({ ...s, defaultKey: s.key }));
+// A plain literal, so that bundlers can drop it from apps that do not use it.
+export const DEFAULT_SHORTCUTS: ShortcutBinding[] = [
+  { action: 'play-pause',       label: 'Play / Pause',         key: ' ', defaultKey: ' ' },
+  { action: 'seek-forward-5',   label: 'Seek Forward 5s',      key: 'ArrowRight', defaultKey: 'ArrowRight' },
+  { action: 'seek-backward-5',  label: 'Seek Backward 5s',     key: 'ArrowLeft', defaultKey: 'ArrowLeft' },
+  { action: 'seek-forward-30',  label: 'Seek Forward 30s',     key: 'ArrowRight', defaultKey: 'ArrowRight', modifiers: { shift: true } },
+  { action: 'seek-backward-30', label: 'Seek Backward 30s',    key: 'ArrowLeft', defaultKey: 'ArrowLeft',  modifiers: { shift: true } },
+  { action: 'volume-up',        label: 'Volume Up',            key: 'ArrowUp', defaultKey: 'ArrowUp' },
+  { action: 'volume-down',      label: 'Volume Down',          key: 'ArrowDown', defaultKey: 'ArrowDown' },
+  { action: 'mute',             label: 'Toggle Mute',          key: 'm', defaultKey: 'm' },
+  { action: 'fullscreen',       label: 'Toggle Fullscreen',    key: 'f', defaultKey: 'f' },
+  { action: 'next-item',        label: 'Next in Playlist',     key: 'n', defaultKey: 'n' },
+  { action: 'prev-item',        label: 'Previous in Playlist', key: 'p', defaultKey: 'p' },
+  { action: 'screenshot',       label: 'Screenshot',           key: 's', defaultKey: 's', modifiers: { ctrl: true } },
+  { action: 'show-shortcuts',   label: 'Show Shortcuts Help',  key: '?', defaultKey: '?' },
+  { action: 'next-chapter',     label: 'Next Chapter',         key: ']', defaultKey: ']' },
+  { action: 'prev-chapter',     label: 'Previous Chapter',     key: '[', defaultKey: '[' },
+  { action: 'frame-step-forward',  label: 'Step Forward One Frame',  key: '.', defaultKey: '.' },
+  { action: 'frame-step-backward', label: 'Step Backward One Frame', key: ',', defaultKey: ',' },
+  { action: 'loop-toggle',         label: 'Toggle Loop',             key: 'l', defaultKey: 'l' },
+  { action: 'ab-loop-cycle',       label: 'A-B Loop (Set/Cycle)',    key: 'r', defaultKey: 'r' },
+];
 
 const STORAGE_KEY = 'lightbird-shortcuts';
 

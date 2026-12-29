@@ -10,6 +10,8 @@ jest.mock('hls.js', () => {
     MANIFEST_PARSED: 'hlsManifestParsed',
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
+    AUDIO_TRACK_SWITCHING: 'hlsAudioTrackSwitching',
+    LEVELS_UPDATED: 'hlsLevelsUpdated',
   }
 
   class MockHls {
@@ -28,7 +30,11 @@ jest.mock('hls.js', () => {
     audioTracks: Array<{ id: number; name: string; lang?: string }> = []
     levels: Array<{ height: number; bitrate: number; name: string }> = []
     audioTrack = -1
-    currentLevel = -1
+    // As in hls.js: setting currentLevel pins a level, reading it gives the one that plays.
+    playingLevel = -1
+    manualLevel = -1
+    get currentLevel() { return this.playingLevel }
+    set currentLevel(level: number) { this.manualLevel = level }
 
     private listeners = new Map<string, Set<(...args: unknown[]) => void>>()
     on = jest.fn((event: string, cb: (...args: unknown[]) => void) => {
@@ -58,10 +64,11 @@ import { useHlsQuality } from '../../src/react/use-hls-quality'
 const MockHls = HlsImport as unknown as {
   isSupported: jest.Mock
   reset: () => void
-  Events: { MANIFEST_PARSED: string; LEVEL_SWITCHED: string }
+  Events: { MANIFEST_PARSED: string; LEVEL_SWITCHED: string; LEVELS_UPDATED: string }
   instances: Array<{
     levels: Array<{ height: number; bitrate: number; name: string }>
-    currentLevel: number
+    playingLevel: number
+    manualLevel: number
     emit: (event: string) => void
   }>
 }
@@ -111,7 +118,36 @@ describe('useHlsQuality', () => {
     expect(result.current.currentLevel).toBe(-1)
   })
 
-  it('setLevel switches the underlying hls level', async () => {
+  it('setLevel requests the level and leaves the playing one to hls.js', async () => {
+    const player = await loadHlsPlayer()
+    const hls = MockHls.instances[0]
+    hls.levels = [
+      { height: 1080, bitrate: 8_000_000, name: '1080p' },
+      { height: 720, bitrate: 4_000_000, name: '720p' },
+    ]
+    const { result } = renderHook(() => useHlsQuality(refTo(player)))
+    act(() => {
+      hls.playingLevel = 0
+      hls.emit(MockHls.Events.LEVEL_SWITCHED)
+    })
+    expect(result.current).toMatchObject({ requestedLevel: -1, isAuto: true, currentLevel: 0 })
+
+    act(() => result.current.setLevel(1))
+    expect(hls.manualLevel).toBe(1)
+    expect(result.current).toMatchObject({ requestedLevel: 1, isAuto: false, currentLevel: 0 })
+
+    act(() => {
+      hls.playingLevel = 1
+      hls.emit(MockHls.Events.LEVEL_SWITCHED)
+    })
+    expect(result.current).toMatchObject({ requestedLevel: 1, currentLevel: 1 })
+
+    // Auto keeps showing what plays.
+    act(() => result.current.setLevel(-1))
+    expect(result.current).toMatchObject({ requestedLevel: -1, isAuto: true, currentLevel: 1 })
+  })
+
+  it('follows hls.js when a removed level clears the pin', async () => {
     const player = await loadHlsPlayer()
     const hls = MockHls.instances[0]
     hls.levels = [
@@ -120,8 +156,13 @@ describe('useHlsQuality', () => {
     ]
     const { result } = renderHook(() => useHlsQuality(refTo(player)))
     act(() => result.current.setLevel(1))
-    expect(hls.currentLevel).toBe(1)
-    expect(result.current.currentLevel).toBe(1)
+    act(() => {
+      hls.levels = hls.levels.slice(0, 1)
+      hls.manualLevel = -1
+      hls.emit(MockHls.Events.LEVELS_UPDATED)
+    })
+    expect(result.current.qualityLevels).toHaveLength(1)
+    expect(result.current.isAuto).toBe(true)
   })
 
   it('keeps currentLevel in sync with LEVEL_SWITCHED events', async () => {
@@ -133,7 +174,7 @@ describe('useHlsQuality', () => {
     ]
     const { result } = renderHook(() => useHlsQuality(refTo(player)))
     act(() => {
-      hls.currentLevel = 0
+      hls.playingLevel = 0
       hls.emit(MockHls.Events.LEVEL_SWITCHED)
     })
     expect(result.current.currentLevel).toBe(0)

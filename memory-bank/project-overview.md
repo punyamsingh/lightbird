@@ -430,8 +430,9 @@ that the builds succeed, not that the result runs. `KEEP_CONSUMER_APP=1` keeps t
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry is 14.29 KB gzip against a 16 KB budget**
-(issue #104). The published JavaScript carries no source comments:
+exactly this reason. **The entry is 14.56 KB gzip against a 16 KB budget**
+(PR #210). `tsup.config.ts` minifies its syntax and white space and leaves names as
+written. The published JavaScript carries no source comments:
 `packages/lightbird/strip-comments.ts` removes them at build time, so writing one
 costs nothing against the budget. It keeps the comments bundlers act on
 (`@__PURE__`, `webpackIgnore`, `@vite-ignore`) and licence notices. Editors read
@@ -459,7 +460,7 @@ the documentation from the `.d.ts` files, which are not changed.
 | MS | Media Session API | **DONE** |
 | PIP | Picture-in-Picture | **DONE** |
 | CH | Chapters & Cue Points | **DONE** |
-| HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending |
+| HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending. Issue #133 (PR #210): `HLSPlayer` reports the requested level apart from the playing one, and the selected audio track, both read from hls.js. `useHlsQuality` exposes `requestedLevel` and `isAuto`. The React and Web Component menus re-sync on manifest, level and audio-track updates, and the Web Component has a quality picker. On native HLS the browser picks the rendition and both menus stay hidden |
 | PG | Interactive Playground | **DONE** ([#55](https://github.com/punyamsingh/lightbird/issues/55)) |
 | 14 | Online Subtitle Download (VLSub-style) | **DONE** ([#79](https://github.com/punyamsingh/lightbird/issues/79)) |
 

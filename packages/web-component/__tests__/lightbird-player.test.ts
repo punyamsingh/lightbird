@@ -1,9 +1,11 @@
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
   createdPlayers,
+  HLSPlayer,
   MockVideoPlayer,
   __resetCoreMock,
   __setNextAudioTracks,
+  __setNextQualityLevels,
 } from '../__mocks__/lightbird-core';
 
 /** Drains the microtask queue so lazy `import()` chains settle. */
@@ -380,6 +382,100 @@ describe('control bar — picture-in-picture', () => {
   });
 });
 
+/** The entries of a control-bar menu, as they are now. */
+const menuItems = (el: LightBirdPlayerElement, menu: string): HTMLButtonElement[] =>
+  Array.from(el.shadowRoot!.querySelectorAll(`.lb-${menu}-menu .lb-menu-item`));
+
+describe('control bar — quality levels', () => {
+  const LEVELS = [
+    { index: 0, height: 720, bitrate: 2_500_000, name: '720p' },
+    { index: 1, height: 1080, bitrate: 5_000_000, name: '1080p' },
+  ];
+  const labels = (el: LightBirdPlayerElement) => menuItems(el, 'quality').map((item) => item.textContent);
+  const pressed = (el: LightBirdPlayerElement) =>
+    menuItems(el, 'quality').filter((item) => item.getAttribute('aria-pressed') === 'true').map((item) => item.textContent);
+  const button = (el: LightBirdPlayerElement) => el.shadowRoot!.querySelector('.lb-quality') as HTMLButtonElement;
+
+  async function mountStream(levels = LEVELS, attributes: Record<string, string> = { controls: '' }) {
+    __setNextQualityLevels(levels);
+    const el = mount({ ...attributes, src: 'https://cdn.example.com/stream.m3u8' });
+    await flush();
+    await flush();
+    return { el, player: createdPlayers[0].player as HLSPlayer };
+  }
+
+  it('appears when a delayed manifest brings the levels', async () => {
+    const { el, player } = await mountStream([]);
+    expect(button(el).hidden).toBe(true);
+
+    player.levels = LEVELS;
+    player.emitMetadataChange();
+
+    expect(button(el).hidden).toBe(false);
+    expect(labels(el)).toEqual(['Auto', '720p · 2.5 Mbps', '1080p · 5 Mbps']);
+    expect(pressed(el)).toEqual(['Auto']);
+  });
+
+  it('separates the requested level from the one that is playing', async () => {
+    const { el, player } = await mountStream();
+    player.playingLevel = 0;
+    player.emitMetadataChange();
+    expect(pressed(el)).toEqual(['Auto']);
+    expect(labels(el)).toEqual(['Auto', '720p · 2.5 Mbps (playing)', '1080p · 5 Mbps']);
+
+    menuItems(el, 'quality')[2].click();
+    expect(player.requestedLevel).toBe(1);
+    expect(pressed(el)).toEqual(['1080p · 5 Mbps']);
+
+    player.playingLevel = 1;
+    player.emitMetadataChange();
+    expect(pressed(el)).toEqual(['1080p · 5 Mbps (playing)']);
+
+    menuItems(el, 'quality')[0].click();
+    expect(player.requestedLevel).toBe(-1);
+    expect(pressed(el)).toEqual(['Auto']);
+  });
+
+  it('keeps the pinned level when the audio group changes', async () => {
+    const { el, player } = await mountStream();
+    menuItems(el, 'quality')[2].click();
+
+    player.audioTracks = [{ id: '0', name: 'English', lang: 'en' }, { id: '1', name: 'Japanese', lang: 'ja' }];
+    player.activeAudioTrackId = '1';
+    player.emitMetadataChange();
+    await flush();
+
+    expect(menuItems(el, 'audio')).toHaveLength(2);
+    expect(pressed(el)).toEqual(['1080p · 5 Mbps']);
+  });
+
+  it('fills a bar that is created or rebuilt after the stream loaded', async () => {
+    const { el } = await mountStream(LEVELS, {});
+    el.setAttribute('controls', '');
+    expect(labels(el)).toHaveLength(3);
+    el.setAttribute('controls', 'play quality');
+    expect(button(el).hidden).toBe(false);
+    expect(labels(el)).toHaveLength(3);
+  });
+
+  it('starts again with the next source', async () => {
+    const { el, player } = await mountStream();
+    menuItems(el, 'quality')[2].click();
+
+    __setNextQualityLevels(LEVELS);
+    el.setAttribute('src', 'https://cdn.example.com/next.m3u8');
+    expect(button(el).hidden).toBe(true);
+    await flush();
+    await flush();
+    expect(pressed(el)).toEqual(['Auto']);
+
+    // The previous engine no longer reaches the menu.
+    player.levels = [];
+    player.emitMetadataChange();
+    expect(labels(el)).toHaveLength(3);
+  });
+});
+
 describe('control bar — audio tracks', () => {
   it('shows no audio button for a single-track source', async () => {
     __setNextAudioTracks([{ id: '0', name: 'Default', lang: 'en' }]);
@@ -428,6 +524,61 @@ describe('control bar — audio tracks', () => {
     (el.shadowRoot!.querySelector('.lb-audio') as HTMLButtonElement).click();
     const refreshed = el.shadowRoot!.querySelectorAll('.lb-audio-menu .lb-menu-item');
     expect(refreshed[1].classList.contains('lb-checked')).toBe(true);
+  });
+
+  it('shows the track the engine selected after a metadata update', async () => {
+    const tracks = ['English', 'Japanese', 'French'].map((name, i) => ({ id: String(i), name, lang: 'en' }));
+    __setNextAudioTracks(tracks);
+    const el = mount({ controls: '', src: 'https://cdn.example.com/stream.m3u8' });
+    await flush();
+    await flush();
+    const checked = () => el.shadowRoot!.querySelector('.lb-audio-menu .lb-checked')?.textContent;
+    const player = createdPlayers[0].player as HLSPlayer;
+
+    menuItems(el, 'audio')[1].click();
+    await flush();
+    player.emitMetadataChange();
+    await flush();
+    expect(checked()).toBe('Japanese');
+
+    // The next audio group has other tracks, and the engine picks its second one.
+    player.audioTracks = [tracks[2], { ...tracks[1], id: '3' }];
+    player.activeAudioTrackId = '3';
+    player.emitMetadataChange();
+    await flush();
+    expect(menuItems(el, 'audio')).toHaveLength(2);
+    expect(checked()).toBe('Japanese');
+  });
+
+  it('keeps the MKV audio choice when the bar is rebuilt and drops it with the source', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['mkv']) });
+    const originalFetch = global.fetch;
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      __setNextAudioTracks([
+        { id: '0', name: 'English', lang: 'en' },
+        { id: '1', name: 'Japanese', lang: 'ja' },
+      ]);
+      const el = mount({ controls: '', src: 'https://cdn.example.com/a.mkv' });
+      await flush();
+      await flush();
+      const checked = () => el.shadowRoot!.querySelector('.lb-audio-menu .lb-checked')?.textContent;
+      expect(createdPlayers[0].player).not.toBeInstanceOf(HLSPlayer);
+
+      menuItems(el, 'audio')[1].click();
+      await flush();
+      el.setAttribute('controls', 'play audio');
+      await flush();
+      expect(checked()).toBe('Japanese');
+
+      el.setAttribute('src', 'https://cdn.example.com/b.mkv');
+      await flush();
+      await flush();
+      expect(createdPlayers).toHaveLength(2);
+      expect(checked()).toBe('English');
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   it('keeps the audio button hidden for native (non-core) sources', async () => {

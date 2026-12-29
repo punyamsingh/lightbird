@@ -42,6 +42,11 @@ interface PlayerControlsProps {
   qualityLevels?: QualityLevel[];
   /** Active HLS level index, or -1 for automatic (ABR) selection. */
   currentQualityLevel?: number;
+  /**
+   * The quality level the user requested: -1 for Auto, otherwise the pinned level index.
+   * Defaults to `currentQualityLevel`.
+   */
+  requestedQualityLevel?: number;
   onSetQualityLevel?: (idx: number) => void;
   onPlayPause: () => void;
   onSeek: (value: number) => void;
@@ -106,11 +111,17 @@ const formatBitrate = (bitsPerSecond: number) => {
   return `${rounded} Mbps`;
 };
 
+/** Human-friendly label for a quality level index, for the active-resolution hint. */
+function activeQualityLabel(levelIndex: number, levels: QualityLevel[] = []): string {
+  const level = levels.find((l) => l.index === levelIndex);
+  return level ? `${level.name}` : `Level ${levelIndex + 1}`;
+}
+
 export const PlayerControls = React.memo(function PlayerControls({
   isPlaying, progress, duration, volume, isMuted, playbackRate, loop, isFullScreen,
   filters, zoom, subtitles, activeSubtitle, audioTracks, activeAudioTrack,
   chapters = [], currentChapter = null,
-  qualityLevels = [], currentQualityLevel = -1, onSetQualityLevel,
+  qualityLevels = [], currentQualityLevel = -1, requestedQualityLevel = currentQualityLevel, onSetQualityLevel,
   onPlayPause, onSeek, onVolumeChange, onMuteToggle, onPlaybackRateChange, onLoopToggle,
   onFullScreenToggle, onFrameStep, onScreenshot, onNext, onPrevious, onFiltersChange,
   onZoomChange, onSubtitleChange, onAudioTrackChange, tracksLoading = false,
@@ -240,22 +251,49 @@ export const PlayerControls = React.memo(function PlayerControls({
                   <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
                     <RadioGroup
                       aria-label="Quality"
-                      value={String(currentQualityLevel)}
+                      value={String(requestedQualityLevel)}
                       onValueChange={(val) => onSetQualityLevel?.(Number(val))}
                     >
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="-1" id="quality-auto" />
-                        <Label htmlFor="quality-auto">Auto</Label>
+                        <Label htmlFor="quality-auto">
+                          <span>Auto</span>
+                          {currentQualityLevel >= 0 && requestedQualityLevel === -1 && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              (playing {activeQualityLabel(currentQualityLevel, qualityLevels)})
+                            </span>
+                          )}
+                        </Label>
                       </div>
-                      {qualityLevels.map((level) => (
-                        <div key={level.index} className="flex items-center space-x-2">
-                          <RadioGroupItem value={String(level.index)} id={`quality-${level.index}`} />
-                          <Label htmlFor={`quality-${level.index}`}>
-                            {level.name} · {formatBitrate(level.bitrate)}
-                          </Label>
-                        </div>
-                      ))}
+                      {qualityLevels.map((level) => {
+                        const isRequested = requestedQualityLevel === level.index;
+                        const isPlaying = currentQualityLevel === level.index;
+                        return (
+                          <div key={level.index} className="flex items-center space-x-2">
+                            <RadioGroupItem value={String(level.index)} id={`quality-${level.index}`} />
+                            <Label htmlFor={`quality-${level.index}`}>
+                              <span>
+                                {level.name} · {formatBitrate(level.bitrate)}
+                              </span>
+                              {isRequested && isPlaying && currentQualityLevel >= 0 && (
+                                <span className="ml-1 text-xs text-muted-foreground">(active)</span>
+                              )}
+                              {!isRequested && isPlaying && currentQualityLevel >= 0 && (
+                                <span className="ml-1 text-xs text-muted-foreground">
+                                  (playing {level.name})
+                                </span>
+                              )}
+                            </Label>
+                          </div>
+                        );
+                      })}
                     </RadioGroup>
+                    {requestedQualityLevel !== -1 &&
+                      !qualityLevels.some((level) => level.index === requestedQualityLevel) && (
+                      <p className="text-xs text-muted-foreground text-center py-2">
+                        Requested quality no longer available — Auto is active.
+                      </p>
+                    )}
                   </div>
                 </PopoverContent>
               </Popover>

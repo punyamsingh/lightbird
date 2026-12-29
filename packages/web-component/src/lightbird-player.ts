@@ -1,4 +1,4 @@
-import type { PlaybackErrorDetail, VideoPlayer } from '@lightbird/core';
+import type { HLSPlayer, PlaybackErrorDetail, VideoPlayer } from '@lightbird/core';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
@@ -134,6 +134,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private playlistIndex = 0;
 
   private corePlayer: VideoPlayer | null = null;
+  /** `corePlayer` when it is the HLS engine, which adds quality selection. */
+  private hlsPlayer: HLSPlayer | null = null;
+  /** The audio track picked for the current source, for engines that do not report one. */
+  private selectedAudioTrackId: string | null = null;
   private subtitleSources: SubtitleSource[] = [];
   private subtitleObjectUrls: string[] = [];
   /** Bumped on every (re)load so stale async work can detect it was superseded. */
@@ -416,8 +420,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         this.controlsValue = featureValue;
         this.controlBar = createControlBar(this.video, this, parseControlFeatures(featureValue));
         this.shadow.appendChild(this.controlBar.element);
-        // A core player may already be loaded — backfill its audio tracks.
+        // A core player may already be loaded — backfill its audio tracks and quality levels.
         if (this.sourceLoad && this.corePlayer) void this.syncAudioTracks(this.sourceLoad.signal);
+        this.syncQualityLevels();
         // Backfill the playlist into the freshly-created bar.
         if (this.playlist.length > 0) this.syncPlaylist(false);
       } else {
@@ -525,12 +530,21 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       }
 
       this.corePlayer = player;
+      this.hlsPlayer = player instanceof core.HLSPlayer ? player : null;
       player.onPlaybackError?.(error => {
         if (!signal.aborted) this.emitPlaybackError(error);
       });
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
+      this.syncQualityLevels();
+      // Re-sync audio and quality when the manifest updates (delayed manifest,
+      // alternate audio, adaptation) so menus never show stale selections.
+      player.onMetadataChange?.(() => {
+        if (signal.aborted || this.corePlayer !== player) return;
+        void this.syncAudioTracks(signal);
+        this.syncQualityLevels();
+      });
       if (autoplay) void this.video.play().catch(() => {});
     } catch (error) {
       if (signal.aborted) return;
@@ -558,10 +572,16 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (signal.aborted || this.corePlayer !== player) return;
 
     const tracks = player.getAudioTracks().map((t) => ({ id: t.id, name: t.name }));
-    const active = tracks[0]?.id ?? '0';
+    // Prefer the engine's own selection, then the user's, while still listed.
+    const active =
+      [player.getActiveAudioTrackId?.(), this.selectedAudioTrackId].find((id) =>
+        tracks.some((t) => t.id === id),
+      ) ?? tracks[0]?.id ?? '0';
     this.controlBar?.setAudioTracks(tracks, active, (id) => {
       if (signal.aborted) return;
-      void player.switchAudioTrack(id).catch((error) => {
+      void player.switchAudioTrack(id).then(() => {
+        if (!signal.aborted) this.selectedAudioTrackId = id;
+      }).catch((error) => {
         if (!signal.aborted) {
           void import("@lightbird/core").then(core => {
             if (!signal.aborted) this.emitPlaybackError(core.describePlaybackError(error, "decode", "mkv"), false);
@@ -569,6 +589,21 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         }
       });
     });
+  }
+
+  /**
+   * Surface the core HLS player's quality renditions in the control bar.
+   * Re-synchronized on manifest updates so the menu never shows stale levels.
+   */
+  private syncQualityLevels(): void {
+    const player = this.hlsPlayer;
+    if (!player) return;
+    this.controlBar?.setQualityLevels(
+      player.getQualityLevels(),
+      player.getRequestedLevel(),
+      player.getCurrentLevel(),
+      (index) => player.setQualityLevel(index),
+    );
   }
 
   /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
@@ -666,7 +701,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.sourceLoad = null;
     const player = this.corePlayer;
     this.corePlayer = null;
+    this.hlsPlayer = null;
+    this.selectedAudioTrackId = null;
     this.controlBar?.setAudioTracks([], '0', () => {});
+    this.controlBar?.setQualityLevels([], -1, -1, () => {});
     try {
       player?.destroy();
     } catch {

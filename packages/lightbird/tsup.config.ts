@@ -22,7 +22,10 @@ export default defineConfig([
   // Main entry (framework-agnostic core)
   {
     entry: { index: 'src/index.ts' },
+    // Names stay as written. Only syntax and white space are minified, for the
+    // size budget in scripts/check-core-bundle.js.
     minifySyntax: true,
+    minifyWhitespace: true,
     format: ['esm', 'cjs'],
     dts: true,
     splitting: true,
