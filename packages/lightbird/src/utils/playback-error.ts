@@ -8,7 +8,7 @@ const failures = {
   unavailable: ['network', 'Media is unavailable. Check the source and try again.', true],
   authorization: ['network', 'Media access expired or was denied. Open a fresh authorized link.', false],
   corrupt: ['decode', 'The media could not be read. Try a different copy.', false],
-  unsupported: ['unsupported', 'This media format is not supported by your browser.', false],
+  unsupported: ['unsupported', 'This format is not supported by your browser.', false],
   video_codec: ['decode', 'This MKV could not display video. Try a version encoded as H.264 MP4.', false],
   audio_codec: ['decode', 'The audio codec could not be decoded. Try a different audio track or encode.', false],
   worker_asset: ['unknown', 'The media conversion engine could not load. Check that its FFmpeg assets are available.', true],
