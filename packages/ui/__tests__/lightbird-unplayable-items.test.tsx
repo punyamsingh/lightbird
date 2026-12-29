@@ -5,10 +5,24 @@ import LightBirdPlayer from '../src/lightbird-player';
 let mockPanel: any;
 let mockControls: any;
 const mockToast = jest.fn();
+const mockInitialize = jest.fn();
 
 jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
 jest.mock('../src/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
+jest.mock('@lightbird/core', () => ({
+  ...jest.requireActual('@lightbird/core'),
+  createVideoPlayer: () => ({
+    initialize: mockInitialize,
+    getAudioTracks: () => [],
+    getSubtitles: () => [],
+    destroy: () => {},
+  }),
+}));
+jest.mock('@lightbird/core/react', () => ({
+  ...jest.requireActual('@lightbird/core/react'),
+  usePlaylist: () => jest.requireActual('../test-utils/playlist').usePlaylistWithInstantFiles(),
+}));
 jest.mock('../src/playlist-panel', () => ({
   __esModule: true,
   default: (props: any) => { mockPanel = props; return null; },
@@ -41,6 +55,28 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('LightBirdPlayer skipping items that cannot be played', () => {
+  it.each(['MKVVideoCodecError', 'Error'])('advances after an MKV fails with %s before attaching', async (name) => {
+    let rejectInit!: (error: Error) => void;
+    mockInitialize.mockImplementationOnce(() => new Promise((_, reject) => { rejectInit = reject; }));
+    mockInitialize.mockImplementationOnce(async (element: HTMLVideoElement) => { element.src = 'blob:next'; });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    render(<LightBirdPlayer />);
+    const files = ['bad.mkv', 'next.mp4'].map(name => new File(['video'], name));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Open video files'), { target: { files } });
+    });
+    expect(mockPanel.currentVideoIndex).toBe(0);
+    await act(async () => {
+      const error = new Error('The MKV did not present a frame.');
+      error.name = name;
+      rejectInit(error);
+    });
+    expect(mockPanel.currentVideoIndex).toBe(1);
+    expect(video()).toHaveAttribute('src', 'blob:next');
+    expect(toastTitles()).toEqual(['Skipping unplayable file']);
+    consoleError.mockRestore();
+  });
+
   it('skips a stream that fails and plays the next one', () => {
     render(<LightBirdPlayer />);
     addStreams('One', 'Two', 'Three');

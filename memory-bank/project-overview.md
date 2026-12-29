@@ -130,6 +130,8 @@ packages/ui/        — UI components (npm: @lightbird/player-react)
 
 The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File` (MP4/MKV/etc., routed by format detection) or an HLS `.m3u8` URL string (routed to `HLSPlayer`); other URL strings throw.
 
+MKV initialization checks that the native source or remux can present a video frame before attaching it. Browsers without frame callbacks use current frame data with positive video dimensions. Playable audio is sufficient when the container probe confirms an audio-only file.
+
 The [browser support matrix](https://lightbird.app/docs#browser-support)
 records feature availability and the cross-origin isolation requirements for
 multithreaded FFmpeg integrations.

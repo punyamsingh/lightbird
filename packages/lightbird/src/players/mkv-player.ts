@@ -7,35 +7,89 @@ import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
 
 /**
- * Tests whether the browser can natively play a file given a pre-created objectURL.
- *
- * The CALLER owns the objectURL — this function never creates or revokes it.
- *
- * @param objectUrl  An objectURL already created by the caller (URL.createObjectURL).
- * @param timeoutMs  Maximum ms to wait for canplay before giving up (default 3000).
- * @returns          true if canplay fired, false if error or timeout.
+ * Waits for a frame without starting playback. The caller owns the URL.
+ * Older browsers use current frame data and positive video dimensions.
+ * A caller can confirm an audio-only container after the browser loads audio.
  */
 export async function canPlayNatively(
   objectUrl: string,
   timeoutMs = 3000,
+  signal?: AbortSignal,
+  confirmAudioOnly?: () => Promise<boolean>,
 ): Promise<boolean> {
-  return new Promise((resolve) => {
+  if (signal?.aborted) return false;
+  return new Promise((resolve, reject) => {
     const video = document.createElement('video');
+    const hasFrameCallback = typeof video.requestVideoFrameCallback === 'function';
+    let frameCallback: number | undefined;
+    let settled = false;
+    let frameDeadlinePassed = false;
+    let audioProbeStarted = false;
+    let audioTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const cleanup = (result: boolean) => {
+    const cleanup = () => {
+      if (settled) return false;
+      settled = true;
       clearTimeout(timer);
+      clearTimeout(audioTimer);
+      signal?.removeEventListener('abort', abort);
+      if (frameCallback !== undefined) video.cancelVideoFrameCallback?.(frameCallback);
+      video.onloadeddata = video.oncanplay = video.onerror = null;
       video.removeAttribute('src');
-      video.load(); // stop any pending fetch on the probe element
-      resolve(result);
-      // NOTE: do NOT revoke objectUrl here — the caller owns it
+      video.load();
+      return true;
     };
 
-    const timer = setTimeout(() => cleanup(false), timeoutMs);
+    const finish = (result: boolean) => {
+      if (cleanup()) resolve(result);
+    };
+    const fail = (error: unknown) => {
+      if (cleanup()) reject(error);
+    };
+    const abort = () => finish(false);
+    const timer = setTimeout(() => {
+      frameDeadlinePassed = true;
+      if (audioTimer !== undefined) return;
+      if (confirmAudioOnly && !audioProbeStarted && video.videoWidth === 0) {
+        audioTimer = setTimeout(abort, 15_000);
+      } else {
+        abort();
+      }
+    }, timeoutMs);
+    signal?.addEventListener('abort', abort, { once: true });
+    const checkDecodedFrame = () => {
+      if (!frameDeadlinePassed && !hasFrameCallback &&
+          video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+        finish(true);
+      }
+    };
+    video.onloadeddata = checkDecodedFrame;
+    video.oncanplay = () => {
+      checkDecodedFrame();
+      if (!settled && frameDeadlinePassed && video.videoWidth > 0 && !audioProbeStarted) abort();
+      if (!settled && confirmAudioOnly && video.videoWidth === 0 && !audioProbeStarted) {
+        audioProbeStarted = true;
+        clearTimeout(audioTimer);
+        // Metadata may still be loading after the first-frame deadline.
+        audioTimer = setTimeout(() => fail(new Error('Timed out reading MKV tracks')), 15_000);
+        void confirmAudioOnly().then(audioOnly => {
+          clearTimeout(audioTimer);
+          audioTimer = undefined;
+          if (audioOnly || frameDeadlinePassed) finish(audioOnly);
+        }, fail);
+      }
+    };
+    video.onerror = abort;
 
-    video.oncanplay = () => cleanup(true);
-    video.onerror  = () => cleanup(false);
-
-    video.preload = 'metadata'; // only fetch the container header
+    if (hasFrameCallback) {
+      const onFrame: VideoFrameRequestCallback = (_now, { width, height }) => {
+        if (settled || frameDeadlinePassed) return;
+        if (width > 0 && height > 0) finish(true);
+        else frameCallback = video.requestVideoFrameCallback(onFrame);
+      };
+      frameCallback = video.requestVideoFrameCallback(onFrame);
+    }
+    video.preload = 'auto';
     video.src = objectUrl;
     video.load();
   });
@@ -45,6 +99,13 @@ export class CancellationError extends Error {
   constructor() {
     super('MKVPlayer: operation cancelled');
     this.name = 'CancellationError';
+  }
+}
+
+class MKVVideoCodecError extends Error {
+  constructor() {
+    super('This MKV could not display video. Try a version encoded as H.264 MP4.');
+    this.name = 'MKVVideoCodecError';
   }
 }
 
@@ -192,7 +253,7 @@ export class MKVPlayer {
    * Overrideable in tests to avoid real browser playback probes.
    * @internal
    */
-  static _canPlayNatively: (url: string, timeoutMs?: number) => Promise<boolean> = canPlayNatively;
+  static _canPlayNatively: typeof canPlayNatively = canPlayNatively;
 
   /**
    * Replaces createFFmpegWorker in tests.
@@ -205,6 +266,7 @@ export class MKVPlayer {
   private videoElement: HTMLVideoElement | null = null;
   private objectUrl: string | null = null;
   private _cancelled = false;
+  private readiness: AbortController | null = null;
   // Maps subtitle track ID → ffmpeg subtitle stream index
   private subtitleTrackMap: Map<string, number> = new Map();
   // Maps subtitle track ID → blob URL for cleanup
@@ -301,90 +363,85 @@ export class MKVPlayer {
   async initialize(videoElement: HTMLVideoElement): Promise<MKVPlayerFile> {
     this.videoElement = videoElement;
     this._cancelled = false;
+    this.readiness?.abort();
+    const readiness = new AbortController();
+    this.readiness = readiness;
+    const { signal } = readiness;
 
     try {
-      // ── Fast path: try native playback first ─────────────────────────────
-      // initialize() owns this URL for the entire native path.
       const probeUrl = URL.createObjectURL(this.file);
-      const nativeOk = await MKVPlayer._canPlayNatively(probeUrl);
-
-      if (this._cancelled) {
-        URL.revokeObjectURL(probeUrl);
-        throw new CancellationError();
-      }
-
-      if (nativeOk) {
-        // Keep the URL — store it for later cleanup in destroy()
-        this.objectUrl = probeUrl;
-        this.playerFile.videoUrl = probeUrl;
-        // Set safe default so callers have something to render immediately
-        this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
-        videoElement.src = probeUrl;
-        this.onProgress?.(1); // playback starts immediately
-
-        // Probe in the background so initialize() returns right away.
-        // Callers that need real track metadata should await tracksReady.
-        this.tracksReady = this._probeForTracks().catch(() => {
-          // Probe failed — restore the safe single-track default
-          this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
+      let probeLogs: Promise<string> | undefined;
+      let audioOnlyLogs: string | undefined;
+      try {
+        const nativeOk = await MKVPlayer._canPlayNatively(probeUrl, undefined, signal, async () => {
+          probeLogs ??= this._requestTrackLogs();
+          const logs = await probeLogs;
+          const { audioTracks, videoTracks } = parseStreamInfo(logs);
+          const hasVideoHeader = /^[ \t]*Stream #\d+:\d+[^\r\n]*?:[ \t]*Video:/im.test(firstInputDescription(logs));
+          if (videoTracks.length || hasVideoHeader || !audioTracks.length) return false;
+          audioOnlyLogs = logs;
+          return true;
         });
-
-        return this.playerFile;
+        if (signal.aborted) throw new CancellationError();
+        if (nativeOk) {
+          this.objectUrl = probeUrl;
+          this.playerFile.videoUrl = probeUrl;
+          this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
+          videoElement.src = probeUrl;
+          this.onProgress?.(1);
+          if (audioOnlyLogs !== undefined) {
+            this._readMetadata(audioOnlyLogs);
+            this.tracksReady = Promise.resolve();
+          } else {
+            this.tracksReady = (probeLogs ?? this._requestTrackLogs()).then(logs => {
+              if (!this._cancelled) this._readMetadata(logs);
+            }).catch(() => {});
+          }
+          return this.playerFile;
+        }
+      } finally {
+        if (this.objectUrl !== probeUrl) URL.revokeObjectURL(probeUrl);
       }
 
-      // Probe URL is no longer needed — revoke it before FFmpeg creates its own.
-      URL.revokeObjectURL(probeUrl);
-
-      // ── Slow path: FFmpeg remux ───────────────────────────────────────────
-      const opId = crypto.randomUUID();
       const result = await this.sendToWorker<{ type: 'REMUX_DONE'; data: Uint8Array; logs: string }>({
-        id: opId,
+        id: crypto.randomUUID(),
         type: 'REMUX',
-        payload: {
-          file: this.file,
-          fileName: this.file.name,
-          audioTrackIndex: 0,
-        },
+        payload: { file: this.file, fileName: this.file.name, audioTrackIndex: 0 },
       });
-
-      this._readMetadata(result.logs);
-
+      if (signal.aborted) throw new CancellationError();
       const blob = new Blob([result.data as BlobPart], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
-      this.remuxCache.set(0, url);
-      this.objectUrl = url;
-      this.playerFile.videoUrl = url;
-      videoElement.src = url;
-
-      this.onProgress?.(1);
-    } catch (error) {
-      if (error instanceof CancellationError) {
-        throw error;
+      try {
+        const remuxOk = await MKVPlayer._canPlayNatively(url, undefined, signal);
+        if (signal.aborted) throw new CancellationError();
+        if (!remuxOk) throw new MKVVideoCodecError();
+        this._readMetadata(result.logs);
+        this.remuxCache.set(0, url);
+        this.objectUrl = url;
+        this.playerFile.videoUrl = url;
+        videoElement.src = url;
+        this.onProgress?.(1);
+      } finally {
+        if (this.objectUrl !== url) URL.revokeObjectURL(url);
       }
-      console.error('MKVPlayer: Worker failed, falling back to native playback', error);
-      // Fallback: hand the raw file to the browser and hope for the best
-      const url = URL.createObjectURL(this.file);
-      if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
-      this.objectUrl = url;
-      this.playerFile.videoUrl = url;
-      this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
-      videoElement.src = url;
+    } catch (error) {
+      if (signal.aborted || error instanceof CancellationError) throw new CancellationError();
+      this.cancel();
+      throw error;
+    } finally {
+      if (this.readiness === readiness) this.readiness = null;
     }
 
     return this.playerFile;
   }
 
-  private async _probeForTracks(): Promise<void> {
-    const probeOpId = crypto.randomUUID();
+  private async _requestTrackLogs(): Promise<string> {
     const probeResult = await this.sendToWorker<{ type: 'PROBE_DONE'; logs: string }>({
-      id: probeOpId,
+      id: crypto.randomUUID(),
       type: 'PROBE',
       payload: { file: this.file, fileName: this.file.name },
     });
-
-    if (this._cancelled) return;
-
-    this._readMetadata(probeResult.logs);
+    return probeResult.logs;
   }
 
   /** Fills the tracks and chapters from an FFmpeg log that describes the file. */
@@ -536,6 +593,7 @@ export class MKVPlayer {
 
   cancel(): void {
     this._cancelled = true;
+    this.readiness?.abort();
 
     if (!this.worker) return;
 
@@ -549,6 +607,8 @@ export class MKVPlayer {
   }
 
   destroy(): void {
+    this._cancelled = true;
+    this.readiness?.abort();
     // Reject any in-flight operations so callers don't hang
     for (const { reject } of this.pendingOperations.values()) {
       reject(new Error('MKVPlayer destroyed'));

@@ -85,8 +85,10 @@ beforeEach(() => {
   };
   // Set the worker factory to return our mock
   MKVPlayer._workerFactory = () => mockWorkerInstance as unknown as Worker;
-  // Default: native check always returns false so existing tests use the FFmpeg path
-  jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false);
+  // Default: the input needs remuxing and the output can present a frame.
+  jest.spyOn(MKVPlayer, '_canPlayNatively').mockImplementation(
+    async (_url, _timeout, _signal, confirmAudioOnly) => !confirmAudioOnly,
+  );
 });
 
 afterEach(() => {
@@ -296,83 +298,130 @@ describe('MKVPlayer.isCompatible', () => {
 // ---------------------------------------------------------------------------
 
 describe('canPlayNatively()', () => {
-  // canPlayNatively receives a pre-created URL string — it does NOT call
-  // URL.createObjectURL or URL.revokeObjectURL.
+  function probe({ width = 320, readyState = 2, modern = false } = {}) {
+    const video = document.createElement('video');
+    const request = jest.fn().mockReturnValue(1);
+    const cancel = jest.fn();
+    Object.defineProperties(video, {
+      videoWidth: { value: width },
+      videoHeight: { value: width ? 180 : 0 },
+      readyState: { value: readyState },
+      requestVideoFrameCallback: { value: modern ? request : undefined },
+      cancelVideoFrameCallback: { value: cancel },
+    });
+    jest.spyOn(video, 'load').mockImplementation(() => {});
+    jest.spyOn(document, 'createElement').mockReturnValue(video);
+    return { video, request, cancel };
+  }
 
-  it('resolves true when video fires canplay', async () => {
-    const mockVideo = {
-      oncanplay: null as (() => void) | null,
-      onerror: null as (() => void) | null,
-      src: '',
-      preload: '',
-      load: jest.fn(),
-      removeAttribute: jest.fn(),
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockVideo as unknown as HTMLVideoElement);
+  it('waits for a presented frame in browsers with frame callbacks', async () => {
+    const { video, request } = probe({ modern: true });
     const revoke = jest.spyOn(URL, 'revokeObjectURL');
-
     const promise = canPlayNatively('blob:test-url', 1000);
-    mockVideo.oncanplay?.();
-
+    video.dispatchEvent(new Event('loadeddata'));
+    video.dispatchEvent(new Event('canplay'));
+    expect(video.src).toBe('blob:test-url');
+    expect(video.paused).toBe(true);
+    expect(video.preload).toBe('auto');
+    request.mock.calls[0][0](0, { width: 320, height: 180 });
     await expect(promise).resolves.toBe(true);
-    // Must NOT revoke the URL (caller owns it)
     expect(revoke).not.toHaveBeenCalled();
   });
 
-  it('resolves false when video fires error', async () => {
-    const mockVideo = {
-      oncanplay: null as (() => void) | null,
-      onerror: null as (() => void) | null,
-      src: '',
-      preload: '',
-      load: jest.fn(),
-      removeAttribute: jest.fn(),
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockVideo as unknown as HTMLVideoElement);
-
+  it('accepts current frame data with video dimensions on older browsers', async () => {
+    const { video } = probe();
     const promise = canPlayNatively('blob:test-url', 1000);
-    mockVideo.onerror?.();
-
-    await expect(promise).resolves.toBe(false);
+    video.dispatchEvent(new Event('loadeddata'));
+    await expect(promise).resolves.toBe(true);
   });
 
-  it('resolves false after timeout', async () => {
+  it.each([{ width: 0 }, { readyState: 1 }])('rejects insufficient frame evidence %o', async options => {
     jest.useFakeTimers();
-    const mockVideo = {
-      oncanplay: null as (() => void) | null,
-      onerror: null as (() => void) | null,
-      src: '',
-      preload: '',
-      load: jest.fn(),
-      removeAttribute: jest.fn(),
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockVideo as unknown as HTMLVideoElement);
-
-    const promise = canPlayNatively('blob:test-url', 500);
-    jest.advanceTimersByTime(600);
-
-    await expect(promise).resolves.toBe(false);
-    jest.useRealTimers();
+    try {
+      const { video } = probe(options);
+      const promise = canPlayNatively('blob:test-url', 500);
+      video.dispatchEvent(new Event('loadeddata'));
+      video.dispatchEvent(new Event('canplay'));
+      jest.advanceTimersByTime(500);
+      await expect(promise).resolves.toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
-  it('sets preload to metadata and assigns src before load()', async () => {
-    const mockVideo = {
-      oncanplay: null as (() => void) | null,
-      onerror: null as (() => void) | null,
-      src: '',
-      preload: '',
-      load: jest.fn(),
-      removeAttribute: jest.fn(),
-    };
-    jest.spyOn(document, 'createElement').mockReturnValue(mockVideo as unknown as HTMLVideoElement);
+  it('accepts playable audio after confirming that the file is audio-only', async () => {
+    const { video } = probe({ width: 0, modern: true });
+    const confirm = jest.fn().mockResolvedValue(true);
+    const promise = canPlayNatively('blob:test-url', 1000, undefined, confirm);
+    video.dispatchEvent(new Event('canplay'));
+    await expect(promise).resolves.toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
 
-    const promise = canPlayNatively('blob:check-url', 1000);
-    expect(mockVideo.preload).toBe('metadata');
-    expect(mockVideo.src).toBe('blob:check-url');
-    expect(mockVideo.load).toHaveBeenCalled();
+  it('waits for audio-only confirmation after the video frame deadline', async () => {
+    jest.useFakeTimers();
+    try {
+      const { video } = probe({ width: 0, modern: true });
+      let confirm!: (audioOnly: boolean) => void;
+      const promise = canPlayNatively('blob:test-url', 500, undefined,
+        () => new Promise(resolve => { confirm = resolve; }));
+      video.dispatchEvent(new Event('canplay'));
+      jest.advanceTimersByTime(1000);
+      expect(video.hasAttribute('src')).toBe(true);
+      confirm(true);
+      await expect(promise).resolves.toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
-    mockVideo.onerror?.();
-    await promise;
+  it.each([0, 320])('handles canplay after the frame deadline with width %i', async width => {
+    jest.useFakeTimers();
+    try {
+      const { video, request } = probe({ width, modern: true });
+      const confirm = jest.fn().mockResolvedValue(true);
+      const promise = canPlayNatively('blob:test-url', 500, undefined, confirm);
+      jest.advanceTimersByTime(501);
+      request.mock.calls[0][0](0, { width: 320, height: 180 });
+      video.dispatchEvent(new Event('canplay'));
+      await expect(promise).resolves.toBe(width === 0);
+      expect(confirm).toHaveBeenCalledTimes(width === 0 ? 1 : 0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops if the audio-only metadata wait expires', async () => {
+    jest.useFakeTimers();
+    try {
+      const { video } = probe({ width: 0, modern: true });
+      const promise = canPlayNatively('blob:test-url', 500, undefined, () => new Promise(() => {}));
+      const failure = expect(promise).rejects.toThrow('Timed out reading MKV tracks');
+      video.dispatchEvent(new Event('canplay'));
+      jest.advanceTimersByTime(15_000);
+      await failure;
+      expect(video.hasAttribute('src')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('cleans up the probe immediately on abort', async () => {
+    const { video, request, cancel } = probe({ modern: true });
+    const controller = new AbortController();
+    const promise = canPlayNatively('blob:test-url', 1000, controller.signal);
+    controller.abort();
+    expect(video.hasAttribute('src')).toBe(false);
+    expect(cancel).toHaveBeenCalledWith(1);
+    request.mock.calls[0][0](0, { width: 320, height: 180 });
+    await expect(promise).resolves.toBe(false);
+  });
+
+  it('resolves false when the browser reports a media error', async () => {
+    const { video } = probe();
+    const promise = canPlayNatively('blob:test-url', 1000);
+    video.dispatchEvent(new Event('error'));
+    await expect(promise).resolves.toBe(false);
   });
 });
 
@@ -442,50 +491,69 @@ describe('MKVPlayer worker integration', () => {
 // MKVPlayer — fallback path
 // ---------------------------------------------------------------------------
 
-describe('MKVPlayer fallback (worker ERROR)', () => {
-  it('falls back to native playback when the worker sends ERROR', async () => {
+describe('MKVPlayer rejected input', () => {
+  it('preserves the worker error when no remux is produced', async () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
-
     const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush _canPlayNatively microtask
-    const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
-    simulateWorkerMessage({ id: msg.id, type: 'ERROR', error: 'FFmpeg failed' });
-
-    await initPromise;
-
-    expect(player.getAudioTracks()).toHaveLength(1);
-    expect(player.getAudioTracks()[0].id).toBe('0');
-    expect(player.getAudioTracks()[0].name).toBe('Default Audio');
+    const failure = expect(initPromise).rejects.toMatchObject({
+      name: 'Error', message: 'FFmpeg failed',
+    });
+    await Promise.resolve();
+    const { id } = mockWorkerInstance.postMessage.mock.calls[0][0];
+    simulateWorkerMessage({ id, type: 'ERROR', error: 'FFmpeg failed' });
+    await failure;
+    expect(videoEl.hasAttribute('src')).toBe(false);
   });
 
-  it('getSubtitles returns empty array on fallback', async () => {
+  it('does not accept an MKV as audio-only when a video header has a regional language tag', async () => {
+    const probe = jest.spyOn(MKVPlayer, '_canPlayNatively');
+    probe.mockImplementationOnce(async (_url, _timeout, _signal, confirmAudioOnly) => confirmAudioOnly!());
+    probe.mockResolvedValueOnce(false);
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
-
-    const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush _canPlayNatively microtask
-    const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
-    simulateWorkerMessage({ id: msg.id, type: 'ERROR', error: 'fail' });
-
-    await initPromise;
-    expect(player.getSubtitles()).toEqual([]);
+    const init = player.initialize(videoEl);
+    const failure = expect(init).rejects.toMatchObject({ name: 'MKVVideoCodecError' });
+    const logs = '  Stream #0:0(en-US): Video: mpeg4\n  Stream #0:1(eng): Audio: aac';
+    simulateWorkerMessage({ id: mockWorkerInstance.postMessage.mock.calls[0][0].id, type: 'PROBE_DONE', logs });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const remux = mockWorkerInstance.postMessage.mock.calls[1][0];
+    expect(remux.type).toBe('REMUX');
+    simulateWorkerMessage({ id: remux.id, type: 'REMUX_DONE', data: new Uint8Array([0]), logs });
+    await failure;
+    expect(videoEl.hasAttribute('src')).toBe(false);
   });
 
-  it('falls back to native playback when worker.onerror fires', async () => {
+  it('revokes a remux URL that cannot present a frame', async () => {
+    jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false);
+    const revoke = jest.spyOn(URL, 'revokeObjectURL');
+    jest.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:input').mockReturnValueOnce('blob:remux');
+    const videoEl = document.createElement('video');
+    const onProgress = jest.fn();
+    const player = new MKVPlayer(makeFile(), onProgress);
+    await expect(initializeSuccess(player, videoEl)).rejects.toMatchObject({ name: 'MKVVideoCodecError' });
+    expect(revoke).toHaveBeenCalledWith('blob:input');
+    expect(revoke).toHaveBeenCalledWith('blob:remux');
+    expect(videoEl.hasAttribute('src')).toBe(false);
+    expect(onProgress).not.toHaveBeenCalledWith(1);
+  });
+
+  it('does not attach a verified remux after replacement', async () => {
+    let finishRemux!: (ready: boolean) => void;
+    jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValueOnce(false).mockImplementationOnce(
+      () => new Promise(resolve => { finishRemux = resolve; }),
+    );
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
-
-    const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush _canPlayNatively microtask — worker is now created
-
-    // Simulate a fatal worker-level error (e.g. the Worker script failed to load)
-    mockWorkerInstance.onerror?.(new ErrorEvent('error', { message: 'worker crashed' }));
-
-    await initPromise; // should resolve via the catch/fallback path in initialize()
-
-    expect(player.getAudioTracks()).toHaveLength(1);
-    expect(player.getAudioTracks()[0].name).toBe('Default Audio');
+    const init = initializeSuccess(player, videoEl);
+    await Promise.resolve();
+    await Promise.resolve();
+    const failure = expect(init).rejects.toBeInstanceOf(CancellationError);
+    player.destroy();
+    videoEl.src = 'blob:replacement';
+    finishRemux(true);
+    await failure;
+    expect(videoEl.src).toBe('blob:replacement');
   });
 });
 
@@ -762,13 +830,7 @@ describe('MKVPlayer lifecycle', () => {
   it('switchSubtitle with unknown id (not in track map) does nothing', async () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
-    // Fallback path — subtitleTrackMap stays empty
-    const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush _canPlayNatively microtask
-    const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
-    simulateWorkerMessage({ id: msg.id, type: 'ERROR', error: 'fail' });
-    await initPromise;
-
+    await initializeSuccess(player, videoEl, '  Stream #0:0: Video: h264');
     await expect(player.switchSubtitle('99')).resolves.toBeUndefined();
   });
 });
@@ -827,18 +889,6 @@ describe('MKVPlayer cancellation', () => {
     expect(() => player.cancel()).not.toThrow();
   });
 
-  it('does not reject with CancellationError when worker sends ERROR (fallback path)', async () => {
-    const player = new MKVPlayer(makeFile());
-    const videoEl = document.createElement('video');
-
-    const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush _canPlayNatively microtask
-    const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
-    simulateWorkerMessage({ id: msg.id, type: 'ERROR', error: 'FFmpeg failed' });
-
-    // Should resolve (fallback), not reject
-    await expect(initPromise).resolves.toBeDefined();
-  });
 });
 
 // ---------------------------------------------------------------------------

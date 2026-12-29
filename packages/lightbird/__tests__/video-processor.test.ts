@@ -23,24 +23,28 @@ import { MKVPlayer } from '../src/players/mkv-player';
 import { HLSPlayer } from '../src/players/hls-player';
 
 beforeEach(() => {
-  // Set up worker factory that immediately errors so MKV falls back to native
+  // The MKV needs remuxing before the browser can present a frame.
   MKVPlayer._workerFactory = () => {
     const worker = {
-      postMessage: jest.fn(),
+      postMessage: jest.fn(({ id }) => {
+        queueMicrotask(() => worker.onmessage?.(new MessageEvent('message', { data: {
+          id,
+          type: 'REMUX_DONE',
+          data: new Uint8Array([0, 1, 2]),
+          logs: '  Stream #0:0: Video: h264\n  Stream #0:1: Audio: aac',
+        } })));
+      }),
       onmessage: null as ((e: MessageEvent) => void) | null,
       onerror: null as ((e: ErrorEvent) => void) | null,
       terminate: jest.fn(),
       addEventListener: jest.fn(),
       removeEventListener: jest.fn(),
     };
-    setTimeout(() => {
-      if (worker.onerror) {
-        worker.onerror(new ErrorEvent('error', { message: 'mock worker error' }));
-      }
-    }, 0);
     return worker as unknown as Worker;
   };
-  jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false);
+  jest.spyOn(MKVPlayer, '_canPlayNatively').mockImplementation(
+    async (_url, _timeout, _signal, confirmAudioOnly) => !confirmAudioOnly,
+  );
 });
 
 afterEach(() => {
