@@ -430,7 +430,7 @@ that the builds succeed, not that the result runs. `KEEP_CONSUMER_APP=1` keeps t
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry is 14.51 KB gzip against a 16 KB budget**
+exactly this reason. **The entry is 14.56 KB gzip against a 16 KB budget**
 (PR #210). `tsup.config.ts` minifies its syntax and white space and leaves names as
 written. The published JavaScript carries no source comments:
 `packages/lightbird/strip-comments.ts` removes them at build time, so writing one
