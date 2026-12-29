@@ -2,11 +2,13 @@
 // the dynamic `import('hls.js')` inside HLSPlayer resolves to this stub.
 jest.mock('hls.js', () => {
   const instances: MockHlsInstance[] = [];
+  const RealHls = jest.requireActual('hls.js');
 
   interface MockHlsInstance {
     loadSource: jest.Mock;
     attachMedia: jest.Mock;
     destroy: jest.Mock;
+    recoverMediaError: jest.Mock;
     on: jest.Mock;
     off: jest.Mock;
     emit: (event: string) => void;
@@ -36,6 +38,9 @@ jest.mock('hls.js', () => {
     static isSupported = jest.fn(() => true);
     static instances = instances;
     static Events = Events;
+    static DefaultConfig = RealHls.DefaultConfig;
+    static ErrorTypes = RealHls.ErrorTypes;
+    static ErrorDetails = RealHls.ErrorDetails;
     static reset() {
       instances.length = 0;
       MockHls.isSupported.mockReset();
@@ -45,6 +50,7 @@ jest.mock('hls.js', () => {
     loadSource = jest.fn();
     attachMedia = jest.fn();
     destroy = jest.fn();
+    recoverMediaError = jest.fn();
     audioTracks: MockHlsInstance['audioTracks'] = [];
     levels: MockHlsInstance['levels'] = [];
     audioTrack = -1;
@@ -89,6 +95,7 @@ const MockHls = HlsImport as unknown as {
     loadSource: jest.Mock;
     attachMedia: jest.Mock;
     destroy: jest.Mock;
+    recoverMediaError: jest.Mock;
     on: jest.Mock;
     off: jest.Mock;
     emit: (event: string) => void;
@@ -593,6 +600,77 @@ describe('HLSPlayer.onMetadataChange', () => {
   it('returns a no-op unsubscribe before initialize / on the native path', () => {
     const unsubscribe = new HLSPlayer(HLS_URL).onMetadataChange(jest.fn());
     expect(() => unsubscribe()).not.toThrow();
+  });
+});
+
+describe('HLS session recovery', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  function videoWithError(code: number) {
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'error', { value: { code } });
+    jest.spyOn(video, 'load').mockImplementation(() => {});
+    jest.spyOn(video, 'play').mockResolvedValue(undefined);
+    return video;
+  }
+
+  it('coalesces a decoder error, restores a paused seek, and reports exhaustion once', async () => {
+    const video = videoWithError(3);
+    video.currentTime = 12;
+    const player = new HLSPlayer(HLS_URL);
+    const report = jest.fn();
+    player.onPlaybackError(report);
+    await player.initialize(video);
+    const hls = MockHls.instances[0];
+    const callback = hls.on.mock.calls.find(([event]) => event === 'hlsError')?.[1];
+    hls.recoverMediaError.mockImplementation(() => { video.currentTime = 0; });
+    video.dispatchEvent(new Event('error'));
+    callback('hlsError', { fatal: true, type: 'mediaError', details: 'bufferAppendError' });
+    jest.advanceTimersByTime(400);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(1);
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(12);
+    expect(video.play).not.toHaveBeenCalled();
+    expect(video.load).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+
+    video.dispatchEvent(new Event('error'));
+    jest.advanceTimersByTime(800);
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(2);
+    video.dispatchEvent(new Event('error'));
+    video.dispatchEvent(new Event('error'));
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'decode', backend: 'hls' }));
+    player.destroy();
+  });
+
+  it('uses native reload and clamps the old position into the new live window', async () => {
+    MockHls.isSupported.mockReturnValue(false);
+    const video = videoWithError(2);
+    video.currentTime = 3;
+    Object.defineProperty(video, 'paused', { value: false });
+    Object.defineProperty(video, 'seekable', { value: { length: 1, start: () => 8, end: () => 20 } });
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(video);
+    video.dispatchEvent(new Event('error'));
+    jest.advanceTimersByTime(400);
+    expect(video.load).toHaveBeenCalledTimes(1);
+    expect(video.play).toHaveBeenCalledTimes(1);
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(8);
+    player.destroy();
+  });
+
+  it('cancels pending decoder recovery on source replacement', async () => {
+    const video = videoWithError(3);
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(video);
+    video.dispatchEvent(new Event('error'));
+    player.destroy();
+    jest.runOnlyPendingTimers();
+    expect(MockHls.instances[0].recoverMediaError).not.toHaveBeenCalled();
+    expect(video.play).not.toHaveBeenCalled();
   });
 });
 

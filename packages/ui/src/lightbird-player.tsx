@@ -540,10 +540,11 @@ const LightBirdPlayer = ({
     setAudioTracks([]);
     setActiveAudioTrack("0");
     isStreamRef.current = true;
-    startStallDetection();
+    stopStallDetection();
     const el = videoRef.current;
     if (!el) return;
     if (!isHlsUrl(url)) {
+      startStallDetection();
       el.src = url;
       return;
     }
@@ -645,6 +646,8 @@ const LightBirdPlayer = ({
     if (!el) return;
     const onError = () => {
       const backend = playbackBackendRef.current;
+      // HLSPlayer owns browser and streaming-engine errors for its session.
+      if (backend === "hls") return;
       const parsed = el.error
         ? describeNativePlaybackError(el.error, backend)
         : describePlaybackError(null, "playback", backend);
@@ -656,7 +659,7 @@ const LightBirdPlayer = ({
       }
       setPlayerError(parsed);
 
-      if (backend !== "hls" && parsed.retryable && retryCountRef.current < MAX_RETRIES) {
+      if (parsed.retryable && retryCountRef.current < MAX_RETRIES) {
         const delay = Math.pow(2, retryCountRef.current) * 1000;
         retryTimerRef.current = setTimeout(() => {
           retryCountRef.current += 1;

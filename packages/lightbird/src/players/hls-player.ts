@@ -1,5 +1,6 @@
-import { PlaybackError, playbackRequestError, type PlaybackErrorDetail } from '../utils/playback-error';
+import { PlaybackError, type PlaybackErrorDetail } from '../utils/playback-error';
 import type Hls from 'hls.js';
+import type { HlsRecovery } from './hls-recovery';
 import type { VideoPlayer } from '../video-processor';
 import type { AudioTrack, HLSPlayerFile, QualityLevel, Subtitle, VideoMetadata } from '../types';
 
@@ -55,6 +56,7 @@ export class HLSPlayer implements VideoPlayer {
   /** Ends the listeners on `nativeVideo`, which outlives this player. */
   private readonly nativeEvents = new AbortController();
   private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
+  private recovery: HlsRecovery | null = null;
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
     this.errorListeners.add(callback);
@@ -68,8 +70,8 @@ export class HLSPlayer implements VideoPlayer {
 
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
-    const [{ default: HlsCtor }, { classifyHlsError }] = await Promise.all([
-      import('hls.js'), import('./hls-error'),
+    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }] = await Promise.all([
+      import('hls.js'), import('./hls-recovery'),
     ]).catch(() => {
       throw new PlaybackError('unknown', 'manifest', 'hls');
     });
@@ -86,23 +88,21 @@ export class HLSPlayer implements VideoPlayer {
     if (!HlsCtor.isSupported()) {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
       this.nativeVideo = videoElement;
+      this.recovery = new HlsRecovery(videoElement, null, error => this.reportError(error));
       videoElement.src = this.url;
       return this.playerFile;
     }
 
-    const hls = new HlsCtor();
+    const hls = new HlsCtor(hlsLoadPolicies(HlsCtor.DefaultConfig));
     this.hls = hls;
-    hls.on(HlsCtor.Events.ERROR, (_event, data) => {
-      if (this.destroyed || !data.fatal) return;
-      const { code, stage, status } = classifyHlsError(data);
-      const error = code
-        ? new PlaybackError(code, stage, 'hls')
-        : playbackRequestError(stage === 'manifest' ? 'manifest' : 'source', 'hls', status);
-      this.errorListeners.forEach(callback => callback(error.detail));
-    });
+    this.recovery = new HlsRecovery(videoElement, hls, error => this.reportError(error));
     hls.loadSource(this.url);
     hls.attachMedia(videoElement);
     return this.playerFile;
+  }
+
+  private reportError(error: PlaybackErrorDetail): void {
+    if (!this.destroyed) this.errorListeners.forEach(callback => callback(error));
   }
 
   /** The audio tracks the browser lists on the native path, or `undefined` when it has no such list. */
@@ -328,8 +328,11 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   destroy(): void {
+    const nativeVideo = this.nativeVideo;
     this.destroyed = true;
     this.errorListeners.clear();
+    this.recovery?.destroy();
+    this.recovery = null;
     this.nativeEvents.abort();
     this.browserSubtitles.forEach(({ track }) => { track.mode = 'disabled'; });
     this.video = null;
@@ -337,6 +340,10 @@ export class HLSPlayer implements VideoPlayer {
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;
+    }
+    if (nativeVideo?.getAttribute('src') === this.url) {
+      nativeVideo.removeAttribute('src');
+      nativeVideo.load();
     }
   }
 

@@ -8,7 +8,7 @@ const { checkMkvRemux } = require('./mkv-remux.cjs');
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
 
-async function inPlayer(browser, url, useStream, check, { failure, pausedFrame } = {}) {
+async function inPlayer(browser, url, useStream, check, { failure, pausedFrame, setup } = {}) {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   page.setDefaultTimeout(15000);
   let ffmpegLoaded = false;
@@ -16,6 +16,7 @@ async function inPlayer(browser, url, useStream, check, { failure, pausedFrame }
     if (response.ok() && response.url().endsWith('/ffmpeg/ffmpeg-core.wasm')) ffmpegLoaded = true;
   });
   try {
+    await setup?.(page);
     await page.goto(appURL, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
     const video = page.locator('video');
@@ -122,19 +123,65 @@ async function checkManifestError(browser, status, message) {
     await alert.waitFor({ timeout: 30000 });
     assert(!((await alert.textContent()).includes('private-fixture')));
     const retry = alert.getByRole('button', { name: 'Retry', exact: true });
-    assert.equal(await retry.count(), status === 404 ? 1 : 0);
+    assert.equal(await retry.count(), status === 404 || status === 503 ? 1 : 0);
+    assert.equal(attempts, status === 503 ? 4 : 1, 'manifest retry count must stay bounded');
     if (status === 404) {
       const before = attempts;
       const pendingRequest = page.waitForRequest(manifest);
       await retry.click();
       await pendingRequest;
       await alert.waitFor({ timeout: 30000 });
-      assert(attempts > before, 'retry should request the current manifest again');
+      assert.equal(attempts, before + 1, 'a manual retry starts one fresh session');
     }
     console.log('Manifest failure', { status, attempts, message });
   } finally {
     await page.close();
   }
+}
+
+async function checkHlsNetworkRecovery(browser, fixtureURL) {
+  const manifest = fixtureURL + '/range/hls/master.m3u8';
+  let manifestRequests = 0;
+  const fragments = new Map();
+  let failedFragment;
+  const failOnce = route => route.fulfill({
+    status: 503,
+    headers: { 'access-control-allow-origin': '*' },
+  });
+  await inPlayer(browser, manifest, true, async (page, video) => {
+    await checkPresentedFrame(page, video);
+    assert.equal(manifestRequests, 2, 'initial manifest should be retried once');
+    assert.equal(fragments.get(failedFragment), 2, 'the failed fragment should be retried once');
+    assert.equal(await page.getByRole('heading', { name: 'Playback Error', exact: true }).count(), 0);
+    const before = await video.evaluate(element => {
+      element.pause();
+      element.currentTime = 2.25;
+      const source = element.src;
+      Object.defineProperty(element, 'error', { configurable: true, value: { code: 3 } });
+      element.dispatchEvent(new Event('error'));
+      delete element.error;
+      return source;
+    });
+    await page.waitForFunction(source => {
+      const element = document.querySelector('video');
+      return element.src.startsWith('blob:') && element.src !== source && element.readyState >= 2 &&
+        !element.seeking && Math.abs(element.currentTime - 2.25) < 0.15 && element.paused;
+    }, before);
+    assert.equal(manifestRequests, 2, 'decoder recovery should reattach without reloading the manifest');
+    assert.equal(await page.getByRole('heading', { name: 'Playback Error', exact: true }).count(), 0);
+    console.log('HLS manifest and fragment retries and paused decoder recovery passed');
+  }, {
+    setup: async page => {
+      await page.route(manifest, route => ++manifestRequests === 1 ? failOnce(route) : route.continue());
+      await page.route(/\/hls\/(low|high)\/\d+\.ts$/, route => {
+        const url = route.request().url();
+        fragments.set(url, (fragments.get(url) ?? 0) + 1);
+        if (failedFragment) return route.continue();
+        failedFragment = url;
+        return failOnce(route);
+      });
+    },
+  });
 }
 
 async function checkBoundedPlaylistFailure(browser) {
@@ -198,7 +245,9 @@ withFixtures(async url => {
       await checkMkvRemux(browser, appURL, url);
       await checkManifestError(browser, 403, 'Open a fresh authorized link');
       await checkManifestError(browser, 404, 'Media is unavailable');
+      await checkManifestError(browser, 503, 'Media is unavailable');
       await checkManifestError(browser, 200, 'The media could not be read');
+      await checkHlsNetworkRecovery(browser, url);
       await checkBoundedPlaylistFailure(browser);
       await inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles);
     }
