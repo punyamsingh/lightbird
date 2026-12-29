@@ -264,6 +264,114 @@ describe('HLSPlayer.getAudioTracks', () => {
   });
 });
 
+describe('HLSPlayer on the native path', () => {
+  type NativeTrack = { label: string; language: string; enabled: boolean };
+
+  /** Safari's `audioTracks`: an array-like list that reports its changes as events. */
+  class FakeAudioTracks extends EventTarget {
+    [index: number]: NativeTrack;
+    length = 0;
+    set(tracks: NativeTrack[]) {
+      for (let i = 0; i < this.length; i++) delete this[i];
+      Object.assign(this, tracks);
+      this.length = tracks.length;
+      this.dispatchEvent(new Event('addtrack'));
+    }
+  }
+
+  const english = () => ({ label: 'English', language: 'en', enabled: true });
+  const japanese = () => ({ label: '', language: 'ja', enabled: false });
+  const unnamed = () => ({ label: '', language: '', enabled: false });
+
+  async function loadNative(audioTracks?: unknown) {
+    MockHls.isSupported.mockReturnValue(false);
+    const player = new HLSPlayer(HLS_URL);
+    const video = document.createElement('video');
+    // jsdom has a list of its own, so a browser without one is set up here too.
+    Object.defineProperty(video, 'audioTracks', { value: audioTracks });
+    await player.initialize(video);
+    return player;
+  }
+
+  it('lists the audio tracks of the browser and the enabled one', async () => {
+    const native = new FakeAudioTracks();
+    const player = await loadNative(native);
+    expect(player.getAudioTracks()).toEqual([]);
+    expect(player.getActiveAudioTrackId()).toBeNull();
+
+    native.set([english(), japanese(), unnamed()]);
+    expect(player.getAudioTracks()).toEqual([
+      { id: '0', name: 'English', lang: 'en' },
+      { id: '1', name: 'ja', lang: 'ja' },
+      { id: '2', name: 'Track 3', lang: 'unknown' },
+    ]);
+    expect(player.getActiveAudioTrackId()).toBe('0');
+  });
+
+  it('enables only the selected track and ignores an unknown one', async () => {
+    const native = new FakeAudioTracks();
+    const player = await loadNative(native);
+    native.set([english(), japanese()]);
+    const enabled = () => Array.from(native as ArrayLike<NativeTrack>, (track) => track.enabled);
+
+    await player.switchAudioTrack('1');
+    expect(enabled()).toEqual([false, true]);
+    expect(player.getActiveAudioTrackId()).toBe('1');
+
+    await player.switchAudioTrack('7');
+    await player.switchAudioTrack('not-a-number');
+    expect(enabled()).toEqual([false, true]);
+  });
+
+  it('reports track list changes until it is unsubscribed or destroyed', async () => {
+    const native = new FakeAudioTracks();
+    const player = await loadNative(native);
+    const first = jest.fn();
+    const second = jest.fn();
+    const unsubscribe = player.onMetadataChange(first);
+    player.onMetadataChange(second);
+
+    ['addtrack', 'removetrack', 'change'].forEach((name) => native.dispatchEvent(new Event(name)));
+    expect(first).toHaveBeenCalledTimes(3);
+
+    unsubscribe();
+    native.dispatchEvent(new Event('change'));
+    expect(first).toHaveBeenCalledTimes(3);
+    expect(second).toHaveBeenCalledTimes(4);
+
+    // The element goes on to play other sources.
+    player.destroy();
+    native.set([english(), japanese()]);
+    expect(second).toHaveBeenCalledTimes(4);
+    expect(player.getAudioTracks()).toEqual([]);
+  });
+
+  it('works in a browser that does not list audio tracks', async () => {
+    const player = await loadNative();
+    expect(player.getAudioTracks()).toEqual([]);
+    expect(player.getActiveAudioTrackId()).toBeNull();
+    await expect(player.switchAudioTrack('0')).resolves.toBeUndefined();
+    expect(() => player.onMetadataChange(jest.fn())()).not.toThrow();
+  });
+
+  it('subscribes safely to a list that reports no events, as in jsdom', async () => {
+    const player = await loadNative([]);
+    expect(() => player.onMetadataChange(jest.fn())()).not.toThrow();
+  });
+
+  it('reports what each engine lets a page select', async () => {
+    const none = { audioSelection: false, qualitySelection: false };
+    expect(new HLSPlayer(HLS_URL).getCapabilities()).toEqual(none);
+    expect((await loadNative()).getCapabilities()).toEqual(none);
+    expect((await loadNative(new FakeAudioTracks())).getCapabilities()).toEqual({ ...none, audioSelection: true });
+
+    MockHls.isSupported.mockReturnValue(true);
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(document.createElement('video'));
+    expect(player.getCapabilities()).toEqual({ audioSelection: true, qualitySelection: true });
+  });
+});
+
 describe('HLSPlayer.getQualityLevels', () => {
   it('maps hls.levels to QualityLevel[]', async () => {
     const player = new HLSPlayer(HLS_URL);

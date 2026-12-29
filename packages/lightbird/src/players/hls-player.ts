@@ -36,6 +36,9 @@ export function parseHlsCodec(codec: string | null | undefined): string | null {
   }
 }
 
+/** `HTMLMediaElement.audioTracks`, which Safari has and TypeScript's DOM types lack. */
+type NativeAudioTracks = EventTarget & ArrayLike<{ label: string; language: string; enabled: boolean }>;
+
 /** Plays HLS (`.m3u8`) streams via hls.js, falling back to native HLS (Safari). */
 export class HLSPlayer implements VideoPlayer {
   private readonly url: string;
@@ -43,6 +46,10 @@ export class HLSPlayer implements VideoPlayer {
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
   private destroyed = false;
+  /** The element that plays the stream itself, when hls.js cannot run. */
+  private nativeVideo: HTMLVideoElement | null = null;
+  /** Ends the listeners on `nativeVideo`, which outlives this player. */
+  private readonly nativeEvents = new AbortController();
   private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
@@ -69,6 +76,7 @@ export class HLSPlayer implements VideoPlayer {
 
     if (!HlsCtor.isSupported()) {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
+      this.nativeVideo = videoElement;
       videoElement.src = this.url;
       return this.playerFile;
     }
@@ -88,8 +96,29 @@ export class HLSPlayer implements VideoPlayer {
     return this.playerFile;
   }
 
+  /** The audio tracks the browser lists on the native path, or `undefined` when it has no such list. */
+  private get nativeAudioTracks(): NativeAudioTracks | undefined {
+    return (this.nativeVideo as { audioTracks?: NativeAudioTracks } | null)?.audioTracks;
+  }
+
+  /**
+   * What the engine in use lets a page select. Browsers that play HLS themselves
+   * choose the rendition, so quality needs hls.js. Audio also works there when
+   * the browser lists the stream's tracks, as Safari does.
+   */
+  getCapabilities(): { audioSelection: boolean; qualitySelection: boolean } {
+    const qualitySelection = !!this.hls;
+    return { audioSelection: qualitySelection || !!this.nativeAudioTracks, qualitySelection };
+  }
+
   getAudioTracks(): AudioTrack[] {
-    if (!this.hls) return [];
+    if (!this.hls) {
+      return Array.from(this.nativeAudioTracks ?? [], ({ label, language }, index) => ({
+        id: String(index),
+        name: label || language || `Track ${index + 1}`,
+        lang: language || 'unknown',
+      }));
+    }
     return this.hls.audioTracks.map((track) => ({
       id: String(track.id),
       name: track.name,
@@ -103,9 +132,13 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   switchAudioTrack(trackId: string): Promise<void> {
+    const id = Number(trackId);
+    const native = this.nativeAudioTracks;
     if (this.hls) {
-      const id = Number(trackId);
       if (!Number.isNaN(id)) this.hls.audioTrack = id;
+    } else if (native?.[id]) {
+      // An unknown id must not get here: it would turn every track off.
+      Array.from(native).forEach((track, index) => { track.enabled = index === id; });
     }
     return Promise.resolve();
   }
@@ -125,9 +158,10 @@ export class HLSPlayer implements VideoPlayer {
     }));
   }
 
-  /** The id of the audio track hls.js has selected, or `null` when none is known. */
+  /** The id of the audio track the engine has selected, or `null` when none is known. */
   getActiveAudioTrackId(): string | null {
-    const id = this.hls?.audioTrack ?? -1;
+    const id = this.hls?.audioTrack
+      ?? Array.from(this.nativeAudioTracks ?? []).findIndex((track) => track.enabled);
     return id < 0 ? null : String(id);
   }
 
@@ -190,13 +224,20 @@ export class HLSPlayer implements VideoPlayer {
   /**
    * Subscribe to HLS events that change the info-panel metadata or the track
    * and quality menus (manifest parsed, levels updated, quality level switched,
-   * audio tracks updated, audio track switching). Returns an unsubscribe
-   * function. A no-op on the native-HLS path.
+   * audio tracks updated, audio track switching). On the native-HLS path it
+   * reports changes to the browser's audio track list. Returns an unsubscribe
+   * function.
    */
   onMetadataChange(callback: () => void): () => void {
     const hls = this.hls;
     const HlsCtor = this.hlsCtor;
-    if (!hls || !HlsCtor) return () => {};
+    if (!hls || !HlsCtor) {
+      const native = this.nativeAudioTracks;
+      const names = ['addtrack', 'removetrack', 'change'];
+      // The list that jsdom has is not an event target, and apps run their tests there.
+      names.forEach((name) => native?.addEventListener?.(name, callback, { signal: this.nativeEvents.signal }));
+      return () => names.forEach((name) => native?.removeEventListener?.(name, callback));
+    }
 
     const events = [
       HlsCtor.Events.MANIFEST_PARSED,
@@ -213,6 +254,8 @@ export class HLSPlayer implements VideoPlayer {
   destroy(): void {
     this.destroyed = true;
     this.errorListeners.clear();
+    this.nativeEvents.abort();
+    this.nativeVideo = null;
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;

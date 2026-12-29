@@ -107,6 +107,7 @@ export function BrowserSupport() {
           Safari can play HLS natively. LightBird uses hls.js when its Media Source support
           check passes, including compatible iOS 17.1+ configurations. Native HLS playback
           uses the browser’s rendition selection in place of LightBird’s manual quality picker.
+          The audio track picker works there when the browser lists the stream’s audio tracks.
         </li>
         <li>
           LightBird hides its Picture-in-Picture button when the browser API is unavailable,
