@@ -502,6 +502,13 @@ const LightBirdPlayer = ({
       if (error instanceof Error && error.name === "MKVVideoCodecError") {
         processingError = { type: "decode", message: error.message, recoverable: false, retryable: false };
       } else {
+        if (playlistRef.current.playlist.length <= 1) {
+          toast({
+            title: "Failed to process video",
+            description: "The video file could not be processed.",
+            variant: "destructive",
+          });
+        }
         processingError = { type: "unknown", message: "The video file could not be processed.", recoverable: false, retryable: false };
       }
     }
@@ -513,7 +520,7 @@ const LightBirdPlayer = ({
     setProcessingEta(null);
     setProcessingThroughput(null);
     if (processingError) showUnrecoverableError(processingError);
-  }, [releasePlayer, replacedDuring, showUnrecoverableError, subtitles]);
+  }, [playlistRef, releasePlayer, replacedDuring, showUnrecoverableError, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
