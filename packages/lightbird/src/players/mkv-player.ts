@@ -264,9 +264,9 @@ export class MKVPlayer {
   private file: File;
   private playerFile: MKVPlayerFile;
   private videoElement: HTMLVideoElement | null = null;
-  private objectUrl: string | null = null;
-  private _cancelled = false;
-  private readiness: AbortController | null = null;
+  private nativeUrl: string | null = null;
+  private audioSwitch: AbortController | null = null;
+  private lifetime: AbortController | null = null;
   // Maps subtitle track ID → ffmpeg subtitle stream index
   private subtitleTrackMap: Map<string, number> = new Map();
   // Maps subtitle track ID → blob URL for cleanup
@@ -312,17 +312,16 @@ export class MKVPlayer {
     if (!this.worker) {
       const w = (MKVPlayer._workerFactory ?? createFFmpegWorker)();
       w.onmessage = (event: MessageEvent) => {
-        this._handleWorkerMessage(event.data);
+        if (this.worker === w) this._handleWorkerMessage(event.data);
       };
       w.onerror = (error) => {
+        if (this.worker !== w) return;
         console.error('FFmpeg worker error:', error);
         for (const { reject } of this.pendingOperations.values()) {
           reject(error);
         }
         this.pendingOperations.clear();
-        if (this.worker === w) {
-          this.worker = null;
-        }
+        this.worker = null;
         w.terminate();
       };
       this.worker = w;
@@ -334,7 +333,7 @@ export class MKVPlayer {
     const { id, type } = msg;
 
     if (type === 'PROGRESS') {
-      this.onProgress?.(msg.progress);
+      if (this.pendingOperations.has(id)) this.onProgress?.(msg.progress);
       return; // progress messages don't resolve a pending operation
     }
 
@@ -356,24 +355,29 @@ export class MKVPlayer {
         resolve: resolve as (value: unknown) => void,
         reject,
       });
-      this.getWorker().postMessage(message);
+      try {
+        this.getWorker().postMessage(message);
+      } catch (error) {
+        this.pendingOperations.delete(message.id);
+        reject(error);
+      }
     });
   }
 
   async initialize(videoElement: HTMLVideoElement): Promise<MKVPlayerFile> {
+    if (this.lifetime) this.destroy();
     this.videoElement = videoElement;
-    this._cancelled = false;
-    this.readiness?.abort();
-    const readiness = new AbortController();
-    this.readiness = readiness;
-    const { signal } = readiness;
+    this.lifetime = new AbortController();
+    const { signal } = this.lifetime;
 
     try {
       const probeUrl = URL.createObjectURL(this.file);
+      let keepProbeUrl = false;
       let probeLogs: Promise<string> | undefined;
       let audioOnlyLogs: string | undefined;
       try {
         const nativeOk = await MKVPlayer._canPlayNatively(probeUrl, undefined, signal, async () => {
+          if (signal.aborted) return false;
           probeLogs ??= this._requestTrackLogs();
           const logs = await probeLogs;
           const { audioTracks, videoTracks } = parseStreamInfo(logs);
@@ -384,23 +388,24 @@ export class MKVPlayer {
         });
         if (signal.aborted) throw new CancellationError();
         if (nativeOk) {
-          this.objectUrl = probeUrl;
+          this.nativeUrl = probeUrl;
+          keepProbeUrl = true;
           this.playerFile.videoUrl = probeUrl;
           this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
           videoElement.src = probeUrl;
-          this.onProgress?.(1);
           if (audioOnlyLogs !== undefined) {
             this._readMetadata(audioOnlyLogs);
             this.tracksReady = Promise.resolve();
           } else {
             this.tracksReady = (probeLogs ?? this._requestTrackLogs()).then(logs => {
-              if (!this._cancelled) this._readMetadata(logs);
+              if (!signal.aborted) this._readMetadata(logs);
             }).catch(() => {});
           }
+          this.onProgress?.(1);
           return this.playerFile;
         }
       } finally {
-        if (this.objectUrl !== probeUrl) URL.revokeObjectURL(probeUrl);
+        if (!keepProbeUrl) URL.revokeObjectURL(probeUrl);
       }
 
       const result = await this.sendToWorker<{ type: 'REMUX_DONE'; data: Uint8Array; logs: string }>({
@@ -411,25 +416,24 @@ export class MKVPlayer {
       if (signal.aborted) throw new CancellationError();
       const blob = new Blob([result.data as BlobPart], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
+      let keepRemuxUrl = false;
       try {
         const remuxOk = await MKVPlayer._canPlayNatively(url, undefined, signal);
         if (signal.aborted) throw new CancellationError();
         if (!remuxOk) throw new MKVVideoCodecError();
         this._readMetadata(result.logs);
         this.remuxCache.set(0, url);
-        this.objectUrl = url;
+        keepRemuxUrl = true;
         this.playerFile.videoUrl = url;
         videoElement.src = url;
         this.onProgress?.(1);
       } finally {
-        if (this.objectUrl !== url) URL.revokeObjectURL(url);
+        if (!keepRemuxUrl) URL.revokeObjectURL(url);
       }
     } catch (error) {
       if (signal.aborted || error instanceof CancellationError) throw new CancellationError();
       this.cancel();
       throw error;
-    } finally {
-      if (this.readiness === readiness) this.readiness = null;
     }
 
     return this.playerFile;
@@ -461,7 +465,7 @@ export class MKVPlayer {
     );
   }
 
-  private async _remux(audioTrackIndex: number): Promise<string> {
+  private async _remux(audioTrackIndex: number, signal: AbortSignal): Promise<string | undefined> {
     // The initial remux at cache key 0 can also be a video-only MP4.
     const cached = this.playerFile.audioTracks[audioTrackIndex] && this.remuxCache.get(audioTrackIndex);
     if (cached) return cached;
@@ -478,12 +482,12 @@ export class MKVPlayer {
       },
     });
 
+    if (signal.aborted) return;
     const blob = new Blob([result.data as BlobPart], { type: 'video/mp4' });
     const url = URL.createObjectURL(blob);
 
     // Store in cache — revocation happens only in destroy()
     this.remuxCache.set(audioTrackIndex, url);
-    this.objectUrl = url;
     return url;
   }
 
@@ -514,47 +518,59 @@ export class MKVPlayer {
   }
 
   async switchAudioTrack(trackId: string): Promise<void> {
-    if (!this.videoElement) return;
+    if (!this.videoElement || this.lifetime?.signal.aborted) return;
 
     const trackIndex = Number(trackId);
     if (!Number.isSafeInteger(trackIndex) || trackIndex < 0 || String(trackIndex) !== trackId) {
       throw new RangeError(`Invalid MKV audio track ID ${trackId}`);
     }
 
-    const currentTime = this.videoElement.currentTime;
-    const wasPlaying = !this.videoElement.paused;
+    this.audioSwitch?.abort();
+    this.audioSwitch = new AbortController();
+    const { signal } = this.audioSwitch;
+    const video = this.videoElement;
+    const currentTime = video.currentTime;
+    const wasPlaying = !video.paused;
 
-    const url = await this._remux(trackIndex);
+    let url: string | undefined;
+    try {
+      url = await this._remux(trackIndex, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      throw error;
+    }
+    if (signal.aborted || !url) return;
     this.playerFile.activeAudioTrack = trackId;
     this.playerFile.videoUrl = url;
-    this.videoElement.src = url;
 
-    this.videoElement.addEventListener(
+    video.addEventListener(
       'loadedmetadata',
       () => {
-        // The element may hold the next video by now.
-        if (this.videoElement!.src !== url) return;
-        this.videoElement!.currentTime = currentTime;
-        if (wasPlaying) {
-          this.videoElement!.play().catch(console.error);
-        }
+        if (video.src !== url) return;
+        video.currentTime = currentTime;
+        if (wasPlaying) void video.play().catch(console.error);
       },
-      { once: true },
+      { once: true, signal },
     );
+    video.src = url;
   }
 
   async switchSubtitle(trackId: string): Promise<void> {
+    const video = this.videoElement;
+    const signal = this.lifetime?.signal;
+    if (signal?.aborted) return;
     this.playerFile.activeSubtitleTrack = trackId;
 
-    if (trackId === '-1' || !this.videoElement) return;
+    if (trackId === '-1' || !video) return;
 
     const trackIndex = this.subtitleTrackMap.get(trackId);
     if (trackIndex === undefined) return; // Not an embedded track – handled elsewhere
 
     try {
       // Reuse a previously added track element if it exists
-      const existing = this.videoElement.querySelector(
-        `track[data-mkv-id="${trackId}"]`,
+      const selector = `track[data-mkv-id="${trackId}"]`;
+      const existing = video.querySelector(
+        selector,
       ) as HTMLTrackElement | null;
 
       if (existing) {
@@ -565,6 +581,7 @@ export class MKVPlayer {
       // Extract subtitle from the container and convert to VTT
       const srtContent = await this._extractSubtitle(trackIndex);
       const vttContent = await SubtitleConverter.convertSrtToVtt(srtContent);
+      if (signal?.aborted || this.playerFile.activeSubtitleTrack !== trackId || video.querySelector(selector)) return;
       const blob = new Blob([vttContent], { type: 'text/vtt' });
       const url = URL.createObjectURL(blob);
       this.subtitleBlobUrls.set(trackId, url);
@@ -574,12 +591,12 @@ export class MKVPlayer {
       track.src = url;
       track.setAttribute('data-id', trackId);
       track.setAttribute('data-mkv-id', trackId);
-      this.videoElement.appendChild(track);
+      video.appendChild(track);
 
       // Enable only this track (hidden so our custom overlay can render cues)
       track.track.mode = 'hidden';
     } catch (error) {
-      console.error('MKVPlayer: Failed to extract subtitle', error);
+      if (!signal?.aborted) console.error('MKVPlayer: Failed to extract subtitle', error);
     }
   }
 
@@ -592,8 +609,8 @@ export class MKVPlayer {
   }
 
   cancel(): void {
-    this._cancelled = true;
-    this.readiness?.abort();
+    this.lifetime?.abort();
+    this.audioSwitch?.abort();
 
     if (!this.worker) return;
 
@@ -607,18 +624,13 @@ export class MKVPlayer {
   }
 
   destroy(): void {
-    this._cancelled = true;
-    this.readiness?.abort();
-    // Reject any in-flight operations so callers don't hang
-    for (const { reject } of this.pendingOperations.values()) {
-      reject(new Error('MKVPlayer destroyed'));
-    }
-    this.pendingOperations.clear();
+    this.cancel();
+    this.videoElement?.querySelectorAll('track[data-mkv-id]').forEach(track => track.remove());
+    this.videoElement = null;
 
-    // Terminate the worker so the FFmpeg WASM thread is killed
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
+    if (this.nativeUrl) {
+      URL.revokeObjectURL(this.nativeUrl);
+      this.nativeUrl = null;
     }
 
     // Revoke all remux cache entries
@@ -626,13 +638,6 @@ export class MKVPlayer {
       URL.revokeObjectURL(url);
     }
     this.remuxCache.clear();
-
-    // Also revoke objectUrl explicitly (handles native fallback URL which is
-    // stored in this.objectUrl but NOT in remuxCache)
-    if (this.objectUrl) {
-      URL.revokeObjectURL(this.objectUrl); // safe to call twice — second call is a no-op
-      this.objectUrl = null;
-    }
 
     for (const url of this.subtitleBlobUrls.values()) {
       URL.revokeObjectURL(url);

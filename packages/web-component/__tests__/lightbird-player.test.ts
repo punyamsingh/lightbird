@@ -1,6 +1,7 @@
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
   createdPlayers,
+  MockVideoPlayer,
   __resetCoreMock,
   __setNextAudioTracks,
 } from '../__mocks__/lightbird-core';
@@ -571,12 +572,68 @@ describe('core-routed sources', () => {
     await flush();
     await flush();
 
-    expect(fetchMock).toHaveBeenCalledWith('https://cdn.example.com/movie.mkv');
+    expect(fetchMock).toHaveBeenCalledWith('https://cdn.example.com/movie.mkv', { signal: expect.any(AbortSignal) });
     expect(createdPlayers).toHaveLength(1);
     const { source } = createdPlayers[0];
     expect(source).toBeInstanceOf(File);
     expect((source as File).name).toBe('movie.mkv');
     expect(el).toBeDefined();
+  });
+
+  it.each(['replace', 'disconnect', 'clear'])('aborts an MKV body read on %s', async (action) => {
+    const finishReads: (() => void)[] = [];
+    const fetchMock = jest.fn((_src: string, _options: { signal: AbortSignal }) =>
+      Promise.resolve({
+        ok: true,
+        blob: () => new Promise<Blob>((resolve) => {
+          finishReads.push(() => resolve(new Blob(['mkv-bytes'])));
+        }),
+      }),
+    );
+    (global as unknown as { fetch: jest.Mock }).fetch = fetchMock;
+    const el = mount({ src: 'https://cdn.example.com/a.mkv' });
+    const onError = jest.fn();
+    el.addEventListener('error', onError);
+    await flush();
+    el.src = 'https://cdn.example.com/b.mkv';
+    await flush();
+
+    if (action === 'replace') el.src = 'https://cdn.example.com/c.mp4';
+    else if (action === 'disconnect') el.remove();
+    else el.removeAttribute('src');
+
+    expect(fetchMock.mock.calls.map(([, { signal }]) => signal.aborted)).toEqual([true, true]);
+    finishReads.reverse().forEach((finish) => finish());
+    await flush();
+
+    expect(createdPlayers).toHaveLength(0);
+    expect(onError).not.toHaveBeenCalled();
+    expect(el.mediaElement.getAttribute('src')).toBe(
+      action === 'replace' ? 'https://cdn.example.com/c.mp4' : null,
+    );
+  });
+
+  it('destroys a core player before its initialization completes', async () => {
+    let finishInitialization: () => void = () => {};
+    const initialize = jest.spyOn(MockVideoPlayer.prototype, 'initialize').mockImplementationOnce(
+      () => new Promise((resolve) => {
+        finishInitialization = () => resolve({ url: 'https://cdn.example.com/old.m3u8' });
+      }),
+    );
+    try {
+      const el = mount({ src: 'https://cdn.example.com/old.m3u8' });
+      await flush();
+      const destroy = jest.spyOn(createdPlayers[0].player, 'destroy');
+      el.src = 'https://cdn.example.com/current.mp4';
+      expect(destroy).toHaveBeenCalledTimes(1);
+
+      finishInitialization();
+      await flush();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(el.mediaElement.src).toBe('https://cdn.example.com/current.mp4');
+    } finally {
+      initialize.mockRestore();
+    }
   });
 
   it('destroys the core player when the element is disconnected', async () => {
