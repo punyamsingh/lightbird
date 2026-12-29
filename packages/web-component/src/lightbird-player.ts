@@ -171,12 +171,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.forwardEvent = (event: Event): void => {
       if (event.type === 'error' && this.video.error) {
         const error = this.video.error;
-        if (error.code === 1) return;
+        // The active HLS adapter reports its terminal error after recovery.
+        if (error.code === 1 || this.hlsPlayer) return;
         const generation = this.sourceGeneration;
         const src = this.effectiveSource().src;
         void import('@lightbird/core').then(core => {
           if (generation !== this.sourceGeneration || !this.isSetUp) return;
-          const backend = src && isMkvSource(src) ? 'mkv' : src && isHlsSource(src) ? 'hls' : 'native';
+          const backend = src && isMkvSource(src) ? 'mkv' : 'native';
           this.emitPlaybackError(core.describeNativePlaybackError(error, backend));
         }).catch(() => {
           if (generation === this.sourceGeneration && this.isSetUp) this.emitError('Playback failed.');

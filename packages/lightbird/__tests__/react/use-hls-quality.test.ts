@@ -18,6 +18,7 @@ jest.mock('hls.js', () => {
     static isSupported = jest.fn(() => true)
     static instances = instances
     static Events = Events
+    static DefaultConfig = jest.requireActual('hls.js').DefaultConfig
     static reset() {
       instances.length = 0
       MockHls.isSupported.mockReset()

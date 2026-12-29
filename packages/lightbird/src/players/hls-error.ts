@@ -10,6 +10,9 @@ export function classifyHlsError(data: ErrorData): { code?: PlaybackErrorCode; s
   if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR) {
     return { code: 'unsupported', stage: 'manifest' };
   }
+  if (data.details === Hls.ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR) {
+    return { code: 'unsupported', stage: 'decode' };
+  }
   if (data.type === Hls.ErrorTypes.NETWORK_ERROR) return { stage };
   return { code: 'decode', stage: 'decode' };
 }
