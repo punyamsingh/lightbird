@@ -502,6 +502,13 @@ const LightBirdPlayer = ({
       processingError = describePlaybackError(error, "decode", backend);
       releasePlayer();
       if (processingError.code === "aborted") return;
+      if (processingError.code === "unknown") {
+        const message = "The video file could not be processed.";
+        processingError = { ...processingError, message, recoverable: false, retryable: false };
+        if (playlistRef.current.playlist.length <= 1) {
+          toast({ title: "Failed to process video", description: message, variant: "destructive" });
+        }
+      }
       retrySourceRef.current = () => { void loadFile(file, subtitleFiles); };
     }
     setCancellableProcessing(false);
@@ -513,7 +520,7 @@ const LightBirdPlayer = ({
     setProcessingThroughput(null);
     if (processingError?.recoverable) setPlayerError(processingError);
     else if (processingError) showUnrecoverableError(processingError);
-  }, [releasePlayer, showUnrecoverableError, subtitles]);
+  }, [playlistRef, releasePlayer, showUnrecoverableError, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
@@ -624,9 +631,10 @@ const LightBirdPlayer = ({
     const el = videoRef.current;
     if (!el) return;
     const onError = () => {
-      if (!el.error) return;
       const backend = playbackBackendRef.current;
-      const parsed = describeNativePlaybackError(el.error, backend);
+      const parsed = el.error
+        ? describeNativePlaybackError(el.error, backend)
+        : describePlaybackError(null, "playback", backend);
       if (parsed.code === "aborted") return;
       clearRetryTimer();
       if (!parsed.recoverable) {
@@ -956,7 +964,8 @@ const LightBirdPlayer = ({
       if (!isCurrent()) return;
       const failure = describePlaybackError(error, "decode", "mkv");
       if (failure.code !== "aborted") {
-        toast({ title: "Failed to switch audio track", description: failure.message, variant: "destructive" });
+        const description = failure.code === "unknown" ? {} : { description: failure.message };
+        toast({ title: "Failed to switch audio track", variant: "destructive", ...description });
       }
     }
     setIsLoading(false);
