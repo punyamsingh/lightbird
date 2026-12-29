@@ -17,7 +17,7 @@ const mediaNames = new Set([
 const contentTypes = {
   '.mp4': 'video/mp4', '.m4a': 'audio/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska',
   '.avi': 'video/x-msvideo', '.ass': 'text/plain; charset=utf-8', '.sup': 'application/octet-stream',
-  '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t',
+  '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.vtt': 'text/vtt; charset=utf-8',
 };
 const chunkBytes = 64 * 1024;
 const slowChunkBytes = 4096;
@@ -70,6 +70,7 @@ function findAsset(name, elapsed) {
   if (mediaNames.has(name)) return { path: name };
   if (name === 'large.mp4') return { path: 'native.mp4', size: largeSize };
   if (name === 'hls/master.m3u8' || name === 'live/master.m3u8') return { path: 'hls/master.m3u8' };
+  if (/^hls\/(subtitles\.m3u8|(en|es|signs)(\.m3u8|-[0-7]\.vtt))$/.test(name)) return { path: name };
   const variant = /^(hls|live)\/(low|high)\/(index\.m3u8|(\d+)\.ts)$/.exec(name);
   if (!variant) return null;
   const [, kind, quality, asset, sequence] = variant;

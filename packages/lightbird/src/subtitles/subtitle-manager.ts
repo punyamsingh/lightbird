@@ -235,14 +235,12 @@ export class UniversalSubtitleManager {
     this.activeId = id;
     if (!this.videoElement) return;
 
-    const tracks = this.videoElement.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = "disabled";
+    const trackElements = this.videoElement.querySelectorAll<HTMLTrackElement>("track[data-id]");
+    for (const element of trackElements) {
+      if (element.track) element.track.mode = "disabled";
     }
 
     if (id === "-1") return;
-
-    const trackElements = this.videoElement.querySelectorAll("track");
     for (let i = 0; i < trackElements.length; i++) {
       const trackElement = trackElements[i] as HTMLTrackElement;
       if (trackElement.getAttribute("data-id") === id) {

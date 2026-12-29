@@ -13,6 +13,9 @@ jest.mock('hls.js', () => {
     audioTracks: Array<{ id: number; name: string; lang?: string; audioCodec?: string }>;
     levels: Array<{ height: number; bitrate: number; name: string; videoCodec?: string }>;
     audioTrack: number;
+    subtitleTrack: number;
+    subtitleDisplay: boolean;
+    subtitleTracks: Array<{ name: string; lang: string; default: boolean; forced: boolean }>;
     playingLevel: number;
     manualLevel: number;
     currentLevel: number;
@@ -24,6 +27,8 @@ jest.mock('hls.js', () => {
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
     AUDIO_TRACK_SWITCHING: 'hlsAudioTrackSwitching',
+    SUBTITLE_TRACKS_UPDATED: 'hlsSubtitleTracksUpdated',
+    SUBTITLE_TRACK_SWITCH: 'hlsSubtitleTrackSwitch',
     LEVELS_UPDATED: 'hlsLevelsUpdated',
   };
 
@@ -43,6 +48,9 @@ jest.mock('hls.js', () => {
     audioTracks: MockHlsInstance['audioTracks'] = [];
     levels: MockHlsInstance['levels'] = [];
     audioTrack = -1;
+    subtitleTrack = -1;
+    subtitleDisplay = true;
+    subtitleTracks: MockHlsInstance['subtitleTracks'] = [];
     // As in hls.js: setting currentLevel pins a level, reading it gives the one that plays.
     playingLevel = -1;
     manualLevel = -1;
@@ -87,6 +95,9 @@ const MockHls = HlsImport as unknown as {
     audioTracks: Array<{ id: number; name: string; lang?: string; audioCodec?: string }>;
     levels: Array<{ height: number; bitrate: number; name: string; videoCodec?: string }>;
     audioTrack: number;
+    subtitleTrack: number;
+    subtitleDisplay: boolean;
+    subtitleTracks: Array<{ name: string; lang: string; default: boolean; forced: boolean }>;
     playingLevel: number;
     manualLevel: number;
     currentLevel: number;
@@ -481,7 +492,7 @@ describe('HLSPlayer selection state', () => {
 });
 
 describe('HLSPlayer misc', () => {
-  it('getSubtitles returns an empty array (HLS subtitles are a stretch goal)', () => {
+  it('lists no subtitles before initialization', () => {
     expect(new HLSPlayer(HLS_URL).getSubtitles()).toEqual([]);
   });
 
@@ -602,4 +613,62 @@ it('reports fatal manifest authorization failures with safe diagnostics', async 
   player.destroy();
   callback('hlsError', { ...failure, fatal: true });
   expect(report).toHaveBeenCalledTimes(1);
+});
+
+describe('HLS subtitle selection', () => {
+  it('reports a default, selects a forced track by identity, and supports explicit off', async () => {
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(document.createElement('video'));
+    const hls = MockHls.instances[0];
+    const english = { name: 'English', lang: 'en', default: true, forced: false };
+    const forced = { name: 'Signs', lang: 'en', default: false, forced: true };
+    hls.subtitleTracks = [english, forced];
+    hls.subtitleTrack = 0;
+    const [defaultTrack, forcedTrack] = player.getSubtitles();
+    expect(defaultTrack.default).toBe(true);
+    expect(forcedTrack.forced).toBe(true);
+    expect(player.getActiveSubtitleTrackId()).toBe(defaultTrack.id);
+
+    hls.subtitleTracks = [forced, english];
+    await player.switchSubtitle(forcedTrack.id);
+    expect(hls.subtitleTrack).toBe(0);
+    expect(player.getActiveSubtitleTrackId()).toBe(forcedTrack.id);
+    await player.switchAudioTrack('2');
+    expect(player.getActiveSubtitleTrackId()).toBe(forcedTrack.id);
+    await player.switchSubtitle('stale-id');
+    expect(player.getActiveSubtitleTrackId()).toBe(forcedTrack.id);
+    await player.switchSubtitle('-1');
+    expect(hls.subtitleTrack).toBe(-1);
+    expect(player.getActiveSubtitleTrackId()).toBe('-1');
+  });
+
+  it('exposes native captions and leaves external and non-caption tracks alone', async () => {
+    MockHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    const caption = { kind: 'captions', label: 'English CC', language: 'en', mode: 'disabled' };
+    const metadata = { kind: 'metadata', mode: 'hidden' };
+    const external = { kind: 'subtitles', mode: 'showing' };
+    const node = document.createElement('track');
+    Object.defineProperty(node, 'track', { value: external });
+    video.append(node);
+    const tracks = Object.assign(new EventTarget(), { 0: caption, 1: metadata, 2: external, length: 3 });
+    Object.defineProperty(video, 'textTracks', { value: tracks });
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(video);
+    const refresh = jest.fn();
+    player.onMetadataChange(refresh);
+    tracks.dispatchEvent(new Event('addtrack'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(player.getSubtitles().map(track => track.name)).toEqual(['English CC']);
+    const [subtitle] = player.getSubtitles();
+    await player.switchSubtitle(subtitle.id);
+    expect(caption.mode).toBe('showing');
+    await player.switchSubtitle('-1');
+    expect(caption.mode).toBe('disabled');
+    expect(metadata.mode).toBe('hidden');
+    expect(external.mode).toBe('showing');
+    player.destroy();
+    tracks.dispatchEvent(new Event('change'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

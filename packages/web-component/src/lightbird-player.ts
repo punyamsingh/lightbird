@@ -423,6 +423,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         // A core player may already be loaded — backfill its audio tracks and quality levels.
         if (this.sourceLoad && this.corePlayer) void this.syncAudioTracks(this.sourceLoad.signal);
         this.syncQualityLevels();
+        this.syncStreamSubtitles();
         // Backfill the playlist into the freshly-created bar.
         if (this.playlist.length > 0) this.syncPlaylist(false);
       } else {
@@ -538,12 +539,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
       this.syncQualityLevels();
+      this.syncStreamSubtitles();
       // Re-sync audio and quality when the manifest updates (delayed manifest,
       // alternate audio, adaptation) so menus never show stale selections.
       player.onMetadataChange?.(() => {
         if (signal.aborted || this.corePlayer !== player) return;
         void this.syncAudioTracks(signal);
         this.syncQualityLevels();
+      this.syncStreamSubtitles();
       });
       if (autoplay) void this.video.play().catch(() => {});
     } catch (error) {
@@ -604,6 +607,21 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       player.getCurrentLevel(),
       (index) => player.setQualityLevel(index),
     );
+  }
+
+  private syncStreamSubtitles(): void {
+    const player = this.hlsPlayer;
+    const signal = this.sourceLoad?.signal;
+    this.controlBar?.setStreamSubtitles(player && signal ? {
+      tracks: player.getSubtitles?.() ?? [],
+      activeId: player.getActiveSubtitleTrackId?.() ?? '-1',
+      onSelect: (id) => {
+        if (signal.aborted) return;
+        void player.switchSubtitle(id).then(() => {
+          if (!signal.aborted) this.syncStreamSubtitles();
+        });
+      },
+    } : null);
   }
 
   /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
@@ -702,6 +720,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const player = this.corePlayer;
     this.corePlayer = null;
     this.hlsPlayer = null;
+    this.controlBar?.setStreamSubtitles(null);
     this.selectedAudioTrackId = null;
     this.controlBar?.setAudioTracks([], '0', () => {});
     this.controlBar?.setQualityLevels([], -1, -1, () => {});

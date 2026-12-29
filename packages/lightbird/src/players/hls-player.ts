@@ -46,6 +46,10 @@ export class HLSPlayer implements VideoPlayer {
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
   private destroyed = false;
+  private video: HTMLVideoElement | null = null;
+  private readonly streamTextTracks = new WeakSet<TextTrack>();
+  private readonly textTrackIds = new WeakMap<TextTrack, string>();
+  private nextTextTrackId = 0;
   /** The element that plays the stream itself, when hls.js cannot run. */
   private nativeVideo: HTMLVideoElement | null = null;
   /** Ends the listeners on `nativeVideo`, which outlives this player. */
@@ -73,6 +77,11 @@ export class HLSPlayer implements VideoPlayer {
     // the element may already hold another source. Leave it alone.
     if (this.destroyed) return this.playerFile;
     this.hlsCtor = HlsCtor;
+    this.video = videoElement;
+    videoElement.textTracks?.addEventListener?.('addtrack', (event) => {
+      const track = (event as TrackEvent).track;
+      if (track) this.streamTextTracks.add(track as TextTrack);
+    }, { signal: this.nativeEvents.signal });
 
     if (!HlsCtor.isSupported()) {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
@@ -127,8 +136,58 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   getSubtitles(): Subtitle[] {
-    // In-manifest HLS subtitle tracks are a stretch goal — see the HLS plan.
-    return [];
+    return [...this.playlistSubtitles, ...this.browserSubtitles].map(({ subtitle }) => subtitle);
+  }
+
+  private get playlistSubtitles() {
+    return (this.hls?.subtitleTracks ?? []).map((track, index) => ({
+      index,
+      subtitle: {
+        // Playlist indexes can change when a rendition uses another subtitle group.
+        id: 'hls:' + encodeURIComponent(JSON.stringify([track.lang ?? '', track.name, track.forced])),
+        name: track.name,
+        lang: track.lang ?? 'unknown',
+        type: 'embedded' as const,
+        forced: track.forced,
+        default: track.default,
+      },
+    }));
+  }
+
+  private get browserSubtitles() {
+    const external = new Set(Array.from(this.video?.querySelectorAll('track') ?? [], node => node.track));
+    return Array.from(this.video?.textTracks ?? []).flatMap((track) => {
+      const kind: string = track.kind;
+      if (external.has(track) || !['subtitles', 'captions', 'forced'].includes(kind)) return [];
+      if (this.hls && (!this.streamTextTracks.has(track)
+        || !['textTrack1', 'textTrack2', 'textTrack3', 'textTrack4'].some(key => key in track))) {
+        // hls.js 1.6 marks CEA tracks with their channel. Alternate subtitle
+        // renditions also have DOM tracks, but their IDs belong to the playlist.
+        return [];
+      }
+      let id = this.textTrackIds.get(track);
+      if (!id) {
+        id = 'hls-text:' + this.nextTextTrackId++;
+        this.textTrackIds.set(track, id);
+      }
+      return [{
+        track,
+        subtitle: {
+          id,
+          name: track.label || track.language || (kind === 'captions' ? 'Closed captions' : 'Subtitles'),
+          lang: track.language || 'unknown',
+          type: 'embedded' as const,
+          forced: kind === 'forced' || undefined,
+        },
+      }];
+    });
+  }
+
+  getActiveSubtitleTrackId(): string {
+    const browserId = this.browserSubtitles.find(({ track }) => track.mode === 'showing')?.subtitle.id;
+    return browserId ?? (this.hls?.subtitleDisplay
+      ? this.playlistSubtitles[this.hls.subtitleTrack]?.subtitle.id ?? '-1'
+      : '-1');
   }
 
   switchAudioTrack(trackId: string): Promise<void> {
@@ -143,7 +202,20 @@ export class HLSPlayer implements VideoPlayer {
     return Promise.resolve();
   }
 
-  switchSubtitle(): Promise<void> {
+  switchSubtitle(trackId: string): Promise<void> {
+    const playlist = this.playlistSubtitles.find(({ subtitle }) => subtitle.id === trackId);
+    const browser = this.browserSubtitles;
+    const selected = browser.find(({ subtitle }) => subtitle.id === trackId);
+    if (!playlist && !selected && trackId !== '-1') return Promise.resolve();
+
+    if (this.hls) {
+      this.hls.subtitleDisplay = Boolean(playlist);
+      this.hls.subtitleTrack = playlist?.index ?? -1;
+    }
+    browser.forEach(({ track }) => {
+      const mode = track === selected?.track ? 'showing' : 'disabled';
+      if (track.mode !== mode) track.mode = mode;
+    });
     return Promise.resolve();
   }
 
@@ -231,13 +303,13 @@ export class HLSPlayer implements VideoPlayer {
   onMetadataChange(callback: () => void): () => void {
     const hls = this.hls;
     const HlsCtor = this.hlsCtor;
-    if (!hls || !HlsCtor) {
-      const native = this.nativeAudioTracks;
-      const names = ['addtrack', 'removetrack', 'change'];
-      // The list that jsdom has is not an event target, and apps run their tests there.
-      names.forEach((name) => native?.addEventListener?.(name, callback, { signal: this.nativeEvents.signal }));
-      return () => names.forEach((name) => native?.removeEventListener?.(name, callback));
-    }
+    const lists = [this.nativeAudioTracks, this.video?.textTracks];
+    const names = ['addtrack', 'removetrack', 'change'];
+    lists.forEach(list => names.forEach(name =>
+      list?.addEventListener?.(name, callback, { signal: this.nativeEvents.signal })));
+    const unsubscribeLists = () => lists.forEach(list => names.forEach(name =>
+      list?.removeEventListener?.(name, callback)));
+    if (!hls || !HlsCtor) return unsubscribeLists;
 
     const events = [
       HlsCtor.Events.MANIFEST_PARSED,
@@ -246,15 +318,22 @@ export class HLSPlayer implements VideoPlayer {
       HlsCtor.Events.AUDIO_TRACKS_UPDATED,
       // hls.js picks the track of a new audio group only after AUDIO_TRACKS_UPDATED.
       HlsCtor.Events.AUDIO_TRACK_SWITCHING,
+      HlsCtor.Events.SUBTITLE_TRACKS_UPDATED,
+      HlsCtor.Events.SUBTITLE_TRACK_SWITCH,
     ];
     events.forEach((event) => hls.on(event, callback));
-    return () => events.forEach((event) => hls.off(event, callback));
+    return () => {
+      unsubscribeLists();
+      events.forEach((event) => hls.off(event, callback));
+    };
   }
 
   destroy(): void {
     this.destroyed = true;
     this.errorListeners.clear();
     this.nativeEvents.abort();
+    this.browserSubtitles.forEach(({ track }) => { track.mode = 'disabled'; });
+    this.video = null;
     this.nativeVideo = null;
     if (this.hls) {
       this.hls.destroy();

@@ -26,6 +26,7 @@ export interface ControlBar {
     activeId: string,
     onSelect: (id: string) => void,
   ) => void;
+  setStreamSubtitles: (selection: StreamSubtitleSelection | null) => void;
   /**
    * Supply HLS quality renditions. The quality button + menu appear only when
    * there are two or more levels. `requestedIndex` is the user's choice (-1 =
@@ -51,6 +52,12 @@ export interface ControlBar {
   ) => void;
   /** Detach all listeners. Safe to call more than once. */
   destroy: () => void;
+}
+
+interface StreamSubtitleSelection {
+  tracks: Array<{ id: string; name: string; forced?: boolean }>;
+  activeId: string;
+  onSelect: (id: string) => void;
 }
 
 /** A selectable audio track surfaced in the control bar's audio menu. */
@@ -548,21 +555,9 @@ export function createControlBar(
   };
 
   /** Find the currently showing text track index, or -1 for none. */
-  const showingTrack = (): number => {
-    const tracks = video.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      if (tracks[i].mode === 'showing') return i;
-    }
-    return -1;
-  };
-
-  const selectTrack = (index: number): void => {
-    const tracks = video.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = i === index ? 'showing' : 'disabled';
-    }
-    syncCc();
-  };
+  let streamSubtitles: StreamSubtitleSelection | null = null;
+  // hls.js can leave disabled text tracks on a reused media element.
+  const engineTextTracks = new WeakSet<TextTrack>();
 
   // ── Sync functions ────────────────────────────────────────────────────
   const syncPlay = (): void => {
@@ -600,13 +595,37 @@ export function createControlBar(
 
   /** Rebuild the subtitle picker from the current text-track list. */
   function syncCc(): void {
-    const tracks = video.textTracks;
-    const count = tracks.length;
-    ccBtn.hidden = !has('subtitles') || count === 0;
-    const active = showingTrack();
-    ccBtn.classList.toggle('lb-active', active !== -1);
+    const allTracks = Array.from(video.textTracks);
+    if (streamSubtitles) {
+      const external = new Set(Array.from(video.querySelectorAll('track'), node => node.track));
+      allTracks.filter(track => !external.has(track)).forEach(track => engineTextTracks.add(track));
+    }
+    const tracks = allTracks.filter(track => !engineTextTracks.has(track)
+      && (track.kind === 'subtitles' || track.kind === 'captions'));
+    const selectTrack = (selected: TextTrack | null) => {
+      tracks.forEach(track => {
+        const mode = track === selected ? 'showing' : 'disabled';
+        if (track.mode !== mode) track.mode = mode;
+      });
+    };
+    const active = streamSubtitles?.activeId !== '-1' && streamSubtitles
+      ? streamSubtitles.activeId : tracks.find(track => track.mode === 'showing') ?? null;
+    const options = [
+      ...(streamSubtitles?.tracks ?? []).map(track => ({
+        key: track.id,
+        name: track.name + (track.forced ? ' (forced)' : ''),
+        select: () => { selectTrack(null); streamSubtitles?.onSelect(track.id); },
+      })),
+      ...tracks.map((track, index) => ({
+        key: track,
+        name: track.label || track.language || `Track ${index + 1}`,
+        select: () => { streamSubtitles?.onSelect('-1'); selectTrack(track); },
+      })),
+    ];
+    ccBtn.hidden = !has('subtitles') || options.length === 0;
+    ccBtn.classList.toggle('lb-active', active !== null);
 
-    if (count === 0) {
+    if (options.length === 0) {
       subtitleMenu.dataset.open = '0';
       subtitleMenu.replaceChildren();
       syncMenuAria();
@@ -622,31 +641,38 @@ export function createControlBar(
 
     const offItem = document.createElement('button');
     offItem.type = 'button';
-    offItem.className = 'lb-menu-item' + (active === -1 ? ' lb-checked' : '');
-    offItem.setAttribute('aria-pressed', String(active === -1));
+    offItem.className = 'lb-menu-item' + (active === null ? ' lb-checked' : '');
+    offItem.setAttribute('aria-pressed', String(active === null));
     offItem.textContent = 'Off';
     offItem.addEventListener('click', () => {
       closeMenus(true);
-      selectTrack(-1);
+      streamSubtitles?.onSelect('-1');
+      selectTrack(null);
+      syncCc();
     });
     items.push(offItem);
 
-    for (let i = 0; i < count; i++) {
-      const track = tracks[i];
+    for (const option of options) {
       const item = document.createElement('button');
       item.type = 'button';
-      item.className = 'lb-menu-item' + (active === i ? ' lb-checked' : '');
-      item.setAttribute('aria-pressed', String(active === i));
-      item.textContent = track.label || track.language || `Track ${i + 1}`;
+      item.className = 'lb-menu-item' + (active === option.key ? ' lb-checked' : '');
+      item.setAttribute('aria-pressed', String(active === option.key));
+      item.textContent = option.name;
       item.addEventListener('click', () => {
         closeMenus(true);
-        selectTrack(i);
+        option.select();
+        syncCc();
       });
       items.push(item);
     }
 
     replaceMenuItems(subtitleMenu, items);
   }
+
+  const setStreamSubtitles = (selection: StreamSubtitleSelection | null) => {
+    streamSubtitles = selection;
+    syncCc();
+  };
 
   // ── Audio-track picker (populated by the host from the core player) ────
   const setAudioTracks = (
@@ -1079,5 +1105,5 @@ export function createControlBar(
     root.remove();
   };
 
-  return { element: root, update, setAudioTracks, setQualityLevels, setPlaylist, destroy };
+  return { element: root, update, setAudioTracks, setStreamSubtitles, setQualityLevels, setPlaylist, destroy };
 }
