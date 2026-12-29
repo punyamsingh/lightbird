@@ -658,6 +658,19 @@ describe('core-routed sources', () => {
 
     expect(errors).toHaveLength(1);
     expect(errors[0].detail.error).toContain('404');
+    expect(errors[0].detail.playbackError).toMatchObject({
+      code: 'unavailable', stage: 'source', backend: 'mkv', httpStatus: 404, retryable: true,
+    });
+    expect(JSON.stringify(errors[0].detail)).not.toContain('https://');
+    const retry = el.shadowRoot!.querySelector<HTMLButtonElement>('[part="retry"]')!;
+    expect(retry.hidden).toBe(false);
+    retry.click();
+    await flush();
+    await flush();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenLastCalledWith(el.src, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    el.src = 'https://cdn.example.com/new.mp4';
+    expect(retry.hidden).toBe(true);
   });
 });
 

@@ -1,3 +1,4 @@
+import { PlaybackError, playbackRequestError, type PlaybackErrorDetail } from '../utils/playback-error';
 import type Hls from 'hls.js';
 import type { VideoPlayer } from '../video-processor';
 import type { AudioTrack, HLSPlayerFile, QualityLevel, Subtitle, VideoMetadata } from '../types';
@@ -42,6 +43,12 @@ export class HLSPlayer implements VideoPlayer {
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
   private destroyed = false;
+  private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
+
+  onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
+    this.errorListeners.add(callback);
+    return () => this.errorListeners.delete(callback);
+  }
 
   constructor(url: string) {
     this.url = url;
@@ -50,7 +57,11 @@ export class HLSPlayer implements VideoPlayer {
 
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
-    const { default: HlsCtor } = await import('hls.js');
+    const [{ default: HlsCtor }, { classifyHlsError }] = await Promise.all([
+      import('hls.js'), import('./hls-error'),
+    ]).catch(() => {
+      throw new PlaybackError('unknown', 'manifest', 'hls');
+    });
     // Destroyed while hls.js was loading: the video was closed or replaced, and
     // the element may already hold another source. Leave it alone.
     if (this.destroyed) return this.playerFile;
@@ -64,6 +75,14 @@ export class HLSPlayer implements VideoPlayer {
 
     const hls = new HlsCtor();
     this.hls = hls;
+    hls.on(HlsCtor.Events.ERROR, (_event, data) => {
+      if (this.destroyed || !data.fatal) return;
+      const { code, stage, status } = classifyHlsError(data);
+      const error = code
+        ? new PlaybackError(code, stage, 'hls')
+        : playbackRequestError(stage === 'manifest' ? 'manifest' : 'source', 'hls', status);
+      this.errorListeners.forEach(callback => callback(error.detail));
+    });
     hls.loadSource(this.url);
     hls.attachMedia(videoElement);
     return this.playerFile;
@@ -171,6 +190,7 @@ export class HLSPlayer implements VideoPlayer {
 
   destroy(): void {
     this.destroyed = true;
+    this.errorListeners.clear();
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;

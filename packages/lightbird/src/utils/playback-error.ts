@@ -1,0 +1,59 @@
+import { parseMediaError, type ParsedMediaError } from './media-error';
+
+export type PlaybackBackend = 'native' | 'hls' | 'mkv';
+export type PlaybackStage = 'source' | 'manifest' | 'worker' | 'decode' | 'playback';
+
+const failures = {
+  aborted: ['aborted', 'Playback was aborted.', false],
+  unavailable: ['network', 'Media is unavailable. Check the source and try again.', true],
+  authorization: ['network', 'Media access expired or was denied. Open a fresh authorized link.', false],
+  corrupt: ['decode', 'The media could not be read. Try a different copy.', false],
+  unsupported: ['unsupported', 'This format is not supported by your browser.', false],
+  video_codec: ['decode', 'This MKV could not display video. Try a version encoded as H.264 MP4.', false],
+  audio_codec: ['decode', 'The audio codec could not be decoded. Try a different audio track or encode.', false],
+  worker_asset: ['unknown', 'The media conversion engine could not load. Check that its FFmpeg assets are available.', true],
+  decode: ['decode', 'The media could not be decoded. Try a different copy or encode.', false],
+  unknown: ['unknown', 'Playback failed. Try loading the media again.', true],
+} as const;
+
+export type PlaybackErrorCode = keyof typeof failures;
+
+/** Safe to serialize. Contains only fixed messages and allowlisted metadata. */
+export interface PlaybackErrorDetail extends ParsedMediaError {
+  code: PlaybackErrorCode;
+  stage: PlaybackStage;
+  backend: PlaybackBackend;
+  httpStatus?: number;
+}
+
+export class PlaybackError extends Error {
+  readonly detail: PlaybackErrorDetail;
+
+  constructor(code: PlaybackErrorCode, stage: PlaybackStage, backend: PlaybackBackend, status?: number) {
+    const [type, message, retryable] = failures[code];
+    const httpStatus = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
+      ? status : undefined;
+    super(httpStatus === undefined ? message : `${message} (HTTP ${httpStatus})`);
+    this.name = 'PlaybackError';
+    this.detail = { code, stage, backend, message: this.message, type, retryable,
+      recoverable: retryable || code === 'aborted', httpStatus };
+  }
+}
+
+export function playbackRequestError(stage: 'source' | 'manifest', backend: PlaybackBackend, status?: number): PlaybackError {
+  return new PlaybackError(status === 401 || status === 403 ? 'authorization' : 'unavailable', stage, backend, status);
+}
+
+export function describePlaybackError(error: unknown, stage: PlaybackStage, backend: PlaybackBackend): PlaybackErrorDetail {
+  if (error instanceof PlaybackError) return error.detail;
+  if (error instanceof Error && (error.name === 'AbortError' || error.name === 'CancellationError')) {
+    return new PlaybackError('aborted', stage, backend).detail;
+  }
+  return new PlaybackError('unknown', stage, backend).detail;
+}
+
+export function describeNativePlaybackError(error: MediaError, backend: PlaybackBackend = 'native'): PlaybackErrorDetail {
+  const { type } = parseMediaError(error);
+  const code = type === 'network' ? 'unavailable' : type;
+  return new PlaybackError(code, type === 'decode' ? 'decode' : 'playback', backend).detail;
+}

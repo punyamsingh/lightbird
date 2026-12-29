@@ -496,16 +496,16 @@ describe('MKVPlayer worker integration', () => {
 // ---------------------------------------------------------------------------
 
 describe('MKVPlayer rejected input', () => {
-  it('preserves the worker error when no remux is produced', async () => {
+  it('reports a safe worker error when no remux is produced', async () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
     const initPromise = player.initialize(videoEl);
     const failure = expect(initPromise).rejects.toMatchObject({
-      name: 'Error', message: 'FFmpeg failed',
+      name: 'PlaybackError', detail: { code: 'worker_asset', stage: 'worker', backend: 'mkv' },
     });
     await Promise.resolve();
     const { id } = mockWorkerInstance.postMessage.mock.calls[0][0];
-    simulateWorkerMessage({ id, type: 'ERROR', error: 'FFmpeg failed' });
+    simulateWorkerMessage({ id, type: 'ERROR', code: 'worker_asset', error: 'FFmpeg failed at https://private.example/key' });
     await failure;
     expect(videoEl.hasAttribute('src')).toBe(false);
   });
@@ -517,7 +517,7 @@ describe('MKVPlayer rejected input', () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
     const init = player.initialize(videoEl);
-    const failure = expect(init).rejects.toMatchObject({ name: 'MKVVideoCodecError' });
+    const failure = expect(init).rejects.toMatchObject({ name: 'MKVVideoCodecError', detail: { code: 'video_codec' } });
     const logs = '  Stream #0:0(en-US): Video: mpeg4\n  Stream #0:1(eng): Audio: aac';
     simulateWorkerMessage({ id: mockWorkerInstance.postMessage.mock.calls[0][0].id, type: 'PROBE_DONE', logs });
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -535,7 +535,7 @@ describe('MKVPlayer rejected input', () => {
     const videoEl = document.createElement('video');
     const onProgress = jest.fn();
     const player = new MKVPlayer(makeFile(), onProgress);
-    await expect(initializeSuccess(player, videoEl)).rejects.toMatchObject({ name: 'MKVVideoCodecError' });
+    await expect(initializeSuccess(player, videoEl)).rejects.toMatchObject({ name: 'MKVVideoCodecError', detail: { code: 'video_codec' } });
     expect(revoke).toHaveBeenCalledWith('blob:input');
     expect(revoke).toHaveBeenCalledWith('blob:remux');
     expect(videoEl.hasAttribute('src')).toBe(false);

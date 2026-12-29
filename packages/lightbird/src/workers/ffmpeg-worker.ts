@@ -2,6 +2,7 @@
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
+import { PlaybackError, type PlaybackErrorCode } from '../utils/playback-error';
 import { streamHeader } from '../parsers/ffmpeg-log';
 
 // ─── Message Protocol ────────────────────────────────────────────────────────
@@ -43,7 +44,7 @@ export type WorkerOutbound =
   | { id: string; type: 'REMUX_DONE'; data: Uint8Array; logs: string }
   | { id: string; type: 'PROBE_DONE'; logs: string }
   | { id: string; type: 'EXTRACT_SUBTITLE_DONE'; srtText: string }
-  | { id: string; type: 'ERROR'; error: string; code?: 'INVALID_AUDIO_TRACK' };
+  | { id: string; type: 'ERROR'; error: string; code?: 'INVALID_AUDIO_TRACK' | PlaybackErrorCode };
 
 // ─── FFmpeg Instance (worker-local, not the main-thread singleton) ───────────
 
@@ -52,14 +53,15 @@ let ffmpeg: FFmpeg | null = null;
 async function getWorkerFFmpeg(): Promise<FFmpeg> {
   if (ffmpeg) return ffmpeg;
 
-  ffmpeg = new FFmpeg();
+  const instance = new FFmpeg();
   // Load from our own origin (public/ffmpeg/) — avoids COEP restrictions on
   // cross-origin fetches that would block unpkg.com at runtime.
   const baseURL = '/ffmpeg';
-  await ffmpeg.load({
+  await instance.load({
     coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
     wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
   });
+  ffmpeg = instance;
   return ffmpeg;
 }
 
@@ -75,7 +77,9 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
   const { id, type, payload } = event.data;
 
   try {
-    const ff = await getWorkerFFmpeg();
+    const ff = await getWorkerFFmpeg().catch(() => {
+      throw new PlaybackError('worker_asset', 'worker', 'mkv');
+    });
 
     if (type === 'PROBE') {
       const logs: string[] = [];
@@ -137,6 +141,9 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
         } catch { /* non-zero exit expected with no output */ }
 
         const { audioTrackIndex, requireAudio } = payload;
+        if (!logs.some(line => streamHeader.test(line))) {
+          throw new PlaybackError('corrupt', 'decode', 'mkv');
+        }
         const audioTrackCount = logs.filter(line => streamHeader.exec(line)?.[2].toLowerCase() === 'audio').length;
         const videoOnly = audioTrackCount === 0 && audioTrackIndex === 0 && !requireAudio;
         if (!videoOnly && (!Number.isInteger(audioTrackIndex) || audioTrackIndex < 0 || audioTrackIndex >= audioTrackCount)) {
@@ -159,7 +166,11 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
           '-movflags', 'frag_keyframe+empty_moov',
           outputName,
         ]);
-        if (exitCode !== 0) throw new Error(`FFmpeg remux failed (exit code ${exitCode})`);
+        if (exitCode !== 0) {
+          const missingAudioDecoder = !videoOnly && logs.some(line =>
+            /decoder .* not found|no decoder .* stream #0:/i.test(line));
+          throw new PlaybackError(missingAudioDecoder ? 'audio_codec' : 'decode', 'decode', 'mkv');
+        }
 
         const data = await ff.readFile(outputName) as Uint8Array;
 
@@ -181,7 +192,8 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
     self.postMessage({
       id,
       type: 'ERROR',
-      error: error instanceof Error ? error.message : String(error),
+      code: error instanceof PlaybackError ? error.detail.code : 'unknown',
+      error: error instanceof PlaybackError ? error.message : 'Media processing failed.',
     } satisfies WorkerOutbound);
   }
 }

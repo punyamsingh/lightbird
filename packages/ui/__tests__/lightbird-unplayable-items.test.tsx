@@ -1,4 +1,5 @@
 import React from 'react';
+import { PlaybackError } from '@lightbird/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import LightBirdPlayer from '../src/lightbird-player';
 
@@ -55,7 +56,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('LightBirdPlayer skipping items that cannot be played', () => {
-  it.each(['MKVVideoCodecError', 'Error'])('advances after an MKV fails with %s before attaching', async (name) => {
+  it.each<[string, Error]>([
+    ['a codec error', new PlaybackError('video_codec', 'decode', 'mkv')],
+    ['an unexpected error', new Error('The MKV did not present a frame.')],
+  ])('advances after an MKV fails with %s before attaching', async (_label, error) => {
     let rejectInit!: (error: Error) => void;
     mockInitialize.mockImplementationOnce(() => new Promise((_, reject) => { rejectInit = reject; }));
     mockInitialize.mockImplementationOnce(async (element: HTMLVideoElement) => { element.src = 'blob:next'; });
@@ -67,8 +71,6 @@ describe('LightBirdPlayer skipping items that cannot be played', () => {
     });
     expect(mockPanel.currentVideoIndex).toBe(0);
     await act(async () => {
-      const error = new Error('The MKV did not present a frame.');
-      error.name = name;
       rejectInit(error);
     });
     expect(mockPanel.currentVideoIndex).toBe(1);

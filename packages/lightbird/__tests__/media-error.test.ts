@@ -1,3 +1,4 @@
+import { describeNativePlaybackError, describePlaybackError } from '../src/utils/playback-error';
 import { parseMediaError, validateFile } from "../src/utils/media-error";
 
 // Helper to create a mock MediaError-like object
@@ -99,5 +100,23 @@ describe("validateFile", () => {
     const tenGB = 10 * 1024 * 1024 * 1024;
     const file = makeFile("large.mp4", tenGB);
     expect(validateFile(file).valid).toBe(true);
+  });
+});
+
+describe('safe playback diagnostics', () => {
+  it.each([
+    [1, 'aborted', false],
+    [2, 'unavailable', true],
+    [3, 'decode', false],
+    [4, 'unsupported', false],
+  ])('maps native error %i without serializing browser detail', (code, expected, retryable) => {
+    const detail = describeNativePlaybackError({ code, message: 'https://host.test/movie?token=secret' } as MediaError);
+    expect(detail).toMatchObject({ code: expected, backend: 'native', retryable });
+    expect(JSON.stringify(detail)).not.toContain('secret');
+  });
+
+  it('keeps cancellation distinct from a failure', () => {
+    expect(describePlaybackError(new DOMException('private filename', 'AbortError'), 'source', 'mkv'))
+      .toMatchObject({ code: 'aborted', retryable: false });
   });
 });

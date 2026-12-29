@@ -185,6 +185,26 @@
     "TorrentStatus": [
       "Download state and progress for the active torrent."
     ],
+    "PlaybackError": [
+      "Represents an engine failure with a safe detail payload.",
+      "throw new PlaybackError('video_codec', 'decode', 'mkv');"
+    ],
+    "PlaybackErrorCode": ["Identifies the playback failure and the action it supports."],
+    "PlaybackErrorDetail": ["Serializable error details containing a code, stage, backend, and optional HTTP status."],
+    "PlaybackStage": ["Identifies where in playback a failure occurred."],
+    "PlaybackBackend": ["Identifies the playback route that reported a failure."],
+    "playbackRequestError": [
+      "Maps a source or manifest request failure to a playback error.",
+      "throw playbackRequestError('manifest', 'hls', response.status);"
+    ],
+    "describePlaybackError": [
+      "Normalizes an engine exception into safe playback diagnostics.",
+      "const detail = describePlaybackError(error, 'source', 'mkv');"
+    ],
+    "describeNativePlaybackError": [
+      "Maps a browser media error to safe playback diagnostics.",
+      "if (video.error) report(describeNativePlaybackError(video.error));"
+    ],
     "parseMediaError": [
       "Turn an HTML media error into a categorized message.",
       "const error = parseMediaError(video.error);"

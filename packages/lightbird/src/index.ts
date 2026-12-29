@@ -83,3 +83,5 @@ export type {
   QualityLevel,
   HLSPlayerFile,
 } from './types'
+export { PlaybackError, playbackRequestError, describePlaybackError, describeNativePlaybackError } from './utils/playback-error'
+export type { PlaybackErrorCode, PlaybackErrorDetail, PlaybackStage, PlaybackBackend } from './utils/playback-error'
