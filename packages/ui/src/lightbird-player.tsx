@@ -159,6 +159,7 @@ const LightBirdPlayer = ({
   const retryCountRef = useRef(0);
   /** Items in a row that could not be played, counted by the automatic skip. */
   const failedInARowRef = useRef(0);
+  const loadVideoRef = useRef<((index: number) => void) | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const streamStallDetectorRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isStreamRef = useRef(false);
@@ -426,6 +427,24 @@ const LightBirdPlayer = ({
     return playerRef.current !== player;
   }, []);
 
+  const showUnrecoverableError = useCallback((error: ParsedMediaError) => {
+    setPlayerError(error);
+    failedInARowRef.current += 1;
+    const { currentIndex, playlist: items } = playlistRef.current;
+    if (currentIndex === null || items.length <= 1) return;
+    // Try each item once without looping through a playlist of unplayable items.
+    if (failedInARowRef.current < items.length) {
+      toast({ title: "Skipping unplayable file", description: error.message });
+      loadVideoRef.current?.((currentIndex + 1) % items.length);
+    } else if (failedInARowRef.current === items.length) {
+      toast({
+        title: "No item in the playlist could be played",
+        description: "Skipping has stopped.",
+        variant: "destructive",
+      });
+    }
+  }, [playlistRef, toast]);
+
   const processFile = useCallback(async (file: File, subtitleFiles: File[] = []) => {
     // The loading screen covers the video that was open. Paused here, it does
     // not play on with sound while the file loads.
@@ -440,6 +459,7 @@ const LightBirdPlayer = ({
     retryCountRef.current = 0;
     isStreamRef.current = false;
     stopStallDetection();
+    let codecError: ParsedMediaError | undefined;
     try {
       subtitles.reset();
       const player = createVideoPlayer(file, subtitleFiles, (progress) => {
@@ -480,7 +500,7 @@ const LightBirdPlayer = ({
     } catch (error) {
       console.error(error);
       if (error instanceof Error && error.name === "MKVVideoCodecError") {
-        setPlayerError({ type: "decode", message: error.message, recoverable: false, retryable: false });
+        codecError = { type: "decode", message: error.message, recoverable: false, retryable: false };
       } else {
         toast({
           title: "Failed to process video",
@@ -496,7 +516,8 @@ const LightBirdPlayer = ({
     progressEstimatorRef.current = null;
     setProcessingEta(null);
     setProcessingThroughput(null);
-  }, [releasePlayer, replacedDuring, subtitles, toast]);
+    if (codecError) showUnrecoverableError(codecError);
+  }, [releasePlayer, replacedDuring, showUnrecoverableError, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
@@ -569,6 +590,10 @@ const LightBirdPlayer = ({
     }
   }, [playlist.playlist, playlist.selectItem, processFile, startStream]);
 
+  useEffect(() => {
+    loadVideoRef.current = loadVideo;
+  }, [loadVideo]);
+
   const handleSkipToNext = useCallback(() => {
     setPlayerError(null);
     clearRetryTimer();
@@ -599,6 +624,10 @@ const LightBirdPlayer = ({
     if (!el) return;
     const onError = () => {
       const parsed = parseMediaError(el.error ?? null);
+      if (!parsed.recoverable) {
+        showUnrecoverableError(parsed);
+        return;
+      }
       setPlayerError(parsed);
 
       if (parsed.retryable && retryCountRef.current < MAX_RETRIES) {
@@ -607,22 +636,6 @@ const LightBirdPlayer = ({
           retryCountRef.current += 1;
           el.load();
         }, delay);
-      } else if (!parsed.recoverable) {
-        // The skip goes round the playlist once at most. Without the count, a
-        // playlist in which nothing plays would be requested over and over.
-        failedInARowRef.current += 1;
-        const count = playlist.playlist.length;
-        if (playlist.currentIndex === null || count <= 1) return;
-        if (failedInARowRef.current < count) {
-          toast({ title: "Skipping unplayable file", description: parsed.message });
-          loadVideo((playlist.currentIndex + 1) % count);
-        } else if (failedInARowRef.current === count) {
-          toast({
-            title: "No item in the playlist could be played",
-            description: "Skipping has stopped.",
-            variant: "destructive",
-          });
-        }
       }
     };
     const onLoadedData = () => { failedInARowRef.current = 0; };
@@ -632,8 +645,7 @@ const LightBirdPlayer = ({
       el.removeEventListener("error", onError);
       el.removeEventListener("loadeddata", onLoadedData);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist.currentIndex, playlist.playlist.length]);
+  }, [showUnrecoverableError]);
 
   // Handle video ended: loop or advance playlist
   useEffect(() => {

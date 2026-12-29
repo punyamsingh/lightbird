@@ -18,48 +18,65 @@ export async function canPlayNatively(
   confirmAudioOnly?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (signal?.aborted) return false;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     const hasFrameCallback = typeof video.requestVideoFrameCallback === 'function';
     let frameCallback: number | undefined;
     let settled = false;
-    let checkingAudio = false;
+    let frameDeadlinePassed = false;
+    let audioProbeStarted = false;
+    let audioTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const finish = (result: boolean) => {
-      if (settled) return;
+    const cleanup = () => {
+      if (settled) return false;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(audioTimer);
       signal?.removeEventListener('abort', abort);
       if (frameCallback !== undefined) video.cancelVideoFrameCallback?.(frameCallback);
       video.onloadeddata = video.oncanplay = video.onerror = null;
       video.removeAttribute('src');
       video.load();
-      resolve(result);
+      return true;
     };
 
+    const finish = (result: boolean) => {
+      if (cleanup()) resolve(result);
+    };
+    const fail = (error: unknown) => {
+      if (cleanup()) reject(error);
+    };
     const abort = () => finish(false);
-    const timer = setTimeout(abort, timeoutMs);
+    const timer = setTimeout(() => {
+      frameDeadlinePassed = true;
+      if (audioTimer === undefined) abort();
+    }, timeoutMs);
     signal?.addEventListener('abort', abort, { once: true });
     const checkDecodedFrame = () => {
-      if (!hasFrameCallback && video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+      if (!frameDeadlinePassed && !hasFrameCallback &&
+          video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
         finish(true);
       }
     };
     video.onloadeddata = checkDecodedFrame;
     video.oncanplay = () => {
       checkDecodedFrame();
-      if (!settled && confirmAudioOnly && video.videoWidth === 0 && !checkingAudio) {
-        checkingAudio = true;
+      if (!settled && confirmAudioOnly && video.videoWidth === 0 && !audioProbeStarted) {
+        audioProbeStarted = true;
+        // Metadata may still be loading after the first-frame deadline.
+        audioTimer = setTimeout(() => fail(new Error('Timed out reading MKV tracks')), 15_000);
         void confirmAudioOnly().then(audioOnly => {
-          if (audioOnly) finish(true);
-        }, () => {});
+          clearTimeout(audioTimer);
+          audioTimer = undefined;
+          if (audioOnly || frameDeadlinePassed) finish(audioOnly);
+        }, fail);
       }
     };
     video.onerror = abort;
 
     if (hasFrameCallback) {
       const onFrame: VideoFrameRequestCallback = (_now, { width, height }) => {
-        if (settled) return;
+        if (settled || frameDeadlinePassed) return;
         if (width > 0 && height > 0) finish(true);
         else frameCallback = video.requestVideoFrameCallback(onFrame);
       };
@@ -79,12 +96,9 @@ export class CancellationError extends Error {
 }
 
 class MKVVideoCodecError extends Error {
-  readonly cause: unknown;
-
-  constructor(cause?: unknown) {
+  constructor() {
     super('This MKV could not display video. Try a version encoded as H.264 MP4.');
     this.name = 'MKVVideoCodecError';
-    this.cause = cause;
   }
 }
 
@@ -361,7 +375,8 @@ export class MKVPlayer {
           probeLogs ??= this._requestTrackLogs();
           const logs = await probeLogs;
           const { audioTracks, videoTracks } = parseStreamInfo(logs);
-          if (videoTracks.length || !audioTracks.length) return false;
+          const hasVideoHeader = /^[ \t]*Stream #\d+:\d+[^\r\n]*?:[ \t]*Video:/im.test(firstInputDescription(logs));
+          if (videoTracks.length || hasVideoHeader || !audioTracks.length) return false;
           audioOnlyLogs = logs;
           return true;
         });
@@ -410,8 +425,7 @@ export class MKVPlayer {
     } catch (error) {
       if (signal.aborted || error instanceof CancellationError) throw new CancellationError();
       this.cancel();
-      if (error instanceof MKVVideoCodecError) throw error;
-      throw new MKVVideoCodecError(error);
+      throw error;
     } finally {
       if (this.readiness === readiness) this.readiness = null;
     }
