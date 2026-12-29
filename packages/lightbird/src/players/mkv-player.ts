@@ -1,3 +1,4 @@
+import { PlaybackError } from '../utils/playback-error';
 import type { AudioTrack, Subtitle, Chapter } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
@@ -102,9 +103,9 @@ export class CancellationError extends Error {
   }
 }
 
-class MKVVideoCodecError extends Error {
+class MKVVideoCodecError extends PlaybackError {
   constructor() {
-    super('This MKV could not display video. Try a version encoded as H.264 MP4.');
+    super('video_codec', 'decode', 'mkv');
     this.name = 'MKVVideoCodecError';
   }
 }
@@ -318,7 +319,7 @@ export class MKVPlayer {
         if (this.worker !== w) return;
         console.error('FFmpeg worker error:', error);
         for (const { reject } of this.pendingOperations.values()) {
-          reject(error);
+          reject(new PlaybackError('worker_asset', 'worker', 'mkv'));
         }
         this.pendingOperations.clear();
         this.worker = null;
@@ -343,7 +344,7 @@ export class MKVPlayer {
     this.pendingOperations.delete(id);
 
     if (type === 'ERROR') {
-      pending.reject(msg.code === 'INVALID_AUDIO_TRACK' ? new RangeError(msg.error) : new Error(msg.error));
+      pending.reject(msg.code === 'INVALID_AUDIO_TRACK' ? new RangeError(msg.error) : new PlaybackError(msg.code ?? 'unknown', msg.code === 'worker_asset' ? 'worker' : 'decode', 'mkv'));
     } else {
       pending.resolve(msg);
     }

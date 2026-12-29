@@ -1,0 +1,15 @@
+import Hls, { type ErrorData } from 'hls.js';
+import type { PlaybackErrorCode, PlaybackStage } from '../utils/playback-error';
+
+export function classifyHlsError(data: ErrorData): { code?: PlaybackErrorCode; stage: PlaybackStage; status?: number } {
+  const stage = data.details.startsWith('manifest') ? 'manifest' : 'source';
+  const status = data.response?.code;
+
+  if (status !== undefined && status >= 400) return { stage, status };
+  if (data.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR) return { code: 'corrupt', stage: 'manifest' };
+  if (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR) {
+    return { code: 'unsupported', stage: 'manifest' };
+  }
+  if (data.type === Hls.ErrorTypes.NETWORK_ERROR) return { stage };
+  return { code: 'decode', stage: 'decode' };
+}

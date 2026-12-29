@@ -1,3 +1,4 @@
+import type { PlaybackErrorDetail } from './utils/playback-error';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
 import { HLSPlayer, isHlsUrl } from './players/hls-player';
@@ -34,6 +35,8 @@ export interface VideoPlayer {
   getMetadata?(): Partial<VideoMetadata>;
   /** HLS-only: subscribe to stream events that change metadata. Returns an unsubscribe fn. */
   onMetadataChange?(callback: () => void): () => void;
+  /** Subscribe to terminal engine failures before initialization. */
+  onPlaybackError?(callback: (error: PlaybackErrorDetail) => void): () => void;
 }
 
 export function createVideoPlayer(

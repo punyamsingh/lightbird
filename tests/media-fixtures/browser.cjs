@@ -68,6 +68,65 @@ async function checkPresentedFrame(page, video) {
   return video.evaluate(element => element.fixturePlayback.frame);
 }
 
+async function checkManifestError(browser, status, message) {
+  const page = await browser.newPage();
+  const manifest = new URL('/fixture-broken.m3u8?token=private-fixture', appURL).href;
+  let attempts = 0;
+  try {
+    await page.route(manifest, route => {
+      attempts += 1;
+      return route.fulfill({
+        status,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: 'not an HLS manifest',
+      });
+    });
+    await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Open URL', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Video URL' }).fill(manifest);
+    await page.getByRole('button', { name: 'Add video URL' }).click();
+    const alert = page.getByRole('alert').filter({ hasText: message });
+    await alert.waitFor({ timeout: 30000 });
+    assert(!((await alert.textContent()).includes('private-fixture')));
+    const retry = alert.getByRole('button', { name: 'Retry', exact: true });
+    assert.equal(await retry.count(), status === 404 ? 1 : 0);
+    if (status === 404) {
+      const before = attempts;
+      const pendingRequest = page.waitForRequest(manifest);
+      await retry.click();
+      await pendingRequest;
+      await alert.waitFor({ timeout: 30000 });
+      assert(attempts > before, 'retry should request the current manifest again');
+    }
+    console.log('Manifest failure', { status, attempts, message });
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkBoundedPlaylistFailure(browser) {
+  const page = await browser.newPage();
+  try {
+    await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+    const video = page.locator('video');
+    await video.evaluate(element => {
+      element.fixtureSources = new Set();
+      new MutationObserver(() => {
+        if (element.src.startsWith('blob:')) element.fixtureSources.add(element.src);
+      }).observe(element, { attributes: true, attributeFilter: ['src'] });
+    });
+    await page.getByLabel('Open video files').setInputFiles(
+      ['first.mp4', 'second.mp4'].map(name => ({
+        name, mimeType: 'video/mp4', buffer: Buffer.from('invalid video bytes'),
+      })),
+    );
+    await page.getByText('No item in the playlist could be played', { exact: true }).waitFor();
+    assert.equal(await video.evaluate(element => element.fixtureSources.size), 2);
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkAudioOnly(browser, url) {
   const page = await browser.newPage();
   try {
@@ -102,7 +161,13 @@ withFixtures(async url => {
   });
   try {
     console.log(`Chromium ${browser.version()}`);
-    if (!baseline) await checkMkvRemux(browser, appURL, url);
+    if (!baseline) {
+      await checkMkvRemux(browser, appURL, url);
+      await checkManifestError(browser, 403, 'Open a fresh authorized link');
+      await checkManifestError(browser, 404, 'Media is unavailable');
+      await checkManifestError(browser, 200, 'The media could not be read');
+      await checkBoundedPlaylistFailure(browser);
+    }
     for (const [name, stream] of [
       ['native.mp4', false], ['native.webm', false], ['hls/master.m3u8', true], ['live/master.m3u8', true],
     ]) {

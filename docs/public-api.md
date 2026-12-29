@@ -14,7 +14,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
-| `@lightbird/core` | Validation and errors | `parseMediaError`, `validateFile`, `ParsedMediaError`, `MediaErrorType` |
+| `@lightbird/core` | Validation and errors | `parseMediaError`, `validateFile`, `ParsedMediaError`, `MediaErrorType`, `PlaybackError`, `PlaybackErrorCode`, `PlaybackErrorDetail`, `PlaybackStage`, `PlaybackBackend`, `playbackRequestError`, `describePlaybackError`, `describeNativePlaybackError` |
 | `@lightbird/core` | Frame capture and export | `captureVideoThumbnail`, `captureFrameAt`, `exportVideoFrame`, `downloadDataUrl`, `frameExportFilename`, `ExportFrameOptions` |
 | `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
@@ -91,3 +91,16 @@ registration under another name.
   The exported magnet API is available independently of the UI flag.
 - The current exports follow the stable 1.0 policy. Future experimental
   additions should carry an explicit `@experimental` JSDoc tag.
+
+### Playback failures
+
+Core initialization can reject with a `PlaybackError`. Subscribe via
+`VideoPlayer.onPlaybackError` before initialization to receive terminal HLS
+engine errors that occur after setup. `PlaybackErrorDetail` reports the stage,
+backend, code, and a safe message. The optional HTTP status is numeric.
+`describeNativePlaybackError` maps the browser's numeric error code.
+`describePlaybackError` normalizes an exception without copying its message.
+
+The custom element includes `detail.playbackError` for playback failures and
+keeps `detail.error` as a readable message. The React player and the hosted
+app display the message and offer retry when the failure allows it.

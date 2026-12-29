@@ -1,3 +1,5 @@
+import type { PlaybackErrorDetail } from '@lightbird/core';
+
 /** A subtitle track to attach to a `<lightbird-player>`. */
 export interface SubtitleSource {
   /**
@@ -33,4 +35,5 @@ export interface LightBirdEventDetail {
   playbackRate: number;
   /** Present only on the `error` event. */
   error?: string;
+  playbackError?: PlaybackErrorDetail;
 }

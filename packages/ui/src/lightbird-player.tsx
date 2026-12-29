@@ -35,7 +35,7 @@ import {
 // From the /search entry, not the base one: the base bundle has a size budget
 // (issue #54) and this helper is only needed where search is used.
 import { fileNameToSearchQuery } from "@lightbird/core/search";
-import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, parseMediaError, validateFile, type ParsedMediaError, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
+import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, describeNativePlaybackError, describePlaybackError, validateFile, type PlaybackErrorDetail, type PlaybackBackend, MKVPlayer, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { SubtitleOverlay } from "./subtitle-overlay";
 import {
@@ -157,6 +157,8 @@ const LightBirdPlayer = ({
   // Companion map: preserves external subtitle files for re-loading playlist items
   const subtitleFilesMapRef = useRef<Map<string, File[]>>(new Map());
   const retryCountRef = useRef(0);
+  const retrySourceRef = useRef<(() => void) | null>(null);
+  const playbackBackendRef = useRef<PlaybackBackend>("native");
   /** Items in a row that could not be played, counted by the automatic skip. */
   const failedInARowRef = useRef(0);
   const loadVideoRef = useRef<((index: number) => void) | null>(null);
@@ -216,7 +218,7 @@ const LightBirdPlayer = ({
   const [processingProgress, setProcessingProgress] = useState(0);
   const [processingEta, setProcessingEta] = useState<number | null>(null);
   const [processingThroughput, setProcessingThroughput] = useState<number | null>(null);
-  const [playerError, setPlayerError] = useState<ParsedMediaError | null>(null);
+  const [playerError, setPlayerError] = useState<PlaybackErrorDetail | null>(null);
   const [cancellableProcessing, setCancellableProcessing] = useState(false);
   const [mediaThumbnail, setMediaThumbnail] = useState<string | null>(null);
   const [tracksLoading, setTracksLoading] = useState(false);
@@ -402,6 +404,9 @@ const LightBirdPlayer = ({
    */
   const releasePlayer = useCallback(() => {
     const player = playerRef.current;
+    clearRetryTimer();
+    retrySourceRef.current = null;
+    playbackBackendRef.current = "native";
     playerRef.current = null;
     // Cancelling first keeps a file that is still being converted from
     // falling back to plain playback when it is destroyed.
@@ -414,7 +419,7 @@ const LightBirdPlayer = ({
     setTracksLoading(false);
   }, []);
 
-  const showUnrecoverableError = useCallback((error: ParsedMediaError) => {
+  const showUnrecoverableError = useCallback((error: PlaybackErrorDetail) => {
     setPlayerError(error);
     failedInARowRef.current += 1;
     const { currentIndex, playlist: items } = playlistRef.current;
@@ -432,13 +437,15 @@ const LightBirdPlayer = ({
     }
   }, [playlistRef, toast]);
 
-  const processFile = useCallback(async (file: File, subtitleFiles: File[] = []) => {
+  const processFile = useCallback(async function loadFile(file: File, subtitleFiles: File[] = []) {
     // The loading screen covers the video that was open. Paused here, it does
     // not play on with sound while the file loads.
     if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
     releasePlayer();
     setIsLoading(true);
     setLoadingMessage("Initializing player...");
+    const backend = MKVPlayer.isCompatible(file) ? "mkv" : "native";
+    playbackBackendRef.current = backend;
     setPlayerError(null);
     progressEstimatorRef.current = new ProgressEstimator(file.size);
     setProcessingEta(null);
@@ -446,7 +453,7 @@ const LightBirdPlayer = ({
     retryCountRef.current = 0;
     isStreamRef.current = false;
     stopStallDetection();
-    let processingError: ParsedMediaError | undefined;
+    let processingError: PlaybackErrorDetail | undefined;
     let player: VideoPlayer | undefined;
     try {
       subtitles.reset();
@@ -492,20 +499,10 @@ const LightBirdPlayer = ({
       }
     } catch (error) {
       if (player && playerRef.current !== player) return;
+      processingError = describePlaybackError(error, "decode", backend);
       releasePlayer();
-      console.error(error);
-      if (error instanceof Error && error.name === "MKVVideoCodecError") {
-        processingError = { type: "decode", message: error.message, recoverable: false, retryable: false };
-      } else {
-        if (playlistRef.current.playlist.length <= 1) {
-          toast({
-            title: "Failed to process video",
-            description: "The video file could not be processed.",
-            variant: "destructive",
-          });
-        }
-        processingError = { type: "unknown", message: "The video file could not be processed.", recoverable: false, retryable: false };
-      }
+      if (processingError.code === "aborted") return;
+      retrySourceRef.current = () => { void loadFile(file, subtitleFiles); };
     }
     setCancellableProcessing(false);
     setIsLoading(false);
@@ -514,14 +511,15 @@ const LightBirdPlayer = ({
     progressEstimatorRef.current = null;
     setProcessingEta(null);
     setProcessingThroughput(null);
-    if (processingError) showUnrecoverableError(processingError);
-  }, [playlistRef, releasePlayer, showUnrecoverableError, subtitles, toast]);
+    if (processingError?.recoverable) setPlayerError(processingError);
+    else if (processingError) showUnrecoverableError(processingError);
+  }, [releasePlayer, showUnrecoverableError, subtitles]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
    * picked from the playlist, and one that is added while nothing is open.
    */
-  const startStream = useCallback((url: string) => {
+  const startStream = useCallback(function loadStream(url: string) {
     // An error of the video that was open, and its pending retry, end with it.
     setPlayerError(null);
     clearRetryTimer();
@@ -542,6 +540,17 @@ const LightBirdPlayer = ({
     // (codec, bitrate, renditions) than the bare <video> element.
     const player = createVideoPlayer(url);
     playerRef.current = player;
+    playbackBackendRef.current = "hls";
+    retrySourceRef.current = () => loadStream(url);
+    const reportError = (error: PlaybackErrorDetail) => {
+      if (playerRef.current !== player || error.code === "aborted") return;
+      stopStallDetection();
+      releasePlayer();
+      retrySourceRef.current = () => loadStream(url);
+      if (error.recoverable) setPlayerError(error);
+      else showUnrecoverableError(error);
+    };
+    player.onPlaybackError?.(reportError);
     player
       .initialize(el)
       .then(() => {
@@ -558,11 +567,9 @@ const LightBirdPlayer = ({
         refresh();
       })
       .catch((error) => {
-        if (playerRef.current !== player) return;
-        releasePlayer();
-        console.error(error);
+        reportError(describePlaybackError(error, "manifest", "hls"));
       });
-  }, [releasePlayer, subtitles, enrichMetadata]);
+  }, [releasePlayer, subtitles, enrichMetadata, showUnrecoverableError]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
@@ -603,9 +610,8 @@ const LightBirdPlayer = ({
     clearRetryTimer();
     retryCountRef.current = 0;
     failedInARowRef.current = 0;
-    if (videoRef.current) {
-      videoRef.current.load();
-    }
+    if (retrySourceRef.current) retrySourceRef.current();
+    else videoRef.current?.load();
   }, []);
 
   const handleDismissError = useCallback(() => {
@@ -618,14 +624,18 @@ const LightBirdPlayer = ({
     const el = videoRef.current;
     if (!el) return;
     const onError = () => {
-      const parsed = parseMediaError(el.error ?? null);
+      if (!el.error) return;
+      const backend = playbackBackendRef.current;
+      const parsed = describeNativePlaybackError(el.error, backend);
+      if (parsed.code === "aborted") return;
+      clearRetryTimer();
       if (!parsed.recoverable) {
         showUnrecoverableError(parsed);
         return;
       }
       setPlayerError(parsed);
 
-      if (parsed.retryable && retryCountRef.current < MAX_RETRIES) {
+      if (backend !== "hls" && parsed.retryable && retryCountRef.current < MAX_RETRIES) {
         const delay = Math.pow(2, retryCountRef.current) * 1000;
         retryTimerRef.current = setTimeout(() => {
           retryCountRef.current += 1;
@@ -944,8 +954,10 @@ const LightBirdPlayer = ({
       setActiveAudioTrack(id);
     } catch (error) {
       if (!isCurrent()) return;
-      console.error("Failed to switch audio track:", error);
-      toast({ title: "Failed to switch audio track", variant: "destructive" });
+      const failure = describePlaybackError(error, "decode", "mkv");
+      if (failure.code !== "aborted") {
+        toast({ title: "Failed to switch audio track", description: failure.message, variant: "destructive" });
+      }
     }
     setIsLoading(false);
     setLoadingMessage("");

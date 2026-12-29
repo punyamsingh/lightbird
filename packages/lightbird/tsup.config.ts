@@ -22,6 +22,7 @@ export default defineConfig([
   // Main entry (framework-agnostic core)
   {
     entry: { index: 'src/index.ts' },
+    minifySyntax: true,
     format: ['esm', 'cjs'],
     dts: true,
     splitting: true,

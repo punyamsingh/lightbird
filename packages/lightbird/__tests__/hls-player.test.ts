@@ -17,6 +17,7 @@ jest.mock('hls.js', () => {
   }
 
   const Events = {
+    ERROR: 'hlsError',
     MANIFEST_PARSED: 'hlsManifestParsed',
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
@@ -414,4 +415,23 @@ describe('HLSPlayer.onMetadataChange', () => {
     const unsubscribe = new HLSPlayer(HLS_URL).onMetadataChange(jest.fn());
     expect(() => unsubscribe()).not.toThrow();
   });
+});
+
+it('reports fatal manifest authorization failures with safe diagnostics', async () => {
+  const player = new HLSPlayer(HLS_URL);
+  const report = jest.fn();
+  player.onPlaybackError(report);
+  await player.initialize(document.createElement('video'));
+  const callback = MockHls.instances[0].on.mock.calls.find(([event]) => event === 'hlsError')?.[1];
+  const failure = { details: 'manifestLoadError', response: { code: 403, url: HLS_URL + '?token=secret' } };
+  callback('hlsError', { ...failure, fatal: false });
+  expect(report).not.toHaveBeenCalled();
+  callback('hlsError', { ...failure, fatal: true });
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({
+    code: 'authorization', stage: 'manifest', backend: 'hls', httpStatus: 403, retryable: false,
+  }));
+  expect(JSON.stringify(report.mock.calls)).not.toContain('secret');
+  player.destroy();
+  callback('hlsError', { ...failure, fatal: true });
+  expect(report).toHaveBeenCalledTimes(1);
 });

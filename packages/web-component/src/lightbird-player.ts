@@ -1,4 +1,4 @@
-import type { VideoPlayer } from '@lightbird/core';
+import type { PlaybackErrorDetail, VideoPlayer } from '@lightbird/core';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
@@ -120,6 +120,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private readonly shadow: ShadowRoot;
   private readonly video: HTMLVideoElement;
+  private readonly errorMessage: HTMLParagraphElement;
+  private readonly retryButton: HTMLButtonElement;
+  private sourceGeneration = 0;
   private readonly forwardEvent: (event: Event) => void;
 
   /** Our styled control bar; null when controls are off or native. */
@@ -149,9 +152,37 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.video.setAttribute('part', 'video');
     this.video.playsInline = true;
 
-    root.append(style, this.video);
+    this.errorMessage = document.createElement('p');
+    this.errorMessage.setAttribute('part', 'error');
+    this.errorMessage.setAttribute('role', 'alert');
+    this.errorMessage.hidden = true;
+    this.retryButton = document.createElement('button');
+    this.retryButton.type = 'button';
+    this.retryButton.textContent = 'Retry playback';
+    this.retryButton.setAttribute('part', 'retry');
+    this.retryButton.hidden = true;
+    this.retryButton.addEventListener('click', () => this.loadSource(true));
+    root.append(style, this.video, this.errorMessage, this.retryButton);
 
     this.forwardEvent = (event: Event): void => {
+      if (event.type === 'error' && this.video.error) {
+        const error = this.video.error;
+        if (error.code === 1) return;
+        const generation = this.sourceGeneration;
+        const src = this.effectiveSource().src;
+        void import('@lightbird/core').then(core => {
+          if (generation !== this.sourceGeneration || !this.isSetUp) return;
+          const backend = src && isMkvSource(src) ? 'mkv' : src && isHlsSource(src) ? 'hls' : 'native';
+          this.emitPlaybackError(core.describeNativePlaybackError(error, backend));
+        }).catch(() => {
+          if (generation === this.sourceGeneration && this.isSetUp) this.emitError('Playback failed.');
+        });
+        return;
+      }
+      if (event.type === 'loadeddata') {
+        this.errorMessage.hidden = true;
+        this.retryButton.hidden = true;
+      }
       const detail: LightBirdEventDetail = this.snapshot();
       this.dispatchEvent(new CustomEvent(event.type, { detail, composed: true }));
     };
@@ -413,6 +444,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private loadSource(autoplay = false): void {
+    this.sourceGeneration += 1;
+    this.errorMessage.hidden = true;
+    this.retryButton.hidden = true;
     const { src, poster } = this.effectiveSource();
     this.teardownCorePlayer();
 
@@ -475,13 +509,15 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   /** Lazy-loads `@lightbird/core` to handle HLS streams and MKV files. */
   private async loadViaCore(src: string, signal: AbortSignal, autoplay: boolean): Promise<void> {
+    let core: typeof import('@lightbird/core') | undefined;
+    const backend = isMkvSource(src) ? 'mkv' : 'hls';
     try {
-      const core = await import('@lightbird/core');
+      core = await import('@lightbird/core');
       if (signal.aborted) return;
 
       let player: VideoPlayer;
       if (isMkvSource(src)) {
-        const file = await this.fetchAsFile(src, signal);
+        const file = await this.fetchAsFile(src, signal, core.playbackRequestError);
         if (signal.aborted) return;
         player = core.createVideoPlayer(file);
       } else {
@@ -489,6 +525,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       }
 
       this.corePlayer = player;
+      player.onPlaybackError?.(error => {
+        if (!signal.aborted) this.emitPlaybackError(error);
+      });
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
@@ -496,7 +535,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     } catch (error) {
       if (signal.aborted) return;
       this.teardownCorePlayer();
-      this.emitError(error);
+      if (core) this.emitPlaybackError(core.describePlaybackError(error, "source", backend));
+      else this.emitError("The playback engine could not load.");
     }
   }
 
@@ -522,16 +562,27 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.controlBar?.setAudioTracks(tracks, active, (id) => {
       if (signal.aborted) return;
       void player.switchAudioTrack(id).catch((error) => {
-        if (!signal.aborted) this.emitError(error);
+        if (!signal.aborted) {
+          void import("@lightbird/core").then(core => {
+            if (!signal.aborted) this.emitPlaybackError(core.describePlaybackError(error, "decode", "mkv"), false);
+          });
+        }
       });
     });
   }
 
   /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
-  private async fetchAsFile(src: string, signal: AbortSignal): Promise<File> {
-    const response = await fetch(src, { signal });
+  private async fetchAsFile(
+    src: string,
+    signal: AbortSignal,
+    requestError: typeof import('@lightbird/core').playbackRequestError,
+  ): Promise<File> {
+    const response = await fetch(src, { signal }).catch(error => {
+      if (signal.aborted) throw error;
+      throw requestError('source', 'mkv');
+    });
     if (!response.ok) {
-      throw new Error(`lightbird-player: failed to fetch "${src}" (HTTP ${response.status})`);
+      throw requestError('source', 'mkv', response.status);
     }
     const blob = await response.blob();
     const name = stripUrl(src).split('/').pop() || 'video.mkv';
@@ -587,6 +638,17 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     } catch (error) {
       this.emitError(error);
     }
+  }
+
+  private emitPlaybackError(error: PlaybackErrorDetail, offerRetry = true): void {
+    if (error.code === 'aborted') return;
+    this.errorMessage.hidden = false;
+    this.errorMessage.textContent = error.message;
+    this.retryButton.hidden = !offerRetry || !error.retryable;
+    this.dispatchEvent(new CustomEvent('error', {
+      detail: { ...this.snapshot(), error: error.message, playbackError: error },
+      composed: true,
+    }));
   }
 
   private emitError(error: unknown): void {
