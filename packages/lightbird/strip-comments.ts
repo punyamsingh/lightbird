@@ -6,8 +6,9 @@ const KEPT = /[@#]__[A-Z_]+__|webpack[A-Z]\w*:|@vite-ignore|^\/[/*]!|@license|@p
 /**
  * Removes the comments of a built JavaScript file, along with the lines they leave empty.
  *
- * The published files are not minified, so without this every comment written in the source
- * would count against the size budget in scripts/check-core-bundle.js. The file is parsed
+ * Most published files are not minified, and tsup adds comments of its own to all of them.
+ * Without this those comments would be published and count against the size budget in
+ * scripts/check-core-bundle.js. The file is parsed
  * rather than searched: text that only looks like a comment, in a string, a template or a
  * regular expression, stays as it is.
  */

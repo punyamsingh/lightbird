@@ -6,7 +6,7 @@ import type { QualityLevel } from '../types'
 export interface UseHlsQualityReturn {
   /** Available renditions. Empty unless an HLS stream with levels is loaded. */
   qualityLevels: QualityLevel[]
-  /** Index of the rendition currently playing, or -1 for automatic (ABR) selection. */
+  /** Index of the rendition currently playing, or -1 when none is known yet. */
   currentLevel: number
   /** The quality level the user requested: -1 for Auto, otherwise the pinned level index. */
   requestedLevel: number
@@ -22,8 +22,8 @@ export interface UseHlsQualityReturn {
  * the player is not an {@link HLSPlayer}.
  *
  * The list, the active level and the requested level are kept in sync via
- * {@link HLSPlayer.onMetadataChange}, which fires on manifest parse, on every
- * `LEVEL_SWITCHED` event and on `AUDIO_TRACKS_UPDATED`. The requested level is
+ * {@link HLSPlayer.onMetadataChange}, which fires on manifest parse, when the
+ * level list changes and on every `LEVEL_SWITCHED` event. The requested level is
  * the user's explicit choice (Auto or a pinned rendition); the active level is
  * what hls.js is actually playing and may differ while ABR adapts.
  */
@@ -61,8 +61,8 @@ export function useHlsQuality(
       const current = playerRef.current
       if (!(current instanceof HLSPlayer)) return
       current.setQualityLevel(idx)
-      // Reflect the choice immediately; LEVEL_SWITCHED will confirm it.
-      setCurrentLevel(idx)
+      // Reflect the request immediately. The playing rendition changes later,
+      // when LEVEL_SWITCHED reports it.
       setRequestedLevel(idx)
     },
     [playerRef],

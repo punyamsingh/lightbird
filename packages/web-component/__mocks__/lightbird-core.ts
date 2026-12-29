@@ -15,12 +15,27 @@ export function __setNextAudioTracks(
   nextAudioTracks = tracks;
 }
 
+export interface MockQualityLevel {
+  index: number;
+  height: number;
+  bitrate: number;
+  name: string;
+}
+
+/** Quality levels the next-created mock HLS player will report. */
+let nextQualityLevels: MockQualityLevel[] = [];
+
+/** Configure the quality levels the next HLS `createVideoPlayer()` will expose. */
+export function __setNextQualityLevels(levels: MockQualityLevel[]): void {
+  nextQualityLevels = levels;
+}
+
 export class MockVideoPlayer {
   initializedWith: HTMLVideoElement | null = null;
   destroyed = false;
   tracksReady: Promise<void> = Promise.resolve();
   readonly switchAudioTrackCalls: string[] = [];
-  private audioTracks: { id: string; name: string; lang: string }[];
+  audioTracks: { id: string; name: string; lang: string }[];
 
   constructor(public readonly source: File | string) {
     this.audioTracks = nextAudioTracks;
@@ -53,6 +68,50 @@ export class MockVideoPlayer {
   }
 }
 
+/** Stands in for the hls.js engine. As there, a pinned level plays only once it is loaded. */
+export class HLSPlayer extends MockVideoPlayer {
+  levels = nextQualityLevels;
+  requestedLevel = -1;
+  playingLevel = -1;
+  activeAudioTrackId: string | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  getQualityLevels(): MockQualityLevel[] {
+    return this.levels;
+  }
+
+  getRequestedLevel(): number {
+    return this.requestedLevel;
+  }
+
+  getCurrentLevel(): number {
+    return this.playingLevel;
+  }
+
+  setQualityLevel(index: number): void {
+    this.requestedLevel = index;
+  }
+
+  getActiveAudioTrackId(): string | null {
+    return this.activeAudioTrackId;
+  }
+
+  async switchAudioTrack(id: string): Promise<void> {
+    await super.switchAudioTrack(id);
+    this.activeAudioTrackId = id;
+  }
+
+  onMetadataChange(callback: () => void): () => void {
+    this.listeners.add(callback);
+    return () => this.listeners.delete(callback);
+  }
+
+  /** Reports a manifest update, a level switch or an audio change. */
+  emitMetadataChange(): void {
+    this.listeners.forEach((callback) => callback());
+  }
+}
+
 interface CreatedPlayerRecord {
   source: File | string;
   player: MockVideoPlayer;
@@ -65,10 +124,12 @@ export const createdPlayers: CreatedPlayerRecord[] = [];
 export function __resetCoreMock(): void {
   createdPlayers.length = 0;
   nextAudioTracks = [];
+  nextQualityLevels = [];
 }
 
 export function createVideoPlayer(source: File | string): MockVideoPlayer {
-  const player = new MockVideoPlayer(source);
+  // String sources are HLS streams. MKV sources arrive as a downloaded File.
+  const player = typeof source === 'string' ? new HLSPlayer(source) : new MockVideoPlayer(source);
   createdPlayers.push({ source, player });
   return player;
 }

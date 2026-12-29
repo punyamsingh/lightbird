@@ -13,6 +13,8 @@ jest.mock('hls.js', () => {
     audioTracks: Array<{ id: number; name: string; lang?: string; audioCodec?: string }>;
     levels: Array<{ height: number; bitrate: number; name: string; videoCodec?: string }>;
     audioTrack: number;
+    playingLevel: number;
+    manualLevel: number;
     currentLevel: number;
   }
 
@@ -21,6 +23,8 @@ jest.mock('hls.js', () => {
     MANIFEST_PARSED: 'hlsManifestParsed',
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
+    AUDIO_TRACK_SWITCHING: 'hlsAudioTrackSwitching',
+    LEVELS_UPDATED: 'hlsLevelsUpdated',
   };
 
   class MockHls {
@@ -39,7 +43,11 @@ jest.mock('hls.js', () => {
     audioTracks: MockHlsInstance['audioTracks'] = [];
     levels: MockHlsInstance['levels'] = [];
     audioTrack = -1;
-    currentLevel = -1;
+    // As in hls.js: setting currentLevel pins a level, reading it gives the one that plays.
+    playingLevel = -1;
+    manualLevel = -1;
+    get currentLevel() { return this.playingLevel; }
+    set currentLevel(level: number) { this.manualLevel = level; }
 
     private listeners = new Map<string, Set<(...args: unknown[]) => void>>();
     on = jest.fn((event: string, cb: (...args: unknown[]) => void) => {
@@ -68,7 +76,7 @@ import { HLSPlayer, isHlsUrl, parseHlsCodec } from '../src/players/hls-player';
 const MockHls = HlsImport as unknown as {
   isSupported: jest.Mock;
   reset: () => void;
-  Events: { MANIFEST_PARSED: string; LEVEL_SWITCHED: string; AUDIO_TRACKS_UPDATED: string };
+  Events: { MANIFEST_PARSED: string; LEVEL_SWITCHED: string; AUDIO_TRACKS_UPDATED: string; AUDIO_TRACK_SWITCHING: string; LEVELS_UPDATED: string };
   instances: Array<{
     loadSource: jest.Mock;
     attachMedia: jest.Mock;
@@ -79,6 +87,8 @@ const MockHls = HlsImport as unknown as {
     audioTracks: Array<{ id: number; name: string; lang?: string; audioCodec?: string }>;
     levels: Array<{ height: number; bitrate: number; name: string; videoCodec?: string }>;
     audioTrack: number;
+    playingLevel: number;
+    manualLevel: number;
     currentLevel: number;
   }>;
 };
@@ -294,23 +304,71 @@ describe('HLSPlayer track switching', () => {
     expect(MockHls.instances[0].audioTrack).toBe(-1);
   });
 
-  it('setQualityLevel sets hls.currentLevel', async () => {
+  it('setQualityLevel pins the level in hls.js', async () => {
     const player = new HLSPlayer(HLS_URL);
     await player.initialize(document.createElement('video'));
 
     player.setQualityLevel(1);
 
-    expect(MockHls.instances[0].currentLevel).toBe(1);
+    expect(MockHls.instances[0].manualLevel).toBe(1);
   });
 
   it('setQualityLevel(-1) restores automatic ABR selection', async () => {
     const player = new HLSPlayer(HLS_URL);
     await player.initialize(document.createElement('video'));
-    MockHls.instances[0].currentLevel = 3;
+    player.setQualityLevel(3);
 
     player.setQualityLevel(-1);
 
-    expect(MockHls.instances[0].currentLevel).toBe(-1);
+    expect(MockHls.instances[0].manualLevel).toBe(-1);
+  });
+});
+
+describe('HLSPlayer selection state', () => {
+  it('reports the audio track that hls.js selected', async () => {
+    const player = new HLSPlayer(HLS_URL);
+    expect(player.getActiveAudioTrackId()).toBeNull();
+    await player.initialize(document.createElement('video'));
+    expect(player.getActiveAudioTrackId()).toBeNull();
+
+    MockHls.instances[0].audioTrack = 0;
+    expect(player.getActiveAudioTrackId()).toBe('0');
+    await player.switchAudioTrack('2');
+    expect(player.getActiveAudioTrackId()).toBe('2');
+  });
+
+  it('keeps the requested level apart from the playing one', async () => {
+    const player = new HLSPlayer(HLS_URL);
+    expect(player.getRequestedLevel()).toBe(-1);
+    await player.initialize(document.createElement('video'));
+    const hls = MockHls.instances[0];
+
+    // ABR adapts: the request stays Auto.
+    hls.playingLevel = 2;
+    expect(player.getRequestedLevel()).toBe(-1);
+    expect(player.getCurrentLevel()).toBe(2);
+
+    // A pin is requested at once and plays later.
+    player.setQualityLevel(0);
+    expect(player.getRequestedLevel()).toBe(0);
+    expect(player.getCurrentLevel()).toBe(2);
+
+    player.setQualityLevel(-1);
+    expect(player.getRequestedLevel()).toBe(-1);
+  });
+
+  it('follows the pin when hls.js removes a level', async () => {
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(document.createElement('video'));
+    const hls = MockHls.instances[0];
+    player.setQualityLevel(2);
+    const requested: number[] = [];
+    player.onMetadataChange(() => requested.push(player.getRequestedLevel()));
+
+    hls.manualLevel = 1;
+    hls.emit(MockHls.Events.LEVELS_UPDATED);
+
+    expect(requested).toEqual([1]);
   });
 });
 
@@ -359,7 +417,7 @@ describe('HLSPlayer.getMetadata', () => {
       { height: 720, bitrate: 2_500_000, name: '720p', videoCodec: 'avc1.64001f' },
     ];
     hls.audioTracks = [{ id: 0, name: 'English', lang: 'en', audioCodec: 'mp4a.40.2' }];
-    hls.currentLevel = 1;
+    hls.playingLevel = 1;
 
     expect(player.getMetadata()).toEqual({
       container: 'HLS',
@@ -380,7 +438,7 @@ describe('HLSPlayer.getMetadata', () => {
       { height: 1080, bitrate: 5_000_000, name: '1080p', videoCodec: 'hvc1.1.6.L93.B0' },
       { height: 720, bitrate: 2_500_000, name: '720p', videoCodec: 'avc1.64001f' },
     ];
-    hls.currentLevel = -1;
+    hls.playingLevel = -1;
 
     const meta = player.getMetadata();
     expect(meta.videoCodec).toBe('H.265 (HEVC)');
@@ -404,11 +462,13 @@ describe('HLSPlayer.onMetadataChange', () => {
     hls.emit(MockHls.Events.MANIFEST_PARSED);
     hls.emit(MockHls.Events.LEVEL_SWITCHED);
     hls.emit(MockHls.Events.AUDIO_TRACKS_UPDATED);
-    expect(cb).toHaveBeenCalledTimes(3);
+    hls.emit(MockHls.Events.AUDIO_TRACK_SWITCHING);
+    hls.emit(MockHls.Events.LEVELS_UPDATED);
+    expect(cb).toHaveBeenCalledTimes(5);
 
     unsubscribe();
     hls.emit(MockHls.Events.LEVEL_SWITCHED);
-    expect(cb).toHaveBeenCalledTimes(3);
+    expect(cb).toHaveBeenCalledTimes(5);
   });
 
   it('returns a no-op unsubscribe before initialize / on the native path', () => {

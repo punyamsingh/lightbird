@@ -567,12 +567,13 @@ const LightBirdPlayer = ({
           enrichMetadata(player.getMetadata?.() ?? {});
           const tracks = player.getAudioTracks();
           setAudioTracks(tracks);
-          // Keep the previous selection only if it still exists in the
-          // refreshed track list — a manifest update can drop the old track.
-          setActiveAudioTrack((prev) => {
-            if (prev && tracks.some((track) => track.id === prev)) return prev;
-            return tracks[0]?.id ?? '0';
-          });
+          // A manifest update can drop or renumber the old track, and the engine
+          // picks the replacement. Show its choice. Without one, keep the
+          // previous selection while it is still listed.
+          const engineTrack = player.getActiveAudioTrackId?.();
+          setActiveAudioTrack((prev) =>
+            [engineTrack, prev].find((id) => tracks.some((track) => track.id === id))
+              ?? tracks[0]?.id ?? "0");
         };
         // Re-enrich on manifest parse, quality switch, and audio updates.
         player.onMetadataChange?.(refresh);

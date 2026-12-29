@@ -43,8 +43,6 @@ export class HLSPlayer implements VideoPlayer {
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
   private destroyed = false;
-  /** The quality level the user pinned, or `-1` for automatic (ABR) selection. */
-  private requestedLevel = -1;
   private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
@@ -127,19 +125,15 @@ export class HLSPlayer implements VideoPlayer {
     }));
   }
 
-  /** The id of the active audio track, or `null` when none is known (auto / unset). */
+  /** The id of the audio track hls.js has selected, or `null` when none is known. */
   getActiveAudioTrackId(): string | null {
-    if (!this.hls) return null;
-    const id = this.hls.audioTrack;
-    return id >= 0 ? String(id) : null;
+    const id = this.hls?.audioTrack ?? -1;
+    return id < 0 ? null : String(id);
   }
 
   /** Pins a quality level; `-1` restores automatic (ABR) selection. */
   setQualityLevel(levelIndex: number): void {
-    if (this.hls) {
-      this.requestedLevel = levelIndex;
-      this.hls.currentLevel = levelIndex;
-    }
+    if (this.hls) this.hls.currentLevel = levelIndex;
   }
 
   /**
@@ -153,12 +147,13 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   /**
-   * The quality level the user requested: `-1` for automatic (ABR) selection,
-   * otherwise the index of the pinned rendition. Unchanged by ABR adaptation;
-   * use {@link getCurrentLevel} for what is actually playing.
+   * The requested quality level: `-1` for automatic (ABR) selection, otherwise
+   * the index of the pinned rendition. Unchanged by ABR adaptation; use
+   * {@link getCurrentLevel} for what is actually playing. Read from hls.js,
+   * which moves or clears the pin when it removes a level.
    */
   getRequestedLevel(): number {
-    return this.requestedLevel;
+    return this.hls?.manualLevel ?? -1;
   }
 
   /**
@@ -193,9 +188,10 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   /**
-   * Subscribe to HLS events that change the info-panel metadata (manifest
-   * parsed, quality level switched, audio tracks updated). Returns an
-   * unsubscribe function. A no-op on the native-HLS path.
+   * Subscribe to HLS events that change the info-panel metadata or the track
+   * and quality menus (manifest parsed, levels updated, quality level switched,
+   * audio tracks updated, audio track switching). Returns an unsubscribe
+   * function. A no-op on the native-HLS path.
    */
   onMetadataChange(callback: () => void): () => void {
     const hls = this.hls;
@@ -204,8 +200,11 @@ export class HLSPlayer implements VideoPlayer {
 
     const events = [
       HlsCtor.Events.MANIFEST_PARSED,
+      HlsCtor.Events.LEVELS_UPDATED,
       HlsCtor.Events.LEVEL_SWITCHED,
       HlsCtor.Events.AUDIO_TRACKS_UPDATED,
+      // hls.js picks the track of a new audio group only after AUDIO_TRACKS_UPDATED.
+      HlsCtor.Events.AUDIO_TRACK_SWITCHING,
     ];
     events.forEach((event) => hls.on(event, callback));
     return () => events.forEach((event) => hls.off(event, callback));

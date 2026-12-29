@@ -42,7 +42,10 @@ interface PlayerControlsProps {
   qualityLevels?: QualityLevel[];
   /** Active HLS level index, or -1 for automatic (ABR) selection. */
   currentQualityLevel?: number;
-  /** The quality level the user requested: -1 for Auto, otherwise the pinned level index. */
+  /**
+   * The quality level the user requested: -1 for Auto, otherwise the pinned level index.
+   * Defaults to `currentQualityLevel`.
+   */
   requestedQualityLevel?: number;
   onSetQualityLevel?: (idx: number) => void;
   onPlayPause: () => void;
@@ -118,7 +121,7 @@ export const PlayerControls = React.memo(function PlayerControls({
   isPlaying, progress, duration, volume, isMuted, playbackRate, loop, isFullScreen,
   filters, zoom, subtitles, activeSubtitle, audioTracks, activeAudioTrack,
   chapters = [], currentChapter = null,
-  qualityLevels = [], currentQualityLevel = -1, requestedQualityLevel = -1, onSetQualityLevel,
+  qualityLevels = [], currentQualityLevel = -1, requestedQualityLevel = currentQualityLevel, onSetQualityLevel,
   onPlayPause, onSeek, onVolumeChange, onMuteToggle, onPlaybackRateChange, onLoopToggle,
   onFullScreenToggle, onFrameStep, onScreenshot, onNext, onPrevious, onFiltersChange,
   onZoomChange, onSubtitleChange, onAudioTrackChange, tracksLoading = false,

@@ -28,12 +28,15 @@ export interface ControlBar {
   ) => void;
   /**
    * Supply HLS quality renditions. The quality button + menu appear only when
-   * there are two or more levels. `activeIndex` is the user's requested level
-   * (-1 = Auto). Pass an empty array to hide them again.
+   * there are two or more levels. `requestedIndex` is the user's choice (-1 =
+   * Auto) and sets the checked item. `playingIndex` is the rendition on screen
+   * (-1 = unknown) and is labelled "(playing)". Pass an empty array to hide them
+   * again.
    */
   setQualityLevels: (
     levels: QualityLevelOption[],
-    activeIndex: number,
+    requestedIndex: number,
+    playingIndex: number,
     onSelect: (index: number) => void,
   ) => void;
   /**
@@ -691,7 +694,8 @@ export function createControlBar(
   // ── Quality picker (populated by the host from the core HLS player) ─────
   const setQualityLevels = (
     levels: QualityLevelOption[],
-    activeIndex: number,
+    requestedIndex: number,
+    playingIndex: number,
     onSelect: (index: number) => void,
   ): void => {
     // Hidden when the feature is disabled or a single level isn't worth a switcher.
@@ -714,29 +718,30 @@ export function createControlBar(
 
     const autoItem = document.createElement('button');
     autoItem.type = 'button';
-    const autoChecked = activeIndex === -1;
+    const autoChecked = requestedIndex === -1;
     autoItem.className = 'lb-menu-item' + (autoChecked ? ' lb-checked' : '');
     autoItem.setAttribute('aria-pressed', String(autoChecked));
     autoItem.textContent = 'Auto';
     autoItem.addEventListener('click', () => {
       closeMenus(true);
       onSelect(-1);
-      setQualityLevels(levels, -1, onSelect);
+      setQualityLevels(levels, -1, playingIndex, onSelect);
     });
     items.push(autoItem);
 
     for (const level of levels) {
-      const checked = activeIndex === level.index;
+      const checked = requestedIndex === level.index;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'lb-menu-item' + (checked ? ' lb-checked' : '');
       item.setAttribute('aria-pressed', String(checked));
-      item.textContent = `${level.name} · ${formatBitrate(level.bitrate)}`;
+      const playing = playingIndex === level.index ? ' (playing)' : '';
+      item.textContent = `${level.name} · ${formatBitrate(level.bitrate)}${playing}`;
       item.addEventListener('click', () => {
         closeMenus(true);
         onSelect(level.index);
         // Reflect the new selection immediately; the host may also re-call us.
-        setQualityLevels(levels, level.index, onSelect);
+        setQualityLevels(levels, level.index, playingIndex, onSelect);
       });
       items.push(item);
     }
