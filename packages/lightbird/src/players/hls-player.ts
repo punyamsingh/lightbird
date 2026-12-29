@@ -43,6 +43,8 @@ export class HLSPlayer implements VideoPlayer {
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
   private destroyed = false;
+  /** The quality level the user pinned, or `-1` for automatic (ABR) selection. */
+  private requestedLevel = -1;
   private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
@@ -125,17 +127,38 @@ export class HLSPlayer implements VideoPlayer {
     }));
   }
 
+  /** The id of the active audio track, or `null` when none is known (auto / unset). */
+  getActiveAudioTrackId(): string | null {
+    if (!this.hls) return null;
+    const id = this.hls.audioTrack;
+    return id >= 0 ? String(id) : null;
+  }
+
   /** Pins a quality level; `-1` restores automatic (ABR) selection. */
   setQualityLevel(levelIndex: number): void {
-    if (this.hls) this.hls.currentLevel = levelIndex;
+    if (this.hls) {
+      this.requestedLevel = levelIndex;
+      this.hls.currentLevel = levelIndex;
+    }
   }
 
   /**
    * Index of the active rendition, or `-1` for automatic (ABR) selection /
-   * before the manifest loads / on the native-HLS path.
+   * before the manifest loads / on the native-HLS path. Reflects what hls.js
+   * is currently playing, which may differ from the user's requested level
+   * while ABR is adapting.
    */
   getCurrentLevel(): number {
     return this.hls?.currentLevel ?? -1;
+  }
+
+  /**
+   * The quality level the user requested: `-1` for automatic (ABR) selection,
+   * otherwise the index of the pinned rendition. Unchanged by ABR adaptation;
+   * use {@link getCurrentLevel} for what is actually playing.
+   */
+  getRequestedLevel(): number {
+    return this.requestedLevel;
   }
 
   /**

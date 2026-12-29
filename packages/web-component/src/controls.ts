@@ -27,6 +27,16 @@ export interface ControlBar {
     onSelect: (id: string) => void,
   ) => void;
   /**
+   * Supply HLS quality renditions. The quality button + menu appear only when
+   * there are two or more levels. `activeIndex` is the user's requested level
+   * (-1 = Auto). Pass an empty array to hide them again.
+   */
+  setQualityLevels: (
+    levels: QualityLevelOption[],
+    activeIndex: number,
+    onSelect: (index: number) => void,
+  ) => void;
+  /**
    * Supply playlist entries. Prev/next buttons and a playlist menu appear only
    * when there are two or more entries and the `playlist` feature is enabled.
    * Pass an empty array to hide them.
@@ -46,6 +56,14 @@ export interface AudioTrackOption {
   name: string;
 }
 
+/** A selectable HLS quality rendition surfaced in the control bar's quality menu. */
+export interface QualityLevelOption {
+  /** hls.js level index; `-1` means automatic (ABR) selection. */
+  index: number;
+  name: string;
+  bitrate: number;
+}
+
 /** A playlist entry surfaced in the control bar's playlist menu. */
 export interface PlaylistEntry {
   title: string;
@@ -58,6 +76,7 @@ export type ControlFeature =
   | 'volume'
   | 'time'
   | 'audio'
+  | 'quality'
   | 'subtitles'
   | 'pip'
   | 'settings'
@@ -71,6 +90,7 @@ export const ALL_FEATURES: readonly ControlFeature[] = [
   'volume',
   'time',
   'audio',
+  'quality',
   'subtitles',
   'pip',
   'settings',
@@ -295,6 +315,12 @@ function formatTime(seconds: number): string {
   return `${m}:${ss}`;
 }
 
+/** Format a bitrate in bps to a human-friendly string (e.g. "5 Mbps"). */
+function formatBitrate(bitsPerSecond: number): string {
+  const mbps = bitsPerSecond / 1_000_000;
+  return mbps >= 10 ? `${Math.round(mbps)} Mbps` : `${Math.round(mbps * 10) / 10} Mbps`;
+}
+
 /** Paint the played portion of a range input as an accent-coloured fill. */
 function paintRange(range: HTMLInputElement, accent = 'var(--lb-accent)'): void {
   const min = Number(range.min) || 0;
@@ -381,6 +407,8 @@ export function createControlBar(
 
   const audioBtn = makeButton('lb-audio', 'Audio track', ICONS.audio);
   audioBtn.hidden = true;
+  const qualityBtn = makeButton('lb-quality', 'Quality', ICONS.settings);
+  qualityBtn.hidden = true;
   const ccBtn = makeButton('lb-cc', 'Subtitles', ICONS.cc);
   ccBtn.hidden = true;
   const pipBtn = makeButton('lb-pip', 'Picture in picture', ICONS.pip);
@@ -399,6 +427,7 @@ export function createControlBar(
   if (has('time')) row.append(time);
   row.append(spacer);
   if (has('audio')) row.append(audioBtn);
+  if (has('quality')) row.append(qualityBtn);
   if (has('subtitles')) row.append(ccBtn);
   if (has('pip')) row.append(pipBtn);
   if (has('settings')) row.append(settingsBtn);
@@ -408,6 +437,9 @@ export function createControlBar(
   // ── Menus ─────────────────────────────────────────────────────────────
   const audioMenu = document.createElement('div');
   audioMenu.className = 'lb-menu lb-audio-menu';
+
+  const qualityMenu = document.createElement('div');
+  qualityMenu.className = 'lb-menu lb-quality-menu';
 
   const subtitleMenu = document.createElement('div');
   subtitleMenu.className = 'lb-menu lb-subtitle-menu';
@@ -419,8 +451,8 @@ export function createControlBar(
   playlistMenu.className = 'lb-menu lb-playlist-menu';
 
   // Parallel arrays: triggers[i] opens menus[i] (used for aria + outside-click).
-  const menus = [audioMenu, subtitleMenu, settingsMenu, playlistMenu];
-  const triggers = [audioBtn, ccBtn, settingsBtn, playlistBtn];
+  const menus = [audioMenu, qualityMenu, subtitleMenu, settingsMenu, playlistMenu];
+  const triggers = [audioBtn, qualityBtn, ccBtn, settingsBtn, playlistBtn];
   menus.forEach((menu, i) => {
     menu.setAttribute('role', 'dialog');
     menu.setAttribute('aria-label', triggers[i].getAttribute('aria-label')!);
@@ -429,7 +461,7 @@ export function createControlBar(
   });
 
   if (has('seek')) root.append(seek);
-  root.append(row, audioMenu, subtitleMenu, settingsMenu, playlistMenu);
+  root.append(row, audioMenu, qualityMenu, subtitleMenu, settingsMenu, playlistMenu);
 
   // ── State / helpers ───────────────────────────────────────────────────
   let scrubbing = false;
@@ -654,6 +686,62 @@ export function createControlBar(
     }
 
     replaceMenuItems(audioMenu, items);
+  };
+
+  // ── Quality picker (populated by the host from the core HLS player) ─────
+  const setQualityLevels = (
+    levels: QualityLevelOption[],
+    activeIndex: number,
+    onSelect: (index: number) => void,
+  ): void => {
+    // Hidden when the feature is disabled or a single level isn't worth a switcher.
+    if (!has('quality') || levels.length < 2) {
+      qualityBtn.hidden = true;
+      qualityMenu.dataset.open = '0';
+      qualityMenu.replaceChildren();
+      qualityBtn.setAttribute('aria-expanded', 'false');
+      refreshShow();
+      return;
+    }
+
+    qualityBtn.hidden = false;
+
+    const items: HTMLElement[] = [];
+    const label = document.createElement('div');
+    label.className = 'lb-menu-label';
+    label.textContent = 'Quality';
+    items.push(label);
+
+    const autoItem = document.createElement('button');
+    autoItem.type = 'button';
+    const autoChecked = activeIndex === -1;
+    autoItem.className = 'lb-menu-item' + (autoChecked ? ' lb-checked' : '');
+    autoItem.setAttribute('aria-pressed', String(autoChecked));
+    autoItem.textContent = 'Auto';
+    autoItem.addEventListener('click', () => {
+      closeMenus(true);
+      onSelect(-1);
+      setQualityLevels(levels, -1, onSelect);
+    });
+    items.push(autoItem);
+
+    for (const level of levels) {
+      const checked = activeIndex === level.index;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'lb-menu-item' + (checked ? ' lb-checked' : '');
+      item.setAttribute('aria-pressed', String(checked));
+      item.textContent = `${level.name} · ${formatBitrate(level.bitrate)}`;
+      item.addEventListener('click', () => {
+        closeMenus(true);
+        onSelect(level.index);
+        // Reflect the new selection immediately; the host may also re-call us.
+        setQualityLevels(levels, level.index, onSelect);
+      });
+      items.push(item);
+    }
+
+    replaceMenuItems(qualityMenu, items);
   };
 
   // ── Playlist (populated by the host from the `sources` attribute) ──────
@@ -923,6 +1011,7 @@ export function createControlBar(
     syncTime();
   };
   const onAudioClick = (): void => toggleMenu(audioMenu);
+  const onQualityClick = (): void => toggleMenu(qualityMenu);
   const onPlaylistClick = (): void => toggleMenu(playlistMenu);
   const onPrevClick = (): void => {
     if (!playlistState || playlistState.active <= 0) return;
@@ -955,6 +1044,7 @@ export function createControlBar(
   seek.addEventListener('change', onSeekCommit);
   seek.addEventListener('keydown', onSeekKeyDown);
   audioBtn.addEventListener('click', onAudioClick);
+  qualityBtn.addEventListener('click', onQualityClick);
   prevBtn.addEventListener('click', onPrevClick);
   nextBtn.addEventListener('click', onNextClick);
   playlistBtn.addEventListener('click', onPlaylistClick);
@@ -984,5 +1074,5 @@ export function createControlBar(
     root.remove();
   };
 
-  return { element: root, update, setAudioTracks, setPlaylist, destroy };
+  return { element: root, update, setAudioTracks, setQualityLevels, setPlaylist, destroy };
 }

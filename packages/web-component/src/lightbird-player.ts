@@ -1,3 +1,4 @@
+import { HLSPlayer, type QualityLevel } from '@lightbird/core';
 import type { PlaybackErrorDetail, VideoPlayer } from '@lightbird/core';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
@@ -531,6 +532,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
+      void this.syncQualityLevels(signal);
+      // Re-sync audio and quality when the manifest updates (delayed manifest,
+      // alternate audio, adaptation) so menus never show stale selections.
+      player.onMetadataChange?.(() => {
+        if (signal.aborted || this.corePlayer !== player) return;
+        void this.syncAudioTracks(signal);
+        void this.syncQualityLevels(signal);
+      });
       if (autoplay) void this.video.play().catch(() => {});
     } catch (error) {
       if (signal.aborted) return;
@@ -568,6 +577,26 @@ export class LightBirdPlayerElement extends HTMLElementBase {
           });
         }
       });
+    });
+  }
+
+  /**
+   * Surface the core HLS player's quality renditions in the control bar.
+   * Re-synchronized on manifest updates so the menu never shows stale levels.
+   */
+  private syncQualityLevels(signal: AbortSignal): void {
+    const player = this.corePlayer;
+    if (!(player instanceof HLSPlayer)) return;
+    if (signal.aborted) return;
+
+    const levels = player.getQualityLevels().map((level: QualityLevel) => ({
+      index: level.index,
+      name: level.name,
+      bitrate: level.bitrate,
+    }));
+    this.controlBar?.setQualityLevels(levels, player.getRequestedLevel(), (index) => {
+      if (signal.aborted) return;
+      void player.setQualityLevel(index);
     });
   }
 
@@ -667,6 +696,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const player = this.corePlayer;
     this.corePlayer = null;
     this.controlBar?.setAudioTracks([], '0', () => {});
+    this.controlBar?.setQualityLevels([], -1, () => {});
     try {
       player?.destroy();
     } catch {

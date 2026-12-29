@@ -6,8 +6,12 @@ import type { QualityLevel } from '../types'
 export interface UseHlsQualityReturn {
   /** Available renditions. Empty unless an HLS stream with levels is loaded. */
   qualityLevels: QualityLevel[]
-  /** Index of the active level, or -1 for automatic (ABR) selection. */
+  /** Index of the rendition currently playing, or -1 for automatic (ABR) selection. */
   currentLevel: number
+  /** The quality level the user requested: -1 for Auto, otherwise the pinned level index. */
+  requestedLevel: number
+  /** True when automatic (ABR) selection is active. */
+  isAuto: boolean
   /** Switch to a level by index (-1 = auto). No-op when not playing HLS. */
   setLevel: (idx: number) => void
 }
@@ -17,15 +21,18 @@ export interface UseHlsQualityReturn {
  * caller switch between them. Returns an empty list and a no-op `setLevel` when
  * the player is not an {@link HLSPlayer}.
  *
- * The list and the active level are kept in sync via
- * {@link HLSPlayer.onMetadataChange}, which fires on manifest parse and on
- * every `LEVEL_SWITCHED` event.
+ * The list, the active level and the requested level are kept in sync via
+ * {@link HLSPlayer.onMetadataChange}, which fires on manifest parse, on every
+ * `LEVEL_SWITCHED` event and on `AUDIO_TRACKS_UPDATED`. The requested level is
+ * the user's explicit choice (Auto or a pinned rendition); the active level is
+ * what hls.js is actually playing and may differ while ABR adapts.
  */
 export function useHlsQuality(
   playerRef: RefObject<VideoPlayer | null>,
 ): UseHlsQualityReturn {
   const [qualityLevels, setQualityLevels] = useState<QualityLevel[]>([])
   const [currentLevel, setCurrentLevel] = useState<number>(-1)
+  const [requestedLevel, setRequestedLevel] = useState<number>(-1)
 
   // Read the current player on every render so the effect re-runs once the
   // player is created (the parent re-renders when the stream becomes ready).
@@ -35,12 +42,14 @@ export function useHlsQuality(
     if (!(player instanceof HLSPlayer)) {
       setQualityLevels([])
       setCurrentLevel(-1)
+      setRequestedLevel(-1)
       return
     }
 
     const refresh = () => {
       setQualityLevels(player.getQualityLevels())
       setCurrentLevel(player.getCurrentLevel())
+      setRequestedLevel(player.getRequestedLevel())
     }
 
     refresh()
@@ -54,9 +63,12 @@ export function useHlsQuality(
       current.setQualityLevel(idx)
       // Reflect the choice immediately; LEVEL_SWITCHED will confirm it.
       setCurrentLevel(idx)
+      setRequestedLevel(idx)
     },
     [playerRef],
   )
 
-  return { qualityLevels, currentLevel, setLevel }
+  const isAuto = requestedLevel === -1
+
+  return { qualityLevels, currentLevel, requestedLevel, isAuto, setLevel }
 }
