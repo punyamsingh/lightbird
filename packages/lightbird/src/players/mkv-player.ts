@@ -49,7 +49,12 @@ export async function canPlayNatively(
     const abort = () => finish(false);
     const timer = setTimeout(() => {
       frameDeadlinePassed = true;
-      if (audioTimer === undefined) abort();
+      if (audioTimer !== undefined) return;
+      if (confirmAudioOnly && !audioProbeStarted && video.videoWidth === 0) {
+        audioTimer = setTimeout(abort, 15_000);
+      } else {
+        abort();
+      }
     }, timeoutMs);
     signal?.addEventListener('abort', abort, { once: true });
     const checkDecodedFrame = () => {
@@ -61,8 +66,10 @@ export async function canPlayNatively(
     video.onloadeddata = checkDecodedFrame;
     video.oncanplay = () => {
       checkDecodedFrame();
+      if (!settled && frameDeadlinePassed && video.videoWidth > 0 && !audioProbeStarted) abort();
       if (!settled && confirmAudioOnly && video.videoWidth === 0 && !audioProbeStarted) {
         audioProbeStarted = true;
+        clearTimeout(audioTimer);
         // Metadata may still be loading after the first-frame deadline.
         audioTimer = setTimeout(() => fail(new Error('Timed out reading MKV tracks')), 15_000);
         void confirmAudioOnly().then(audioOnly => {

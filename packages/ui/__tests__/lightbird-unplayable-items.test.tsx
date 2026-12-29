@@ -55,7 +55,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('LightBirdPlayer skipping items that cannot be played', () => {
-  it('advances after an MKV fails before it can attach to the video element', async () => {
+  it.each(['MKVVideoCodecError', 'Error'])('advances after an MKV fails with %s before attaching', async (name) => {
     let rejectInit!: (error: Error) => void;
     mockInitialize.mockImplementationOnce(() => new Promise((_, reject) => { rejectInit = reject; }));
     mockInitialize.mockImplementationOnce(async (element: HTMLVideoElement) => { element.src = 'blob:next'; });
@@ -68,7 +68,7 @@ describe('LightBirdPlayer skipping items that cannot be played', () => {
     expect(mockPanel.currentVideoIndex).toBe(0);
     await act(async () => {
       const error = new Error('The MKV did not present a frame.');
-      error.name = 'MKVVideoCodecError';
+      error.name = name;
       rejectInit(error);
     });
     expect(mockPanel.currentVideoIndex).toBe(1);

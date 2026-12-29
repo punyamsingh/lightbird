@@ -459,7 +459,7 @@ const LightBirdPlayer = ({
     retryCountRef.current = 0;
     isStreamRef.current = false;
     stopStallDetection();
-    let codecError: ParsedMediaError | undefined;
+    let processingError: ParsedMediaError | undefined;
     try {
       subtitles.reset();
       const player = createVideoPlayer(file, subtitleFiles, (progress) => {
@@ -500,13 +500,9 @@ const LightBirdPlayer = ({
     } catch (error) {
       console.error(error);
       if (error instanceof Error && error.name === "MKVVideoCodecError") {
-        codecError = { type: "decode", message: error.message, recoverable: false, retryable: false };
+        processingError = { type: "decode", message: error.message, recoverable: false, retryable: false };
       } else {
-        toast({
-          title: "Failed to process video",
-          description: "There was an error loading the video file. It might be an unsupported format.",
-          variant: "destructive",
-        });
+        processingError = { type: "unknown", message: "The video file could not be processed.", recoverable: false, retryable: false };
       }
     }
     setCancellableProcessing(false);
@@ -516,8 +512,8 @@ const LightBirdPlayer = ({
     progressEstimatorRef.current = null;
     setProcessingEta(null);
     setProcessingThroughput(null);
-    if (codecError) showUnrecoverableError(codecError);
-  }, [releasePlayer, replacedDuring, showUnrecoverableError, subtitles, toast]);
+    if (processingError) showUnrecoverableError(processingError);
+  }, [releasePlayer, replacedDuring, showUnrecoverableError, subtitles]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one

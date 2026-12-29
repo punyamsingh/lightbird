@@ -375,6 +375,22 @@ describe('canPlayNatively()', () => {
     }
   });
 
+  it.each([0, 320])('handles canplay after the frame deadline with width %i', async width => {
+    jest.useFakeTimers();
+    try {
+      const { video, request } = probe({ width, modern: true });
+      const confirm = jest.fn().mockResolvedValue(true);
+      const promise = canPlayNatively('blob:test-url', 500, undefined, confirm);
+      jest.advanceTimersByTime(501);
+      request.mock.calls[0][0](0, { width: 320, height: 180 });
+      video.dispatchEvent(new Event('canplay'));
+      await expect(promise).resolves.toBe(width === 0);
+      expect(confirm).toHaveBeenCalledTimes(width === 0 ? 1 : 0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('stops if the audio-only metadata wait expires', async () => {
     jest.useFakeTimers();
     try {
