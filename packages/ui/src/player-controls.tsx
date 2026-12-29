@@ -333,7 +333,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                           <div key={sub.id} className="flex items-center justify-between space-x-2">
                             <div className="flex items-center space-x-2 flex-1">
                               <RadioGroupItem value={sub.id} id={`sub-${sub.id}`} />
-                              <Label htmlFor={`sub-${sub.id}`} className="truncate">{sub.name}</Label>
+                              <Label htmlFor={`sub-${sub.id}`} className="truncate">{sub.name}{sub.forced ? " (forced)" : ""}</Label>
                             </div>
                             {sub.type === 'external' && onSubtitleRemove && (
                               <Button variant="ghost" size="sm" aria-label={`Remove subtitle ${sub.name}`} onClick={() => onSubtitleRemove(sub.id)} className="h-6 w-6 p-0">

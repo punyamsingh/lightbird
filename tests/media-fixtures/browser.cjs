@@ -68,6 +68,39 @@ async function checkPresentedFrame(page, video) {
   return video.evaluate(element => element.fixturePlayback.frame);
 }
 
+async function checkHlsSubtitles(page, video) {
+  // Use the desktop controls so the subtitle menu has its own button.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await checkPresentedFrame(page, video);
+  // Keep the eight-second fixture open while menus, seeks and segment loads finish.
+  await video.evaluate(element => { element.pause(); element.currentTime = 1.25; });
+  const button = page.getByRole('button', { name: 'Subtitles', exact: true });
+  const checkCue = async text => {
+    await page.waitForFunction(expected => {
+      const showing = Array.from(document.querySelector('video').textTracks)
+        .filter(track => track.mode === 'showing');
+      return showing.length === 1 && Array.from(showing[0].activeCues ?? []).some(cue => cue.text === expected);
+    }, text);
+  };
+  const choose = async name => {
+    await button.click();
+    const option = page.getByRole('radio', { name, exact: true });
+    await option.click();
+    assert.equal(await option.getAttribute('aria-checked'), 'true');
+    await page.keyboard.press('Escape');
+  };
+
+  await checkCue('Fixture English');
+  await choose('Spanish');
+  await checkCue('Fixture Spanish');
+  await choose('Signs (forced)');
+  await video.evaluate(element => { element.currentTime = 5.25; });
+  await checkCue('Fixture signs');
+  await choose('Off');
+  await page.waitForFunction(() => !Array.from(document.querySelector('video').textTracks)
+    .some(track => track.mode === 'showing'));
+}
+
 async function checkManifestError(browser, status, message) {
   const page = await browser.newPage();
   const manifest = new URL('/fixture-broken.m3u8?token=private-fixture', appURL).href;
@@ -167,6 +200,7 @@ withFixtures(async url => {
       await checkManifestError(browser, 404, 'Media is unavailable');
       await checkManifestError(browser, 200, 'The media could not be read');
       await checkBoundedPlaylistFailure(browser);
+      await inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles);
     }
     for (const [name, stream] of [
       ['native.mp4', false], ['native.webm', false], ['hls/master.m3u8', true], ['live/master.m3u8', true],

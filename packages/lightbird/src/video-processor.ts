@@ -15,6 +15,8 @@ export interface VideoPlayer {
   getAudioTracks(): AudioTrack[];
   /** Return the subtitle tracks currently known to the player. */
   getSubtitles(): Subtitle[];
+  /** HLS-only: the selected stream subtitle ID, or '-1' when off. */
+  getActiveSubtitleTrackId?(): string;
   /** Return chapter markers when the player supplies them. */
   getChapters?(): Chapter[];
   /** HLS-only: the ID of the audio track the engine has selected, or `null` when unknown. */

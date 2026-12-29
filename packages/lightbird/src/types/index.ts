@@ -37,6 +37,8 @@ export interface Subtitle {
   id: string;
   name: string;
   lang: string;
+  forced?: boolean;
+  default?: boolean;
   url?: string; // For external subtitles
   type: 'embedded' | 'external';
   /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */

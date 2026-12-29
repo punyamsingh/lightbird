@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import type { PlaylistItem, AudioTrack, SubtitleSearchResult } from "@lightbird/core";
+import type { PlaylistItem, AudioTrack, Subtitle, SubtitleSearchResult } from "@lightbird/core";
 import { cn } from "./utils/cn";
 import PlayerControls from "./player-controls";
 import PlaylistPanel, { type PlaylistSize } from "./playlist-panel";
@@ -212,6 +212,8 @@ const LightBirdPlayer = ({
 
   const progressEstimatorRef = useRef<ProgressEstimator | null>(null);
   const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([]);
+  const [streamSubtitles, setStreamSubtitles] = useState<Subtitle[]>([]);
+  const [activeStreamSubtitle, setActiveStreamSubtitle] = useState("-1");
   const [activeAudioTrack, setActiveAudioTrack] = useState("0");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -412,6 +414,8 @@ const LightBirdPlayer = ({
     // falling back to plain playback when it is destroyed.
     player?.cancel?.();
     player?.destroy();
+    setStreamSubtitles([]);
+    setActiveStreamSubtitle("-1");
     setIsLoading(false);
     setLoadingMessage("");
     setProcessingProgress(0);
@@ -547,6 +551,7 @@ const LightBirdPlayer = ({
     // (codec, bitrate, renditions) than the bare <video> element.
     const player = createVideoPlayer(url);
     playerRef.current = player;
+    subtitles.initManager(el);
     playbackBackendRef.current = "hls";
     retrySourceRef.current = () => loadStream(url);
     const reportError = (error: PlaybackErrorDetail) => {
@@ -565,6 +570,8 @@ const LightBirdPlayer = ({
         const refresh = () => {
           if (playerRef.current !== player) return;
           enrichMetadata(player.getMetadata?.() ?? {});
+          setStreamSubtitles(player.getSubtitles?.() ?? []);
+          setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
           const tracks = player.getAudioTracks();
           setAudioTracks(tracks);
           // A manifest update can drop or renumber the old track, and the engine
@@ -945,15 +952,21 @@ const LightBirdPlayer = ({
   }, [compact, disclaimerPendingUri, handleAddMagnet, toast]);
 
   const handleSubtitleChange = useCallback(async (id: string) => {
-    subtitles.switchSubtitle(id);
-    if (playerRef.current) {
+    const player = playerRef.current;
+    const isHls = Boolean(player?.getActiveSubtitleTrackId);
+    const fromStream = streamSubtitles.some((track) => track.id === id);
+    subtitles.switchSubtitle(fromStream ? "-1" : id);
+    if (player) {
       try {
-        await playerRef.current.switchSubtitle(id);
+        await player.switchSubtitle(isHls && !fromStream ? "-1" : id);
+        if (playerRef.current === player && isHls) {
+          setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
+        }
       } catch (error) {
         console.error("Player subtitle switch failed:", error);
       }
     }
-  }, [subtitles]);
+  }, [streamSubtitles, subtitles]);
 
   const handleAudioTrackChange = useCallback(async (id: string) => {
     const player = playerRef.current;
@@ -1204,18 +1217,21 @@ const LightBirdPlayer = ({
       try {
         const downloaded = await subtitleSearch.download(result);
         if (selectionRef.current !== requestedSelection) return;
-        await subtitles.addSubtitleFromText(
+        const applied = await subtitles.addSubtitleFromText(
           downloaded.content,
           downloaded.fileName,
           result.language,
           downloaded.format
         );
+        if (applied && playerRef.current?.getActiveSubtitleTrackId) {
+          await handleSubtitleChange(applied.id);
+        }
       } catch {
         // download() already reported the failure through the error toast,
         // and a cancelled download is not a failure worth reporting at all.
       }
     },
-    [playlist.currentItem, subtitleSearch, subtitles]
+    [handleSubtitleChange, playlist.currentItem, subtitleSearch, subtitles]
   );
 
   const subtitleSearchProps = useMemo(
@@ -1443,8 +1459,8 @@ const LightBirdPlayer = ({
             fullscreenSupported={fullscreen.isSupported}
             filters={filters.filters}
             zoom={filters.zoom}
-            subtitles={subtitles.subtitles}
-            activeSubtitle={subtitles.activeSubtitle}
+            subtitles={[...streamSubtitles, ...subtitles.subtitles]}
+            activeSubtitle={activeStreamSubtitle === "-1" ? subtitles.activeSubtitle : activeStreamSubtitle}
             audioTracks={audioTracks}
             activeAudioTrack={activeAudioTrack}
             qualityLevels={qualityLevels}

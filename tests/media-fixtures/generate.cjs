@@ -86,6 +86,35 @@ END=4000
   }
   writeFileSync(join(directory, 'hls', 'master.m3u8'), master.join('\n') + '\n');
 
+  const subtitles = [
+    { id: 'en', name: 'English', lang: 'en', default: true, forced: false, cue: 'Fixture English' },
+    { id: 'es', name: 'Spanish', lang: 'es', default: false, forced: false, cue: 'Fixture Spanish' },
+    { id: 'signs', name: 'Signs', lang: 'en', default: false, forced: true, cue: 'Fixture signs' },
+  ];
+  const subtitleMaster = [...master.slice(0, 3)];
+  for (const track of subtitles) {
+    const playlist = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:1', '#EXT-X-PLAYLIST-TYPE:VOD'];
+    for (let i = 0; i < hlsDuration; i++) {
+      const start = String(i).padStart(2, '0');
+      const end = String(i + 1).padStart(2, '0');
+      const segment = track.id + '-' + i + '.vtt';
+      playlist.push('#EXTINF:1.000000,', segment);
+      // MPEG-TS starts at 1.4s in the FFmpeg HLS fixture.
+      writeFileSync(join(directory, 'hls', segment),
+        'WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:126000\n\n'
+        + '00:00:' + start + '.000 --> 00:00:' + end + '.000\n' + track.cue + '\n');
+    }
+    playlist.push('#EXT-X-ENDLIST');
+    writeFileSync(join(directory, 'hls', track.id + '.m3u8'), playlist.join('\n') + '\n');
+    subtitleMaster.push('#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="' + track.name
+      + '",LANGUAGE="' + track.lang + '",DEFAULT=' + (track.default ? 'YES' : 'NO')
+      + ',AUTOSELECT=' + (track.default || track.forced ? 'YES' : 'NO')
+      + ',FORCED=' + (track.forced ? 'YES' : 'NO') + ',URI="' + track.id + '.m3u8"');
+  }
+  subtitleMaster.push(...master.slice(3).map(line => line.startsWith('#EXT-X-STREAM-INF')
+    ? line + ',SUBTITLES="subs"' : line));
+  writeFileSync(join(directory, 'hls', 'subtitles.m3u8'), subtitleMaster.join('\n') + '\n');
+
   if (benchmark) {
     encode([...video(), ...silence, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'], [
       '-map', '0:v', '-map', '1:a', '-map', '2:a', '-t', '12', ...h264, '-g', '48', ...aac,
