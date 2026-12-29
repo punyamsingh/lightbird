@@ -134,7 +134,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private subtitleSources: SubtitleSource[] = [];
   private subtitleObjectUrls: string[] = [];
   /** Bumped on every (re)load so stale async work can detect it was superseded. */
-  private loadToken = 0;
+  private sourceLoad: AbortController | null = null;
   private isSetUp = false;
 
   constructor() {
@@ -193,8 +193,6 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   disconnectedCallback(): void {
     this.isSetUp = false;
-    // Invalidate any in-flight load so it cannot re-attach a player.
-    this.loadToken++;
 
     for (const type of FORWARDED_EVENTS) {
       this.video.removeEventListener(type, this.forwardEvent);
@@ -203,6 +201,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     this.teardownControlBar();
     this.teardownCorePlayer();
+    this.video.removeAttribute('src');
+    this.video.load();
     this.revokeSubtitleUrls();
   }
 
@@ -386,7 +386,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         this.controlBar = createControlBar(this.video, this, parseControlFeatures(featureValue));
         this.shadow.appendChild(this.controlBar.element);
         // A core player may already be loaded — backfill its audio tracks.
-        if (this.corePlayer) void this.syncAudioTracks(this.loadToken);
+        if (this.sourceLoad && this.corePlayer) void this.syncAudioTracks(this.sourceLoad.signal);
         // Backfill the playlist into the freshly-created bar.
         if (this.playlist.length > 0) this.syncPlaylist(false);
       } else {
@@ -412,10 +412,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return { src: this.getAttribute('src') };
   }
 
-  private loadSource(): void {
+  private loadSource(autoplay = false): void {
     const { src, poster } = this.effectiveSource();
-    const token = ++this.loadToken;
-
     this.teardownCorePlayer();
 
     // A per-entry poster overrides the attribute poster while it's playing.
@@ -430,9 +428,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
 
     if (isHlsSource(src) || isMkvSource(src)) {
-      void this.loadViaCore(src, token);
+      const load = new AbortController();
+      this.sourceLoad = load;
+      this.video.removeAttribute('src');
+      this.video.load();
+      void this.loadViaCore(src, load.signal, autoplay);
     } else {
       this.video.src = src;
+      if (autoplay) void this.video.play().catch(() => {});
     }
   }
 
@@ -461,52 +464,48 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
     if (index < 0 || index >= this.playlist.length) return;
     this.playlistIndex = index;
-    this.loadSource();
+    this.loadSource(true);
     // Refresh the menu's checked state + prev/next disabled state.
     this.controlBar?.setPlaylist(
       this.playlist.map((item, i) => ({ title: item.title || `Track ${i + 1}` })),
       this.playlistIndex,
       (i) => this.selectPlaylistItem(i),
     );
-    void this.video.play().catch(() => {
-      /* autoplay may be blocked — leave it paused */
-    });
   }
 
   /** Lazy-loads `@lightbird/core` to handle HLS streams and MKV files. */
-  private async loadViaCore(src: string, token: number): Promise<void> {
+  private async loadViaCore(src: string, signal: AbortSignal, autoplay: boolean): Promise<void> {
     try {
       const core = await import('@lightbird/core');
-      if (token !== this.loadToken) return;
+      if (signal.aborted) return;
 
       let player: VideoPlayer;
       if (isMkvSource(src)) {
-        const file = await this.fetchAsFile(src);
-        if (token !== this.loadToken) return;
+        const file = await this.fetchAsFile(src, signal);
+        if (signal.aborted) return;
         player = core.createVideoPlayer(file);
       } else {
         player = core.createVideoPlayer(src);
       }
 
-      await player.initialize(this.video);
-
-      if (token !== this.loadToken) {
-        player.destroy();
-        return;
-      }
       this.corePlayer = player;
-      void this.syncAudioTracks(token);
+      await player.initialize(this.video);
+      if (signal.aborted) return;
+      void this.syncAudioTracks(signal);
+      if (autoplay) void this.video.play().catch(() => {});
     } catch (error) {
-      if (token === this.loadToken) this.emitError(error);
+      if (signal.aborted) return;
+      this.teardownCorePlayer();
+      this.emitError(error);
     }
   }
 
   /**
    * Surface the core player's audio tracks in the control bar. Tracks may
    * populate asynchronously (MKV native path), so we await `tracksReady` and
-   * re-check the load token before touching the UI.
+   * check the cancellation signal before touching the UI.
    */
-  private async syncAudioTracks(token: number): Promise<void> {
+  private async syncAudioTracks(signal: AbortSignal): Promise<void> {
     const player = this.corePlayer;
     if (!player) return;
 
@@ -514,20 +513,23 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       await player.tracksReady;
     } catch {
       // tracksReady may reject if the player was torn down — fall through and
-      // bail on the token check below.
+      // bail on the cancellation check below.
     }
-    if (token !== this.loadToken || this.corePlayer !== player) return;
+    if (signal.aborted || this.corePlayer !== player) return;
 
     const tracks = player.getAudioTracks().map((t) => ({ id: t.id, name: t.name }));
     const active = tracks[0]?.id ?? '0';
     this.controlBar?.setAudioTracks(tracks, active, (id) => {
-      void player.switchAudioTrack(id);
+      if (signal.aborted) return;
+      void player.switchAudioTrack(id).catch((error) => {
+        if (!signal.aborted) this.emitError(error);
+      });
     });
   }
 
   /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
-  private async fetchAsFile(src: string): Promise<File> {
-    const response = await fetch(src);
+  private async fetchAsFile(src: string, signal: AbortSignal): Promise<File> {
+    const response = await fetch(src, { signal });
     if (!response.ok) {
       throw new Error(`lightbird-player: failed to fetch "${src}" (HTTP ${response.status})`);
     }
@@ -598,13 +600,16 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private teardownCorePlayer(): void {
-    if (!this.corePlayer) return;
+    this.sourceLoad?.abort();
+    this.sourceLoad = null;
+    const player = this.corePlayer;
+    this.corePlayer = null;
+    this.controlBar?.setAudioTracks([], '0', () => {});
     try {
-      this.corePlayer.destroy();
+      player?.destroy();
     } catch {
       // A failed teardown must not block reloading.
     }
-    this.corePlayer = null;
   }
 
   private revokeSubtitleUrls(): void {

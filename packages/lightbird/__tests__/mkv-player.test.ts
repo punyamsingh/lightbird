@@ -455,16 +455,20 @@ describe('MKVPlayer worker integration', () => {
     expect(player.getAudioTracks()).toHaveLength(1);
   });
 
-  it('forwards PROGRESS messages to the onProgress callback', () => {
+  it('forwards progress for live operations and ignores late worker events', async () => {
     const onProgress = jest.fn();
     const player = new MKVPlayer(makeFile(), onProgress);
 
-    // Trigger worker creation
-    player['getWorker']();
+    const load = player.initialize(document.createElement('video'));
+    await Promise.resolve();
+    const [{ id }] = mockWorkerInstance.postMessage.mock.calls[0];
+    simulateWorkerMessage({ id, type: 'PROGRESS', progress: 0.5 });
+    player.destroy();
+    simulateWorkerMessage({ id, type: 'PROGRESS', progress: 0.8 });
 
-    simulateWorkerMessage({ id: 'any', type: 'PROGRESS', progress: 0.5 });
-
-    expect(onProgress).toHaveBeenCalledWith(0.5);
+    await expect(load).rejects.toBeInstanceOf(CancellationError);
+    expect(mockWorkerInstance.terminate).toHaveBeenCalledTimes(1);
+    expect(onProgress.mock.calls).toEqual([[0.5]]);
   });
 
   it('calls worker.terminate() on destroy()', () => {
@@ -648,6 +652,20 @@ describe('MKVPlayer with successful REMUX_DONE', () => {
     await expect(switched).rejects.toBeInstanceOf(RangeError);
     expect(player.getActiveAudioTrack()).toBe('0');
     expect(videoEl.src).toBe(previousSource);
+  });
+
+  it('keeps the newest track when an earlier audio remux finishes late', async () => {
+    const player = new MKVPlayer(makeFile());
+    const video = document.createElement('video');
+    await initializeSuccess(player, video, REMUX_LOG);
+    const oldSwitch = player.switchAudioTrack('1');
+    const [{ id }] = mockWorkerInstance.postMessage.mock.calls.at(-1);
+    await player.switchAudioTrack('0');
+    const currentSource = video.src;
+    simulateWorkerMessage({ id, type: 'REMUX_DONE', data: new Uint8Array(), logs: '' });
+    await oldSwitch;
+    expect(video.src).toBe(currentSource);
+    expect(player.getActiveAudioTrack()).toBe('0');
   });
 
   it('asks FFmpeg for the stream of the listed track when switching', async () => {
@@ -950,7 +968,7 @@ describe('MKVPlayer remux cache', () => {
     jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fresh-track-2');
     const cacheSpy = jest.spyOn(player['remuxCache'], 'set');
 
-    const remuxPromise = player['_remux'](2);
+    const remuxPromise = player['_remux'](2, new AbortController().signal);
 
     const msg = mockWorkerInstance.postMessage.mock.calls[mockWorkerInstance.postMessage.mock.calls.length - 1][0];
     simulateWorkerMessage({

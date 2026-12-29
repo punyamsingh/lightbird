@@ -380,6 +380,7 @@ const LightBirdPlayer = ({
   // Counts video transitions. Declared here because loadVideo() below bumps it
   // synchronously; see the effect further down for why a counter and not an id.
   const selectionRef = useRef(0);
+  const audioSwitchRef = useRef(0);
 
   const clearRetryTimer = () => {
     if (retryTimerRef.current) {
@@ -411,20 +412,6 @@ const LightBirdPlayer = ({
     setProcessingProgress(0);
     setCancellableProcessing(false);
     setTracksLoading(false);
-  }, []);
-
-  /**
-   * Waits for work that `player` is doing, and tells whether the video was
-   * closed or replaced in the meantime. That cancels the work, which is not a
-   * failure, and the loading state then belongs to whatever took its place.
-   */
-  const replacedDuring = useCallback(async (player: VideoPlayer, work: Promise<unknown>) => {
-    try {
-      await work;
-    } catch (error) {
-      if (playerRef.current === player) throw error;
-    }
-    return playerRef.current !== player;
   }, []);
 
   const showUnrecoverableError = useCallback((error: ParsedMediaError) => {
@@ -460,9 +447,11 @@ const LightBirdPlayer = ({
     isStreamRef.current = false;
     stopStallDetection();
     let processingError: ParsedMediaError | undefined;
+    let player: VideoPlayer | undefined;
     try {
       subtitles.reset();
-      const player = createVideoPlayer(file, subtitleFiles, (progress) => {
+      player = createVideoPlayer(file, subtitleFiles, (progress) => {
+        if (!player || playerRef.current !== player) return;
         progressEstimatorRef.current?.update(progress);
         const est = progressEstimatorRef.current?.getEstimate();
 
@@ -477,7 +466,8 @@ const LightBirdPlayer = ({
       setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
       setLoadingMessage("Loading video...");
-      if (await replacedDuring(player, player.initialize(videoRef.current))) return;
+      await player.initialize(videoRef.current);
+      if (playerRef.current !== player) return;
       subtitles.initManager(videoRef.current);
       subtitles.importSubtitles(player.getSubtitles());
       const newAudioTracks = player.getAudioTracks();
@@ -487,17 +477,22 @@ const LightBirdPlayer = ({
       // On the MKV native path the probe runs after initialize() returns.
       // Show a small loader on the audio/subtitle buttons while it's in flight.
       if (player.tracksReady) {
+        const probingPlayer = player;
         setTracksLoading(true);
         player.tracksReady.then(() => {
-          if (playerRef.current !== player) return;
-          subtitles.importSubtitles(player.getSubtitles());
-          const updatedTracks = player.getAudioTracks();
+          if (playerRef.current !== probingPlayer) return;
+          subtitles.importSubtitles(probingPlayer.getSubtitles());
+          const updatedTracks = probingPlayer.getAudioTracks();
           setAudioTracks(updatedTracks);
           setActiveAudioTrack(updatedTracks[0]?.id || "0");
           setTracksLoading(false);
-        }).catch(() => { setTracksLoading(false); });
+        }).catch(() => {
+          if (playerRef.current === player) setTracksLoading(false);
+        });
       }
     } catch (error) {
+      if (player && playerRef.current !== player) return;
+      releasePlayer();
       console.error(error);
       if (error instanceof Error && error.name === "MKVVideoCodecError") {
         processingError = { type: "decode", message: error.message, recoverable: false, retryable: false };
@@ -520,7 +515,7 @@ const LightBirdPlayer = ({
     setProcessingEta(null);
     setProcessingThroughput(null);
     if (processingError) showUnrecoverableError(processingError);
-  }, [playlistRef, releasePlayer, replacedDuring, showUnrecoverableError, subtitles, toast]);
+  }, [playlistRef, releasePlayer, showUnrecoverableError, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
@@ -550,12 +545,7 @@ const LightBirdPlayer = ({
     player
       .initialize(el)
       .then(() => {
-        // hls.js loads on first use. The stream may have been closed or
-        // replaced by the time it attaches, so detach it again.
-        if (playerRef.current !== player) {
-          player.destroy();
-          return;
-        }
+        if (playerRef.current !== player) return;
         const refresh = () => {
           if (playerRef.current !== player) return;
           enrichMetadata(player.getMetadata?.() ?? {});
@@ -568,6 +558,8 @@ const LightBirdPlayer = ({
         refresh();
       })
       .catch((error) => {
+        if (playerRef.current !== player) return;
+        releasePlayer();
         console.error(error);
       });
   }, [releasePlayer, subtitles, enrichMetadata]);
@@ -669,7 +661,9 @@ const LightBirdPlayer = ({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      playerRef.current?.destroy();
+      const player = playerRef.current;
+      playerRef.current = null;
+      player?.destroy();
       clearRetryTimer();
       stopStallDetection();
     };
@@ -942,16 +936,20 @@ const LightBirdPlayer = ({
     if (!player) return;
     setIsLoading(true);
     setLoadingMessage("Switching audio track...");
+    const request = ++audioSwitchRef.current;
+    const isCurrent = () => playerRef.current === player && audioSwitchRef.current === request;
     try {
-      if (await replacedDuring(player, player.switchAudioTrack(id))) return;
+      await player.switchAudioTrack(id);
+      if (!isCurrent()) return;
       setActiveAudioTrack(id);
     } catch (error) {
+      if (!isCurrent()) return;
       console.error("Failed to switch audio track:", error);
       toast({ title: "Failed to switch audio track", variant: "destructive" });
     }
     setIsLoading(false);
     setLoadingMessage("");
-  }, [replacedDuring, toast]);
+  }, [toast]);
 
   const captureScreenshot = useCallback(() => {
     const video = videoRef.current;

@@ -300,6 +300,26 @@ describe('LightBirdPlayer audio track switch', () => {
     expect(mockControls.activeAudioTrack).toBe('1');
   });
 
+  it('ignores an audio switch completing after a newer selection', async () => {
+    const film = fakePlayer(['English', 'Commentary']);
+    let finishEarlier: () => void = () => {};
+    film.switchAudioTrack.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishEarlier = resolve;
+    }));
+    loadWith(film);
+    render(<LightBirdPlayer />);
+    await addFile('Film.mkv');
+    await switchTrackOf(film);
+
+    act(() => { void mockControls.onAudioTrackChange('0'); });
+    await act(async () => { film.finishSwitch(); });
+    await act(async () => { finishEarlier(); });
+
+    expect(mockControls.activeAudioTrack).toBe('0');
+    expect(screen.queryByText('Switching audio track...')).not.toBeInTheDocument();
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
   it('reports a switch that fails', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const film = fakePlayer(['English', 'Commentary']);
