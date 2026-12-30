@@ -18,7 +18,7 @@ function playerControls(evaluate) {
     const player = document.querySelector('lightbird-player');
     const video = player?.mediaElement;
     return video && {
-      source: player.getAttribute('src'), time: video.currentTime, paused: video.paused, ready: video.readyState, error: video.error?.message,
+      source: player.getAttribute('src'), controls: player.hasAttribute('controls'), time: video.currentTime, paused: video.paused, ready: video.readyState, error: video.error?.message,
       native: video.currentSrc.endsWith('.m3u8'),
       menu: [...player.shadowRoot.querySelectorAll('[role][aria-label="Subtitles"] .lb-menu-item')]
         .map(item => (item.getAttribute('aria-pressed') === 'true' ? '*' : '') + item.textContent),
@@ -84,7 +84,8 @@ async function checkSubtitles(evaluate, media, native) {
   const { open, choose, checkCue, waitFor } = playerControls(evaluate);
   // Safari's own player hands out cues as it plays them, and none while it is paused.
   const mode = { playing: native };
-  await waitFor('the player', () => true);
+  // The playground creates the player and then sets its own attributes, which would undo ours.
+  await waitFor('the player', ({ controls }) => controls);
 
   await open(`${media}/subtitles.m3u8`, mode);
   const { native: isNative } = await waitFor('the subtitle menu', ({ menu }) => menu.length > 1);

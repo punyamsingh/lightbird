@@ -181,10 +181,17 @@ async function checkLiveSubtitles(page, video) {
   const readCues = async (label, count) => {
     const cues = await video.evaluate((element, { label, count }) => new Promise((resolve, reject) => {
       const seen = new Map();
-      const deadline = setTimeout(() => finish(reject, new Error('Only saw ' + JSON.stringify([...seen]))), 14000);
+      const deadline = setTimeout(() => finish(reject, new Error('Only saw ' + JSON.stringify([...seen]))), 30000);
+      let time = element.currentTime;
       const timer = setInterval(() => {
+        // hls.js jumps to catch up with the live edge, and a busy page polls late. Both pass over
+        // cues, so count again from there.
+        if (Math.abs(element.currentTime - time) > 0.5) seen.clear();
+        time = element.currentTime;
         const showing = Array.from(element.textTracks).filter(track => track.mode === 'showing');
         for (const cue of showing.length === 1 && showing[0].label === label ? showing[0].activeCues ?? [] : []) {
+          // Right after a jump, the cue from before it can still be listed.
+          if (cue.startTime > time || cue.endTime <= time) continue;
           seen.set(cue.text.trim(), { start: cue.startTime, end: cue.endTime });
         }
         if (seen.size >= count) finish(resolve, [...seen]);
@@ -203,7 +210,7 @@ async function checkLiveSubtitles(page, video) {
     assert.equal(cue.text, 'Fixture English ' + cue.number);
     assert(Math.abs(cue.end - cue.start - 1) < 0.1, 'each cue lasts one second');
     if (!index) continue;
-    assert.equal(cue.number, english[index - 1].number + 1, 'no cue is skipped');
+    assert.equal(cue.number, english[index - 1].number + 1, 'no cue is skipped: ' + JSON.stringify(english));
     assert(Math.abs(cue.start - english[index - 1].start - 1) < 0.1, 'cues keep following each other in time');
   }
   await choose('Subtitles', 'Spanish');
