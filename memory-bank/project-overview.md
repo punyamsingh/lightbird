@@ -176,6 +176,19 @@ smaller, but has no DTS or TrueHD, and no subtitle or chapter reading was found 
 it. The build is committed in `wasm/dist`, and CI checks that it matches the source.
 See [wasm/README.md](../wasm/README.md).
 
+#### Media engine in the player (issue #153)
+
+`packages/lightbird/src/engine/` runs that build in a worker. No player uses it yet.
+`MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
+`audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and
+`subtitles(index)` streams text cues. Files are read on demand through `BlobSource`
+and a 16 MiB `ByteCache`, never whole. An engine instance can wait for only one file
+read, so each simultaneous read has its own instance of about 16 MiB. A newer read of
+a stream replaces the older one.
+
+The engine files ship in `dist/engine` of `@lightbird/core`. Apps serve them from
+`/ffmpeg`, and a missing file gives the `worker_asset` error.
+
 ### Component Hierarchy
 
 ```text

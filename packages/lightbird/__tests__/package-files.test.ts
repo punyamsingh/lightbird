@@ -5,7 +5,7 @@
  *
  * Reads the built `dist/`, like bundle-budget.test.ts.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { resolveWorkerUrls } from '../worker-url';
@@ -95,6 +95,11 @@ describe('resolveWorkerUrls', () => {
 describe('built @lightbird/core', () => {
   it('only points at files in the package', () => {
     expect(auditPackageFiles(packageDir)).toEqual([]);
+  });
+
+  it('holds the media engine and its license', () => {
+    expect(readdirSync(join(packageDir, 'dist/engine')).sort())
+      .toEqual(['COPYING.LGPLv2.1', 'engine.mjs', 'engine.wasm', 'manifest.json']);
   });
 
   it('starts the FFmpeg worker from both formats', () => {
