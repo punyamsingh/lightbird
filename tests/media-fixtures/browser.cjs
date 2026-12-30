@@ -261,8 +261,12 @@ withFixtures(async url => {
     console.log(`Chromium ${browser.version()}`);
     const checks = [];
     if (!baseline) {
+      // The slowest go first, so that none of them runs on its own at the end.
       checks.push(
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
+        ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
+          failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
+        })],
         ['manifest 503', () => checkManifestError(browser, 503, 'Media is unavailable')],
         ['manifest 403', () => checkManifestError(browser, 403, 'Open a fresh authorized link')],
         ['manifest 404', () => checkManifestError(browser, 404, 'Media is unavailable')],
@@ -311,12 +315,9 @@ withFixtures(async url => {
           });
           assert.equal(await video.evaluate(element => element.fixturePlayback.frame), null);
         })],
-        ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
-          failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
-        })],
       );
     }
-    await runChecks(checks);
+    await runChecks(checks, 4);
   } finally {
     await browser.close();
   }

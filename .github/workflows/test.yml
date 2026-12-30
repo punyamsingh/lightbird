@@ -85,13 +85,15 @@ jobs:
           (
             pnpm exec playwright install --only-shell chromium
             if [ "${{ matrix.name }}" = media ]; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends ffmpeg
+              install='sudo apt-get install -y --no-install-recommends ffmpeg'
+              $install || { sudo apt-get update && $install; }
             fi
           ) > /tmp/tools.log 2>&1 &
           tools=$!
           pnpm turbo build --filter=web
-          wait "$tools" || { cat /tmp/tools.log; exit 1; }
+          wait "$tools" && installed=0 || installed=$?
+          cat /tmp/tools.log
+          exit "$installed"
 
       - name: Browser checks
         run: |
