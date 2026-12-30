@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { useCompactLayout } from "../src/hooks/use-compact-layout";
 jest.mock("../src/hooks/use-compact-layout", () => ({ useCompactLayout: jest.fn(() => false) }));
 import PlayerControls from '../src/player-controls';
@@ -462,6 +462,35 @@ describe('PlayerControls — quality selector', () => {
 });
 
 
+describe('track menus', () => {
+  const subtitles = [
+    { id: '0', name: 'Track 1', lang: 'unknown', type: 'embedded' as const },
+    { id: '1', name: 'Track 2 - [English]', lang: 'eng', type: 'embedded' as const },
+    { id: '2', name: 'mine.srt', lang: 'unknown', type: 'external' as const },
+  ];
+
+  it('leads with the language and opens on the chosen subtitle', async () => {
+    const onSubtitleChange = jest.fn();
+    render(<PlayerControls {...defaultProps} subtitles={subtitles} activeSubtitle="1" onSubtitleChange={onSubtitleChange} onSubtitleUpload={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Subtitles' }));
+    const chosen = screen.getByRole('radio', { name: 'English Track 2' });
+    expect(chosen).toBeChecked();
+    await waitFor(() => expect(chosen).toHaveFocus());
+    fireEvent.click(screen.getByRole('radio', { name: 'Off' }));
+    expect(onSubtitleChange).toHaveBeenCalledWith('-1');
+  });
+
+  it('removes a subtitle file without choosing it', () => {
+    const onSubtitleChange = jest.fn();
+    const onSubtitleRemove = jest.fn();
+    render(<PlayerControls {...defaultProps} subtitles={subtitles} onSubtitleChange={onSubtitleChange} onSubtitleRemove={onSubtitleRemove} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Subtitles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove subtitle mine.srt' }));
+    expect(onSubtitleRemove).toHaveBeenCalledWith('2');
+    expect(onSubtitleChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("compact controls", () => {
   beforeEach(() => jest.mocked(useCompactLayout).mockReturnValue(true));
   it("keeps advanced options available from a labelled menu", () => {
@@ -469,7 +498,7 @@ describe("compact controls", () => {
     expect(screen.queryByRole("button", { name: "Playback speed" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "More controls" }));
     fireEvent.click(screen.getByRole("button", { name: "Playback speed" }));
-    fireEvent.click(screen.getByLabelText("2x"));
+    fireEvent.click(screen.getByRole("radio", { name: "2x" }));
     expect(defaultProps.onPlaybackRateChange).toHaveBeenCalledWith(2);
   });
   it("exposes the playlist action and count", () => {

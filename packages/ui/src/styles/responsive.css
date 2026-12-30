@@ -32,11 +32,21 @@
 }
 .lb-popover button, .lb-popover [role="radio"] { flex-shrink: 0; }
 .lb-popover button { min-height: 44px; }
-.lb-popover label { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
-.lb-popover [data-orientation="horizontal"] { min-height: 32px; }
-.lb-more-controls > div > button {
-  width: 100%; justify-content: flex-start; padding-inline: .75rem; gap: .75rem;
+.lb-popover .lb-menu-remove { min-width: 44px; }
+.lb-popover .lb-slider { min-height: 32px; }
+.lb-popover, .lb-menu-list { scrollbar-width: thin; scrollbar-color: hsl(var(--foreground) / .25) transparent; }
+/* The list cuts off what lies outside it, so the ring is drawn inside the row. */
+.lb-popover button:focus-visible { outline: 2px solid hsl(var(--accent)); outline-offset: -2px; box-shadow: none; }
+/* A mouse needs less room than a finger. */
+@media (hover: hover) and (pointer: fine) {
+  .lb-popover button, .lb-popover input { min-height: 36px; }
+  .lb-popover .lb-menu-remove { min-width: 36px; }
+  .lb-popover .lb-slider { min-height: 24px; }
 }
+.lb-more-controls > div > button {
+  width: 100%; height: auto; justify-content: flex-start; padding-inline: .625rem; gap: .625rem; font: inherit; font-size: .875rem;
+}
+.lb-more-controls > div > button:hover { background: hsl(var(--foreground) / .1); color: inherit; }
 .lb-more-controls > div > button[aria-label]::after { content: attr(aria-label); }
 .lb-more-controls > div > button[aria-label="Playback speed"]::after { content: "Playback speed"; }
 .lb-playlist-sheet {

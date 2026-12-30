@@ -5,7 +5,6 @@ import { Slider } from "./primitives/slider";
 import { Button } from "./primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./primitives/tooltip";
-import { Label } from "./primitives/label";
 import { SeekBar } from "./seek-bar";
 import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipBack, SkipForward,
@@ -13,11 +12,12 @@ import {
   Info, Keyboard, List, PictureInPicture2, Loader2, Gauge, MoreHorizontal, ListVideo,
   Repeat, ArrowLeftRight
 } from "lucide-react";
-import { RadioGroup, RadioGroupItem } from "./primitives/radio-group";
+import { RadioGroup, RadioGroupRow } from "./primitives/radio-group";
 import { SubtitleSearchPanel, type SubtitleSearchPanelProps } from "./subtitle-search-panel";
 import { useCompactLayout } from "./hooks/use-compact-layout";
 import { useLatestRef } from "./hooks/use-latest-ref";
 import { cn } from "./utils/cn";
+import { trackLabel } from "./utils/track-name";
 import { inertProps } from "./utils/inert";
 
 interface PlayerControlsProps {
@@ -103,9 +103,12 @@ const formatTime = (time: number) => {
 /** Slider positions as a screen reader should speak them. */
 const percent = (value: number) => `${Math.round(value)}%`;
 
-const settingsRow = "flex items-center gap-2 w-full px-2 py-1.5 rounded text-sm hover:bg-accent text-left";
+const settingsRow = "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/10";
+// The part of a menu that scrolls, so that its heading and actions stay in view.
+const menuList = "lb-menu-list max-h-[min(18rem,45dvh)] overflow-y-auto overscroll-contain";
+const menuTitle = "px-2.5 text-xs font-medium text-muted-foreground";
 // The primary blue is too dark to read as text on the popover (3.67:1).
-const activeRow = "text-accent hover:text-accent-foreground";
+const activeRow = "text-accent";
 
 const formatBitrate = (bitsPerSecond: number) => {
   const mbps = bitsPerSecond / 1_000_000;
@@ -224,15 +227,14 @@ export const PlayerControls = React.memo(function PlayerControls({
                   </TooltipTrigger>
                   <TooltipContent><p>Audio track</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent aria-label="Audio track" className="w-56">
-                  <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
+                <PopoverContent aria-label="Audio track" className="w-72">
+                  <p className={cn(menuTitle, "pb-1.5 pt-1")}>Audio</p>
+                  <div className={menuList}>
                     <RadioGroup aria-label="Audio track" value={activeAudioTrack} onValueChange={onAudioTrackChange}>
-                      {audioTracks.map(track => (
-                        <div key={track.id} className="flex items-center space-x-2">
-                          <RadioGroupItem value={track.id} id={`audio-${track.id}`} />
-                          <Label htmlFor={`audio-${track.id}`}>{track.name}</Label>
-                        </div>
-                      ))}
+                      {audioTracks.map(track => {
+                        const { label, detail } = trackLabel(track.name);
+                        return <RadioGroupRow key={track.id} value={track.id} title={track.name} detail={detail}>{label}</RadioGroupRow>;
+                      })}
                     </RadioGroup>
                   </div>
                 </PopoverContent>
@@ -250,50 +252,37 @@ export const PlayerControls = React.memo(function PlayerControls({
                   </TooltipTrigger>
                   <TooltipContent><p>Quality</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent aria-label="Quality" className="w-48">
-                  <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
+                <PopoverContent aria-label="Quality" className="w-64">
+                  <p className={cn(menuTitle, "pb-1.5 pt-1")}>Quality</p>
+                  <div className={menuList}>
                     <RadioGroup
                       aria-label="Quality"
                       value={String(requestedQualityLevel)}
                       onValueChange={(val) => onSetQualityLevel?.(Number(val))}
                     >
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="-1" id="quality-auto" />
-                        <Label htmlFor="quality-auto">
-                          <span>Auto</span>
-                          {currentQualityLevel >= 0 && requestedQualityLevel === -1 && (
-                            <span className="ml-1 text-xs text-muted-foreground">
-                              (playing {activeQualityLabel(currentQualityLevel, qualityLevels)})
-                            </span>
-                          )}
-                        </Label>
-                      </div>
-                      {qualityLevels.map((level) => {
-                        const isRequested = requestedQualityLevel === level.index;
-                        const isPlaying = currentQualityLevel === level.index;
-                        return (
-                          <div key={level.index} className="flex items-center space-x-2">
-                            <RadioGroupItem value={String(level.index)} id={`quality-${level.index}`} />
-                            <Label htmlFor={`quality-${level.index}`}>
-                              <span>
-                                {level.name} · {formatBitrate(level.bitrate)}
-                              </span>
-                              {isRequested && isPlaying && currentQualityLevel >= 0 && (
-                                <span className="ml-1 text-xs text-muted-foreground">(active)</span>
-                              )}
-                              {!isRequested && isPlaying && currentQualityLevel >= 0 && (
-                                <span className="ml-1 text-xs text-muted-foreground">
-                                  (playing {level.name})
-                                </span>
-                              )}
-                            </Label>
-                          </div>
-                        );
-                      })}
+                      <RadioGroupRow
+                        value="-1"
+                        detail={currentQualityLevel >= 0 && requestedQualityLevel === -1
+                          ? `(playing ${activeQualityLabel(currentQualityLevel, qualityLevels)})`
+                          : undefined}
+                      >
+                        Auto
+                      </RadioGroupRow>
+                      {qualityLevels.map((level) => (
+                        <RadioGroupRow
+                          key={level.index}
+                          value={String(level.index)}
+                          detail={currentQualityLevel !== level.index
+                            ? undefined
+                            : requestedQualityLevel === level.index ? "(active)" : `(playing ${level.name})`}
+                        >
+                          {level.name} · {formatBitrate(level.bitrate)}
+                        </RadioGroupRow>
+                      ))}
                     </RadioGroup>
                     {requestedQualityLevel !== -1 &&
                       !qualityLevels.some((level) => level.index === requestedQualityLevel) && (
-                      <p className="text-xs text-muted-foreground text-center py-2">
+                      <p className="px-2.5 py-2 text-xs text-muted-foreground">
                         Requested quality no longer available — Auto is active.
                       </p>
                     )}
@@ -315,43 +304,38 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </TooltipTrigger>
                 <TooltipContent><p>Subtitles</p></TooltipContent>
               </Tooltip>
-              <PopoverContent aria-label="Subtitles" className={subtitleSearch ? "w-80" : "w-64"}>
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Subtitles</Label>
-                    {onSubtitleUpload && (
-                      <Button variant="outline" size="sm" onClick={onSubtitleUpload} className="h-7 px-2">
-                        <Plus aria-hidden="true" className="h-3 w-3 mr-1" />Add
-                      </Button>
-                    )}
-                  </div>
-                  {subtitles.length > 0 ? (
-                    <div className="max-h-48 overflow-y-auto overscroll-contain pr-1">
-                      <RadioGroup aria-label="Subtitles" value={activeSubtitle} onValueChange={onSubtitleChange}>
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="-1" id="sub-off" />
-                          <Label htmlFor="sub-off">Off</Label>
-                        </div>
-                        {subtitles.map(sub => (
-                          <div key={sub.id} className="flex items-center justify-between space-x-2">
-                            <div className="flex items-center space-x-2 flex-1">
-                              <RadioGroupItem value={sub.id} id={`sub-${sub.id}`} />
-                              <Label htmlFor={`sub-${sub.id}`} className="truncate">{sub.name}{sub.forced ? " (forced)" : ""}</Label>
-                            </div>
+              <PopoverContent aria-label="Subtitles" className={subtitleSearch ? "w-80" : "w-72"}>
+                <div className="flex items-center justify-between pb-1">
+                  <p className={menuTitle}>Subtitles</p>
+                  {onSubtitleUpload && (
+                    <button type="button" onClick={onSubtitleUpload} className="flex items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-accent transition-colors hover:bg-foreground/10">
+                      <Plus aria-hidden="true" className="h-4 w-4" />Add
+                    </button>
+                  )}
+                </div>
+                {subtitles.length > 0 ? (
+                  <div className={menuList}>
+                    <RadioGroup aria-label="Subtitles" value={activeSubtitle} onValueChange={onSubtitleChange}>
+                      <RadioGroupRow value="-1">Off</RadioGroupRow>
+                      {subtitles.map(sub => {
+                        const { label, detail } = trackLabel(sub.name, sub.forced);
+                        return (
+                          <div key={sub.id} className="flex min-w-0 items-center gap-0.5">
+                            <RadioGroupRow value={sub.id} title={sub.name} detail={detail} className="flex-1">{label}</RadioGroupRow>
                             {sub.type === 'external' && onSubtitleRemove && (
-                              <Button variant="ghost" size="sm" aria-label={`Remove subtitle ${sub.name}`} onClick={() => onSubtitleRemove(sub.id)} className="h-6 w-6 p-0">
-                                <X aria-hidden="true" className="h-3 w-3" />
-                              </Button>
+                              <button type="button" aria-label={`Remove subtitle ${sub.name}`} onClick={() => onSubtitleRemove(sub.id)} className="lb-menu-remove flex items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground">
+                                <X aria-hidden="true" className="h-4 w-4" />
+                              </button>
                             )}
                           </div>
-                        ))}
-                      </RadioGroup>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground text-center py-2">No subtitles available</p>
-                  )}
-                  {subtitleSearch && <SubtitleSearchPanel {...subtitleSearch} />}
-                </div>
+                        );
+                      })}
+                    </RadioGroup>
+                  </div>
+                ) : (
+                  <p className="px-2.5 py-3 text-sm text-muted-foreground">No subtitles available</p>
+                )}
+                {subtitleSearch && <SubtitleSearchPanel {...subtitleSearch} />}
               </PopoverContent>
             </Popover>
 
@@ -364,13 +348,11 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </TooltipTrigger>
                 <TooltipContent><p>Playback speed</p></TooltipContent>
               </Tooltip>
-              <PopoverContent aria-label="Playback speed" className="w-40">
+              <PopoverContent aria-label="Playback speed" className="w-44">
+                <p className={cn(menuTitle, "pb-1.5 pt-1")}>Speed</p>
                 <RadioGroup aria-label="Playback speed" value={String(playbackRate)} onValueChange={(val) => onPlaybackRateChange(Number(val))}>
                   {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4].map(rate => (
-                    <div key={rate} className="flex items-center space-x-2">
-                      <RadioGroupItem value={String(rate)} id={`rate-${rate}`} />
-                      <Label htmlFor={`rate-${rate}`}>{rate}x</Label>
-                    </div>
+                    <RadioGroupRow key={rate} value={String(rate)} className="tabular-nums">{rate}x</RadioGroupRow>
                   ))}
                 </RadioGroup>
               </PopoverContent>
@@ -386,7 +368,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </TooltipTrigger>
                 <TooltipContent><p>Settings</p></TooltipContent>
               </Tooltip>
-              <PopoverContent aria-label="Settings" className="w-72 p-2 space-y-1" align="end">
+              <PopoverContent aria-label="Settings" className="w-72" align="end">
                 {/* Secondary action rows */}
                 <div className="space-y-0.5">
                   {pipSupported && (
@@ -433,28 +415,23 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </div>
 
                 {/* Filters & zoom — slim to match the main seek bar */}
-                <div className="border-t border-border/40 pt-2 space-y-2 px-1">
-                  <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Display</Label>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Brightness: {filters.brightness}%</Label>
-                    <Slider aria-label="Brightness" aria-valuetext={percent(filters.brightness)} value={[filters.brightness]} max={200} onValueChange={([val]) => onFiltersChange({...filters, brightness: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Contrast: {filters.contrast}%</Label>
-                    <Slider aria-label="Contrast" aria-valuetext={percent(filters.contrast)} value={[filters.contrast]} max={200} onValueChange={([val]) => onFiltersChange({...filters, contrast: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Saturation: {filters.saturate}%</Label>
-                    <Slider aria-label="Saturation" aria-valuetext={percent(filters.saturate)} value={[filters.saturate]} max={200} onValueChange={([val]) => onFiltersChange({...filters, saturate: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Hue: {filters.hue}°</Label>
-                    <Slider aria-label="Hue" aria-valuetext={`${filters.hue} degrees`} value={[filters.hue]} max={360} onValueChange={([val]) => onFiltersChange({...filters, hue: val})} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Zoom: {Math.round(zoom * 100)}%</Label>
-                    <Slider aria-label="Zoom" aria-valuetext={percent(zoom * 100)} value={[zoom]} min={1} max={3} step={0.1} onValueChange={([val]) => onZoomChange(val)} trackClassName="h-[3px]" thumbClassName="h-3 w-3 border" />
-                  </div>
+                <div className="mt-1.5 border-t border-foreground/10 px-2.5 pb-1 pt-3">
+                  <p className="text-xs font-medium text-muted-foreground">Display</p>
+                  {([
+                    ["Brightness", `${filters.brightness}%`, percent(filters.brightness), { value: [filters.brightness], max: 200, onValueChange: ([val]) => onFiltersChange({ ...filters, brightness: val }) }],
+                    ["Contrast", `${filters.contrast}%`, percent(filters.contrast), { value: [filters.contrast], max: 200, onValueChange: ([val]) => onFiltersChange({ ...filters, contrast: val }) }],
+                    ["Saturation", `${filters.saturate}%`, percent(filters.saturate), { value: [filters.saturate], max: 200, onValueChange: ([val]) => onFiltersChange({ ...filters, saturate: val }) }],
+                    ["Hue", `${filters.hue}°`, `${filters.hue} degrees`, { value: [filters.hue], max: 360, onValueChange: ([val]) => onFiltersChange({ ...filters, hue: val }) }],
+                    ["Zoom", percent(zoom * 100), percent(zoom * 100), { value: [zoom], min: 1, max: 3, step: 0.1, onValueChange: ([val]) => onZoomChange(val) }],
+                  ] as Array<[string, string, string, React.ComponentProps<typeof Slider>]>).map(([name, shown, spoken, slider]) => (
+                    <div key={name} className="pt-2">
+                      <div className="flex justify-between text-sm">
+                        <span>{name}</span>
+                        <span className="tabular-nums text-muted-foreground">{shown}</span>
+                      </div>
+                      <Slider aria-label={name} aria-valuetext={spoken} {...slider} trackClassName="h-1 bg-foreground/20" rangeClassName="bg-accent" thumbClassName="h-3.5 w-3.5 border-0 bg-foreground shadow" />
+                    </div>
+                  ))}
                 </div>
               </PopoverContent>
             </Popover>
@@ -472,15 +449,16 @@ export const PlayerControls = React.memo(function PlayerControls({
                   </TooltipTrigger>
                   <TooltipContent><p>Chapters</p></TooltipContent>
                 </Tooltip>
-                <PopoverContent aria-label="Chapters" className="w-72 p-0" align="end">
-                  <div className="flex flex-col max-h-64 overflow-y-auto">
+                <PopoverContent aria-label="Chapters" className="w-80" align="end">
+                  <p className={cn(menuTitle, "pb-1.5 pt-1")}>Chapters</p>
+                  <div className={cn(menuList, "flex flex-col gap-0.5")}>
                     {chapters.map((chapter) => (
                       <button
                         key={chapter.index}
                         aria-current={currentChapter?.index === chapter.index ? "true" : undefined}
                         className={cn(
-                          "flex items-center justify-between px-4 py-2 text-sm hover:bg-accent transition-colors text-left",
-                          currentChapter?.index === chapter.index && "bg-accent font-medium",
+                          settingsRow,
+                          currentChapter?.index === chapter.index && "bg-foreground/10 font-medium",
                         )}
                         onClick={() => {
                           onGoToChapter?.(chapter.index);
@@ -488,8 +466,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                           setMenuOpen("chapters", false);
                         }}
                       >
-                        <span className="flex-1 truncate">{chapter.title}</span>
-                        <span className="ml-4 font-mono text-xs text-muted-foreground shrink-0">
+                        <span className="min-w-0 flex-1 truncate">{chapter.title}</span>
+                        <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
                           {formatTime(chapter.startTime)}
                         </span>
                       </button>
@@ -613,8 +591,8 @@ export const PlayerControls = React.memo(function PlayerControls({
               <Popover modal onOpenChange={(open) => setMenuOpen("more", open)}>
                 <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="More controls"><MoreHorizontal aria-hidden="true" /></Button></PopoverTrigger>
                 <PopoverContent aria-label="More controls" className="lb-more-controls w-72" align="end">
-                  <p className="mb-2 text-sm font-semibold">Playback options</p>
-                  <div className="flex flex-wrap gap-2">
+                  <p className={cn(menuTitle, "pb-1.5 pt-1")}>Playback options</p>
+                  <div className="flex flex-col gap-0.5">
                     <Button variant="ghost" onClick={onPrevious}>Previous video</Button>
                     <Button variant="ghost" onClick={onNext}>Next video</Button>
                     <Button variant="ghost" onClick={onMuteToggle}>{isMuted ? "Unmute video" : "Mute video"}</Button>

@@ -1,5 +1,6 @@
 import type { Subtitle, SubtitleCue } from "../types";
 import { SubtitleConverter } from "./subtitle-converter";
+import { subtitleFileLabel } from "../utils/language-names";
 import { applyOffsetToVtt, createOffsetVttUrl } from "./subtitle-offset";
 
 /**
@@ -99,7 +100,7 @@ export class UniversalSubtitleManager {
       const text = await readSubtitleFile(file);
       newSubtitles.push(
         this.registerSubtitle({
-          displayName: `${lang.toUpperCase()} (${file.name})`,
+          displayName: subtitleFileLabel(file.name, lang),
           lang,
           format: ext ?? "vtt",
           text: await this.toVttIfNeeded(text, ext ?? "vtt"),
@@ -123,9 +124,8 @@ export class UniversalSubtitleManager {
     lang: string,
     format: "vtt" | "srt" | "ass" | "ssa" = "srt"
   ): Promise<Subtitle> {
-    const label = lang && lang !== "unknown" ? lang.toUpperCase() : "SUB";
     return this.registerSubtitle({
-      displayName: `${label} (${fileName})`,
+      displayName: subtitleFileLabel(fileName, lang),
       lang: lang || "unknown",
       format,
       text: await this.toVttIfNeeded(content, format),

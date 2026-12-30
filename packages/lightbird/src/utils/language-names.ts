@@ -63,3 +63,9 @@ export function getLanguageName(code?: string | null): string | undefined {
   const entry = Object.entries(LANGUAGE_CODES).find(([, codes]) => codes.split(' ').includes(normalized));
   return entry ? entry[0] : code.trim();
 }
+
+/** Names a subtitle file in the menu the way embedded tracks are named: "Movie.en.srt - [English]". */
+export function subtitleFileLabel(fileName: string, lang?: string): string {
+  const language = getLanguageName(lang);
+  return language ? `${fileName} - [${language}]` : fileName;
+}
