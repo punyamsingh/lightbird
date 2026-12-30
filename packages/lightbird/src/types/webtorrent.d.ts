@@ -7,12 +7,16 @@ declare module "webtorrent" {
     name: string;
     path: string;
     length: number;
+    /** Where the file starts in the torrent. */
+    offset: number;
     downloaded: number;
     progress: number;
     done: boolean;
     streamURL: string;
     /** Downloads the range first where it is missing. `end` is inclusive. */
     [Symbol.asyncIterator](range?: { start?: number; end?: number }): AsyncIterator<Uint8Array>;
+    /** Downloads the whole file. */
+    select(priority?: number): void;
     renderTo(elem: HTMLElement): void;
   }
 
@@ -27,6 +31,12 @@ declare module "webtorrent" {
     downloaded: number;
     length: number;
     destroyed: boolean;
+    pieceLength: number;
+    pieces: unknown[];
+    /** Takes back what `select` asked for. */
+    deselect(start: number, end: number): void;
+    /** @internal Makes a piece count as missing. */
+    _markUnverified(piece: number): void;
     destroy(cb?: () => void): void;
   }
 
@@ -46,6 +56,8 @@ declare module "webtorrent" {
     announce?: string[];
     path?: string;
     skipVerify?: boolean;
+    /** Downloads nothing until a file is selected or read. */
+    deselect?: boolean;
   }
 
   interface ServerOptions {

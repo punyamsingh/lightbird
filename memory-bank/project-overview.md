@@ -369,6 +369,19 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   `RemoteSource`). `.srt` and `.vtt` files of the torrent are matched to a video
   by `torrent-subtitles.ts`. Not possible yet: changing the audio track while
   the browser plays the sound itself, and `.ass` subtitle files.
+- Only the file that is open downloads (the torrent is added with `deselect`).
+  `TorrentStatus.progress` is the progress of that file.
+- `torrent-storage.ts` — WebTorrent keeps the pieces in the site's private
+  storage (OPFS), one folder per torrent. The last 10 videos stay
+  (`KEPT_FILES`, listed in localStorage `lightbird-torrent-files`), the 11th
+  removes the oldest one, and older ones go earlier when space is short. Pieces
+  shared with a kept video stay. A Web Lock per torrent protects one that
+  another tab has open. Without OPFS the data is in memory.
+- `save-torrent-file.ts` — `useMagnet().saveFile` writes a video to a place the
+  viewer chooses (`showSaveFilePicker`), or hands the complete file to the
+  browser as a download where that dialog is missing (Firefox, Safari, Brave).
+- `apps/web/src/lib/clear-old-downloads.ts` — removes once what versions before
+  this rule left in the storage of lightbird.app.
 - Streams that are not HLS have a subtitle manager too, so subtitles can be
   added to them. Added subtitles get ids from 1000 on and stay when the tracks
   of the video arrive later.

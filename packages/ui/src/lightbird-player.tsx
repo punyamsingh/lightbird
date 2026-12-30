@@ -10,6 +10,8 @@ import { PlayerErrorDisplay } from "./player-error-display";
 import { VideoInfoPanel } from "./video-info-panel";
 import { ShortcutSettingsDialog } from "./shortcut-settings-dialog";
 import { useToast } from "./hooks/use-toast";
+import { useSaveVideo } from "./hooks/use-save-video";
+import { SaveVideoButton } from "./save-video-button";
 import { createVideoPlayer, isHlsUrl, type VideoPlayer } from "@lightbird/core";
 import {
   useVideoPlayback,
@@ -218,6 +220,7 @@ const LightBirdPlayer = ({
   // Default to enabled: the feature shows unless Unleash explicitly turns it off.
   const magnetLinkEnabled = useBooleanFlagValue(FLAG_MAGNET_LINK, true);
   const magnet = useMagnet();
+  const { saving, saveVideo, stopSaving } = useSaveVideo(magnet.saveFile);
   const [disclaimerPendingUri, setDisclaimerPendingUri] = useState<string | null>(null);
 
   const [shortcuts, setShortcuts] = useState<ShortcutBinding[]>(() => loadShortcuts());
@@ -979,10 +982,13 @@ const LightBirdPlayer = ({
       setDisclaimerPendingUri(uri);
       return false;
     }
+    if (isMagnetUri(uri)) stopSaving();
     let items: PlaylistItem[];
     try {
       items = await magnet.addMagnet(uri);
     } catch (error) {
+      // Stopped by the viewer, or by another link that has taken over.
+      if ((error as Error).name === "AbortError") return false;
       // A valid link stops the torrent before it, also when the new one fails.
       if (isMagnetUri(uri)) replaceTorrentItems([]);
       throw error;
@@ -992,7 +998,7 @@ const LightBirdPlayer = ({
       toast({ title: `${items.length} videos added from torrent`, description: magnet.torrentStatus.torrentName });
     }
     return true;
-  }, [magnet, replaceTorrentItems, toast]);
+  }, [magnet, replaceTorrentItems, stopSaving, toast]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     acceptDisclaimer();
@@ -1194,6 +1200,7 @@ const LightBirdPlayer = ({
     // stopped, so they leave the playlist with it.
     const torrent = playlist.currentItem?.source === "torrent";
     if (torrent) {
+      stopSaving();
       magnet.destroyMagnet();
       playlist.setPlaylist((items) => items.filter((item) => item.source !== "torrent"));
     }
@@ -1229,7 +1236,10 @@ const LightBirdPlayer = ({
     const lastOfTorrent =
       playlist.playlist[index]?.source === "torrent" &&
       !playlist.playlist.some((item, i) => i !== index && item.source === "torrent");
-    if (lastOfTorrent) magnet.destroyMagnet();
+    if (lastOfTorrent) {
+      stopSaving();
+      magnet.destroyMagnet();
+    }
     if (index === playlist.currentIndex) closeVideo(lastOfTorrent);
     else if (lastOfTorrent) announce("Torrent stopped");
     playlist.removeItem(index);
@@ -1394,6 +1404,12 @@ const LightBirdPlayer = ({
                     // A stream is named in free text. Only a file has a file type.
                     splitExtension={playlist.currentItem.type === "video" || playlist.currentItem.source === "torrent"}
                   />}
+                {playlist.currentItem.source === "torrent" && (
+                  <SaveVideoButton
+                    progress={saving?.url === playlist.currentItem.url ? saving.progress : null}
+                    onClick={() => void saveVideo(playlist.currentItem!)}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1635,6 +1651,8 @@ const LightBirdPlayer = ({
         onAddMagnet={async (uri) => { const added = await handleAddMagnet(uri); if (added && compact) setMobilePlaylistOpen(false); return added; }}
         torrentStatus={magnet.torrentStatus}
         showMagnet={magnetLinkEnabled}
+        onSaveItem={(item) => void saveVideo(item)}
+        savingUrl={saving?.url}
         onRemoveItem={handleRemoveItem}
         onReorder={handleReorder}
         onImportM3U={(items) => { handleImportM3U(items); if (compact && items.length > 0) setMobilePlaylistOpen(false); }}
