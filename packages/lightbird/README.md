@@ -34,8 +34,8 @@ production. Three things are up to your app:
 
 - **Serve the media engine.** Copy the files in `node_modules/@lightbird/core/dist/engine`
   to `/ffmpeg` on your own origin, and again after each update of the package. Without
-  them, FFmpeg.wasm lists the tracks, and audio that the browser cannot decode is silent
-  until another track is selected.
+  them, FFmpeg.wasm lists the tracks and reads the subtitles, and audio that the
+  browser cannot decode is silent until another track is selected.
 - **Serve the FFmpeg core.** The worker loads `/ffmpeg/ffmpeg-core.js` and
   `/ffmpeg/ffmpeg-core.wasm` from your own origin. Copy both files from
   `@ffmpeg/core`: from `dist/umd` with webpack or Next.js, from `dist/esm` with Vite.

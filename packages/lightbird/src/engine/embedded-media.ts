@@ -1,7 +1,9 @@
+import { PlaybackError } from '../utils/playback-error';
 import { assessStream, type DecodeStatus, type StreamDescription } from '../support/decode-support';
 import { AudioOutput } from './audio-output';
 import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo } from './protocol';
+import { SubtitleFeed } from './subtitle-feed';
 import type { Chapter } from '../types';
 
 export interface EmbeddedMediaOptions {
@@ -21,6 +23,8 @@ export class EmbeddedMedia {
   /** False for music, also when it has a cover image. */
   readonly hasVideo: boolean;
   private output: AudioOutput | null = null;
+  private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
+  private activeSubtitle = -1;
 
   static async open(video: HTMLVideoElement, file: File, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
     const engine = await MediaEngine.open(file, { signal: options.signal });
@@ -83,8 +87,58 @@ export class EmbeddedMedia {
     this.output = null;
   }
 
+  /**
+   * Puts the cues of a subtitle track in a hidden `<track>` with this id. They arrive
+   * while the video plays.
+   */
+  async showSubtitle(track: number, id: string): Promise<void> {
+    this.hideSubtitle();
+    const { index, text } = this.subtitles[track];
+    if (!text) throw new PlaybackError('unsupported', 'decode', 'mkv');
+    let shown = this.shown.get(track);
+    if (!shown) {
+      const element = document.createElement('track');
+      const loaded = loadEmpty(element);
+      element.kind = 'subtitles';
+      element.setAttribute('data-id', id);
+      element.setAttribute('data-mkv-id', id);
+      const feed = new SubtitleFeed(this.video, element.track, this.engine.subtitles(index), (error) => {
+        console.error('MKVPlayer: Failed to read subtitle', error);
+      });
+      shown = { element, loaded, feed };
+      this.shown.set(track, shown);
+    }
+    this.activeSubtitle = track;
+    if (!shown.element.isConnected) this.video.appendChild(shown.element);
+    shown.element.track.mode = 'hidden';
+    // Loading removes the cues that are there.
+    await shown.loaded;
+    if (this.activeSubtitle === track) shown.feed.start();
+  }
+
+  /** Stops reading cues. */
+  hideSubtitle(): void {
+    this.shown.get(this.activeSubtitle)?.feed.stop();
+    this.activeSubtitle = -1;
+  }
+
   close(): void {
     this.stop();
+    this.hideSubtitle();
     this.engine.close();
   }
+}
+
+/** Gives a track an empty file, so that it counts as loaded for whoever shows its cues. */
+function loadEmpty(element: HTMLTrackElement): Promise<void> {
+  const url = URL.createObjectURL(new Blob(['WEBVTT\n\n'], { type: 'text/vtt' }));
+  return new Promise((resolve) => {
+    const done = () => {
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    element.addEventListener('load', done, { once: true });
+    element.addEventListener('error', done, { once: true });
+    element.src = url;
+  });
 }

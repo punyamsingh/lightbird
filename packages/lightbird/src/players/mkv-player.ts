@@ -693,6 +693,7 @@ export class MKVPlayer {
     const signal = this.lifetime?.signal;
     if (signal?.aborted) return;
     this.playerFile.activeSubtitleTrack = trackId;
+    this.media?.hideSubtitle();
 
     if (trackId === '-1' || !video) return;
 
@@ -700,6 +701,8 @@ export class MKVPlayer {
     if (trackIndex === undefined) return; // Not an embedded track – handled elsewhere
 
     try {
+      if (this.media) return await this.media.showSubtitle(trackIndex, trackId);
+
       // Reuse a previously added track element if it exists
       const selector = `track[data-mkv-id="${trackId}"]`;
       const existing = video.querySelector(
