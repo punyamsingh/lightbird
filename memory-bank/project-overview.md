@@ -146,6 +146,23 @@ The [browser support matrix](https://lightbird.app/docs#browser-support)
 records feature availability and the cross-origin isolation requirements for
 multithreaded FFmpeg integrations.
 
+### Byte sources (issue #142)
+
+`packages/lightbird/src/source/` reads media in blocks instead of whole files. It
+is internal, and no player uses it yet: the demuxer work in #145 is the first
+planned user.
+
+- `ByteSource` is the contract: read at an offset, abort, close. `BlobSource`
+  reads slices of a local file.
+- `ByteCache` owns one source and keeps recent blocks, 64 MiB by default. One
+  cache per media item, so two files never share bytes, even with equal names,
+  sizes and dates.
+- Readers are `playback` or `background` (previews, read-ahead). Background work
+  gets at most a quarter of the cache and of the open reads. A source read is
+  shared by every request that needs it, and stops when the last one leaves.
+- `stats()` reports bytes read and served, hits, misses, evictions and peaks.
+- `ByteCache` refuses sources that cannot seek. Those come with #148.
+
 ### Component Hierarchy
 
 ```text
