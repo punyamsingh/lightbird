@@ -79,6 +79,8 @@ async function openTrackMenus(page, video) {
     const dialog = page.getByRole('dialog', { name: menu, exact: true });
     await use(dialog);
     await page.keyboard.press('Escape');
+    // A toast, such as the one about slow playback, takes the first Escape.
+    await dialog.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
     await dialog.waitFor({ state: 'hidden' });
   };
   return {
