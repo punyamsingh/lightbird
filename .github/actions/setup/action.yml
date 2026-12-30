@@ -1,0 +1,31 @@
+name: Set up
+description: Install Node, pnpm and the dependencies, and bring back earlier builds
+
+outputs:
+  build-cache-hit:
+    description: Whether the builds of these exact sources were restored
+    value: ${{ steps.builds.outputs.cache-hit }}
+  build-cache-key:
+    description: Key to save the builds under
+    value: ${{ steps.builds.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: 'pnpm'
+
+    # Holds build output only. Turbo compares its own hash before it uses any of it. Test and
+    # typecheck results are never kept between runs: some tests read files that Turbo does not track.
+    - id: builds
+      uses: actions/cache/restore@v4
+      with:
+        path: .turbo/cache
+        key: builds-${{ runner.os }}-node22-${{ hashFiles('packages/**', 'apps/web/**', 'wasm/dist/**', 'package.json', 'pnpm-lock.yaml', 'turbo.json', 'tsconfig.base.json') }}
+
+    - run: pnpm install --frozen-lockfile
+      shell: bash

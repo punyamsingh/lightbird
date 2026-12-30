@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
 
@@ -258,28 +259,35 @@ withFixtures(async url => {
   });
   try {
     console.log(`Chromium ${browser.version()}`);
+    const checks = [];
     if (!baseline) {
-      await checkMkvRemux(browser, appURL, url);
-      await checkManifestError(browser, 403, 'Open a fresh authorized link');
-      await checkManifestError(browser, 404, 'Media is unavailable');
-      await checkManifestError(browser, 503, 'Media is unavailable');
-      await checkManifestError(browser, 200, 'The media could not be read');
-      await checkHlsNetworkRecovery(browser, url);
-      await checkBoundedPlaylistFailure(browser);
-      await inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles);
+      // The slowest go first, so that none of them runs on its own at the end.
+      checks.push(
+        ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
+        ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
+          failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
+        })],
+        ['manifest 503', () => checkManifestError(browser, 503, 'Media is unavailable')],
+        ['manifest 403', () => checkManifestError(browser, 403, 'Open a fresh authorized link')],
+        ['manifest 404', () => checkManifestError(browser, 404, 'Media is unavailable')],
+        ['unreadable manifest', () => checkManifestError(browser, 200, 'The media could not be read')],
+        ['HLS recovery', () => checkHlsNetworkRecovery(browser, url)],
+        ['unplayable playlist', () => checkBoundedPlaylistFailure(browser)],
+        ['HLS subtitles', () => inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles)],
+      );
     }
     for (const [name, stream] of [
       ['native.mp4', false], ['native.webm', false], ['hls/master.m3u8', true], ['live/master.m3u8', true],
     ]) {
-      await inPlayer(browser, `${url}/range/${name}`, stream, async (page, video) => {
+      checks.push([name, () => inPlayer(browser, `${url}/range/${name}`, stream, async (page, video) => {
         console.log(name, await checkPresentedFrame(page, video));
-      });
+      })]);
     }
-    if (!baseline) await inPlayer(browser, url + '/range/live/master.m3u8', true, checkLiveControls);
-    await checkAudioOnly(browser, `${url}/range/audio-only.m4a`);
+    if (!baseline) checks.push(['live controls', () => inPlayer(browser, url + '/range/live/master.m3u8', true, checkLiveControls)]);
+    checks.push(['audio-only.m4a', () => checkAudioOnly(browser, `${url}/range/audio-only.m4a`)]);
 
     if (baseline) {
-      await inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, async (page, video) => {
+      checks.push(['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, async (page, video) => {
         await page.waitForFunction(() => {
           const element = document.querySelector('video');
           return element.fixturePlayback.playing && element.currentTime >= 0.75 && element.webkitAudioDecodedByteCount > 0;
@@ -291,25 +299,25 @@ withFixtures(async url => {
         assert.equal(evidence.width, 0);
         assert.equal(evidence.frame, null);
         console.log('Readiness defect on baseline', evidence);
-      });
+      })]);
     } else {
-      await inPlayer(browser, `${url}/slow/native.mp4`, true, async (page, video) => {
-        console.log('Paced MP4 frame', await checkPresentedFrame(page, video));
-      });
-      await inPlayer(browser, `${url}/range/video-only.mkv`, false, async (page, video) => {
-        console.log('Paused MKV frame', await checkPresentedFrame(page, video));
-      }, { pausedFrame: true });
-      await inPlayer(browser, `${url}/range/audio-only.mkv`, false, async (page, video) => {
-        await page.waitForFunction(() => {
-          const element = document.querySelector('video');
-          return element.currentTime >= 0.25 && element.webkitAudioDecodedByteCount > 0;
-        });
-        assert.equal(await video.evaluate(element => element.fixturePlayback.frame), null);
-      });
-      await inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
-        failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
-      });
+      checks.push(
+        ['paced MP4', () => inPlayer(browser, `${url}/slow/native.mp4`, true, async (page, video) => {
+          console.log('Paced MP4 frame', await checkPresentedFrame(page, video));
+        })],
+        ['video-only.mkv', () => inPlayer(browser, `${url}/range/video-only.mkv`, false, async (page, video) => {
+          console.log('Paused MKV frame', await checkPresentedFrame(page, video));
+        }, { pausedFrame: true })],
+        ['audio-only.mkv', () => inPlayer(browser, `${url}/range/audio-only.mkv`, false, async (page, video) => {
+          await page.waitForFunction(() => {
+            const element = document.querySelector('video');
+            return element.currentTime >= 0.25 && element.webkitAudioDecodedByteCount > 0;
+          });
+          assert.equal(await video.evaluate(element => element.fixturePlayback.frame), null);
+        })],
+      );
     }
+    await runChecks(checks, 4);
   } finally {
     await browser.close();
   }

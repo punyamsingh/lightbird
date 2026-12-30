@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { runChecks } = require('./run-checks.cjs');
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const fixture = readFileSync(join(__dirname, '../apps/web/__tests__/fixtures/responsive.webm'));
 const viewports = [[320, 568], [375, 667], [390, 844], [768, 1024], [1024, 768], [1440, 900], [844, 390]];
@@ -88,7 +89,7 @@ async function upload(page, count = 1) {
   });
   try {
     let sheetMarkup;
-    for (const [width, height] of viewports) {
+    await runChecks(viewports.map(([width, height]) => [`${width}x${height}`, async () => {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1024, isMobile: width < 640 });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -192,7 +193,7 @@ async function upload(page, count = 1) {
       assert.deepEqual(errors, [], 'uncaught application errors');
       console.log(`PASS ${width}x${height}: layout, sources, playback, focus mode, rotation, menus, close${width < 1024 ? ', long playlist, focus' : ''}`);
       await page.close();
-    }
+    }]));
     // Exercise the published CSS without the app's separately imported overrides.
     const packaged = await browser.newPage({ viewport: { width: 320, height: 568 } });
     await packaged.setContent(`<style>${readFileSync(join(__dirname, '../packages/ui/dist/styles.css'), 'utf8')}</style>${sheetMarkup}`);
