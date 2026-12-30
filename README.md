@@ -136,7 +136,8 @@ pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --fil
 pnpm dev
 ```
 
-The web app runs on port 9002. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+The web app runs on port 9002. `pnpm dev` prints its address, then warnings and
+errors; `pnpm turbo dev` also shows Turborepo status and script banners. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
 repository structure, tests, and release conventions. For site publication and
 Search Console follow-up, see the [discoverability checklist](docs/discoverability.md).
 

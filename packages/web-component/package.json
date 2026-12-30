@@ -45,7 +45,7 @@
   "sideEffects": true,
   "scripts": {
     "build": "tsup",
-    "dev": "tsup --watch",
+    "dev": "tsup --watch --silent",
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm build"

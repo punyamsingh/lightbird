@@ -1,6 +1,6 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2026-12-27
+> **Last updated:** 2026-12-31
 > **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options, and the web app was redesigned around them (December 2026).
 
 ---
@@ -119,6 +119,16 @@ apps/web/          — Next.js app (lightbird.app)
 packages/lightbird/ — Core library (npm: @lightbird/core)
 packages/ui/        — UI components (npm: @lightbird/player-react)
 ```
+
+### Dev servers
+
+`pnpm dev` runs `scripts/dev.mjs`: it builds the three packages, then starts the
+watchers and the web app on port 9002, and hides status lines so that the address,
+warnings and errors stand out. The watchers use `tsup --silent`, which still
+prints errors but not esbuild warnings. In `turbo.json`, `dev` depends on
+`build` (`web#dev` on `^build`), because the UI and Web Component type builds
+read `packages/lightbird/dist`. For the same reason the core `dev` script must
+not delete `dist`.
 
 ### Player System
 

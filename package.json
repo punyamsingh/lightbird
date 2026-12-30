@@ -2,7 +2,7 @@
   "name": "lightbird-monorepo",
   "private": true,
   "scripts": {
-    "dev": "turbo dev",
+    "dev": "node scripts/dev.mjs",
     "build": "turbo build",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
