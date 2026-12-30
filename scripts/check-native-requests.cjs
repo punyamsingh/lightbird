@@ -19,7 +19,8 @@ const { runChecks } = require('./run-checks.cjs');
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const fixtures = join(WEB_DIR, '__tests__', 'fixtures');
 const clips = [
-  { name: 'responsive.mp4', mimeType: 'video/mp4' },
+  // It has no sound, so the player looks in its header for audio that the browser left out.
+  { name: 'responsive.mp4', mimeType: 'video/mp4', allowed: { file: 'MP4 sound' } },
   { name: 'responsive.webm', mimeType: 'video/webm' },
 ].map(clip => ({ ...clip, buffer: readFileSync(join(fixtures, clip.name)) }));
 
@@ -49,7 +50,7 @@ function unwantedReason({ url, type, contentType = '' }, deferred) {
 }
 
 /** Opens the app in a page of its own and collects the unwanted requests `use` causes. */
-async function record(browser, deferred, use) {
+async function record(browser, deferred, use, allowed) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const unwanted = new Map();
   const note = entry => {
@@ -70,7 +71,7 @@ async function record(browser, deferred, use) {
   } finally {
     await context.close();
   }
-  return [...unwanted].map(([url, reason]) => `${reason}: ${url}`);
+  return [...unwanted].filter(([, reason]) => reason !== allowed).map(([url, reason]) => `${reason}: ${url}`);
 }
 
 const openFile = (page, file) => page.getByLabel('Open video files').setInputFiles(file);
@@ -157,7 +158,7 @@ async function main() {
             await openURL(page, url);
           }
           await playThrough(page);
-        });
+        }, clip.allowed?.[source]);
         console[unwanted.length ? 'error' : 'log'](`${unwanted.length ? 'FAIL' : 'PASS'} ${clip.name} from a ${source}`);
         for (const line of unwanted) console.error(`  requested ${line}`);
         failed ||= unwanted.length > 0;
