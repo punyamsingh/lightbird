@@ -1,3 +1,5 @@
+import type { LiveWindow } from '@lightbird/core';
+
 /**
  * Styled, framework-agnostic control bar for `<lightbird-player>`.
  *
@@ -16,6 +18,7 @@ export interface ControlBar {
   element: HTMLElement;
   /** Re-sync the controls to the current media/track state. */
   update: () => void;
+  setLiveControls: (controls: { read: () => LiveWindow | null; seek: (time?: number) => void } | null) => void;
   /**
    * Supply selectable audio tracks (e.g. from the core MKV/HLS player). The
    * audio button + menu appear only when there are two or more tracks. Pass an
@@ -174,6 +177,7 @@ export const CONTROL_STYLES = `
   .lb-btn:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: 1px; }
   .lb-btn svg { width: 20px; height: 20px; fill: currentColor; }
   .lb-btn[hidden] { display: none; }
+  .lb-go-live { width: auto; padding-inline: 0.5rem; gap: 0.25rem; white-space: nowrap; }
 
   .lb-time { font-variant-numeric: tabular-nums; opacity: .9; white-space: nowrap; }
   .lb-cc.lb-active, .lb-pip.lb-active { color: var(--lb-accent); }
@@ -409,6 +413,14 @@ export function createControlBar(
   volume.setAttribute('aria-label', 'Volume');
 
   const time = document.createElement('span');
+  let liveControls: Parameters<ControlBar['setLiveControls']>[0] = null;
+  const goLive = makeButton('lb-go-live', 'Go Live', ICONS.play + '<span>Go Live</span>');
+  goLive.hidden = true;
+  goLive.addEventListener('click', () => liveControls?.seek());
+  const setLiveControls: ControlBar['setLiveControls'] = controls => {
+    liveControls = controls;
+    syncTime();
+  };
   time.className = 'lb-time';
   time.textContent = '0:00 / 0:00';
 
@@ -435,6 +447,7 @@ export function createControlBar(
   if (has('playlist')) row.append(nextBtn);
   if (has('volume')) row.append(muteBtn, volume);
   if (has('time')) row.append(time);
+  if (has('seek')) row.append(goLive);
   row.append(spacer);
   if (has('audio')) row.append(audioBtn);
   if (has('quality')) row.append(qualityBtn);
@@ -575,12 +588,28 @@ export function createControlBar(
     paintRange(volume);
   };
 
+  const isBehindLive = (live: LiveWindow, position: number): boolean =>
+    live.edge > live.start && position < live.target - 0.5;
+
+  const liveValueText = (live: LiveWindow, position: number): string =>
+    isBehindLive(live, position) ? Math.max(0, Math.round(live.edge - position)) + ' seconds behind live' : 'LIVE';
+
   const syncTime = (): void => {
-    const dur = Number.isFinite(video.duration) ? video.duration : 0;
+    const live = liveControls?.read();
+    seek.disabled = !!live && !live.canSeek;
+    goLive.hidden = !live || !isBehindLive(live, video.currentTime);
+    const dur = live?.edge ?? (Number.isFinite(video.duration) ? video.duration : 0);
     if (!scrubbing) {
+      seek.min = String(live?.start ?? 0);
       seek.max = String(dur || 100);
       seek.value = String(video.currentTime);
       paintRange(seek);
+    }
+    if (live) {
+      const behind = Math.max(0, Math.round(live.edge - video.currentTime));
+      time.textContent = goLive.hidden ? 'LIVE' : behind + 's behind live';
+      seek.setAttribute('aria-valuetext', liveValueText(live, Number(seek.value)));
+      return;
     }
     time.textContent = `${formatTime(video.currentTime)} / ${formatTime(dur)}`;
     seek.setAttribute('aria-valuetext', `${formatTime(Number(seek.value))} of ${formatTime(dur)}`);
@@ -995,17 +1024,25 @@ export function createControlBar(
   };
   const onSeekInput = (): void => {
     paintRange(seek);
+    const live = liveControls?.read();
+    if (live) {
+      seek.setAttribute('aria-valuetext', liveValueText(live, Number(seek.value)));
+      return;
+    }
     const position = formatTime(Number(seek.value));
     const duration = formatTime(video.duration || 0);
     time.textContent = `${position} / ${duration}`;
     seek.setAttribute('aria-valuetext', `${position} of ${duration}`);
   };
   const onSeekCommit = (): void => {
-    video.currentTime = Number(seek.value);
+    if (liveControls?.read()) liveControls.seek(Number(seek.value));
+    else video.currentTime = Number(seek.value);
     scrubbing = false;
   };
   const onSeekKeyDown = (event: KeyboardEvent): void => {
-    const duration = video.duration;
+    const live = liveControls?.read();
+    if (live && !live.canSeek) return;
+    const duration = live?.edge ?? video.duration;
     if (!Number.isFinite(duration) || duration <= 0 || event.altKey || event.ctrlKey || event.metaKey) return;
 
     // Keep the native range precise for pointers while giving the keyboard
@@ -1028,17 +1065,18 @@ export function createControlBar(
         target = video.currentTime - 60;
         break;
       case 'Home':
-        target = 0;
+        target = live?.start ?? 0;
         break;
       case 'End':
-        target = duration;
+        target = live?.target ?? duration;
         break;
       default:
         return;
     }
     event.preventDefault();
     scrubbing = false;
-    video.currentTime = Math.max(0, Math.min(duration, target));
+    if (live) liveControls?.seek(target);
+    else video.currentTime = Math.max(0, Math.min(duration, target));
     syncTime();
   };
   const onAudioClick = (): void => toggleMenu(audioMenu);
@@ -1105,5 +1143,5 @@ export function createControlBar(
     root.remove();
   };
 
-  return { element: root, update, setAudioTracks, setStreamSubtitles, setQualityLevels, setPlaylist, destroy };
+  return { element: root, update, setLiveControls, setAudioTracks, setStreamSubtitles, setQualityLevels, setPlaylist, destroy };
 }

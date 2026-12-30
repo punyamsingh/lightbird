@@ -750,3 +750,47 @@ describe('HLS subtitle selection', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
+
+it('clamps live seeks to the latest native DVR window and clears it after VOD transition', async () => {
+  MockHls.isSupported.mockReturnValue(false);
+  const video = document.createElement('video');
+  jest.spyOn(video, 'load').mockImplementation(() => {});
+  let start = 25;
+  let end = 40;
+  let duration = Infinity;
+  Object.defineProperty(video, 'duration', { get: () => duration });
+  Object.defineProperty(video, 'seekable', { value: { length: 1, start: () => start, end: () => end } });
+  const player = new HLSPlayer(HLS_URL);
+  await player.initialize(video);
+  expect(player.getLiveWindow()?.kind).toBe('unknown');
+  player.seekLive(10);
+  expect(video.currentTime).toBe(25);
+  start = 35;
+  end = 50;
+  player.seekLive();
+  expect(video.currentTime).toBeCloseTo(50, 0);
+  start = 49;
+  expect(player.getLiveWindow()?.canSeek).toBe(false);
+  duration = 50;
+  expect(player.getLiveWindow()).toBeNull();
+  player.destroy();
+});
+
+it('uses the moving engine window and sync position for a live EVENT stream', async () => {
+  const player = new HLSPlayer(HLS_URL);
+  const video = document.createElement('video');
+  await player.initialize(video);
+  const hls = MockHls.instances[0];
+  const details = { live: true, type: 'EVENT', fragmentStart: 10, edge: 30, targetduration: 2 };
+  Object.assign(hls, { media: video, latestLevelDetails: details, liveSyncPosition: 24 });
+  Object.defineProperty(video, 'seekable', { value: { length: 1, start: () => 0, end: () => 60 } });
+  expect(player.getLiveWindow()).toEqual({ kind: 'event', start: 10, edge: 30, target: 24, canSeek: true });
+  player.seekLive(45);
+  expect(video.currentTime).toBe(30);
+  details.fragmentStart = 15;
+  player.seekLive(10);
+  expect(video.currentTime).toBe(15);
+  details.live = false;
+  expect(player.getLiveWindow()).toBeNull();
+  player.destroy();
+});

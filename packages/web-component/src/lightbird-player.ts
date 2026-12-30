@@ -601,6 +601,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
    */
   private syncQualityLevels(): void {
     const player = this.hlsPlayer;
+    this.controlBar?.setLiveControls(player ? {
+      read: () => player.getLiveWindow?.() ?? null,
+      seek: (time) => player.seekLive?.(time),
+    } : null);
     if (!player) return;
     this.controlBar?.setQualityLevels(
       player.getQualityLevels(),
@@ -721,6 +725,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const player = this.corePlayer;
     this.corePlayer = null;
     this.hlsPlayer = null;
+    this.controlBar?.setLiveControls(null);
     this.controlBar?.setStreamSubtitles(null);
     this.selectedAudioTrackId = null;
     this.controlBar?.setAudioTracks([], '0', () => {});

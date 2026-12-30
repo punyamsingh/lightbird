@@ -29,7 +29,7 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
       setProgress(el.currentTime);
     };
     const onTimeUpdate = () => setProgress(el.currentTime);
-    const onLoadedMetadata = () => setDuration(el.duration);
+    const onDurationChange = () => setDuration(el.duration);
     const onVolumeChange = () => {
       setVolumeState(el.volume);
       setIsMuted(el.muted);
@@ -39,7 +39,8 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
     el.addEventListener("pause", onPause);
     el.addEventListener("emptied", onEmptied);
     el.addEventListener("timeupdate", onTimeUpdate);
-    el.addEventListener("loadedmetadata", onLoadedMetadata);
+    el.addEventListener("loadedmetadata", onDurationChange);
+    el.addEventListener("durationchange", onDurationChange);
     el.addEventListener("volumechange", onVolumeChange);
 
     return () => {
@@ -47,7 +48,8 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
       el.removeEventListener("pause", onPause);
       el.removeEventListener("emptied", onEmptied);
       el.removeEventListener("timeupdate", onTimeUpdate);
-      el.removeEventListener("loadedmetadata", onLoadedMetadata);
+      el.removeEventListener("loadedmetadata", onDurationChange);
+      el.removeEventListener("durationchange", onDurationChange);
       el.removeEventListener("volumechange", onVolumeChange);
     };
   }, [videoRef]);
