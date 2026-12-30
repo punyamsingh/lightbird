@@ -35,6 +35,8 @@ beforeEach(() => {
   watched.mockClear();
   worker = { postMessage: jest.fn(), terminate: jest.fn() };
   MKVPlayer._workerFactory = () => worker as unknown as Worker;
+  // An app that does not serve the media engine. See mkv-engine.test.ts for the others.
+  jest.spyOn(MKVPlayer, '_openMedia').mockRejectedValue(new Error('no engine'));
   URL.createObjectURL = jest.fn(() => `blob:${++nextUrl}`);
   URL.revokeObjectURL = jest.fn();
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});

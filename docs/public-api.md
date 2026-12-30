@@ -110,9 +110,9 @@ app display the message and offer retry when the failure allows it.
 A `PlaybackWarning` describes a problem that leaves the video playing. Subscribe
 via `VideoPlayer.onPlaybackWarning` before initialization. The callback receives
 `null` once the problem is gone, for example after switching to another audio
-track, and when the player is destroyed. `MKVPlayer` reports audio that the
-browser does not decode (`audio_unsupported`, with the codec when it is known)
-and a device that is too slow (`decoder_slow`). `HLSPlayer` reports
+track, and when the player is destroyed. `MKVPlayer` reports audio that neither
+the browser nor LightBird's media engine can decode (`audio_unsupported`, with the
+codec when it is known) and a device that is too slow (`decoder_slow`). `HLSPlayer` reports
 `decoder_slow` and `network_slow`. The checks load after playback has started,
 and only for a player with a subscriber. Files that `SimplePlayer` hands to the
 browser are not checked.

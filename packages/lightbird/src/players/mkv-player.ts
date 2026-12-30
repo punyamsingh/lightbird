@@ -7,6 +7,8 @@ import { getLanguageName } from "../utils/language-names";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
+import type { EmbeddedMedia, EmbeddedMediaOptions } from "../engine/embedded-media";
+import type { AudioStreamInfo, SubtitleStreamInfo } from "../engine/protocol";
 
 /**
  * Waits for a frame without starting playback. The caller owns the URL.
@@ -223,6 +225,13 @@ function formatTrackName(index: number, t: TrackInfo): string {
   return label;
 }
 
+/** The engine's streams of one type, in the shape that the FFmpeg log is parsed into. */
+function toTrackInfo(streams: Array<AudioStreamInfo | SubtitleStreamInfo>): TrackInfo[] {
+  return streams.map(({ type, codec, language, title, forced, default: isDefault }, index) => ({
+    index, type, codec, lang: language, title, forced, default: isDefault,
+  }));
+}
+
 /** Map parsed audio streams to AudioTrack metadata (VLC-style names). */
 function buildAudioTracks(tracks: TrackInfo[]): AudioTrack[] {
   return tracks.map((t, i) => ({
@@ -266,7 +275,19 @@ export class MKVPlayer {
    */
   static _workerFactory: (() => Worker) | null = null;
 
+  /**
+   * Loads the media engine when the first MKV opens. Replaced in tests.
+   * @internal
+   */
+  static _openMedia = async (
+    video: HTMLVideoElement, file: File, options: EmbeddedMediaOptions,
+  ): Promise<EmbeddedMedia> => {
+    const { EmbeddedMedia } = await import('../engine/embedded-media');
+    return EmbeddedMedia.open(video, file, options);
+  };
+
   private file: File;
+  private media: EmbeddedMedia | null = null;
   private playerFile: MKVPlayerFile;
   private videoElement: HTMLVideoElement | null = null;
   private nativeUrl: string | null = null;
@@ -384,6 +405,12 @@ export class MKVPlayer {
     this.videoElement = videoElement;
     this.lifetime = new AbortController();
     const { signal } = this.lifetime;
+    // Opens while the browser prepares the picture, so that the sound can start with it.
+    const opening = MKVPlayer._openMedia(videoElement, this.file, {
+      signal,
+      onAudioError: () => this._stopEmbeddedAudio(),
+    });
+    const discardMedia = () => { void opening.then(media => media.close(), () => {}); };
 
     try {
       const probeUrl = URL.createObjectURL(this.file);
@@ -392,7 +419,9 @@ export class MKVPlayer {
       let audioOnlyLogs: string | undefined;
       try {
         const nativeOk = await MKVPlayer._canPlayNatively(probeUrl, undefined, signal, async () => {
+          const media = await opening.catch(() => undefined);
           if (signal.aborted) return false;
+          if (media) return !media.hasVideo && media.audio.length > 0;
           probeLogs ??= this._requestTrackLogs();
           const logs = await probeLogs;
           const { audioTracks, videoTracks } = parseStreamInfo(logs);
@@ -412,11 +441,7 @@ export class MKVPlayer {
             this._readMetadata(audioOnlyLogs);
             this.tracksReady = Promise.resolve();
           } else {
-            const trackLogs = probeLogs ?? this._requestTrackLogs();
-            this.tracksReady = trackLogs.then(logs => {
-              if (!signal.aborted) this._readMetadata(logs);
-            }).catch(() => {});
-            void this._watchNative(videoElement, trackLogs, signal);
+            this.tracksReady = this._readTracks(videoElement, opening, probeLogs, signal);
           }
           this.onProgress?.(1);
           return this.playerFile;
@@ -424,6 +449,7 @@ export class MKVPlayer {
       } finally {
         if (!keepProbeUrl) URL.revokeObjectURL(probeUrl);
       }
+      discardMedia();
 
       const result = await this.sendToWorker<{ type: 'REMUX_DONE'; data: Uint8Array; logs: string }>({
         id: crypto.randomUUID(),
@@ -449,12 +475,76 @@ export class MKVPlayer {
         if (!keepRemuxUrl) URL.revokeObjectURL(url);
       }
     } catch (error) {
+      discardMedia();
       if (signal.aborted || error instanceof CancellationError) throw new CancellationError();
       this.cancel();
       throw error;
     }
 
     return this.playerFile;
+  }
+
+  /** Lists the tracks, and plays the sound here when the browser cannot decode it. */
+  private async _readTracks(
+    video: HTMLVideoElement,
+    opening: Promise<EmbeddedMedia>,
+    probeLogs: Promise<string> | undefined,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let media: EmbeddedMedia;
+    try {
+      media = await opening;
+    } catch {
+      if (signal.aborted) return;
+      // Apps that do not serve the engine still have FFmpeg, which copies the whole file to list the tracks.
+      const trackLogs = probeLogs ?? this._requestTrackLogs();
+      void this._watchNative(video, trackLogs, signal);
+      return trackLogs.then(logs => {
+        if (!signal.aborted) this._readMetadata(logs);
+      }).catch(() => {});
+    }
+    if (signal.aborted) return media.close();
+    this.media = media;
+    this.chapters = media.chapters;
+    this._setTracks(toTrackInfo(media.audio), toTrackInfo(media.subtitles));
+
+    const support = await media.browserSupport();
+    // A track switch replaces the source with converted audio.
+    if (signal.aborted || this.playerFile.videoUrl !== this.nativeUrl) return;
+    const track = media.preferredTrack;
+    // A browser plays the first track that it can decode.
+    const native = support.findIndex(status => status !== 'unsupported');
+    if (native < 0 && track >= 0) {
+      this._playEmbeddedAudio(track);
+      return;
+    }
+    if (native > 0) this.playerFile.activeAudioTrack = String(native);
+    this.warnings.watch(video, {
+      streams: media.descriptions,
+      // With a track that the browser says it can play, the silence can be part of the film.
+      ...(track >= 0 && !support.includes('supported') && {
+        replaceAudio: () => {
+          this._playEmbeddedAudio(track);
+          return true;
+        },
+      }),
+    });
+  }
+
+  private _playEmbeddedAudio(track: number): void {
+    const { media, videoElement } = this;
+    if (!media || !videoElement) return;
+    if (!media.isPlaying) this.warnings.watch(videoElement, {});
+    media.play(track);
+    this.playerFile.activeAudioTrack = String(track);
+  }
+
+  /** After a failure. The picture goes on, and the viewer is told why there is no sound. */
+  private _stopEmbeddedAudio(): void {
+    const { media, videoElement } = this;
+    if (!media || !videoElement) return;
+    media.stop();
+    this.warnings.watch(videoElement, { streams: media.descriptions });
   }
 
   private async _requestTrackLogs(file = this.file): Promise<string> {
@@ -488,7 +578,10 @@ export class MKVPlayer {
     // No duration is passed, so the last chapter keeps the end FFmpeg lists.
     // The video element may have no metadata yet, or still hold the last video.
     this.chapters = parseChaptersFromFFmpegLog(logs, 0);
+    this._setTracks(audioTracks, subtitleTracks);
+  }
 
+  private _setTracks(audioTracks: TrackInfo[], subtitleTracks: TrackInfo[]): void {
     // VLC-style names
     this.playerFile.audioTracks = buildAudioTracks(audioTracks);
     if (audioTracks.length === 0) this.playerFile.activeAudioTrack = '-1';
@@ -559,6 +652,10 @@ export class MKVPlayer {
     }
 
     this.audioSwitch?.abort();
+    if (this.media?.isPlaying && this.media.audio[trackIndex]?.decodable) {
+      this._playEmbeddedAudio(trackIndex);
+      return;
+    }
     this.audioSwitch = new AbortController();
     const { signal } = this.audioSwitch;
     const video = this.videoElement;
@@ -573,6 +670,8 @@ export class MKVPlayer {
       throw error;
     }
     if (signal.aborted || !url) return;
+    // The converted copy has sound of its own.
+    this.media?.stop();
     this.playerFile.activeAudioTrack = trackId;
     this.playerFile.videoUrl = url;
 
@@ -634,6 +733,11 @@ export class MKVPlayer {
     }
   }
 
+  /** The ID of the audio track that plays, once `tracksReady` has resolved. */
+  getActiveAudioTrackId(): string {
+    return this.playerFile.activeAudioTrack;
+  }
+
   getActiveAudioTrack(): string {
     return this.playerFile.activeAudioTrack;
   }
@@ -646,6 +750,8 @@ export class MKVPlayer {
     this.lifetime?.abort();
     this.audioSwitch?.abort();
     this.warnings.stop();
+    this.media?.close();
+    this.media = null;
 
     if (!this.worker) return;
 

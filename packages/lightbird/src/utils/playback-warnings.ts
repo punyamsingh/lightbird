@@ -23,6 +23,8 @@ export interface WatchOptions {
   streams?: StreamDescription[];
   /** True for media that is downloaded while it plays. */
   network?: boolean;
+  /** Called when the browser plays no sound. Returns whether another decoder took over. */
+  replaceAudio?: () => boolean;
 }
 
 /** Holds a player's warning listeners, and loads the checks once a listened-to video plays. */
@@ -42,12 +44,14 @@ export class PlaybackWarnings {
 
   watch(video: HTMLVideoElement, options: WatchOptions): void {
     this.stop();
-    if (!this.wanted) return;
+    if (!this.wanted && !options.replaceAudio) return;
     const { signal } = this.watching = new AbortController();
     // The first progress of playback, so that nothing here delays the first frame.
     video.addEventListener('timeupdate', () => {
       void import('../support/watch-playback').then(({ watchPlayback }) =>
-        watchPlayback(video, options, signal, warning => this.emit(warning)),
+        watchPlayback(video, options, signal, warning => {
+          if (warning?.code !== 'audio_unsupported' || !options.replaceAudio?.()) this.emit(warning);
+        }),
       ).catch(() => {});
     }, { once: true, signal });
   }

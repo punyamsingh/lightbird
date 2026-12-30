@@ -85,6 +85,8 @@ beforeEach(() => {
   };
   // Set the worker factory to return our mock
   MKVPlayer._workerFactory = () => mockWorkerInstance as unknown as Worker;
+  // An app that does not serve the media engine. See mkv-engine.test.ts for the others.
+  jest.spyOn(MKVPlayer, '_openMedia').mockRejectedValue(new Error('no engine'));
   // Default: the input needs remuxing and the output can present a frame.
   jest.spyOn(MKVPlayer, '_canPlayNatively').mockImplementation(
     async (_url, _timeout, _signal, confirmAudioOnly) => !confirmAudioOnly,
@@ -519,6 +521,7 @@ describe('MKVPlayer rejected input', () => {
     const init = player.initialize(videoEl);
     const failure = expect(init).rejects.toMatchObject({ name: 'MKVVideoCodecError', detail: { code: 'video_codec' } });
     const logs = '  Stream #0:0(en-US): Video: mpeg4\n  Stream #0:1(eng): Audio: aac';
+    await new Promise(resolve => setTimeout(resolve, 0));
     simulateWorkerMessage({ id: mockWorkerInstance.postMessage.mock.calls[0][0].id, type: 'PROBE_DONE', logs });
     await new Promise(resolve => setTimeout(resolve, 0));
     const remux = mockWorkerInstance.postMessage.mock.calls[1][0];

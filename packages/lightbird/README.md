@@ -26,15 +26,21 @@ await player.initialize(videoElement)
 
 ### MKV setup
 
-MKV files that the browser cannot play itself are remuxed by FFmpeg.wasm in a web
-worker. The worker ships with this package, and webpack 5 and Vite bundle it with no
-extra configuration for production. Two things are up to your app:
+LightBird's media engine lists the tracks of an MKV file and plays audio that the browser
+cannot decode, such as Dolby AC-3 and E-AC-3, DTS and TrueHD. A file whose picture the
+browser cannot play is remuxed by FFmpeg.wasm. Both run in web workers that ship with
+this package, and webpack 5 and Vite bundle them with no extra configuration for
+production. Three things are up to your app:
 
+- **Serve the media engine.** Copy the files in `node_modules/@lightbird/core/dist/engine`
+  to `/ffmpeg` on your own origin, and again after each update of the package. Without
+  them, FFmpeg.wasm lists the tracks, and audio that the browser cannot decode is silent
+  until another track is selected.
 - **Serve the FFmpeg core.** The worker loads `/ffmpeg/ffmpeg-core.js` and
   `/ffmpeg/ffmpeg-core.wasm` from your own origin. Copy both files from
   `@ffmpeg/core`: from `dist/umd` with webpack or Next.js, from `dist/esm` with Vite.
 - **Vite 5 to 7, dev server only.** Dependency pre-bundling moves the package away
-  from its worker, so leave it out:
+  from its workers, so leave it out:
 
   ```js
   // vite.config.js

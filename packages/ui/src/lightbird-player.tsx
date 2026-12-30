@@ -510,7 +510,7 @@ const LightBirdPlayer = ({
       subtitles.importSubtitles(player.getSubtitles());
       const newAudioTracks = player.getAudioTracks();
       setAudioTracks(newAudioTracks);
-      setActiveAudioTrack(newAudioTracks[0]?.id || "0");
+      setActiveAudioTrack(player.getActiveAudioTrackId?.() ?? newAudioTracks[0]?.id ?? "0");
 
       // On the MKV native path the probe runs after initialize() returns.
       // Show a small loader on the audio/subtitle buttons while it's in flight.
@@ -522,7 +522,7 @@ const LightBirdPlayer = ({
           subtitles.importSubtitles(probingPlayer.getSubtitles());
           const updatedTracks = probingPlayer.getAudioTracks();
           setAudioTracks(updatedTracks);
-          setActiveAudioTrack(updatedTracks[0]?.id || "0");
+          setActiveAudioTrack(probingPlayer.getActiveAudioTrackId?.() ?? updatedTracks[0]?.id ?? "0");
           setTracksLoading(false);
         }).catch(() => {
           if (playerRef.current === player) setTracksLoading(false);
