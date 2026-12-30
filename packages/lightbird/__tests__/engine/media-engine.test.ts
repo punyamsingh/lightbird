@@ -460,13 +460,13 @@ describe('audio', () => {
     await pause();
     expect(engines.audioDecoded).toBe(0);
     await chunks.next();
-    await pause(50);
-    const ahead = engines.audioDecoded;
     // One chunk taken and four waiting, of four frames each, and the frame that did not fit.
-    expect(ahead).toBeLessThanOrEqual(5 * 4 + 1);
+    const ahead = 5 * 4 + 1;
+    await until(() => engines.audioDecoded >= ahead);
     await pause(50);
     expect(engines.audioDecoded).toBe(ahead);
     await chunks.next();
+    await until(() => engines.audioDecoded >= ahead + 4);
     await pause(50);
     expect(engines.audioDecoded).toBe(ahead + 4);
     await chunks.return!();
