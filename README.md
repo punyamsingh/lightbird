@@ -181,3 +181,7 @@ Run `pnpm media:fixtures` to generate and serve synthetic playback inputs for
 browser checks and benchmarks. With the production web app running, use
 `pnpm test:media` to check the corpus, HTTP delivery and presented frames.
 See the [fixture catalog and setup](tests/media-fixtures/README.md).
+
+Pull requests also have to keep deferred downloads within their budgets and
+plain MP4 and WebM playback free of them. Timing is compared on a schedule. See
+[performance gates](docs/performance-gates.md).

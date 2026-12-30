@@ -13,7 +13,7 @@ pnpm --filter web build
 pnpm --filter web exec next start --hostname 127.0.0.1 -p 9015
 ```
 
-In a scratch directory, download and extract the pinned Movi npm package. The runner serves the package's `dist/element.global.js`. Its npm source revision is `eaaa3088aba65454176a180ece2a2ef2af513fa3`. [Movi 0.4.1](https://www.npmjs.com/package/movi-player/v/0.4.1).
+To compare only the two Lightbird builds, leave out `--movi` and skip this download. Otherwise, in a scratch directory, download and extract the pinned Movi npm package. The runner serves the package's `dist/element.global.js`. Its npm source revision is `eaaa3088aba65454176a180ece2a2ef2af513fa3`. [Movi 0.4.1](https://www.npmjs.com/package/movi-player/v/0.4.1).
 
 ```sh
 npm pack movi-player@0.4.1
@@ -30,6 +30,8 @@ pnpm benchmark:media --baseline http://127.0.0.1:9015 --baseline-id BASE_SHA \
 ```
 
 Use `--cases native-mp4,live-hls` for a smaller run, `--timeout-ms` to bound each playback wait, `--soak-ms` to change the steady window, and `--headed` for an interactive browser on the test device. The runner rotates build order between repetitions. It writes `results.json`, `samples.csv` and `summary.md` after each workload so completed trials survive an interruption.
+
+`pnpm benchmark:compare` checks the results for first-frame, seek and dropped-frame regressions. It needs at least 8 samples per build. Its tolerances are in [performance gates](../../docs/performance-gates.md).
 
 ## Measurement contract
 

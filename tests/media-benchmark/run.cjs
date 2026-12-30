@@ -54,7 +54,7 @@ function options() {
       headed: { type: 'boolean' },
     },
   });
-  for (const key of ['baseline', 'baseline-id', 'candidate', 'candidate-id', 'movi']) {
+  for (const key of ['baseline', 'baseline-id', 'candidate', 'candidate-id']) {
     if (!values[key]) throw new Error(`--${key} is required. See tests/media-benchmark/README.md`);
   }
   for (const key of ['baseline', 'candidate']) {
@@ -75,7 +75,7 @@ function options() {
     return item;
   });
   return {
-    baseline: values.baseline, candidate: values.candidate, movi: resolve(values.movi), out: resolve(values.out),
+    baseline: values.baseline, candidate: values.candidate, movi: values.movi && resolve(values.movi), out: resolve(values.out),
     baselineId: values['baseline-id'], candidateId: values['candidate-id'], cases,
     samples: Number(values.samples), timeout: Number(values['timeout-ms']), soak: Number(values['soak-ms']),
     headed: Boolean(values.headed),
@@ -84,14 +84,16 @@ function options() {
 
 async function main() {
   const config = options();
-  const moviId = await checkMovi(config.movi);
-  const builds = [
+  const moviId = config.movi && await checkMovi(config.movi);
+  const allBuilds = [
     { name: 'lightbird-baseline', player: 'baseline', id: config.baselineId, config: 'stock' },
     { name: 'lightbird-candidate', player: 'candidate', id: config.candidateId, config: 'stock' },
     { name: 'movi-stock', player: 'movi', id: moviId, config: 'stock' },
     { name: 'movi-auto-fallback', player: 'movi', id: moviId, config: 'automatic-fallback' },
     { name: 'movi-software', player: 'movi', id: moviId, config: 'forced-software' },
   ];
+  // Without --movi only the two Lightbird builds are compared.
+  const builds = config.movi ? allBuilds : allBuilds.slice(0, 2);
   let liveEpoch = null;
   await withFixtures(async (fixture, directory) => {
     const origin = await openOrigin({

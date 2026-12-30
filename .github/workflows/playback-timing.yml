@@ -1,0 +1,114 @@
+name: Playback timing
+
+# Times two builds of the site against each other on one runner. It is separate from the Test
+# workflow because timing on a shared runner is too noisy to hold back a pull request. The
+# gates and their tolerances are described in docs/performance-gates.md.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Commit, tag or branch to compare with. Empty for the newest release commit older than a week
+        required: false
+        type: string
+      samples:
+        description: Samples per build, workload and cache state. Fewer than 8 are inconclusive
+        required: false
+        default: '20'
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compare:
+    name: Compare with the baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      # Without changes in the past week both are the same commit. The run still shows how much
+      # two identical builds differ on this runner.
+      - name: Choose the baseline
+        id: commits
+        env:
+          REQUESTED: ${{ inputs.baseline }}
+        run: |
+          if [ -n "$REQUESTED" ]; then
+            baseline=$(git rev-parse --verify --quiet --end-of-options "origin/$REQUESTED^{commit}" ||
+              git rev-parse --verify --end-of-options "$REQUESTED^{commit}")
+          else
+            baseline=$(git rev-list -1 --first-parent --before='7 days ago' HEAD)
+          fi
+          echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
+          echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$baseline"
+
+      - name: Build both sites
+        run: |
+          for checkout in "$RUNNER_TEMP/baseline" "$GITHUB_WORKSPACE"; do
+            cd "$checkout"
+            pnpm install --frozen-lockfile
+            pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+            pnpm --filter web build
+          done
+
+      - name: Install the browser and the media fixture generator
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Take the samples
+        env:
+          BASELINE: ${{ steps.commits.outputs.baseline }}
+          CANDIDATE: ${{ steps.commits.outputs.candidate }}
+          SAMPLES: ${{ inputs.samples || '20' }}
+        run: |
+          (cd "$RUNNER_TEMP/baseline/apps/web" && exec node_modules/.bin/next start --hostname 127.0.0.1 -p 9015) > baseline.log 2>&1 &
+          baseline_pid=$!
+          (cd apps/web && exec node_modules/.bin/next start --hostname 127.0.0.1 -p 9016) > candidate.log 2>&1 &
+          candidate_pid=$!
+          trap 'kill "$baseline_pid" "$candidate_pid"' EXIT
+          for port in 9015 9016; do
+            curl --silent --show-error --fail --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/"
+          done
+          pnpm benchmark:media \
+            --baseline http://127.0.0.1:9015 --baseline-id "$BASELINE" \
+            --candidate http://127.0.0.1:9016 --candidate-id "$CANDIDATE" \
+            --cases native-mp4,native-webm,local-mkv-tracks,remote-mkv,long-gop-seek,paced-progressive,live-hls \
+            --samples "$SAMPLES" --out out/media-benchmark
+
+      # A regression and an inconclusive comparison both fail this workflow.
+      - name: Compare the samples
+        run: |
+          status=0
+          pnpm benchmark:compare || status=$?
+          cat out/media-benchmark/comparison.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-timing-${{ github.run_id }}
+          path: |
+            out/media-benchmark
+            baseline.log
+            candidate.log
+          if-no-files-found: error
+          retention-days: 90

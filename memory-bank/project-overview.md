@@ -189,6 +189,18 @@ a stream replaces the older one.
 The engine files ship in `dist/engine` of `@lightbird/core`. Apps serve them from
 `/ffmpeg`, and a missing file gives the `worker_asset` error.
 
+### Performance gates (issue #131)
+
+Pull requests fail when a deferred asset (hls.js, WebTorrent, the FFmpeg files, the media
+engine) is over its raw or gzip budget, is missing, or has no budget
+(`scripts/check-deferred-payloads.cjs`), and when playing a native MP4 or WebM requests
+any of them (`scripts/check-native-requests.cjs`). A weekly workflow builds a baseline
+and a candidate on one runner and compares first frame, seek and dropped frames. Too few
+samples, missing metrics and noise are inconclusive, never a pass. The tolerances come
+from a three-sample laptop run and need a review once scheduled results exist. There is
+no mobile or GPU runner, so that part of #131 is open. See
+[docs/performance-gates.md](../docs/performance-gates.md).
+
 ### Component Hierarchy
 
 ```text

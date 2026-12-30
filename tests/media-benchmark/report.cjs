@@ -3,18 +3,19 @@
 const { mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 
+function quantile(sorted, p) {
+  const index = (sorted.length - 1) * p;
+  const low = Math.floor(index);
+  return sorted[low] + (sorted[Math.ceil(index)] - sorted[low]) * (index - low);
+}
+
 function distribution(values) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   const n = sorted.length;
   if (!n) return { n: 0, p50: null, p95: null, sd: null, min: null, max: null };
-  const quantile = p => {
-    const index = (n - 1) * p;
-    const low = Math.floor(index);
-    return sorted[low] + (sorted[Math.ceil(index)] - sorted[low]) * (index - low);
-  };
   const mean = sorted.reduce((sum, value) => sum + value, 0) / n;
   const variance = sorted.reduce((sum, value) => sum + (value - mean) ** 2, 0) / n;
-  return { n, p50: quantile(0.5), p95: quantile(0.95), sd: Math.sqrt(variance), min: sorted[0], max: sorted.at(-1) };
+  return { n, p50: quantile(sorted, 0.5), p95: quantile(sorted, 0.95), sd: Math.sqrt(variance), min: sorted[0], max: sorted.at(-1) };
 }
 
 const metrics = {
@@ -116,4 +117,4 @@ async function writeReport(directory, metadata, rows) {
   ]);
 }
 
-module.exports = { distribution, summarize, makeCsv, makeMarkdown, writeReport };
+module.exports = { distribution, metrics, quantile, summarize, makeCsv, makeMarkdown, writeReport };

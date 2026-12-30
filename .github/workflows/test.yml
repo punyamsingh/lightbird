@@ -9,6 +9,9 @@ on:
   # hold them next to the release branch.
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -53,6 +56,9 @@ jobs:
       - name: Build web application
         run: pnpm --filter web build
 
+      - name: Deferred payload budgets
+        run: pnpm test:payloads
+
       - name: Install browser for responsive checks
         run: pnpm exec playwright install --with-deps chromium
 
@@ -67,6 +73,7 @@ jobs:
           pnpm test:responsive
           pnpm test:seo
           pnpm test:accessibility
+          pnpm test:native-requests
           pnpm test:media
 
       - name: Browser server logs
