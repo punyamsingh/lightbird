@@ -95,7 +95,7 @@ async function checkHlsSubtitles(page, video) {
   await checkCue('Fixture English');
   await choose('Spanish');
   await checkCue('Fixture Spanish');
-  await choose('Signs (forced)');
+  await choose('Signs Forced');
   await video.evaluate(element => { element.currentTime = 5.25; });
   await checkCue('Fixture signs');
   await choose('Off');

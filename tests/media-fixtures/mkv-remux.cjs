@@ -82,7 +82,7 @@ async function checkMkvRemux(browser, appURL, url) {
       .filter(s => s.codec_type === 'audio').map(s => s.tags?.language);
     assert.deepEqual(await audioLanguages(), ['eng']);
     await page.getByRole('button', { name: 'Audio track', exact: true }).click();
-    await page.getByRole('radio', { name: 'Alternate - [Spanish]', exact: true }).click();
+    await page.getByRole('radio', { name: 'Alternate Spanish', exact: true }).click();
     await page.waitForFunction(source => document.querySelector('video').src !== source, initialSource);
     assert.deepEqual(await audioLanguages(), ['spa']);
     await page.keyboard.press('Escape');

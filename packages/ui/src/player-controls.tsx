@@ -414,9 +414,9 @@ export const PlayerControls = React.memo(function PlayerControls({
                   )}
                 </div>
 
-                {/* Filters & zoom — slim to match the main seek bar */}
+                {/* Filters & zoom: bars thick enough to grab anywhere */}
                 <div className="mt-1.5 border-t border-foreground/10 px-2.5 pb-1 pt-3">
-                  <p className="text-xs font-medium text-muted-foreground">Display</p>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Display</p>
                   {([
                     ["Brightness", `${filters.brightness}%`, percent(filters.brightness), { value: [filters.brightness], max: 200, onValueChange: ([val]) => onFiltersChange({ ...filters, brightness: val }) }],
                     ["Contrast", `${filters.contrast}%`, percent(filters.contrast), { value: [filters.contrast], max: 200, onValueChange: ([val]) => onFiltersChange({ ...filters, contrast: val }) }],
@@ -424,12 +424,9 @@ export const PlayerControls = React.memo(function PlayerControls({
                     ["Hue", `${filters.hue}°`, `${filters.hue} degrees`, { value: [filters.hue], max: 360, onValueChange: ([val]) => onFiltersChange({ ...filters, hue: val }) }],
                     ["Zoom", percent(zoom * 100), percent(zoom * 100), { value: [zoom], min: 1, max: 3, step: 0.1, onValueChange: ([val]) => onZoomChange(val) }],
                   ] as Array<[string, string, string, React.ComponentProps<typeof Slider>]>).map(([name, shown, spoken, slider]) => (
-                    <div key={name} className="pt-2">
-                      <div className="flex justify-between text-sm">
-                        <span>{name}</span>
-                        <span className="tabular-nums text-muted-foreground">{shown}</span>
-                      </div>
-                      <Slider aria-label={name} aria-valuetext={spoken} {...slider} trackClassName="h-1 bg-foreground/20" rangeClassName="bg-accent" thumbClassName="h-3.5 w-3.5 border-0 bg-foreground shadow" />
+                    <div key={name} className="space-y-2 pt-3">
+                      <p className="text-xs font-medium text-muted-foreground">{name}: {shown}</p>
+                      <Slider aria-label={name} aria-valuetext={spoken} {...slider} trackClassName="h-8" thumbClassName="h-8 w-3 border" />
                     </div>
                   ))}
                 </div>

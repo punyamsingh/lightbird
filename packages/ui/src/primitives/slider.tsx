@@ -16,7 +16,7 @@ const Slider = React.forwardRef<
   <SliderPrimitive.Root
     ref={ref}
     className={cn(
-      "lb-slider relative flex w-full touch-none select-none items-center",
+      "relative flex w-full touch-none select-none items-center",
       className
     )}
     {...props}
