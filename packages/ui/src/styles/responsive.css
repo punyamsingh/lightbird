@@ -81,6 +81,10 @@
   .lb-close-video + .lb-playlist-trigger { padding-inline: .75rem; }
   .lb-close-video + .lb-playlist-trigger .lb-playlist-trigger-word { display: none; }
 }
+/* On a phone the title needs the room. The playlist shows the same numbers. */
+@container lb-video (max-width: 639px) {
+  .lb-topbar > .lb-torrent-stats { display: none; }
+}
 /* Fixed sizes, so that two 44px buttons still fit a 120px player at any text size. The width in
    rem brings them in earlier when enlarged text makes the buttons above grow. */
 @container lb-video ((max-width: 199px) or (max-width: 12.4rem)) {

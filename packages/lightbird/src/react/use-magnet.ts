@@ -21,7 +21,8 @@ import type { VideoPlayer } from "../video-processor";
 type Torrent = import("webtorrent").Torrent;
 type TorrentFile = import("webtorrent").TorrentFile;
 
-const METADATA_TIMEOUT_MS = 30_000;
+/** The wait for the file list ends when nobody has been connected for this long. */
+const NO_PEERS_TIMEOUT_MS = 60_000;
 /** Pieces arrive many times a second. The numbers are for reading. */
 const STATUS_INTERVAL_MS = 500;
 
@@ -34,6 +35,9 @@ const INITIAL_STATUS: TorrentStatus = {
   progress: 0,
   error: null,
 };
+
+/** The name in the link itself, which is there before anyone has answered. */
+const nameInLink = (uri: string) => new URLSearchParams(uri.trim().slice(uri.trim().indexOf("?"))).get("dn") ?? "";
 
 const cancelledError = () => new DOMException("The torrent was stopped.", "AbortError");
 
@@ -178,6 +182,7 @@ export function useMagnet(): UseMagnetReturn {
     setTorrentStatus({
       ...INITIAL_STATUS,
       status: "loading-metadata",
+      torrentName: nameInLink(uri),
       error: null,
     });
 
@@ -219,18 +224,25 @@ export function useMagnet(): UseMagnetReturn {
         });
       };
 
-      const timeout = setTimeout(() => {
+      const giveUp = () => {
+        // Someone is connected, so the list can still arrive.
+        if (torrent?.numPeers) {
+          timeout = setTimeout(giveUp, NO_PEERS_TIMEOUT_MS);
+          return;
+        }
         settle(() => {
           stopTorrent();
           const msg = "Could not connect to peers. Check the link and try again.";
           setTorrentStatus((s) => ({ ...s, status: "error", error: msg }));
           reject(new Error(msg));
         });
-      }, METADATA_TIMEOUT_MS);
+      };
+      let timeout = setTimeout(giveUp, NO_PEERS_TIMEOUT_MS);
 
       try {
         torrent = client.add(uri.trim(), { announce: DEFAULT_TRACKERS, deselect: true });
         activeTorrentRef.current = torrent;
+        timerRef.current = setInterval(updateStatus, STATUS_INTERVAL_MS);
       } catch (err) {
         settle(() => {
           clearTimeout(timeout);
@@ -242,11 +254,16 @@ export function useMagnet(): UseMagnetReturn {
       }
 
       torrent.on("error", (err: Error) => {
+        // Also breaks off a torrent that is playing. One that was replaced has nothing to say.
+        if (activeTorrentRef.current !== torrent) return;
+        const msg = err?.message ?? "Torrent error";
+        const wait = cancelRef.current;
+        cancelRef.current = null;
+        stopTorrent();
+        setTorrentStatus((s) => ({ ...s, numPeers: 0, downloadSpeed: 0, uploadSpeed: 0, status: "error", error: msg }));
+        if (!wait) return;
         settle(() => {
           clearTimeout(timeout);
-          stopTorrent();
-          const msg = err?.message ?? "Torrent error";
-          setTorrentStatus((s) => ({ ...s, status: "error", error: msg }));
           reject(new Error(msg));
         });
       });
@@ -279,7 +296,7 @@ export function useMagnet(): UseMagnetReturn {
           setTorrentStatus((s) => ({
             ...s,
             status: "ready",
-            torrentName: torrent.name ?? "",
+            torrentName: torrent.name || s.torrentName,
           }));
 
           // Build playlist items using the SW-backed stream URL for each file
@@ -296,8 +313,6 @@ export function useMagnet(): UseMagnetReturn {
           resolve(items);
         });
 
-        // Live progress updates
-        timerRef.current = setInterval(updateStatus, STATUS_INTERVAL_MS);
         updateStatus();
       });
     });

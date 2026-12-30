@@ -198,7 +198,7 @@ describe("useMagnet", () => {
 
     const rejection = expect(promise).rejects.toThrow(/Could not connect to peers/);
     await act(async () => {
-      jest.advanceTimersByTime(30_000);
+      jest.advanceTimersByTime(60_000);
     });
 
     await rejection;
@@ -226,6 +226,50 @@ describe("useMagnet", () => {
 
     act(() => result.current.destroyMagnet());
     expect(result.current.createPlayer("blob:v")).toBeNull();
+  });
+
+  it("shows the name of the link and the peers while it waits, for as long as someone is connected", async () => {
+    jest.useFakeTimers();
+    try {
+      const torrent = new FakeTorrent();
+      getClient.mockResolvedValue(makeClient(torrent));
+      const { result } = renderHook(() => useMagnet());
+      const { promise } = await startAddMagnet(result.current.addMagnet, `${VALID_URI}&dn=My+Film%20(2001)`);
+      expect(result.current.torrentStatus).toMatchObject({ status: "loading-metadata", torrentName: "My Film (2001)", numPeers: 0 });
+      torrent.numPeers = 2;
+      act(() => {
+        jest.advanceTimersByTime(150_000);
+      });
+      expect(result.current.torrentStatus).toMatchObject({ status: "loading-metadata", numPeers: 2 });
+      const rejection = expect(promise).rejects.toThrow(/peers/);
+      torrent.numPeers = 0;
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      await rejection;
+      expect(result.current.torrentStatus.status).toBe("error");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reports a torrent that breaks off while it plays, but not one that was replaced", async () => {
+    const [first, second] = [new FakeTorrent(), new FakeTorrent()];
+    getClient.mockResolvedValueOnce(makeClient(first)).mockResolvedValueOnce(makeClient(second));
+    const { result } = renderHook(() => useMagnet());
+    for (const torrent of [first, second]) {
+      const { promise } = await startAddMagnet(result.current.addMagnet);
+      torrent.files = [{ name: "v.mp4", path: "v.mp4", length: 1, streamURL: "blob:v" }];
+      await act(async () => {
+        torrent.emit("ready");
+      });
+      await promise;
+    }
+    act(() => first.emit("error", new Error("old")));
+    expect(result.current.torrentStatus.status).toBe("ready");
+    act(() => second.emit("error", new Error("Disk is full")));
+    expect(result.current.torrentStatus).toMatchObject({ status: "error", error: "Disk is full" });
+    expect(second.destroy).toHaveBeenCalled();
   });
 
   it("downloads only the video that is open, and reports its progress", async () => {
