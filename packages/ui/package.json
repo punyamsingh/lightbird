@@ -48,7 +48,7 @@
   "scripts": {
     "build": "tsup && pnpm run build:css",
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./dist/styles.css --minify && node scripts/finalize-styles.cjs",
-    "dev": "tsup --watch",
+    "dev": "tsup --watch --silent",
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm build"
