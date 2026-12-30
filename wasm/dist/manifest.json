@@ -1,0 +1,83 @@
+{
+  "ffmpeg": {
+    "tag": "n9.1",
+    "commit": "74e4393595cf2b5857f0da925c4e0dd74ea306e5",
+    "license": "LGPL-2.1-or-later"
+  },
+  "emscripten": "7.0.5",
+  "image": "emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1",
+  "demuxers": [
+    "matroska",
+    "mov",
+    "mpegts",
+    "mpegps",
+    "avi",
+    "asf",
+    "flv",
+    "ogg",
+    "wav",
+    "flac",
+    "mp3",
+    "aac",
+    "ac3",
+    "eac3",
+    "dts",
+    "dtshd",
+    "truehd"
+  ],
+  "decoders": [
+    "ac3",
+    "eac3",
+    "dca",
+    "truehd",
+    "mlp",
+    "aac",
+    "aac_latm",
+    "mp3",
+    "mp2",
+    "opus",
+    "vorbis",
+    "flac",
+    "alac",
+    "pcm_s16le",
+    "pcm_s16be",
+    "pcm_s24le",
+    "pcm_s24be",
+    "pcm_s32le",
+    "pcm_f32le",
+    "pcm_bluray"
+  ],
+  "parsers": [
+    "h264",
+    "hevc",
+    "av1",
+    "vp8",
+    "vp9",
+    "mpeg4video",
+    "mpegvideo",
+    "vc1",
+    "aac",
+    "aac_latm",
+    "ac3",
+    "dca",
+    "mlp",
+    "mpegaudio",
+    "opus",
+    "vorbis",
+    "flac"
+  ],
+  "files": {
+    "engine.mjs": {
+      "raw": 22299,
+      "gzip": 7143,
+      "brotli": 6496,
+      "sha256": "64ede8fe78547295be086573d98f4348e974f4d0a1be49c50dddd6ca0996073b"
+    },
+    "engine.wasm": {
+      "raw": 3432548,
+      "gzip": 1446447,
+      "brotli": 1122913,
+      "sha256": "1e19f670bad2c27af98f735ecc064ba8522414c0db665bd997e9fecfbba6706c"
+    }
+  }
+}

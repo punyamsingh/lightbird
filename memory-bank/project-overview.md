@@ -163,6 +163,19 @@ planned user.
 - `stats()` reports bytes read and served, hits, misses, evictions and peaks.
 - `ByteCache` refuses sources that cannot seek. Those come with #148.
 
+### FFmpeg engine (issues #145, #146)
+
+`wasm/` holds LightBird's own FFmpeg build: 1.4 MB gzipped, against about 32 MB raw
+for the general `@ffmpeg/core`. It lists tracks and chapters, returns packets,
+seeks, and decodes audio to PCM, reading only the bytes it needs. No player uses it
+yet. #153 connects it: the browser keeps showing the picture and the engine
+supplies sound the browser cannot decode.
+
+A pilot for #145 compared it with `mediabunny`, a TypeScript reader. That one is
+smaller, but has no DTS or TrueHD, and no subtitle or chapter reading was found in
+it. The build is committed in `wasm/dist`, and CI checks that it matches the source.
+See [wasm/README.md](../wasm/README.md).
+
 ### Component Hierarchy
 
 ```text
