@@ -10,6 +10,8 @@ import { PlayerErrorDisplay } from "./player-error-display";
 import { VideoInfoPanel } from "./video-info-panel";
 import { ShortcutSettingsDialog } from "./shortcut-settings-dialog";
 import { useToast } from "./hooks/use-toast";
+import { useSaveVideo } from "./hooks/use-save-video";
+import { SaveVideoButton } from "./save-video-button";
 import { createVideoPlayer, isHlsUrl, type VideoPlayer } from "@lightbird/core";
 import {
   useVideoPlayback,
@@ -218,6 +220,7 @@ const LightBirdPlayer = ({
   // Default to enabled: the feature shows unless Unleash explicitly turns it off.
   const magnetLinkEnabled = useBooleanFlagValue(FLAG_MAGNET_LINK, true);
   const magnet = useMagnet();
+  const { saving, saveVideo, stopSaving } = useSaveVideo(magnet.saveFile);
   const [disclaimerPendingUri, setDisclaimerPendingUri] = useState<string | null>(null);
 
   const [shortcuts, setShortcuts] = useState<ShortcutBinding[]>(() => loadShortcuts());
@@ -974,25 +977,60 @@ const LightBirdPlayer = ({
     }
   }, [playlistRef, startStream]);
 
+  const resetSubtitles = subtitles.reset;
+  /** Stops and releases everything that belonged to the video that was current. */
+  const unloadVideo = useCallback(() => {
+    clearRetryTimer();
+    retryCountRef.current = 0;
+    failedInARowRef.current = 0;
+    stopStallDetection();
+    isStreamRef.current = false;
+    releasePlayer();
+    resetSubtitles();
+    setAudioTracks([]);
+    setActiveAudioTrack("0");
+    setPlayerError(null);
+    const el = videoRef.current;
+    if (!el) return;
+    // A video in picture-in-picture keeps its window when it is emptied.
+    if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
+    if (el.hasAttribute("src")) {
+      el.removeAttribute("src");
+      el.load();
+    }
+    // load() pauses the element without firing "pause", here and when a
+    // stalled or failed stream was reloaded earlier. Playback state follows
+    // "pause" and "emptied", and not every environment fires "emptied" when
+    // the source is removed, so the pause is reported whatever the element says.
+    el.dispatchEvent(new Event("pause"));
+  }, [releasePlayer, resetSubtitles]);
+
   const handleAddMagnet = useCallback(async (uri: string): Promise<boolean> => {
     if (!hasAcceptedDisclaimer()) {
       setDisclaimerPendingUri(uri);
       return false;
     }
+    if (isMagnetUri(uri)) {
+      stopSaving();
+      // The torrent before it stops, and its video would report that as an error.
+      if (playlistRef.current.currentItem?.source === "torrent") unloadVideo();
+    }
     let items: PlaylistItem[];
     try {
       items = await magnet.addMagnet(uri);
     } catch (error) {
+      // Stopped by the viewer, or by another link that has taken over.
+      if ((error as Error).name === "AbortError") return false;
       // A valid link stops the torrent before it, also when the new one fails.
       if (isMagnetUri(uri)) replaceTorrentItems([]);
       throw error;
     }
     replaceTorrentItems(items);
     if (items.length > 1) {
-      toast({ title: `${items.length} videos added from torrent`, description: magnet.torrentStatus.torrentName });
+      toast({ title: `${items.length} videos added from torrent` });
     }
     return true;
-  }, [magnet, replaceTorrentItems, toast]);
+  }, [magnet, playlistRef, replaceTorrentItems, stopSaving, toast, unloadVideo]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     acceptDisclaimer();
@@ -1144,34 +1182,6 @@ const LightBirdPlayer = ({
     resetSubtitleSearch();
   }, [currentItemId, resetSubtitleSearch]);
 
-  const resetSubtitles = subtitles.reset;
-  /** Stops and releases everything that belonged to the video that was current. */
-  const unloadVideo = useCallback(() => {
-    clearRetryTimer();
-    retryCountRef.current = 0;
-    failedInARowRef.current = 0;
-    stopStallDetection();
-    isStreamRef.current = false;
-    releasePlayer();
-    resetSubtitles();
-    setAudioTracks([]);
-    setActiveAudioTrack("0");
-    setPlayerError(null);
-    const el = videoRef.current;
-    if (!el) return;
-    // A video in picture-in-picture keeps its window when it is emptied.
-    if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
-    if (el.hasAttribute("src")) {
-      el.removeAttribute("src");
-      el.load();
-    }
-    // load() pauses the element without firing "pause", here and when a
-    // stalled or failed stream was reloaded earlier. Playback state follows
-    // "pause" and "emptied", and not every environment fires "emptied" when
-    // the source is removed, so the pause is reported whatever the element says.
-    el.dispatchEvent(new Event("pause"));
-  }, [releasePlayer, resetSubtitles]);
-
   // Runs once for each change of the current item, never on mount. An effect
   // because the item also changes inside the playlist hook, and because
   // unloading must wait for the commit: the playback position is saved as the
@@ -1204,6 +1214,7 @@ const LightBirdPlayer = ({
     // stopped, so they leave the playlist with it.
     const torrent = playlist.currentItem?.source === "torrent";
     if (torrent) {
+      stopSaving();
       magnet.destroyMagnet();
       playlist.setPlaylist((items) => items.filter((item) => item.source !== "torrent"));
     }
@@ -1239,7 +1250,10 @@ const LightBirdPlayer = ({
     const lastOfTorrent =
       playlist.playlist[index]?.source === "torrent" &&
       !playlist.playlist.some((item, i) => i !== index && item.source === "torrent");
-    if (lastOfTorrent) magnet.destroyMagnet();
+    if (lastOfTorrent) {
+      stopSaving();
+      magnet.destroyMagnet();
+    }
     if (index === playlist.currentIndex) closeVideo(lastOfTorrent);
     else if (lastOfTorrent) announce("Torrent stopped");
     playlist.removeItem(index);
@@ -1404,6 +1418,12 @@ const LightBirdPlayer = ({
                     // A stream is named in free text. Only a file has a file type.
                     splitExtension={playlist.currentItem.type === "video" || playlist.currentItem.source === "torrent"}
                   />}
+                {playlist.currentItem.source === "torrent" && (
+                  <SaveVideoButton
+                    progress={saving?.url === playlist.currentItem.url ? saving.progress : null}
+                    onClick={() => void saveVideo(playlist.currentItem!)}
+                  />
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1645,6 +1665,8 @@ const LightBirdPlayer = ({
         onAddMagnet={async (uri) => { const added = await handleAddMagnet(uri); if (added && compact) setMobilePlaylistOpen(false); return added; }}
         torrentStatus={magnet.torrentStatus}
         showMagnet={magnetLinkEnabled}
+        onSaveItem={(item) => void saveVideo(item)}
+        savingUrl={saving?.url}
         onRemoveItem={handleRemoveItem}
         onReorder={handleReorder}
         onImportM3U={(items) => { handleImportM3U(items); if (compact && items.length > 0) setMobilePlaylistOpen(false); }}

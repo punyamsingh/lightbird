@@ -23,6 +23,7 @@ export interface TorrentStatus {
   numPeers: number;
   downloadSpeed: number;
   uploadSpeed: number;
+  /** Downloaded part of the video that was opened last, from 0 to 1. */
   progress: number;
   error: string | null;
 }

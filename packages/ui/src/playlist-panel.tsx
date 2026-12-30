@@ -95,12 +95,13 @@ interface SortableItemProps {
   item: PlaylistItem;
   index: number;
   isActive: boolean;
-  downloadReady: boolean;
+  isSaving: boolean;
+  onSave?: (item: PlaylistItem) => void;
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
 }
 
-function SortablePlaylistItem({ item, index, isActive, downloadReady, onSelect, onRemove }: SortableItemProps) {
+function SortablePlaylistItem({ item, index, isActive, isSaving, onSave, onSelect, onRemove }: SortableItemProps) {
   const {
     attributes,
     listeners,
@@ -158,18 +159,15 @@ function SortablePlaylistItem({ item, index, isActive, downloadReady, onSelect, 
         )}
       </button>
 
-      {/* Download link (torrent items only, once fully buffered) */}
-      {item.source === "torrent" && downloadReady && (
-        <a
-          href={item.url}
-          download={item.name}
-          onClick={(e) => e.stopPropagation()}
-          className="shrink-0 lb-item-action opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity p-0.5"
-          aria-label={`Download ${item.name}`}
-          title="Download"
+      {item.source === "torrent" && onSave && (
+        <button
+          onClick={() => onSave(item)}
+          className="shrink-0 p-0.5 text-muted-foreground hover:text-foreground"
+          aria-label={isSaving ? `Stop saving ${item.name}` : `Save ${item.name}`}
+          title={isSaving ? "Stop saving" : "Save video"}
         >
-          <Download className="w-3 h-3 text-emerald-500 hover:text-emerald-400" />
-        </a>
+          {isSaving ? <Loader2 className="w-3 h-3 motion-safe:animate-spin" /> : <Download className="w-3 h-3" />}
+        </button>
       )}
 
       {/* Remove button */}
@@ -194,6 +192,10 @@ interface PlaylistPanelProps {
   /** Returns true if items were added, false if a disclaimer prompt was triggered. Throws on error. */
   onAddMagnet: (uri: string) => Promise<boolean>;
   torrentStatus: TorrentStatus;
+  /** Saves a video of the torrent. Without it the panel offers no way to save. */
+  onSaveItem?: (item: PlaylistItem) => void;
+  /** URL of the item that is being saved. */
+  savingUrl?: string;
   /** When false, hides the magnet link button and input entirely. Defaults to true. */
   showMagnet?: boolean;
   onRemoveItem: (index: number) => void;
@@ -227,6 +229,8 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
   onAddStream,
   onAddMagnet,
   torrentStatus,
+  onSaveItem,
+  savingUrl,
   showMagnet = true,
   onRemoveItem,
   onReorder,
@@ -603,7 +607,7 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
               torrentStatus.progress >= 1 ? (
                 <p className="text-[10px] text-emerald-500 flex items-center gap-1">
                   <Download className="h-3 w-3 shrink-0" />
-                  Download ready — hover a file to save it
+                  Download complete
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -656,7 +660,8 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
                         item={item}
                         index={index}
                         isActive={index === currentVideoIndex}
-                        downloadReady={item.source === "torrent" && torrentStatus.progress >= 1}
+                        isSaving={item.url === savingUrl}
+                        onSave={onSaveItem}
                         onSelect={onSelectVideo}
                         onRemove={onRemoveItem}
                       />

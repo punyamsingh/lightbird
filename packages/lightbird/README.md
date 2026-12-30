@@ -56,7 +56,18 @@ needs no bundler configuration. Its service worker must come from your own origi
 `dist/sw.min.js` of the `webtorrent` package to `/webtorrent-sw.js`.
 
 `useMagnet().createPlayer(url)` returns the player for a file of the active torrent. It
-reads the tracks inside the file with the media engine while the file downloads.
+reads the tracks inside the file with the media engine while the file downloads. Only the
+file that is open downloads, and `torrentStatus.progress` is the progress of that file.
+
+The data goes to the browser's private storage for your site (OPFS), not to the Downloads
+folder. The last 10 videos stay there, so opening one again needs no new download. The 11th
+removes the oldest one, and older ones go earlier when the space runs out. A browser without
+this storage keeps the data in memory until the torrent is stopped.
+
+`useMagnet().saveFile(url, { signal, onProgress })` saves a video as a normal file. The viewer
+chooses the place where the browser allows it (`saved`). Elsewhere the browser downloads the
+complete video (`downloading`). A link to the item's URL cannot do this, because downloads do
+not pass through a service worker. Call it from a click.
 
 ### React Hooks
 

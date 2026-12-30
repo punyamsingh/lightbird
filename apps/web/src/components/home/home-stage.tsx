@@ -2,6 +2,7 @@
 
 import { LightBirdPlayer, PlayerErrorBoundary } from "@lightbird/player-react";
 import { useEffect, useRef, useState } from "react";
+import { clearOldDownloads } from "@/lib/clear-old-downloads";
 import { STAGE_FOCUS_RATIO, stageHasFocus, TOUCH_ONLY } from "./stage-focus";
 import { HERO_DESCRIPTION, HeroFootnotes, HeroLogo, HeroTitle } from "./stage-hero";
 import { useMediaQuery } from "./use-media-query";
@@ -33,6 +34,9 @@ export function HomeStage() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Tidying up is not worth an error. It is tried again on the next visit.
+  useEffect(() => void clearOldDownloads().catch(() => {}), []);
 
   // Media events do not bubble, so they are caught on their way down to the player's video.
   useEffect(() => {

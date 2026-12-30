@@ -88,7 +88,7 @@
     gap: 8px;
     padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
   }
-  .lb-now-playing { display: none; }
+  .lb-now-playing, .lb-topbar > .lb-save-video { display: none; }
   .lb-topbar > .lb-close-video, .lb-topbar > .lb-playlist-trigger { width: 44px; height: 44px; padding: 0; }
   .lb-playlist-trigger-label { display: none; }
 }

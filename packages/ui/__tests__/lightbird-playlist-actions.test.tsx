@@ -21,7 +21,7 @@ jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),
   usePlaylist: () => mockPlaylist,
   useVideoPlayback: (...args: unknown[]) => ({ ...jest.requireActual('@lightbird/core/react').useVideoPlayback(...args), isPlaying: mockPlaying }),
-  useMagnet: () => ({ addMagnet: mockAddMagnet, createPlayer: () => null, getSource: () => undefined, torrentStatus: { status: 'idle', progress: 0 } }),
+  useMagnet: () => ({ addMagnet: mockAddMagnet, createPlayer: () => null, getSource: () => undefined, saveFile: jest.fn(), torrentStatus: { status: 'idle', progress: 0 } }),
 }));
 jest.mock('../src/playlist-panel', () => ({
   __esModule: true,
