@@ -61,12 +61,16 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 - Video files dropped anywhere on the player are added to the playlist. If no
   video is open, the first one is opened; it does not start playing on its own.
   A subtitle file dropped together with a video is paired with it. Subtitle
-  files dropped on their own are added to the video file that is loaded.
+  files dropped on their own are added to the video that is loaded.
 - While a video is current, a bar at the top shows its name and a **Close
   video** button. Closing unloads the video and returns to the empty state. The
   playlist is kept. The bar fades together with the control bar during
   playback, and the pointer hides with them. A video in picture-in-picture
   leaves it when it is closed.
+- A video from a magnet link lists its embedded subtitles, its chapters and the
+  `.srt` and `.vtt` files of the torrent that belong to it, and plays Dolby and
+  DTS sound that the browser cannot decode. This uses the media engine files, as
+  for a local MKV.
 - Closing a video that is streamed from a magnet link also stops the torrent,
   and the torrent's files leave the playlist. Removing the last of its files
   from the playlist stops it too. Only one torrent runs at a time: a second

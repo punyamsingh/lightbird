@@ -165,21 +165,17 @@ describe('LightBirdPlayer dropped files', () => {
     expect(mockToast).toHaveBeenCalledTimes(1);
     expect(mockToast).toHaveBeenCalledWith({
       title: 'Cannot add subtitles',
-      description: 'Open a video file first, then drop its subtitles.',
+      description: 'Open a video first, then drop its subtitles.',
       variant: 'destructive',
     });
     expect(mockPanel.playlist).toHaveLength(0);
   });
 
-  it('rejects subtitles dropped on a stream, which cannot take them', async () => {
+  it('adds subtitles dropped on a stream', async () => {
     render(<LightBirdPlayer />);
     act(() => mockPanel.onAddStream('https://example.com/live.webm', 'Live'));
     await drop(subtitles);
-    expect(mockToast).toHaveBeenCalledWith({
-      title: 'Cannot add subtitles',
-      description: 'Subtitles can be added to a video file once it has loaded.',
-      variant: 'destructive',
-    });
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ title: 'Added 1 subtitle file(s).' }));
   });
 
   it('rejects files that are neither video nor subtitles', async () => {

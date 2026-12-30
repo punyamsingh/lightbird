@@ -11,6 +11,8 @@ declare module "webtorrent" {
     progress: number;
     done: boolean;
     streamURL: string;
+    /** Downloads the range first where it is missing. `end` is inclusive. */
+    [Symbol.asyncIterator](range?: { start?: number; end?: number }): AsyncIterator<Uint8Array>;
     renderTo(elem: HTMLElement): void;
   }
 

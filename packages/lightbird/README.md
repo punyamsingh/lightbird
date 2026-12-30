@@ -55,6 +55,9 @@ Magnet links are streamed by WebTorrent, which loads when the first one is opene
 needs no bundler configuration. Its service worker must come from your own origin: copy
 `dist/sw.min.js` of the `webtorrent` package to `/webtorrent-sw.js`.
 
+`useMagnet().createPlayer(url)` returns the player for a file of the active torrent. It
+reads the tracks inside the file with the media engine while the file downloads.
+
 ### React Hooks
 
 ```tsx

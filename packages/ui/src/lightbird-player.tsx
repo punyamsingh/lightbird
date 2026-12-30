@@ -570,6 +570,34 @@ const LightBirdPlayer = ({
     stopStallDetection();
     const el = videoRef.current;
     if (!el) return;
+    subtitles.initManager(el);
+    const torrentPlayer = magnet.createPlayer(url);
+    if (torrentPlayer) {
+      // Without stall detection: a reload would drop what a slow torrent has buffered.
+      playerRef.current = torrentPlayer;
+      torrentPlayer.onPlaybackWarning?.(showWarning);
+      const isOpen = () => playerRef.current === torrentPlayer;
+      const showTracks = () => {
+        if (!isOpen()) return;
+        subtitles.importSubtitles(torrentPlayer.getSubtitles());
+        setAudioTracks(torrentPlayer.getAudioTracks());
+        setActiveAudioTrack(torrentPlayer.getActiveAudioTrackId?.() ?? "0");
+      };
+      torrentPlayer.onMetadataChange?.(showTracks);
+      setTracksLoading(true);
+      void (async () => {
+        await torrentPlayer.initialize(el);
+        await torrentPlayer.tracksReady;
+        if (!isOpen()) return;
+        showTracks();
+        setTracksLoading(false);
+        for await (const file of torrentPlayer.getSubtitleFiles?.() ?? []) {
+          if (!isOpen()) return;
+          await subtitles.addSubtitleFiles([file], { quiet: true });
+        }
+      })();
+      return;
+    }
     if (!isHlsUrl(url)) {
       startStallDetection();
       el.src = url;
@@ -579,7 +607,6 @@ const LightBirdPlayer = ({
     // (codec, bitrate, renditions) than the bare <video> element.
     const player = createVideoPlayer(url);
     playerRef.current = player;
-    subtitles.initManager(el);
     playbackBackendRef.current = "hls";
     retrySourceRef.current = () => loadStream(url);
     const reportError = (error: PlaybackErrorDetail) => {
@@ -618,7 +645,7 @@ const LightBirdPlayer = ({
       .catch((error) => {
         reportError(describePlaybackError(error, "manifest", "hls"));
       });
-  }, [releasePlayer, subtitles, enrichMetadata, showUnrecoverableError, showWarning]);
+  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
@@ -868,12 +895,11 @@ const LightBirdPlayer = ({
       releaseFocusOutsidePlayer();
       void subtitles.addSubtitleFiles(subtitleFiles);
     } else {
-      // Only a loaded video file can take subtitles. A stream cannot.
       toast({
         title: "Cannot add subtitles",
         description: playlist.currentItem
-          ? "Subtitles can be added to a video file once it has loaded."
-          : "Open a video file first, then drop its subtitles.",
+          ? "Subtitles can be added once the video has loaded."
+          : "Open a video first, then drop its subtitles.",
         variant: "destructive",
       });
     }
@@ -1225,11 +1251,11 @@ const LightBirdPlayer = ({
       const item = playlist.currentItem;
       if (!item) return;
       void subtitleSearch.search(
-        { file: item.file, fileName: item.name, query },
+        { file: item.file ?? magnet.getSource(item.url), fileName: item.name, query },
         request
       );
     },
-    [playlist.currentItem, subtitleSearch]
+    [magnet.getSource, playlist.currentItem, subtitleSearch]
   );
 
   // Seeds the panel's title box. Release filenames make poor queries, so the
@@ -1274,8 +1300,8 @@ const LightBirdPlayer = ({
       unavailable: subtitleSearch.errorKind === "unavailable",
       downloadingId: subtitleSearch.downloadingId,
       canSearch: Boolean(playlist.currentItem),
-      // Only a local File can be fingerprinted; streams and torrents cannot.
-      canHash: Boolean(playlist.currentItem?.file),
+      // Needs the first and last bytes of the file, which other streams may not give.
+      canHash: Boolean(playlist.currentItem?.file) || playlist.currentItem?.source === "torrent",
       defaultQuery: subtitleSearchQuery,
       // The item id, not the derived title: two files can share a title
       // ("video.mkv" twice) and a correction typed for one is wrong for the

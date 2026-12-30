@@ -361,7 +361,19 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   intercepts fetches and streams torrent pieces progressively into `<video>`.
 - `use-magnet.ts` — adds a torrent, waits for metadata, returns one
   `PlaylistItem` per streamable video file (`type: 'stream'`, `source:
-  'torrent'`). Torrent items reuse the existing stream-loading path.
+  'torrent'`). `createPlayer(url)` gives the player for such an item.
+- `players/torrent-player.ts` — the browser plays the service worker's URL, and
+  the media engine reads the same pieces (`TorrentSource`) for embedded
+  subtitles, chapters and Dolby/DTS sound. WebTorrent lives in the page, so the
+  engine's worker asks the page for bytes (`ask`/`bytes`/`drop` messages,
+  `RemoteSource`). `.srt` and `.vtt` files of the torrent are matched to a video
+  by `torrent-subtitles.ts`. Not possible yet: changing the audio track while
+  the browser plays the sound itself, and `.ass` subtitle files.
+- Streams that are not HLS have a subtitle manager too, so subtitles can be
+  added to them. Added subtitles get ids from 1000 on and stay when the tracks
+  of the video arrive later.
+- A torrent has no stall detection: reloading the element every 5 s dropped
+  what a slow torrent had buffered.
 - The client is imported from `webtorrent/dist/webtorrent.min.js`, the browser
   bundle that webtorrent publishes. The main entry of webtorrent imports Node
   modules: up to 3.0.3 it broke the build of apps on webpack 5 and Vite 5 to 7,

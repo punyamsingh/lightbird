@@ -1,9 +1,12 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { hasAcceptedDisclaimer } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 let mockPanel: any;
+let mockControls: any;
+const mockCreatePlayer = jest.fn();
+const mockToast = jest.fn();
 const mockAddMagnet = jest.fn();
 const mockDestroyMagnet = jest.fn();
 
@@ -19,6 +22,8 @@ jest.mock('@lightbird/core/react', () => ({
   useMagnet: () => ({
     addMagnet: mockAddMagnet,
     destroyMagnet: mockDestroyMagnet,
+    createPlayer: mockCreatePlayer,
+    getSource: () => undefined,
     torrentStatus: { status: 'idle', progress: 0 },
   }),
 }));
@@ -26,7 +31,11 @@ jest.mock('../src/playlist-panel', () => ({
   __esModule: true,
   default: (props: any) => { mockPanel = props; return null; },
 }));
-jest.mock('../src/player-controls', () => ({ __esModule: true, default: () => null }));
+jest.mock('../src/player-controls', () => ({
+  __esModule: true,
+  default: (props: any) => { mockControls = props; return null; },
+}));
+jest.mock('../src/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 
 const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`;
 const OTHER_MAGNET = `magnet:?xt=urn:btih:${'b'.repeat(40)}`;
@@ -46,13 +55,94 @@ function addStream(name: string) {
   act(() => mockPanel.onAddStream(`https://example.com/${name}.webm`, name));
 }
 
+/** Stands in for the TorrentPlayer of core. */
+function torrentPlayer(url: string) {
+  let ready!: () => void;
+  const player = {
+    url,
+    ready: () => ready(),
+    tracksReady: new Promise<void>((resolve) => { ready = resolve; }),
+    initialize: jest.fn(async (el: HTMLVideoElement) => { el.src = url; }),
+    getSubtitles: jest.fn(() => [{ id: '0', name: 'Track 1 - [English]', lang: 'eng', type: 'embedded' }]),
+    getAudioTracks: jest.fn(() => [{ id: '0', name: 'Track 1', lang: 'eng' }]),
+    getActiveAudioTrackId: jest.fn(() => '0'),
+    getChapters: jest.fn(() => []),
+    async *getSubtitleFiles() { yield new File(['1\n00:00:01,000 --> 00:00:02,000\nHi\n'], 'Film.fr.srt'); },
+    onMetadataChange: jest.fn(),
+    onPlaybackWarning: jest.fn(),
+    switchSubtitle: jest.fn(async () => {}),
+    switchAudioTrack: jest.fn(async () => {}),
+    destroy: jest.fn(),
+  };
+  return player;
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCreatePlayer.mockImplementation((url: string) => (url.startsWith('blob:') ? torrentPlayer(url) : null));
   localStorage.clear();
   jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('LightBirdPlayer tracks of a torrent file', () => {
+  const player = () => mockCreatePlayer.mock.results[0].value as ReturnType<typeof torrentPlayer>;
+  const subtitleNames = () => mockControls.subtitles.map(({ name }: { name: string }) => name);
+
+  it('plays at once and lists the tracks and subtitle files when they arrive', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    expect(video()).toHaveAttribute('src', 'blob:Film.mkv');
+    expect(mockControls.tracksLoading).toBe(true);
+    expect(subtitleNames()).toEqual([]);
+
+    await act(async () => { player().ready(); });
+    await waitFor(() => expect(subtitleNames()).toEqual(['Track 1 - [English]', 'Film.fr.srt - [French]']));
+    expect(mockControls.tracksLoading).toBe(false);
+    expect(mockControls.audioTracks).toHaveLength(1);
+    // The viewer did not add this file.
+    expect(mockToast).not.toHaveBeenCalled();
+
+    await act(async () => { await mockControls.onSubtitleChange('0'); });
+    expect(player().switchSubtitle).toHaveBeenCalledWith('0');
+  });
+
+  it('keeps subtitles that were added before the tracks were known', async () => {
+    const { container } = render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    const input = container.querySelector('input[accept=".vtt,.srt,.ass,.ssa"]')!;
+    fireEvent.change(input, { target: { files: [new File(['1\n00:00:01,000 --> 00:00:02,000\nHi\n'], 'mine.srt')] } });
+    await waitFor(() => expect(subtitleNames()).toEqual(['mine.srt']));
+
+    await act(async () => { player().ready(); });
+    await waitFor(() => expect(subtitleNames()).toEqual(['Track 1 - [English]', 'mine.srt', 'Film.fr.srt - [French]']));
+  });
+
+  it('ignores the tracks of a file that is no longer open', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    closeVideo();
+    await act(async () => { player().ready(); });
+    expect(player().destroy).toHaveBeenCalled();
+    expect(subtitleNames()).toEqual([]);
+  });
+
+  it('does not reload a file that waits for its download', async () => {
+    jest.useFakeTimers();
+    try {
+      render(<LightBirdPlayer />);
+      await addMagnet(MAGNET, ['Film.mkv']);
+      Object.defineProperty(video(), 'paused', { configurable: true, value: false });
+      const load = jest.mocked(HTMLMediaElement.prototype.load);
+      load.mockClear();
+      act(() => { jest.advanceTimersByTime(20_000); });
+      expect(load).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
 
 describe('LightBirdPlayer Close video on a torrent file', () => {
   it('stops the torrent and takes its files out of the playlist', async () => {

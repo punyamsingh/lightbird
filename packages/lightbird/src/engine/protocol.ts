@@ -68,7 +68,10 @@ export type ReadKind = keyof ReadItems;
 export const WINDOW: Record<ReadKind, number> = { audio: 4, subtitles: 64 };
 
 export type EngineRequest =
-  | { type: 'open'; file: Blob; baseURL: string }
+  /** With only a size, the worker asks for the bytes. */
+  | { type: 'open'; file: Blob | { size: number }; baseURL: string }
+  /** Answers `ask`. Without data the read has failed. */
+  | { type: 'bytes'; id: number; data?: Uint8Array }
   /** The caller first cancels an earlier read of the same kind and stream. */
   | { type: 'read'; id: number; kind: ReadKind; stream: number; from: number }
   | { type: 'take'; id: number }
@@ -82,6 +85,9 @@ export interface Failure {
 export type EngineResponse =
   | { type: 'opened'; info: MediaInfo }
   | { type: 'open-failed'; failure: Failure }
+  | { type: 'ask'; id: number; offset: number; length: number }
+  /** The bytes that were asked for are no longer wanted. */
+  | { type: 'drop'; id: number }
   | { type: 'item'; id: number; item: PcmChunk | SubtitleCue }
   /** Follows the last item. */
   | { type: 'end'; id: number; failure?: Failure };

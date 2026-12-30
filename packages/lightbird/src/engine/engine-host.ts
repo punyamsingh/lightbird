@@ -1,5 +1,6 @@
 import { BlobSource } from '../source/blob-source';
 import { ByteCache } from '../source/byte-cache';
+import { RemoteSource } from '../source/remote-source';
 import { PlaybackError } from '../utils/playback-error';
 import { Demuxer } from './demuxer';
 import { assetError, loadEngine, type CreateEngine } from './engine-module';
@@ -30,6 +31,7 @@ interface Read {
 export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine): void {
   let createEngine: CreateEngine;
   let cache: ByteCache;
+  let remote: RemoteSource | undefined;
   /** Kept for the next read, so that a seek does not start a new engine. */
   let idle: Demuxer | undefined;
   const reads = new Map<number, Read>();
@@ -38,9 +40,15 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
 
   const post = (message: EngineResponse, transfer: Transferable[] = []) => port.postMessage(message, transfer);
 
-  async function open(file: Blob, baseURL: string): Promise<void> {
+  async function open(file: Blob | { size: number }, baseURL: string): Promise<void> {
     try {
-      cache = new ByteCache(new BlobSource(file), { capacity: CACHE_BYTES });
+      if (!(file instanceof Blob)) {
+        remote = new RemoteSource(file.size, {
+          ask: (id, offset, length) => post({ type: 'ask', id, offset, length }),
+          drop: (id) => post({ type: 'drop', id }),
+        });
+      }
+      cache = new ByteCache(remote ?? new BlobSource(file as Blob), { capacity: CACHE_BYTES });
       let demuxer: Demuxer;
       try {
         createEngine = await load(baseURL);
@@ -93,6 +101,9 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
     switch (data.type) {
       case 'open':
         void open(data.file, data.baseURL);
+        break;
+      case 'bytes':
+        remote?.receive(data.id, data.data);
         break;
       case 'read': {
         const { id, kind, stream, from } = data;

@@ -1,3 +1,4 @@
+import type { ByteSource } from '../source/byte-source';
 import type { SubtitleCue } from '../types';
 import { PlaybackError } from '../utils/playback-error';
 import { createEngineWorker } from '../workers/create-engine-worker';
@@ -36,9 +37,11 @@ export class MediaEngine {
   private lastId = 0;
   /** Set once the engine can no longer be used. */
   private failure: Error | undefined;
+  /** Bytes that the worker has asked for. */
+  private readonly asked = new Map<number, AbortController>();
   private opening: { resolve(): void; reject(error: Error): void } | undefined;
 
-  private constructor() {
+  private constructor(private readonly source: ByteSource | undefined) {
     try {
       this.worker = createEngineWorker();
     } catch {
@@ -52,9 +55,11 @@ export class MediaEngine {
     this.worker.onmessageerror = () => this.stop(toError({ code: 'unknown', stage: 'worker' }));
   }
 
-  static async open(file: Blob, { signal, baseURL = '/ffmpeg' }: MediaEngineOptions = {}): Promise<MediaEngine> {
+  /** A source is read in this thread, and closed with the engine. */
+  static async open(file: Blob | ByteSource, { signal, baseURL = '/ffmpeg' }: MediaEngineOptions = {}): Promise<MediaEngine> {
     if (signal?.aborted) throw aborted();
-    const engine = new MediaEngine();
+    const source = file instanceof Blob ? undefined : file;
+    const engine = new MediaEngine(source);
     const abort = () => engine.close();
     signal?.addEventListener('abort', abort, { once: true });
     try {
@@ -62,7 +67,7 @@ export class MediaEngine {
         engine.opening = { resolve, reject };
         // The worker's own address can be a blob, which nothing can be relative to.
         const base = new URL(baseURL, document.baseURI).href.replace(/\/+$/, '');
-        engine.send({ type: 'open', file, baseURL: base });
+        engine.send({ type: 'open', file: source ? { size: source.size! } : file as Blob, baseURL: base });
       });
     } catch (error) {
       engine.close();
@@ -134,8 +139,22 @@ export class MediaEngine {
     this.send({ type: 'cancel', id });
   }
 
+  private async answer(id: number, offset: number, length: number): Promise<void> {
+    const controller = new AbortController();
+    this.asked.set(id, controller);
+    const data = await this.source!.read(offset, length, controller.signal).catch(() => undefined);
+    if (!this.asked.delete(id) || controller.signal.aborted) return;
+    this.send({ type: 'bytes', id, data }, data && [data.buffer as ArrayBuffer]);
+  }
+
   private receive(message: EngineResponse): void {
     switch (message.type) {
+      case 'ask':
+        void this.answer(message.id, message.offset, message.length);
+        break;
+      case 'drop':
+        this.asked.get(message.id)?.abort();
+        break;
       case 'opened':
         this.info = message.info;
         this.opening?.resolve();
@@ -151,8 +170,8 @@ export class MediaEngine {
     }
   }
 
-  private send(message: EngineRequest): void {
-    if (!this.failure) this.worker.postMessage(message);
+  private send(message: EngineRequest, transfer: Transferable[] = []): void {
+    if (!this.failure) this.worker.postMessage(message, transfer);
   }
 
   private stop(error: Error): void {
@@ -160,6 +179,8 @@ export class MediaEngine {
     this.failure = error;
     // Also ends the file reads that the worker has open.
     this.worker.terminate();
+    for (const controller of this.asked.values()) controller.abort();
+    this.source?.close();
     this.opening?.reject(error);
     for (const read of this.reads.values()) read.abort(error);
     this.reads.clear();
