@@ -7,7 +7,7 @@ const { tmpdir } = require('node:os');
 const { extname, join } = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { setTimeout: delay } = require('node:timers/promises');
-const { generateFixtures, hlsDuration } = require('./generate.cjs');
+const { generateFixtures, hlsDuration, subtitles, subtitleSegment } = require('./generate.cjs');
 
 const mediaNames = new Set([
   'native.mp4', 'native.webm', 'audio-only.m4a', 'audio-with-unsupported-video.mkv',
@@ -54,14 +54,14 @@ async function* readBytes(file, fileSize, size, start, end, step, signal) {
   }
 }
 
-function livePlaylist(elapsed) {
+function livePlaylist(elapsed, segment) {
   const windowSize = 4;
   const first = Math.floor(elapsed / 1000);
   const playlist = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:1', '#EXT-X-INDEPENDENT-SEGMENTS',
     `#EXT-X-MEDIA-SEQUENCE:${first}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${Math.floor(first / hlsDuration)}`];
   for (let sequence = first; sequence < first + windowSize; sequence++) {
     if (sequence > first && sequence % hlsDuration === 0) playlist.push('#EXT-X-DISCONTINUITY');
-    playlist.push('#EXTINF:1.000000,', `${sequence}.ts`);
+    playlist.push('#EXTINF:1.000000,', segment(sequence));
   }
   return Buffer.from(playlist.join('\n') + '\n');
 }
@@ -70,7 +70,18 @@ function findAsset(name, elapsed) {
   if (mediaNames.has(name)) return { path: name };
   if (name === 'large.mp4') return { path: 'native.mp4', size: largeSize };
   if (name === 'hls/master.m3u8' || name === 'live/master.m3u8') return { path: 'hls/master.m3u8' };
-  if (/^hls\/(subtitles\.m3u8|(en|es|signs)(\.m3u8|-[0-7]\.vtt))$/.test(name)) return { path: name };
+  if (name === 'live/subtitles.m3u8') return { path: 'hls/subtitles.m3u8' };
+  if (/^hls\/((subtitles|dubbed|captions)\.m3u8|(audio|cc)\/(index\.m3u8|\d+\.ts)|(en|es|signs|carteles)(\.m3u8|-[0-7]\.vtt))$/.test(name)) {
+    return { path: name };
+  }
+  const caption = /^live\/(en|es|signs)(?:\.m3u8|-(\d+)\.vtt)$/.exec(name);
+  if (caption) {
+    const [, id, number] = caption;
+    if (number === undefined) return { content: livePlaylist(elapsed, sequence => `${id}-${sequence}.vtt`) };
+    // The number in the cue tells the segments of different loops apart.
+    const { cue } = subtitles.find(track => track.id === id);
+    return { content: Buffer.from(subtitleSegment(Number(number) % hlsDuration, `${cue} ${number}`)) };
+  }
   const variant = /^(hls|live)\/(low|high)\/(index\.m3u8|(\d+)\.ts)$/.exec(name);
   if (!variant) return null;
   const [, kind, quality, asset, sequence] = variant;
@@ -78,7 +89,7 @@ function findAsset(name, elapsed) {
     if (sequence !== undefined && Number(sequence) >= hlsDuration) return null;
     return { path: `hls/${quality}/${asset}` };
   }
-  if (asset === 'index.m3u8') return { content: livePlaylist(elapsed) };
+  if (asset === 'index.m3u8') return { content: livePlaylist(elapsed, number => `${number}.ts`) };
   if (!Number.isSafeInteger(Number(sequence))) return null;
   return { path: `hls/${quality}/${Number(sequence) % hlsDuration}.ts` };
 }

@@ -119,6 +119,20 @@ describe('useHlsQuality', () => {
     expect(result.current.currentLevel).toBe(-1)
   })
 
+  it('knows an HLS player from another bundle, and waits for its manifest', async () => {
+    // The published hooks carry their own copy of the class, so instanceof fails.
+    const player = Object.setPrototypeOf(new HLSPlayer(HLS_URL), Object.create(null, Object.getOwnPropertyDescriptors(HLSPlayer.prototype))) as HLSPlayer
+    expect(player instanceof HLSPlayer).toBe(false)
+    const { result } = renderHook(() => useHlsQuality(refTo(player)))
+    expect(result.current.qualityLevels).toEqual([])
+    await player.initialize(document.createElement('video'))
+    act(() => {
+      MockHls.instances[0].levels = [{ height: 720, bitrate: 4_000_000, name: '720p' }]
+      MockHls.instances[0].emit(MockHls.Events.MANIFEST_PARSED)
+    })
+    expect(result.current.qualityLevels).toHaveLength(1)
+  })
+
   it('setLevel requests the level and leaves the playing one to hls.js', async () => {
     const player = await loadHlsPlayer()
     const hls = MockHls.instances[0]

@@ -60,7 +60,8 @@ export interface ControlBar {
 interface StreamSubtitleSelection {
   tracks: Array<{ id: string; name: string; forced?: boolean }>;
   activeId: string;
-  onSelect: (id: string) => void;
+  /** `forced: false` also hides forced subtitles, which otherwise show while the stream's are off. */
+  onSelect: (id: string, options?: { forced: boolean }) => void;
 }
 
 /** A selectable audio track surfaced in the control bar's audio menu. */
@@ -648,7 +649,7 @@ export function createControlBar(
       ...tracks.map((track, index) => ({
         key: track,
         name: track.label || track.language || `Track ${index + 1}`,
-        select: () => { streamSubtitles?.onSelect('-1'); selectTrack(track); },
+        select: () => { streamSubtitles?.onSelect('-1', { forced: false }); selectTrack(track); },
       })),
     ];
     ccBtn.hidden = !has('subtitles') || options.length === 0;

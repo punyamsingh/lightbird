@@ -243,6 +243,24 @@ playback starts. Unknown is never reported as unsupported.
 Not covered: files played by `SimplePlayer`, direct stream URLs, and the comparison of
 these estimates with the media benchmark.
 
+### HLS subtitles (issue #134)
+
+`players/hls-subtitles.ts` lists and selects subtitles. It loads with hls.js, which keeps
+the base entry within its size budget. While subtitles are off, `HLSPlayer` shows the stream's forced subtitles in the language
+of the audio, and the menu still says Off. `switchSubtitle(id, { forced: false })` hides
+them too, which the players use when the viewer picks a subtitle file they added. The
+player keeps the exact track when a quality change brings another subtitle group, because
+hls.js then matches the language only and can mix up full and forced subtitles.
+`onMetadataChange` can be called before the stream loads.
+
+`useHlsQuality` recognises the player by its methods. The published hooks bundle their own
+copy of `HLSPlayer`, so `instanceof` never matched and the React player had no Quality menu.
+
+`tests/media-fixtures/browser.cjs` covers this in Chromium and `safari.cjs` in Safari on
+macOS CI, with hls.js and with Safari's own HLS player. Known limit: hls.js drops an embedded
+CEA-608 caption that is cut off by a seek, and the React player seeks at startup to
+capture a thumbnail.
+
 ### Component Hierarchy
 
 ```text
@@ -564,7 +582,7 @@ that the builds succeed, not that the result runs. `KEEP_CONSUMER_APP=1` keeps t
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry is 14.80 KB gzip against a 16 KB budget**.
+exactly this reason. **The entry is 15.46 KB gzip against a 16 KB budget**.
 `tsup.config.ts` minifies its syntax and white space and leaves names as
 written. The published JavaScript carries no source comments:
 `packages/lightbird/strip-comments.ts` removes them at build time, so writing one

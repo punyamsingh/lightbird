@@ -667,9 +667,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.controlBar?.setStreamSubtitles(player && signal ? {
       tracks: player.getSubtitles?.() ?? [],
       activeId: player.getActiveSubtitleTrackId?.() ?? '-1',
-      onSelect: (id) => {
+      onSelect: (id, options) => {
         if (signal.aborted) return;
-        void player.switchSubtitle(id).then(() => {
+        void player.switchSubtitle(id, options).then(() => {
           if (!signal.aborted) this.syncStreamSubtitles();
         });
       },

@@ -99,6 +99,36 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(mockControls.activeAudioTrack).toBe('1');
   });
 
+  it('shows an added subtitle file over the stream, without forced subtitles, until it is off or removed', async () => {
+    const forced = { id: 'hls:signs', name: 'Signs', lang: 'en', type: 'embedded', forced: true };
+    const engine = Object.assign(player, { getActiveSubtitleTrackId: jest.fn(() => '-1') });
+    engine.getSubtitles.mockReturnValue([forced] as any);
+    const textTrack = Object.assign(new EventTarget(), { mode: 'disabled' });
+    jest.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockReturnValue(textTrack as any);
+    // hls.js turns off every caption track but its own.
+    engine.switchSubtitle.mockImplementation(async () => { textTrack.mode = 'disabled'; });
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(HLS, 'Live'); });
+    const input = document.querySelector<HTMLInputElement>('input[accept=".vtt,.srt,.ass,.ssa"]')!;
+    const file = new File([], 'added.vtt');
+    file.arrayBuffer = async () => new TextEncoder().encode('WEBVTT').buffer as ArrayBuffer;
+    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    const added = mockControls.subtitles.find((track: any) => track.type === 'external');
+
+    await act(async () => { await mockControls.onSubtitleChange(added.id); });
+    expect(engine.switchSubtitle).toHaveBeenLastCalledWith('-1', { forced: false });
+    expect(textTrack.mode).toBe('hidden');
+    expect(mockControls.activeSubtitle).toBe(added.id);
+
+    await act(async () => { await mockControls.onSubtitleChange(forced.id); });
+    expect(engine.switchSubtitle).toHaveBeenLastCalledWith(forced.id, { forced: true });
+    expect(textTrack.mode).toBe('disabled');
+
+    await act(async () => { await mockControls.onSubtitleChange(added.id); });
+    await act(async () => { mockControls.onSubtitleRemove(added.id); });
+    expect(engine.switchSubtitle).toHaveBeenLastCalledWith('-1', { forced: true });
+  });
+
   it('gives any other URL to the video element', () => {
     render(<LightBirdPlayer />);
     act(() => mockPanel.onAddStream(WEBM, 'Clip'));
