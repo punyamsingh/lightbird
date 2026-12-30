@@ -1,0 +1,42 @@
+name: FFmpeg engine
+
+on:
+  pull_request:
+    paths: ['wasm/**', '.github/workflows/ffmpeg-engine.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        run: |
+          source wasm/versions.env
+          docker run --rm -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-engine
+          path: wasm/dist
+          if-no-files-found: error
+
+      - name: Install the fixture generator
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Test
+        run: node --test wasm/engine.test.mjs
+
+      - name: Committed build matches its source
+        run: |
+          git status --porcelain wasm/dist
+          test -z "$(git status --porcelain wasm/dist)"

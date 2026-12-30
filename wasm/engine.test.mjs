@@ -1,0 +1,316 @@
+// Needs wasm/dist (see build.sh) and an ffmpeg binary, which makes the fixtures.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import createEngine from './dist/engine.mjs';
+
+const EOF_CODE = -541478725; // AVERROR_EOF
+const EXIT_CODE = -1414092869; // AVERROR_EXIT
+const dir = mkdtempSync(join(tmpdir(), 'engine-'));
+const path = (name) => join(dir, name);
+const ffmpeg = (...args) => execFileSync(process.env.FFMPEG || 'ffmpeg',
+  ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...args], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
+const tone = (hz) => ['-f', 'lavfi', '-i', `sine=${hz}:r=48000`];
+const picture = ['-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24000/1001'];
+const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '48'];
+
+/** One media file open in its own module instance. */
+async function open(name, { size, read, probe = 0 } = {}) {
+  const file = openSync(path(name), 'r');
+  const stats = { bytes: 0, reads: 0, waiting: 0 };
+  const m = await createEngine({
+    async onRead(_id, offset, length) {
+      stats.reads++;
+      if (read) await read(offset, length, stats);
+      await null;
+      const data = new Uint8Array(length);
+      const count = readSync(file, data, 0, length, offset);
+      stats.bytes += count;
+      return data.subarray(0, count);
+    },
+  });
+  const wait = (fn, ...args) => m.ccall(fn, 'number', args.map(() => 'number'), args, { async: true });
+  const engine = m._lb_create(1);
+  const code = await wait('lb_open', engine, size ?? statSync(path(name)).size, probe);
+  const describe = () => JSON.parse(m.UTF8ToString(m._lb_describe(engine)));
+  return {
+    m, engine, code, stats, wait, describe,
+    media: code === 0 ? describe() : null,
+    async packet() {
+      const result = await wait('lb_read_packet', engine);
+      if (result !== 1) return result;
+      const [pts, dts, duration] = m.HEAPF64.slice(engine >> 3, (engine >> 3) + 3);
+      const [data, length, stream, key] = m.HEAP32.slice((engine + 24) >> 2, (engine + 40) >> 2);
+      return { pts, dts, duration, stream, key: key === 1, data: m.HEAPU8.slice(data, data + length) };
+    },
+    close() {
+      m._lb_destroy(engine);
+      closeSync(file);
+    },
+  };
+}
+
+/** Decodes a stream from the current position and measures each channel. */
+async function decode(media, stream, { channels = 8, rate = 0, until = Infinity } = {}) {
+  const { m, engine } = media;
+  const decoder = m._lb_audio_open(engine, stream, channels, rate);
+  assert.notEqual(decoder, 0, 'decoder opens');
+  const out = { parts: [], samples: 0, start: NaN, end: NaN, gaps: 0, channels: 0, rate: 0, wave: [] };
+  const drain = () => {
+    let count;
+    while ((count = m._lb_audio_receive(decoder)) > 0) {
+      const pts = m.HEAPF64[decoder >> 3];
+      const [samples, channelCount, sampleRate] = m.HEAP32.slice((decoder + 8) >> 2, (decoder + 20) >> 2);
+      assert.equal(samples, count);
+      if (Number.isNaN(out.start)) out.start = pts;
+      else if (Math.abs(pts - out.end) > 0.002) out.gaps++;
+      out.end = pts + samples / sampleRate;
+      out.samples += samples;
+      out.channels = channelCount;
+      out.rate = sampleRate;
+      for (let c = 0; c < channelCount; c++) {
+        const wave = (out.wave[c] ??= { low: false, first: 0, last: 0, waves: -1 });
+        const plane = m.HEAP32[(decoder + 20 + c * 4) >> 2] >> 2;
+        const values = m.HEAPF32.slice(plane, plane + samples);
+        for (const [i, y] of values.entries()) {
+          // Two levels, so that coding noise around silence does not count as a wave.
+          if (y < -0.01) wave.low = true;
+          else if (y > 0.01 && wave.low) {
+            wave.low = false;
+            wave.last = out.samples - samples + i;
+            if (++wave.waves === 0) wave.first = wave.last;
+          }
+        }
+        if (c === 0) out.parts.push(values);
+      }
+    }
+    return count;
+  };
+  for (let packet; typeof (packet = await media.packet()) === 'object' && packet.pts < until;) {
+    if (packet.stream !== stream) continue;
+    const to = m._lb_audio_buffer(decoder, packet.data.length);
+    m.HEAPU8.set(packet.data, to);
+    assert.equal(m._lb_audio_send(decoder, packet.pts), 0);
+    assert.equal(drain(), 0);
+  }
+  m._lb_audio_end(decoder);
+  assert.equal(drain(), EOF_CODE);
+  m._lb_audio_close(decoder);
+  const seconds = out.samples / out.rate;
+  return { ...out, seconds, hz: out.wave.map(({ first, last, waves }) => (waves < 1 ? 0 : Math.round((waves * out.rate) / (last - first)))) };
+}
+
+before(() => {
+  writeFileSync(path('en.srt'), '1\n00:00:01,000 --> 00:00:02,000\nHello "there"\n\n2\n00:00:05,000 --> 00:00:06,000\nÜber\n');
+  writeFileSync(path('chapters'), ';FFMETADATA1\n' + [['One', 0, 4000], ['Two \\\\ "q"', 4000, 10000]]
+    .map(([title, start, end]) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${start}\nEND=${end}\ntitle=${title}\n`).join(''));
+  ffmpeg(...picture, ...tone(300), ...tone(440), ...tone(550), ...tone(660), ...tone(770), '-i', 'en.srt', '-i', 'chapters',
+    '-map', '0', '-map', '1', '-map', '2', '-map', '3', '-map', '4', '-map', '5', '-map', '6', '-map', '6',
+    '-map_chapters', '7', '-t', '10', ...h264, '-strict', '-2',
+    '-c:a:0', 'aac', '-c:a:1', 'ac3', '-c:a:2', 'eac3', '-c:a:3', 'dca', '-c:a:4', 'truehd', '-ac', '2',
+    '-c:s:0', 'srt', '-c:s:1', 'ass', '-metadata:s:a:0', 'language=eng', '-metadata:s:a:0', 'title=Main "A"',
+    '-metadata:s:a:1', 'language=hin', '-disposition:s:1', 'forced', 'tracks.mkv');
+  // A tone in the left surround channel only.
+  ffmpeg(...picture, ...tone(500), '-t', '4', ...h264, '-filter:a', 'pan=5.1|BL=c0', '-c:a', 'eac3', 'surround.mkv');
+  ffmpeg('-stream_loop', '29', '-i', 'tracks.mkv', '-map', '0:v', '-map', '0:a:1', '-c', 'copy', 'long.mkv');
+  const whole = readFileSync(path('tracks.mkv'));
+  writeFileSync(path('cut.mkv'), whole.subarray(0, Math.floor(whole.length / 2)));
+  writeFileSync(path('junk.mkv'), Buffer.from(Array.from({ length: 50_000 }, (_, i) => (i * 7919) % 251)));
+  for (const [name, video, audio] of [['a.mp4', h264, ['-c:a', 'ac3']], ['a.ts', h264, ['-c:a', 'eac3']],
+    ['a.avi', ['-c:v', 'mpeg4'], ['-c:a', 'ac3']], ['a.flv', h264, ['-c:a', 'aac']], ['a.wmv', ['-c:v', 'msmpeg4'], ['-c:a', 'ac3']]]) {
+    ffmpeg(...picture, ...tone(440), '-t', '3', ...video, ...audio, '-ac', '2', name);
+  }
+});
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+test('stays inside its download budget', () => {
+  const { files } = JSON.parse(readFileSync(new URL('dist/manifest.json', import.meta.url), 'utf8'));
+  assert.ok(files['engine.wasm'].gzip < 1.5 * 2 ** 20, `${files['engine.wasm'].gzip} bytes`);
+});
+
+test('lists every track and chapter', async () => {
+  const { media, close } = await open('tracks.mkv');
+  assert.match(media.format, /matroska/);
+  assert.ok(Math.abs(media.duration - 10) < 0.1, `duration ${media.duration}`);
+  assert.deepEqual(media.streams.map(({ type, codec }) => `${type}:${codec}`),
+    ['video:h264', 'audio:aac', 'audio:ac3', 'audio:eac3', 'audio:dts', 'audio:truehd', 'subtitle:subrip', 'subtitle:ass']);
+  const [video, aac, ac3] = media.streams;
+  assert.deepEqual([video.width, video.height, video.frameRate.toFixed(3)], [160, 90, '23.976']);
+  assert.ok(video.extradataSize > 0);
+  assert.deepEqual([aac.language, aac.title, ac3.language], ['eng', 'Main "A"', 'hin']);
+  assert.deepEqual([ac3.channels, ac3.sampleRate, ac3.decodable], [2, 48000, true]);
+  assert.equal(media.streams[7].forced, true);
+  assert.deepEqual(media.chapters.map(({ title, start, end }) => [title, start, end]),
+    [['One', 0, 4], ['Two \\ "q"', 4, 10]]);
+  close();
+});
+
+for (const [stream, codec, hz] of [[1, 'aac', 300], [2, 'ac3', 440], [3, 'eac3', 550], [4, 'dts', 660], [5, 'truehd', 770]]) {
+  test(`decodes ${codec}`, async () => {
+    const media = await open('tracks.mkv');
+    assert.equal(media.media.streams[stream].codec, codec);
+    const audio = await decode(media, stream);
+    assert.deepEqual([audio.channels, audio.rate, audio.gaps], [2, 48000, 0]);
+    assert.ok(Math.abs(audio.seconds - 10) < 0.1, `${audio.seconds} s`);
+    for (const measured of audio.hz) assert.ok(Math.abs(measured - hz) <= 2, `${measured} Hz`);
+    media.close();
+  });
+}
+
+for (const [stream, codec] of [[2, 'ac3'], [3, 'eac3'], [4, 'dts'], [5, 'truehd']]) {
+  test(`${codec} gives the same samples as the ffmpeg program`, async () => {
+    const media = await open('tracks.mkv');
+    const { parts } = await decode(media, stream);
+    media.close();
+    ffmpeg('-i', 'tracks.mkv', '-map', `0:${stream}`, '-af', 'pan=mono|c0=c0', '-c:a', 'pcm_f32le', '-f', 'f32le', 'reference.raw');
+    const bytes = readFileSync(path('reference.raw'));
+    const reference = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+    const ours = Float32Array.from(parts.flatMap((part) => Array.from(part)));
+    const length = Math.min(ours.length, reference.length);
+    let worst = 0;
+    for (let i = 0; i < length; i++) worst = Math.max(worst, Math.abs(ours[i] - reference[i]));
+    console.log(`# ${codec}: ${ours.length} samples, reference ${reference.length}, largest difference ${worst.toExponential(1)}`);
+    assert.ok(Math.abs(ours.length - reference.length) <= 1536);
+    assert.ok(worst < 1e-3, `largest difference ${worst}`);
+  });
+}
+
+test('keeps surround channels, or mixes them down', async () => {
+  const six = await open('surround.mkv');
+  const surround = await decode(six, 1);
+  assert.equal(surround.channels, 6);
+  assert.deepEqual(surround.hz.map((hz) => (Math.abs(hz - 500) <= 2 ? 500 : hz)), [0, 0, 0, 0, 500, 0]);
+  six.close();
+  const two = await open('surround.mkv');
+  const stereo = await decode(two, 1, { channels: 2 });
+  assert.equal(stereo.channels, 2);
+  assert.ok(Math.abs(stereo.hz[0] - 500) <= 2, `${stereo.hz}`);
+  assert.equal(stereo.hz[1], 0);
+  two.close();
+});
+
+test('resamples without moving the audio', async () => {
+  const media = await open('tracks.mkv');
+  const audio = await decode(media, 2, { rate: 44100 });
+  assert.deepEqual([audio.rate, audio.gaps], [44100, 0]);
+  assert.ok(Math.abs(audio.hz[0] - 440) <= 2, `${audio.hz}`);
+  assert.ok(Math.abs(audio.start) < 0.01, `starts at ${audio.start}`);
+  media.close();
+});
+
+test('returns subtitle text as it reads', async () => {
+  const media = await open('tracks.mkv');
+  const text = { 6: [], 7: [] };
+  for (let p; typeof (p = await media.packet()) === 'object';) {
+    text[p.stream]?.push([p.pts, p.duration, new TextDecoder().decode(p.data)]);
+  }
+  assert.deepEqual(text[6], [[1, 1, 'Hello "there"'], [5, 1, 'Über']]);
+  assert.match(text[7][1][2], /Default,.*Über$/);
+  media.close();
+});
+
+test('seeks a long file and reads only what it needs', async () => {
+  const media = await open('long.mkv');
+  const total = statSync(path('long.mkv')).size;
+  const opened = media.stats.bytes;
+  assert.equal(await media.wait('lb_seek', media.engine, 0, 200), 0);
+  let packet;
+  do packet = await media.packet(); while (packet.stream !== 0);
+  assert.ok(packet.key && packet.pts <= 200 && packet.pts > 197, `${packet.pts}`);
+  console.log(`# ${total} bytes: ${opened} to open, ${media.stats.bytes - opened} to seek`);
+  assert.ok(media.stats.bytes < total / 5);
+  const audio = await decode(media, 1, { until: 203 });
+  assert.ok(Math.abs(audio.hz[0] - 440) <= 3, `${audio.hz}`);
+  assert.ok(audio.start > 197 && audio.start < 201, `${audio.start}`);
+  media.close();
+});
+
+test('skips streams that are off', async () => {
+  const media = await open('tracks.mkv');
+  for (let i = 0; i < 8; i++) media.m._lb_select(media.engine, i, i === 3 ? 1 : 0);
+  const seen = new Set();
+  for (let p; typeof (p = await media.packet()) === 'object';) seen.add(p.stream);
+  assert.deepEqual([...seen], [3]);
+  media.close();
+});
+
+test('reads media of unknown size', async () => {
+  const media = await open('tracks.mkv', { size: -1 });
+  assert.equal(media.code, 0);
+  assert.equal(media.media.streams.length, 8);
+  media.close();
+});
+
+for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
+  test(`opens and decodes ${name}`, async () => {
+    const media = await open(name);
+    assert.equal(media.code, 0, media.m.UTF8ToString(media.m._lb_error(media.code)));
+    const { index } = media.media.streams.find(({ type }) => type === 'audio');
+    const audio = await decode(media, index);
+    assert.ok(Math.abs(audio.hz[0] - 440) <= 3, `${audio.hz}`);
+    assert.ok(Math.abs(audio.seconds - 3) < 0.2, `${audio.seconds}`);
+    media.close();
+  });
+}
+
+test('plays what a cut file still holds', async () => {
+  const media = await open('cut.mkv');
+  assert.equal(media.code, 0);
+  let count = 0;
+  let result;
+  while (typeof (result = await media.packet()) === 'object') count++;
+  assert.equal(result, 0);
+  assert.ok(count > 100);
+  media.close();
+});
+
+test('refuses bytes that are not media', async () => {
+  const media = await open('junk.mkv');
+  assert.ok(media.code < 0);
+  assert.match(media.m.UTF8ToString(media.m._lb_error(media.code)), /Invalid data/);
+  media.close();
+});
+
+test('reports a failed read instead of the end', async () => {
+  let broken = false;
+  const media = await open('long.mkv', { read: () => { if (broken) throw new Error('gone'); } });
+  broken = true;
+  let result;
+  while (typeof (result = await media.packet()) === 'object');
+  assert.ok(result < 0, `${result}`);
+  media.close();
+});
+
+test('abort ends a waiting read', async () => {
+  let release;
+  let hold = false;
+  const media = await open('long.mkv', { read: () => hold && new Promise((_, reject) => { release = reject; }) });
+  hold = true;
+  const seeking = media.wait('lb_seek', media.engine, 0, 150);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  media.m._lb_abort(media.engine);
+  release(new Error('aborted'));
+  assert.equal(await seeking, EXIT_CODE);
+  media.close();
+});
+
+test('opening and closing many times does not grow memory', async () => {
+  const m = await createEngine({
+    onRead: (_id, offset, length) => Promise.resolve(whole.subarray(offset, offset + length)),
+  });
+  const whole = new Uint8Array(readFileSync(path('tracks.mkv')));
+  const once = async () => {
+    const engine = m._lb_create(1);
+    assert.equal(await m.ccall('lb_open', 'number', ['number', 'number', 'number'], [engine, whole.length, 0], { async: true }), 0);
+    const decoder = m._lb_audio_open(engine, 2, 2, 0);
+    m._lb_audio_close(decoder);
+    m._lb_destroy(engine);
+  };
+  for (let i = 0; i < 20; i++) await once();
+  const before = m.HEAPU8.length;
+  for (let i = 0; i < 200; i++) await once();
+  assert.equal(m.HEAPU8.length, before);
+});

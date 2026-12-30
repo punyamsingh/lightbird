@@ -1,0 +1,42 @@
+# FFmpeg engine
+
+A small FFmpeg build that lists the tracks and chapters of a media file, returns
+its packets, seeks, and decodes audio that browsers cannot, such as AC-3, E-AC-3,
+DTS and TrueHD. It asks JavaScript for the bytes it needs, so a file is never
+copied whole. Video is not decoded here.
+
+- `engine.c`: the C functions. The comments describe the contract.
+- `build.sh`, `versions.env`: the build, with FFmpeg and the compiler pinned.
+- `dist/`: the committed build. `manifest.json` lists versions, formats and sizes.
+- `engine.test.mjs`: how to call the engine from JavaScript, and what it promises.
+
+## Change it
+
+Any machine with Docker:
+
+```sh
+source wasm/versions.env
+docker run --rm -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+node --test wasm/engine.test.mjs   # needs ffmpeg on PATH, or FFMPEG
+```
+
+Commit `dist/` with the change. Without Docker, open a pull request with the source
+change: the FFmpeg engine workflow fails because `dist/` is out of date, and its
+`ffmpeg-engine` artifact holds the files to commit. The workflow builds the engine
+again for every change here and fails unless the result matches `dist/` exactly.
+
+## Data layout
+
+JavaScript reads two structs by byte offset. Pointers and counts are 32-bit.
+
+| `Engine` (packet) | Offset | `AudioDecoder` (samples) | Offset |
+| --- | --- | --- | --- |
+| `pts`, `dts`, `duration`: double, seconds | 0, 8, 16 | `pts`: double, seconds | 0 |
+| `data`, `size` | 24, 28 | `samples`, `channels`, `rate` | 8, 12, 16 |
+| `stream`, `key` | 32, 36 | `planes`: up to 8 pointers | 20 |
+
+## License
+
+FFmpeg is used under the LGPL 2.1 or later (`dist/COPYING.LGPLv2.1`). The build
+enables no GPL or nonfree parts, and `build.sh` stops if that changes. To use a
+modified FFmpeg, change `versions.env` or the sources and build again.
