@@ -18,7 +18,9 @@ export interface PlaylistItem {
 }
 
 export interface TorrentStatus {
+  /** `error` also follows `ready` when the torrent breaks off. */
   status: 'idle' | 'loading-metadata' | 'ready' | 'error';
+  /** Until the torrent has loaded, the name that the link gives. */
   torrentName: string;
   numPeers: number;
   downloadSpeed: number;

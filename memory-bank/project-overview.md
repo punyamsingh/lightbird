@@ -369,6 +369,15 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   `RemoteSource`). `.srt` and `.vtt` files of the torrent are matched to a video
   by `torrent-subtitles.ts`. Not possible yet: changing the audio track while
   the browser plays the sound itself, and `.ass` subtitle files.
+- The wait is shown on the video surface: `TorrentLoading` (connecting → file
+  list → buffering, a notice after 12 s without peers, failures),
+  `TorrentBuffering` when playback runs dry, `TorrentStats` in the top bar.
+  `use-stream-buffering.ts` reads the last two states from the video element.
+  A torrent is never made to seek for a picture: the artwork is taken in passing
+  at 5 s, and the seek bar has no previews until the file is complete.
+  With another video open, only the playlist panel shows the progress. Browsers
+  reach WebRTC peers only, so a link with `udp://` trackers alone often finds
+  nobody. `addMagnet` gives up after a minute without any peer.
 - Only the file that is open downloads (the torrent is added with `deselect`).
   `TorrentStatus.progress` is the progress of that file.
 - `torrent-storage.ts` — WebTorrent keeps the pieces in the site's private
