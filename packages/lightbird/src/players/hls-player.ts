@@ -1,4 +1,5 @@
 import { PlaybackError, type PlaybackErrorDetail } from '../utils/playback-error';
+import { PlaybackWarnings, type PlaybackWarning } from '../utils/playback-warnings';
 import type Hls from 'hls.js';
 import type { HlsRecovery } from './hls-recovery';
 import type { VideoPlayer } from '../video-processor';
@@ -70,10 +71,19 @@ export class HLSPlayer implements VideoPlayer {
   private readonly nativeEvents = new AbortController();
   private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
   private recovery: HlsRecovery | null = null;
+  private readonly warnings = new PlaybackWarnings();
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
     this.errorListeners.add(callback);
     return () => this.errorListeners.delete(callback);
+  }
+
+  /**
+   * Reports a connection or device that is too slow for the stream, and `null`
+   * once playback has recovered. Subscribe before initialization.
+   */
+  onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void {
+    return this.warnings.subscribe(callback);
   }
 
   constructor(url: string) {
@@ -97,6 +107,7 @@ export class HLSPlayer implements VideoPlayer {
       const track = (event as TrackEvent).track;
       if (track) this.streamTextTracks.add(track as TextTrack);
     }, { signal: this.nativeEvents.signal });
+    this.warnings.watch(videoElement, { network: true });
 
     if (!HlsCtor.isSupported()) {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
@@ -353,6 +364,7 @@ export class HLSPlayer implements VideoPlayer {
     const nativeVideo = this.nativeVideo;
     this.destroyed = true;
     this.errorListeners.clear();
+    this.warnings.stop();
     this.recovery?.destroy();
     this.recovery = null;
     this.nativeEvents.abort();

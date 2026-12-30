@@ -35,6 +35,7 @@ const BUDGETS = [
   { name: '@ffmpeg/util', import: '@ffmpeg/util', raw: 3, gzip: 2 },
   { name: 'FFmpeg core JS', file: 'ffmpeg/ffmpeg-core.js', raw: 115, gzip: 31 },
   { name: 'FFmpeg core WASM', file: 'ffmpeg/ffmpeg-core.wasm', raw: 31 * 1024, gzip: 10 * 1024 },
+  { name: 'Playback warnings', import: '../support/watch-playback', raw: 10, gzip: 5 },
   { name: 'Media engine JS', file: 'ffmpeg/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/engine.wasm', raw: 3520, gzip: 1484 },
 ];

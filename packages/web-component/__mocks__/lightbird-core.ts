@@ -5,6 +5,8 @@
  * FFmpeg.wasm / hls.js without losing coverage of the core-routed paths.
  */
 
+import type { PlaybackWarning } from '../../lightbird/src/utils/playback-warnings';
+
 /** Audio tracks the next-created mock player will report. Set in a test. */
 export let nextAudioTracks: { id: string; name: string; lang: string }[] = [];
 
@@ -34,6 +36,8 @@ export class MockVideoPlayer {
   initializedWith: HTMLVideoElement | null = null;
   destroyed = false;
   tracksReady: Promise<void> = Promise.resolve();
+  /** Reports a warning, or that it is gone, to the element. */
+  emitWarning: (warning: PlaybackWarning | null) => void = () => {};
   readonly switchAudioTrackCalls: string[] = [];
   audioTracks: { id: string; name: string; lang: string }[];
 
@@ -47,6 +51,11 @@ export class MockVideoPlayer {
       videoElement.src = this.source;
     }
     return { url: typeof this.source === 'string' ? this.source : 'blob:mock-mkv' };
+  }
+
+  onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void {
+    this.emitWarning = callback;
+    return () => {};
   }
 
   getAudioTracks(): { id: string; name: string; lang: string }[] {

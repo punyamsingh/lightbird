@@ -95,6 +95,10 @@ lightbird-player::part(video) {
 }
 ```
 
+If the browser cannot decode a file's audio, or the device or connection is too
+slow, the element shows a dismissible message over the video. Style it via the
+`notice` part.
+
 ## Framework examples
 
 Working examples live in [`examples/`](./examples): plain HTML, Vue, and

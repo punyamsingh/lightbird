@@ -1027,3 +1027,41 @@ describe('control bar — accessibility', () => {
     }
   });
 });
+
+describe('playback warnings', () => {
+  const WARNING = { code: 'audio_unsupported' as const, message: 'This browser cannot play the DTS audio.', codec: 'dts' };
+  const noticeOf = (el: LightBirdPlayerElement) => el.shadowRoot!.querySelector<HTMLElement>('[part="notice"]')!;
+
+  async function mountPlaying() {
+    const el = mount({ src: 'https://cdn.example.com/live.m3u8' });
+    await flush();
+    return { el, notice: noticeOf(el), player: createdPlayers.at(-1)!.player };
+  }
+
+  it('shows the message in a live region, without an error, until the problem is gone', async () => {
+    const { el, notice, player } = await mountPlaying();
+    const onError = jest.fn();
+    el.addEventListener('error', onError);
+    expect(notice.hidden).toBe(true);
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+
+    player.emitWarning(WARNING);
+    expect(notice.hidden).toBe(false);
+    expect(notice.querySelector('p')!.textContent).toBe(WARNING.message);
+    // The message must survive the events of a video that plays on.
+    el.mediaElement.dispatchEvent(new Event('loadeddata'));
+    expect(notice.hidden).toBe(false);
+    expect(player.destroyed).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+
+    player.emitWarning(null);
+    expect(notice.hidden).toBe(true);
+  });
+
+  it('can be dismissed', async () => {
+    const { notice, player } = await mountPlaying();
+    player.emitWarning(WARNING);
+    notice.querySelector('button')!.click();
+    expect(notice.hidden).toBe(true);
+  });
+});

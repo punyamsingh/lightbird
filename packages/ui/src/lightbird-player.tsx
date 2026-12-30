@@ -35,7 +35,7 @@ import {
 // From the /search entry, not the base one: the base bundle has a size budget
 // (issue #54) and this helper is only needed where search is used.
 import { fileNameToSearchQuery } from "@lightbird/core/search";
-import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, describeNativePlaybackError, describePlaybackError, validateFile, type PlaybackErrorDetail, type PlaybackBackend, MKVPlayer, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
+import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, describeNativePlaybackError, describePlaybackError, validateFile, type PlaybackErrorDetail, type PlaybackBackend, type PlaybackWarning, MKVPlayer, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { SubtitleOverlay } from "./subtitle-overlay";
 import {
@@ -59,6 +59,8 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./primiti
 import { Film, ListVideo, FilePlus, Link as LinkIcon, X } from "lucide-react";
 
 const MAX_RETRIES = 3;
+/** Longer than other toasts: a warning explains something and suggests what to do. */
+const WARNING_DURATION_MS = 10_000;
 
 /**
  * Shortcuts that work with no video open: the shortcut list and fullscreen.
@@ -436,6 +438,17 @@ const LightBirdPlayer = ({
     setTracksLoading(false);
   }, []);
 
+  const warningToastRef = useRef<ReturnType<typeof toast> | null>(null);
+  /** The player also reports `null` when it is destroyed, so a message does not outlive its video. */
+  const showWarning = useCallback((warning: PlaybackWarning | null) => {
+    warningToastRef.current?.dismiss();
+    warningToastRef.current = warning && toast({
+      title: warning.code === "audio_unsupported" ? "No sound" : "Playback is slow",
+      description: warning.message,
+      duration: WARNING_DURATION_MS,
+    });
+  }, [toast]);
+
   const showUnrecoverableError = useCallback((error: PlaybackErrorDetail) => {
     setPlayerError(error);
     failedInARowRef.current += 1;
@@ -487,6 +500,7 @@ const LightBirdPlayer = ({
         }
       });
       playerRef.current = player;
+      player.onPlaybackWarning?.(showWarning);
       setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
       setLoadingMessage("Loading video...");
@@ -537,7 +551,7 @@ const LightBirdPlayer = ({
     setProcessingThroughput(null);
     if (processingError?.recoverable) setPlayerError(processingError);
     else if (processingError) showUnrecoverableError(processingError);
-  }, [playlistRef, releasePlayer, showUnrecoverableError, subtitles, toast]);
+  }, [playlistRef, releasePlayer, showUnrecoverableError, showWarning, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
@@ -577,6 +591,7 @@ const LightBirdPlayer = ({
       else showUnrecoverableError(error);
     };
     player.onPlaybackError?.(reportError);
+    player.onPlaybackWarning?.(showWarning);
     player
       .initialize(el)
       .then(() => {
@@ -603,7 +618,7 @@ const LightBirdPlayer = ({
       .catch((error) => {
         reportError(describePlaybackError(error, "manifest", "hls"));
       });
-  }, [releasePlayer, subtitles, enrichMetadata, showUnrecoverableError]);
+  }, [releasePlayer, subtitles, enrichMetadata, showUnrecoverableError, showWarning]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
