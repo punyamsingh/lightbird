@@ -10,7 +10,7 @@ export interface SimplePlayerFile {
 export class SimplePlayer {
   private file: SimplePlayerFile;
   private videoElement: HTMLVideoElement | null = null;
-  private currentSubtitleTrackIndex: number = -1;
+  private lifetime?: AbortController;
 
   constructor(file: File, externalSubtitles: File[] = []) {
     this.file = {
@@ -49,6 +49,15 @@ export class SimplePlayer {
 
   async initialize(videoElement: HTMLVideoElement): Promise<SimplePlayerFile> {
     this.videoElement = videoElement;
+    this.lifetime?.abort();
+    const { signal } = this.lifetime = new AbortController();
+    if (/\.(mp4|m4v|mov)$/i.test(this.file.name)) videoElement.addEventListener('canplay', () => {
+      // Chromium counts the audio that it has decoded. By now there is some if it can.
+      if ((videoElement as { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount) return;
+      void import('../engine/mp4-audio')
+        .then(({ playMissingAudio }) => playMissingAudio(videoElement, this.file.file, signal))
+        .catch(() => {}); // The picture plays on without sound.
+    }, { once: true, signal });
     
     // Set video source
     videoElement.src = this.file.url;
@@ -97,8 +106,6 @@ export class SimplePlayer {
     }
 
     if (trackId === '-1') {
-      // Turn off subtitles
-      this.currentSubtitleTrackIndex = -1;
       return Promise.resolve();
     }
 
@@ -108,23 +115,8 @@ export class SimplePlayer {
       const trackElement = trackElements[i] as HTMLTrackElement;
       
       if (trackElement.getAttribute('data-id') === trackId) {
-        const textTrack = tracks[i];
-        if (textTrack) {
-          // Check if track element is loaded
-          if (trackElement.readyState === 2) { // LOADED
-            textTrack.mode = 'hidden';
-            this.currentSubtitleTrackIndex = i;
-          } else {
-            // Wait for track to load
-            const onLoad = () => {
-              textTrack.mode = 'hidden';
-              this.currentSubtitleTrackIndex = i;
-              trackElement.removeEventListener('load', onLoad);
-            };
-            trackElement.addEventListener('load', onLoad);
-            textTrack.mode = 'hidden';
-          }
-        }
+        // Also makes the browser load it.
+        if (tracks[i]) tracks[i].mode = 'hidden';
         break;
       }
     }
@@ -133,6 +125,7 @@ export class SimplePlayer {
   }
 
   destroy(): void {
+    this.lifetime?.abort();
     // Clean up object URLs
     if (this.file.url.startsWith('blob:')) {
       URL.revokeObjectURL(this.file.url);

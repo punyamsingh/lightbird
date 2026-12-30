@@ -196,8 +196,12 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   missing. Finding cues means reading the file up to them, so a track with few cues can
   make it read far ahead in the background.
 
-Still on FFmpeg.wasm: files whose picture the browser cannot play, with their subtitles.
-`SimplePlayer` (MP4) does not use the engine.
+- **MP4 and MOV:** `SimplePlayer` asks whether the browser has decoded any sound once it
+  can play. If not, `engine/mp4-audio.ts` looks in the file's header for audio that browsers
+  often lack, and only then opens the engine. Other files never load it. The audio menu
+  does not list the tracks of these files.
+
+Still on FFmpeg.wasm: MKV files whose picture the browser cannot play, with their subtitles.
 
 `MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
 `audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and
