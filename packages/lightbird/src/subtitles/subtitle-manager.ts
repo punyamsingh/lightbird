@@ -67,10 +67,13 @@ interface SubtitleRecord {
 /** The subtitle formats the manager understands, for runtime narrowing. */
 const SUBTITLE_FORMATS = ["vtt", "srt", "ass", "ssa"] as const;
 
+/** Leaves room below for the ids that players give to the tracks of a video. */
+const FIRST_ADDED_ID = 1000;
+
 export class UniversalSubtitleManager {
   private records: SubtitleRecord[] = [];
   private videoElement: HTMLVideoElement | null = null;
-  private nextId = 0;
+  private nextId = FIRST_ADDED_ID;
   /** Currently selected subtitle id, or "-1" for none. */
   private activeId = "-1";
 
@@ -329,19 +332,13 @@ export class UniversalSubtitleManager {
     this.videoElement = null;
   }
 
+  /**
+   * Replaces the tracks of the video. Subtitles that were added stay: a player can
+   * learn its tracks long after the viewer has added some.
+   */
   importSubtitles(subtitles: Subtitle[]): void {
-    // Every record is replaced, so the previous selection no longer refers to
-    // anything. Left stale, it could collide with a later registration's id and
-    // make the delayed disable in registerSubtitle() skip a track the user
-    // never chose. removeSubtitle() and clearSubtitles() reset it for the same
-    // reason.
-    this.activeId = "-1";
-    this.records = subtitles.map((s) => ({
-      subtitle: s,
-      rawVtt: undefined,
-      offset: 0,
-      cues: [],
-    }));
-    this.nextId = Math.max(...subtitles.map((s) => parseInt(s.id)), 0) + 1;
+    const imported = subtitles.map((subtitle) => ({ subtitle, rawVtt: undefined, offset: 0, cues: [] }));
+    const added = this.records.filter(({ subtitle }) => Number(subtitle.id) >= FIRST_ADDED_ID);
+    this.records = [...imported, ...added];
   }
 }

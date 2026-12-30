@@ -20,6 +20,8 @@ export interface VideoPlayer {
   getActiveSubtitleTrackId?(): string;
   getLiveWindow?(): LiveWindow | null;
   seekLive?(time?: number): void;
+  /** Subtitle files that come with the video, one at a time as they arrive. */
+  getSubtitleFiles?(): AsyncIterable<File>;
   /** Return chapter markers when the player supplies them. */
   getChapters?(): Chapter[];
   /** The ID of the audio track the engine has selected, or `null` when unknown. */
@@ -40,7 +42,7 @@ export interface VideoPlayer {
   tracksReady?: Promise<void>;
   /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */
   getMetadata?(): Partial<VideoMetadata>;
-  /** HLS-only: subscribe to stream events that change metadata. Returns an unsubscribe fn. */
+  /** Subscribe to changes of the tracks or metadata during playback. Returns an unsubscribe fn. */
   onMetadataChange?(callback: () => void): () => void;
   /** Subscribe to terminal engine failures before initialization. */
   onPlaybackError?(callback: (error: PlaybackErrorDetail) => void): () => void;

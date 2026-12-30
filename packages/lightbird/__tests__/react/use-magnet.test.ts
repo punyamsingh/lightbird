@@ -199,6 +199,28 @@ describe("useMagnet", () => {
     jest.useRealTimers();
   });
 
+  it("makes a player and a byte source for the files of the active torrent only", async () => {
+    const torrent = new FakeTorrent();
+    getClient.mockResolvedValue(makeClient(torrent));
+    const { result } = renderHook(() => useMagnet());
+    expect(result.current.createPlayer("blob:v")).toBeNull();
+
+    const { promise } = await startAddMagnet(result.current.addMagnet);
+    torrent.files = [{ name: "v.mp4", path: "v.mp4", length: 9, streamURL: "blob:v" }];
+    await act(async () => {
+      torrent.emit("ready");
+    });
+    await promise;
+
+    expect(result.current.createPlayer("blob:v")).toMatchObject({ url: "blob:v" });
+    expect(result.current.getSource("blob:v")?.size).toBe(9);
+    expect(result.current.createPlayer("https://example.com/v.mp4")).toBeNull();
+    expect(result.current.getSource("https://example.com/v.mp4")).toBeUndefined();
+
+    act(() => result.current.destroyMagnet());
+    expect(result.current.createPlayer("blob:v")).toBeNull();
+  });
+
   it("destroyMagnet destroys the active torrent and resets status", async () => {
     const torrent = new FakeTorrent();
     getClient.mockResolvedValue(makeClient(torrent));

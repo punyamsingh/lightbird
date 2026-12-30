@@ -154,28 +154,20 @@ describe('UniversalSubtitleManager activeId invalidation', () => {
     jest.useRealTimers();
   });
 
-  it('clears the selection when subtitles are imported over the top', async () => {
-    await manager.addSubtitleFromText(SAMPLE_SRT, 'A.srt', 'en', 'srt');
-    // Activate id "1" specifically: importing one record with id "0" rebases
-    // nextId to 1, so the next registration mints "1" too. Without the reset
-    // the stale activeId matches it and the guard skips a track the user never
-    // chose. Activating "0" instead would pass either way, since nextId only
-    // ever moves forward and could not collide.
-    const active = await manager.addSubtitleFromText(SAMPLE_SRT, 'B.srt', 'en', 'srt');
-    manager.switchSubtitle(active.id);
+  it('keeps an added subtitle and its selection when the tracks of the video arrive', async () => {
+    const added = await manager.addSubtitleFromText(SAMPLE_SRT, 'A.srt', 'en', 'srt');
+    manager.switchSubtitle(added.id);
+    const embedded = ['0', '1'].map((id) => ({ id, name: `Track ${id}`, lang: 'en', type: 'embedded' as const }));
 
-    manager.importSubtitles([
-      { id: '0', name: 'Imported', lang: 'en', type: 'external', format: 'vtt' },
-    ]);
+    manager.importSubtitles(embedded);
+    // A second list takes the place of the first, not of the added subtitle.
+    manager.importSubtitles(embedded);
 
-    const registered = await manager.addSubtitleFromText(SAMPLE_VTT, 'C.vtt', 'en', 'vtt');
-    expect(registered.id).toBe(active.id); // the collision this guards against
+    expect(manager.getSubtitles().map(({ name }) => name)).toEqual(['Track 0', 'Track 1', added.name]);
+    expect(new Set(manager.getSubtitles().map(({ id }) => id)).size).toBe(3);
     jest.advanceTimersByTime(200);
-
-    const track = videoElement.querySelector(
-      `track[data-id="${registered.id}"]`
-    ) as HTMLTrackElement;
-    expect(track.track.mode).toBe('disabled');
+    const track = videoElement.querySelector(`track[data-id="${added.id}"]`) as HTMLTrackElement;
+    expect(track.track.mode).toBe('hidden');
   });
 
   // No companion test for removeSubtitle's reset: nextId only moves forward, so

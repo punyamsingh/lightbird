@@ -3,12 +3,18 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
   isMagnetUri,
+  isVideoFile,
   getVideoFiles,
   getWebTorrentClient,
   destroyWebTorrentClient,
   DEFAULT_TRACKERS,
 } from "../magnet-player";
+import { TorrentPlayer } from "../players/torrent-player";
+import { TorrentSource } from "../source/torrent-source";
+import type { HashableSource } from "../subtitles/opensubtitles-hash";
+import { subtitlesFor } from "../torrent-subtitles";
 import type { PlaylistItem, TorrentStatus } from "../types";
+import type { VideoPlayer } from "../video-processor";
 
 const METADATA_TIMEOUT_MS = 30_000;
 
@@ -31,6 +37,10 @@ export interface UseMagnetReturn {
   addMagnet: (uri: string) => Promise<PlaylistItem[]>;
   /** Destroys the active torrent. */
   destroyMagnet: () => void;
+  /** The player for the item with this URL, or `null` when it is not a file of the active torrent. */
+  createPlayer: (url: string) => VideoPlayer | null;
+  /** The bytes of the item with this URL, for a subtitle search by file. */
+  getSource: (url: string) => HashableSource | undefined;
 }
 
 export function useMagnet(): UseMagnetReturn {
@@ -52,6 +62,23 @@ export function useMagnet(): UseMagnetReturn {
     activeTorrentRef.current = null;
     setTorrentStatus(INITIAL_STATUS);
   }, []);
+
+  const findFile = useCallback((url: string) => {
+    const torrent = activeTorrentRef.current;
+    return torrent && !torrent.destroyed ? torrent.files.find((file) => file.streamURL === url) : undefined;
+  }, []);
+
+  const createPlayer = useCallback((url: string): VideoPlayer | null => {
+    const file = findFile(url);
+    if (!file) return null;
+    const { files } = activeTorrentRef.current!;
+    return new TorrentPlayer(url, file, subtitlesFor(file, files, files.filter(({ name }) => isVideoFile(name))));
+  }, [findFile]);
+
+  const getSource = useCallback((url: string): HashableSource | undefined => {
+    const file = findFile(url);
+    return file && new TorrentSource(file);
+  }, [findFile]);
 
   const addMagnet = useCallback(async (uri: string): Promise<PlaylistItem[]> => {
     if (!isMagnetUri(uri)) {
@@ -195,5 +222,5 @@ export function useMagnet(): UseMagnetReturn {
     });
   }, []);
 
-  return { torrentStatus, addMagnet, destroyMagnet };
+  return { torrentStatus, addMagnet, destroyMagnet, createPlayer, getSource };
 }

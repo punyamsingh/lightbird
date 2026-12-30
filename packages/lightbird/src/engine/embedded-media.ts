@@ -1,5 +1,6 @@
 import { PlaybackError } from '../utils/playback-error';
 import { assessStream, type DecodeStatus, type StreamDescription } from '../support/decode-support';
+import type { ByteSource } from '../source/byte-source';
 import { AudioOutput } from './audio-output';
 import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo } from './protocol';
@@ -26,7 +27,7 @@ export class EmbeddedMedia {
   private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
   private activeSubtitle = -1;
 
-  static async open(video: HTMLVideoElement, file: File, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
+  static async open(video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
     const engine = await MediaEngine.open(file, { signal: options.signal });
     return new EmbeddedMedia(video, engine, options);
   }

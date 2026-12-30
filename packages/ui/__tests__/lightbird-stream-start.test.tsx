@@ -17,7 +17,7 @@ jest.mock('@lightbird/core', () => ({
 jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),
   usePlaylist: () => jest.requireActual('../test-utils/playlist').usePlaylistWithInstantFiles(),
-  useMagnet: () => ({ addMagnet: mockAddMagnet, torrentStatus: { status: 'idle', progress: 0 } }),
+  useMagnet: () => ({ addMagnet: mockAddMagnet, createPlayer: () => null, getSource: () => undefined, torrentStatus: { status: 'idle', progress: 0 } }),
 }));
 jest.mock('../src/playlist-panel', () => ({
   __esModule: true,

@@ -3,12 +3,11 @@ import type { AudioTrack, Subtitle, Chapter } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
 import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
-import { getLanguageName } from "../utils/language-names";
+import { buildAudioTracks, buildSubtitleTracks, toTrackInfo, type TrackInfo } from "../utils/track-lists";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
 import type { EmbeddedMedia, EmbeddedMediaOptions } from "../engine/embedded-media";
-import type { AudioStreamInfo, SubtitleStreamInfo } from "../engine/protocol";
 
 /**
  * Waits for a frame without starting playback. The caller owns the URL.
@@ -126,18 +125,6 @@ export interface MKVPlayerFile {
   activeSubtitleTrack: string;
 }
 
-interface TrackInfo {
-  index: number;
-  type: 'video' | 'audio' | 'subtitle';
-  codec: string;
-  lang?: string;
-  title?: string;
-  /** Matroska "forced" disposition — VLC marks these in the subtitle menu. */
-  forced?: boolean;
-  /** Matroska "default" disposition — the track FFmpeg auto-selects. */
-  default?: boolean;
-}
-
 /**
  * Lists the streams of the input file. A track's `index` is the N in FFmpeg's
  * `0:a:N` / `0:s:N` stream specifiers.
@@ -209,57 +196,6 @@ export function parseStreamInfo(logs: string): {
   }
 
   return { videoTracks, audioTracks, subtitleTracks };
-}
-
-/**
- * Build a VLC-style track label: the embedded track name (verbatim) or a
- * "Track N" fallback, suffixed with the full language name in brackets and a
- * "[Forced]" marker when set — e.g. "Commentary - [English]" or
- * "Track 2 - [Japanese] [Forced]".
- */
-function formatTrackName(index: number, t: TrackInfo): string {
-  let label = t.title?.trim() || `Track ${index + 1}`;
-  const langName = getLanguageName(t.lang);
-  if (langName) label += ` - [${langName}]`;
-  if (t.forced) label += ' [Forced]';
-  return label;
-}
-
-/** The engine's streams of one type, in the shape that the FFmpeg log is parsed into. */
-function toTrackInfo(streams: Array<AudioStreamInfo | SubtitleStreamInfo>): TrackInfo[] {
-  return streams.map(({ type, codec, language, title, forced, default: isDefault }, index) => ({
-    index, type, codec, lang: language, title, forced, default: isDefault,
-  }));
-}
-
-/** Map parsed audio streams to AudioTrack metadata (VLC-style names). */
-function buildAudioTracks(tracks: TrackInfo[]): AudioTrack[] {
-  return tracks.map((t, i) => ({
-    id: String(i),
-    name: formatTrackName(i, t),
-    lang: t.lang ?? 'unknown',
-  }));
-}
-
-/**
- * Map parsed subtitle streams to Subtitle metadata (VLC-style names) and
- * (re)populate the id→ffmpeg-stream-index map used for extraction.
- */
-function buildSubtitleTracks(
-  tracks: TrackInfo[],
-  trackMap: Map<string, number>,
-): Subtitle[] {
-  trackMap.clear();
-  return tracks.map((t, i) => {
-    const id = String(i);
-    trackMap.set(id, i);
-    return {
-      id,
-      name: formatTrackName(i, t),
-      lang: t.lang ?? 'unknown',
-      type: 'embedded' as const,
-    };
-  });
 }
 
 export class MKVPlayer {

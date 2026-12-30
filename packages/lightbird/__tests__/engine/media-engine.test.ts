@@ -5,6 +5,7 @@ import type { PcmChunk } from '../../src/engine/pcm';
 import type { EngineResponse } from '../../src/engine/protocol';
 import { abortError } from '../../src/source/byte-source';
 import { BlobSource } from '../../src/source/blob-source';
+import type { ByteSource } from '../../src/source/byte-source';
 import { createEngineWorker } from '../../src/workers/create-engine-worker';
 
 jest.mock('../../src/workers/create-engine-worker', () => ({ createEngineWorker: jest.fn() }));
@@ -382,6 +383,51 @@ describe('opening', () => {
     await expect(opening).rejects.toMatchObject({ name: 'AbortError', detail: { code: 'aborted' } });
     expect(worker.terminated).toBe(true);
     await expect(MediaEngine.open(file, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('a source that only this thread can read', () => {
+  function sourceOf(blob: Blob, read?: ByteSource['read']) {
+    const bytes = new BlobSource(blob);
+    return { id: 'test', size: blob.size, seekable: true, read: jest.fn(read ?? ((...args) => bytes.read(...args))), close: jest.fn() };
+  }
+
+  it('is read in this thread and closed with the engine', async () => {
+    const source = sourceOf(serve(stereo()));
+    const engine = await MediaEngine.open(source);
+    opened.push(engine);
+    expect(expectWhole(await collect(engine.audio(1).read(0, never())))).toEqual([0, 10]);
+    expect(source.read).toHaveBeenCalled();
+    expect(source.close).not.toHaveBeenCalled();
+    engine.close();
+    expect(source.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a source that fails', async () => {
+    const source = sourceOf(serve(stereo()), () => Promise.reject(new Error('gone')));
+    await expect(MediaEngine.open(source)).rejects.toMatchObject({ detail: { code: 'unavailable' } });
+    expect(source.close).toHaveBeenCalled();
+  });
+
+  it('stops a read that is no longer wanted', async () => {
+    const blob = serve(stereo());
+    const bytes = new BlobSource(blob);
+    const signals: AbortSignal[] = [];
+    // The start is there, the rest has not been downloaded.
+    const source = sourceOf(blob, (offset, length, signal) => {
+      if (offset === 0) return bytes.read(offset, length, signal);
+      signals.push(signal!);
+      return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(abortError())));
+    });
+    const engine = await MediaEngine.open(source);
+    opened.push(engine);
+    const controller = new AbortController();
+    const reading = collect(engine.audio(1).read(9, controller.signal));
+    await until(() => signals.length > 0);
+    controller.abort();
+    await expect(reading).rejects.toMatchObject({ name: 'AbortError' });
+    await until(() => signals[0].aborted);
+    expect(signals[0].aborted).toBe(true);
   });
 });
 

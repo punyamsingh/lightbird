@@ -5,6 +5,7 @@ import {
   computeOpenSubtitlesHash,
   isHashable,
   fileNameToSearchQuery,
+  type HashableSource,
 } from "../subtitles/opensubtitles-hash";
 import {
   searchSubtitles,
@@ -37,8 +38,8 @@ export type SubtitleSearchMode = "hash" | "text";
 export type SubtitleSearchRequest = "auto" | "hash" | "text";
 
 export interface SubtitleSearchSource {
-  /** The video itself. Omit for remote sources — only a text search is possible. */
-  file?: Blob;
+  /** The video itself, a Blob for instance. Omit when its bytes cannot be read: only a text search is possible. */
+  file?: HashableSource;
   fileName: string;
   /**
    * Title to search for, overriding the one derived from `fileName`. Release
@@ -164,8 +165,8 @@ export function useSubtitleSearch(
 
         if (request !== "text" && hashable) {
           setStatus("hashing");
-          hash = await computeOpenSubtitlesHash(source.file as Blob);
-          fileSize = (source.file as Blob).size;
+          hash = await computeOpenSubtitlesHash(source.file!);
+          fileSize = source.file!.size;
         }
 
         if (controller.signal.aborted) return;

@@ -7,6 +7,8 @@ export interface UseSubtitlesOptions {
   onSuccess?: (message: string) => void;
 }
 
+const NO_VIDEO = "Subtitles can be added once a video is open";
+
 export function useSubtitles(options?: UseSubtitlesOptions) {
   const [subtitles, setSubtitles] = useState<Subtitle[]>([]);
   const [activeSubtitle, setActiveSubtitle] = useState("-1");
@@ -39,18 +41,22 @@ export function useSubtitles(options?: UseSubtitlesOptions) {
   }, []);
 
   const addSubtitleFiles = useCallback(
-    async (files: File[]) => {
+    /** `quiet` is for files that the viewer did not add. */
+    async (files: File[], { quiet = false }: { quiet?: boolean } = {}) => {
       const manager = managerRef.current;
-      if (!manager) return;
+      if (!manager) {
+        if (!quiet) options?.onError?.(NO_VIDEO);
+        return;
+      }
       try {
         await manager.addSubtitleFiles(files);
         if (managerRef.current !== manager) return;
         setSubtitles(manager.getSubtitles());
-        options?.onSuccess?.(`Added ${files.length} subtitle file(s).`);
+        if (!quiet) options?.onSuccess?.(`Added ${files.length} subtitle file(s).`);
       } catch (error) {
         if (managerRef.current !== manager) return;
         console.error("Failed to add subtitles:", error);
-        options?.onError?.("Failed to add subtitles");
+        if (!quiet) options?.onError?.("Failed to add subtitles");
       }
     },
     [options]
@@ -71,7 +77,10 @@ export function useSubtitles(options?: UseSubtitlesOptions) {
       // Captured before the await: loading another video swaps in a new
       // manager, and an id from the old one means nothing to the new one.
       const manager = managerRef.current;
-      if (!manager) return null;
+      if (!manager) {
+        options?.onError?.(NO_VIDEO);
+        return null;
+      }
       try {
         const subtitle = await manager.addSubtitleFromText(
           content,
