@@ -127,6 +127,24 @@ export async function keepFiles(torrent: StoredTorrent, files: StoredFile[]): Pr
   });
 }
 
+/** The downloaded data of a video from `start` to the end of its piece, as a reference to the file on disk. */
+export async function storedPart(torrent: StoredTorrent, file: StoredFile, start: number): Promise<Blob | undefined> {
+  if (!isOnDisk()) return undefined;
+  const { pieceLength } = torrent;
+  const piece = Math.floor((file.offset + start) / pieceLength);
+  const pieceStart = piece * pieceLength;
+  const end = Math.min(pieceLength, file.offset + file.length - pieceStart);
+  try {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(folderOf(torrent));
+    const data = await (await folder.getFileHandle(String(piece))).getFile();
+    // Smaller while it is still being written.
+    return data.size < end ? undefined : data.slice(file.offset + start - pieceStart, end);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Tells other tabs that this torrent is open. Returns the function to call once it is closed. */
 export function holdTorrent(torrent: Pick<Torrent, "name" | "infoHash">): () => Promise<void> {
   const folder = folderOf(torrent);

@@ -37,7 +37,7 @@ export function useSaveVideo(saveFile: UseMagnetReturn["saveFile"]) {
     const isActive = () => activeRef.current === active;
     let shown = -1;
     try {
-      const saved = await saveFile(url, {
+      const result = await saveFile(url, {
         signal: active.controller.signal,
         onProgress: (progress) => {
           const percent = Math.floor(progress * 100);
@@ -46,7 +46,8 @@ export function useSaveVideo(saveFile: UseMagnetReturn["saveFile"]) {
           setSaving({ url, progress });
         },
       });
-      if (isActive() && saved) toast({ title: "Video saved", description: name });
+      if (isActive() && result === "saved") toast({ title: "Video saved", description: name });
+      if (isActive() && result === "downloading") toast({ title: "Saving to your downloads", description: name });
     } catch (error) {
       if (!isActive()) return;
       toast({

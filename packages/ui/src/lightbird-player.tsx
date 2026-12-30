@@ -977,12 +977,44 @@ const LightBirdPlayer = ({
     }
   }, [playlistRef, startStream]);
 
+  const resetSubtitles = subtitles.reset;
+  /** Stops and releases everything that belonged to the video that was current. */
+  const unloadVideo = useCallback(() => {
+    clearRetryTimer();
+    retryCountRef.current = 0;
+    failedInARowRef.current = 0;
+    stopStallDetection();
+    isStreamRef.current = false;
+    releasePlayer();
+    resetSubtitles();
+    setAudioTracks([]);
+    setActiveAudioTrack("0");
+    setPlayerError(null);
+    const el = videoRef.current;
+    if (!el) return;
+    // A video in picture-in-picture keeps its window when it is emptied.
+    if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
+    if (el.hasAttribute("src")) {
+      el.removeAttribute("src");
+      el.load();
+    }
+    // load() pauses the element without firing "pause", here and when a
+    // stalled or failed stream was reloaded earlier. Playback state follows
+    // "pause" and "emptied", and not every environment fires "emptied" when
+    // the source is removed, so the pause is reported whatever the element says.
+    el.dispatchEvent(new Event("pause"));
+  }, [releasePlayer, resetSubtitles]);
+
   const handleAddMagnet = useCallback(async (uri: string): Promise<boolean> => {
     if (!hasAcceptedDisclaimer()) {
       setDisclaimerPendingUri(uri);
       return false;
     }
-    if (isMagnetUri(uri)) stopSaving();
+    if (isMagnetUri(uri)) {
+      stopSaving();
+      // The torrent before it stops, and its video would report that as an error.
+      if (playlistRef.current.currentItem?.source === "torrent") unloadVideo();
+    }
     let items: PlaylistItem[];
     try {
       items = await magnet.addMagnet(uri);
@@ -995,10 +1027,10 @@ const LightBirdPlayer = ({
     }
     replaceTorrentItems(items);
     if (items.length > 1) {
-      toast({ title: `${items.length} videos added from torrent`, description: magnet.torrentStatus.torrentName });
+      toast({ title: `${items.length} videos added from torrent` });
     }
     return true;
-  }, [magnet, replaceTorrentItems, stopSaving, toast]);
+  }, [magnet, playlistRef, replaceTorrentItems, stopSaving, toast, unloadVideo]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     acceptDisclaimer();
@@ -1139,34 +1171,6 @@ const LightBirdPlayer = ({
     selectionRef.current += 1;
     resetSubtitleSearch();
   }, [currentItemId, resetSubtitleSearch]);
-
-  const resetSubtitles = subtitles.reset;
-  /** Stops and releases everything that belonged to the video that was current. */
-  const unloadVideo = useCallback(() => {
-    clearRetryTimer();
-    retryCountRef.current = 0;
-    failedInARowRef.current = 0;
-    stopStallDetection();
-    isStreamRef.current = false;
-    releasePlayer();
-    resetSubtitles();
-    setAudioTracks([]);
-    setActiveAudioTrack("0");
-    setPlayerError(null);
-    const el = videoRef.current;
-    if (!el) return;
-    // A video in picture-in-picture keeps its window when it is emptied.
-    if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
-    if (el.hasAttribute("src")) {
-      el.removeAttribute("src");
-      el.load();
-    }
-    // load() pauses the element without firing "pause", here and when a
-    // stalled or failed stream was reloaded earlier. Playback state follows
-    // "pause" and "emptied", and not every environment fires "emptied" when
-    // the source is removed, so the pause is reported whatever the element says.
-    el.dispatchEvent(new Event("pause"));
-  }, [releasePlayer, resetSubtitles]);
 
   // Runs once for each change of the current item, never on mount. An effect
   // because the item also changes inside the playlist hook, and because

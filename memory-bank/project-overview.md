@@ -380,6 +380,8 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
 - `save-torrent-file.ts` — `useMagnet().saveFile` writes a video to a place the
   viewer chooses (`showSaveFilePicker`), or hands the complete file to the
   browser as a download where that dialog is missing (Firefox, Safari, Brave).
+  That download is a blob made of the piece files in OPFS. The stream URL does
+  not work for it: downloads skip the service worker and get a 404 page.
 - `apps/web/src/lib/clear-old-downloads.ts` — removes once what versions before
   this rule left in the storage of lightbird.app.
 - Streams that are not HLS have a subtitle manager too, so subtitles can be

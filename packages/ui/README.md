@@ -73,7 +73,7 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
   for a local MKV.
 - **Save video** at the top of the player, and on each torrent file in the
   playlist, saves a video from a magnet link where the viewer chooses, or in the
-  Downloads folder where the browser cannot ask. It can be started before the
+  Downloads folder where the browser cannot ask (Brave, Firefox, Safari). It can be started before the
   download is complete. Without saving, the last 10 videos stay in the browser's
   private storage for the site, and the 11th removes the oldest one.
 - Closing a video that is streamed from a magnet link also stops the torrent,

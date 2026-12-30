@@ -95,14 +95,13 @@ interface SortableItemProps {
   item: PlaylistItem;
   index: number;
   isActive: boolean;
-  downloadReady: boolean;
   isSaving: boolean;
   onSave?: (item: PlaylistItem) => void;
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
 }
 
-function SortablePlaylistItem({ item, index, isActive, downloadReady, isSaving, onSave, onSelect, onRemove }: SortableItemProps) {
+function SortablePlaylistItem({ item, index, isActive, isSaving, onSave, onSelect, onRemove }: SortableItemProps) {
   const {
     attributes,
     listeners,
@@ -171,20 +170,6 @@ function SortablePlaylistItem({ item, index, isActive, downloadReady, isSaving, 
         </button>
       )}
 
-      {/* Without a way to save, a link to the file once it has been downloaded */}
-      {item.source === "torrent" && !onSave && downloadReady && (
-        <a
-          href={item.url}
-          download={item.name}
-          onClick={(e) => e.stopPropagation()}
-          className="shrink-0 lb-item-action opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity p-0.5"
-          aria-label={`Download ${item.name}`}
-          title="Download"
-        >
-          <Download className="w-3 h-3 text-emerald-500 hover:text-emerald-400" />
-        </a>
-      )}
-
       {/* Remove button */}
       <button
         onClick={(e) => { e.stopPropagation(); onRemove(index); }}
@@ -207,7 +192,7 @@ interface PlaylistPanelProps {
   /** Returns true if items were added, false if a disclaimer prompt was triggered. Throws on error. */
   onAddMagnet: (uri: string) => Promise<boolean>;
   torrentStatus: TorrentStatus;
-  /** Saves a video of the torrent. Without it such an item gets a download link once it is complete. */
+  /** Saves a video of the torrent. Without it the panel offers no way to save. */
   onSaveItem?: (item: PlaylistItem) => void;
   /** URL of the item that is being saved. */
   savingUrl?: string;
@@ -677,7 +662,6 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
                         isActive={index === currentVideoIndex}
                         isSaving={item.url === savingUrl}
                         onSave={onSaveItem}
-                        downloadReady={item.source === "torrent" && torrentStatus.progress >= 1}
                         onSelect={onSelectVideo}
                         onRemove={onRemoveItem}
                       />

@@ -1,4 +1,4 @@
-import { KEPT_FILES, holdTorrent, keepFiles } from '../src/torrent-storage';
+import { KEPT_FILES, holdTorrent, keepFiles, storedPart } from '../src/torrent-storage';
 
 /** The browser's private file system, with the size of each file. */
 class FakeDirectory {
@@ -12,7 +12,10 @@ class FakeDirectory {
   async getFileHandle(name: string) {
     const file = this.entries.get(name) as { size: number } | undefined;
     if (!file) throw new DOMException('', 'NotFoundError');
-    return { createWritable: async () => ({ close: async () => { file.size = 0; } }) };
+    return {
+      createWritable: async () => ({ close: async () => { file.size = 0; } }),
+      getFile: async () => ({ size: file.size, slice: (start: number, end: number) => ({ name, start, end }) }),
+    };
   }
   async removeEntry(name: string) {
     if (!this.entries.delete(name)) throw new DOMException('', 'NotFoundError');
@@ -156,4 +159,17 @@ it('survives a damaged list and data that is already gone', async () => {
   root.entries.clear();
   await expect(watch(torrent('Film 11', 11))).resolves.toBeUndefined();
   expect(JSON.parse(localStorage.getItem('lightbird-torrent-files')!)).toHaveLength(10);
+});
+
+it('finds the pieces of a video on disk, but not one that is incomplete', async () => {
+  const show = torrent('Show', 1, 2);
+  // The second video starts in the middle of piece 2, and piece 4 is the last one.
+  const second = show.videos[1];
+  expect(await storedPart(show, second, 0)).toEqual({ name: '2', start: 50, end: 100 });
+  expect(await storedPart(show, second, 50)).toEqual({ name: '3', start: 0, end: 100 });
+  expect(await storedPart(show, show.videos[0], 200)).toEqual({ name: '2', start: 0, end: 50 });
+  show.folder.entries.set('3', { size: 40 });
+  expect(await storedPart(show, second, 50)).toBeUndefined();
+  show.folder.entries.delete('3');
+  expect(await storedPart(show, second, 50)).toBeUndefined();
 });

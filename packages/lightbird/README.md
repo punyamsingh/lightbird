@@ -65,8 +65,9 @@ removes the oldest one, and older ones go earlier when the space runs out. A bro
 this storage keeps the data in memory until the torrent is stopped.
 
 `useMagnet().saveFile(url, { signal, onProgress })` saves a video as a normal file. The viewer
-chooses the place where the browser allows it, and the file goes to the Downloads folder
-elsewhere. Call it from a click.
+chooses the place where the browser allows it (`saved`). Elsewhere the browser downloads the
+complete video (`downloading`). A link to the item's URL cannot do this, because downloads do
+not pass through a service worker. Call it from a click.
 
 ### React Hooks
 

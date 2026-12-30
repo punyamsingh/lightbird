@@ -94,12 +94,12 @@ describe('LightBirdPlayer saving a torrent file', () => {
 
   /** A save that goes on until the returned function is called. */
   function holdSave() {
-    let finish!: (saved: boolean) => void;
+    let finish!: (result: string) => void;
     mockSaveFile.mockImplementationOnce((_url: string, { signal }: Options) => new Promise((resolve, reject) => {
       finish = resolve;
       signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
     }));
-    return { finish: (saved: boolean) => finish(saved), options: () => mockSaveFile.mock.calls[0][1] as Options };
+    return { finish: (result: string) => finish(result), options: () => mockSaveFile.mock.calls[0][1] as Options };
   }
 
   it('saves the open video, shows how far it is, and says when it is done', async () => {
@@ -118,9 +118,17 @@ describe('LightBirdPlayer saving a torrent file', () => {
     expect(mockSaveFile).toHaveBeenCalledTimes(1);
     expect(mockToast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Another video is being saved' }));
 
-    await act(async () => { save.finish(true); });
+    await act(async () => { save.finish('saved'); });
     expect(mockToast).toHaveBeenLastCalledWith({ title: 'Video saved', description: 'Film.mkv' });
     expect(saveButton()).toBeInTheDocument();
+  });
+
+  it('does not say that a video is saved when the browser still has to do it', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    mockSaveFile.mockResolvedValueOnce('downloading');
+    await act(async () => { fireEvent.click(saveButton()!); });
+    expect(mockToast.mock.calls).toEqual([[{ title: 'Saving to your downloads', description: 'Film.mkv' }]]);
   });
 
   it('stops saving on a second click, and when the video is closed', async () => {
@@ -144,7 +152,7 @@ describe('LightBirdPlayer saving a torrent file', () => {
   it('says so when saving fails, and nothing when the dialog is closed', async () => {
     render(<LightBirdPlayer />);
     await addMagnet(MAGNET, ['Film.mkv']);
-    mockSaveFile.mockResolvedValueOnce(false);
+    mockSaveFile.mockResolvedValueOnce('cancelled');
     await act(async () => { fireEvent.click(saveButton()!); });
     expect(mockToast).not.toHaveBeenCalled();
     mockSaveFile.mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
@@ -315,6 +323,18 @@ describe('LightBirdPlayer second magnet link', () => {
     expect(mockPanel.currentVideoIndex).toBe(0);
     expect(video()).toHaveAttribute('src', 'blob:Second film.mkv');
     expect(screen.getByText('Second film')).toBeInTheDocument();
+  });
+
+  it('unloads the open file before its torrent stops, so that no error shows', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    let sourceAtStop: string | null = '';
+    mockAddMagnet.mockImplementationOnce(async () => {
+      sourceAtStop = video().getAttribute('src');
+      return [];
+    });
+    await act(async () => { await mockPanel.onAddMagnet(OTHER_MAGNET); });
+    expect(sourceAtStop).toBeNull();
   });
 
   it('clears the error and the pending retry of the torrent it replaced', async () => {

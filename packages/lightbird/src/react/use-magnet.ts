@@ -12,8 +12,8 @@ import {
 import { TorrentPlayer } from "../players/torrent-player";
 import { TorrentSource } from "../source/torrent-source";
 import type { HashableSource } from "../subtitles/opensubtitles-hash";
-import { saveTorrentFile, type SaveOptions } from "../save-torrent-file";
-import { holdTorrent, keepFiles } from "../torrent-storage";
+import { saveTorrentFile, type SaveOptions, type SaveResult } from "../save-torrent-file";
+import { holdTorrent, keepFiles, storedPart } from "../torrent-storage";
 import { subtitlesFor } from "../torrent-subtitles";
 import type { PlaylistItem, TorrentStatus } from "../types";
 import type { VideoPlayer } from "../video-processor";
@@ -56,10 +56,12 @@ export interface UseMagnetReturn {
   /** The bytes of the item with this URL, for a subtitle search by file. */
   getSource: (url: string) => HashableSource | undefined;
   /**
-   * Saves the item with this URL on the viewer's device, where the viewer chooses if the
-   * browser can ask. Resolves to false when the viewer closes the dialog.
+   * Saves the item with this URL on the viewer's device. Resolves to `saved` when the file is
+   * at the place that the viewer chose, to `downloading` where the browser cannot ask and
+   * takes the complete video over as a download, and to `cancelled` when the viewer closes
+   * the dialog.
    */
-  saveFile: (url: string, options: SaveOptions) => Promise<boolean>;
+  saveFile: (url: string, options: SaveOptions) => Promise<SaveResult>;
 }
 
 export function useMagnet(): UseMagnetReturn {
@@ -151,13 +153,14 @@ export function useMagnet(): UseMagnetReturn {
     return file && new TorrentSource(file);
   }, [findFile]);
 
-  const saveFile = useCallback(async (url: string, options: SaveOptions): Promise<boolean> => {
+  const saveFile = useCallback(async (url: string, options: SaveOptions): Promise<SaveResult> => {
     const file = findFile(url);
     if (!file) throw new Error("The torrent was stopped.");
+    const torrent = activeTorrentRef.current!;
     savingRef.current.add(file);
     keepFilesInUse();
     try {
-      return await saveTorrentFile(file, options);
+      return await saveTorrentFile(file, options, (start) => storedPart(torrent, file, start));
     } finally {
       savingRef.current.delete(file);
     }
