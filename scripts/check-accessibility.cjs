@@ -5,6 +5,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { source } = require('axe-core');
+const { runChecks } = require('./run-checks.cjs');
 
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const wcagTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -276,6 +277,86 @@ async function checkSiteShell(browser, failures) {
   await page.close();
 }
 
+async function checkDocsAndPlayground(browser, failures) {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  const docs = await page.goto(new URL('/docs', baseURL).href);
+  assert.equal(docs.status(), 200, '/docs response');
+  await page.addScriptTag({ content: source });
+  failures.push(...await scan(page, '/docs'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#api details').evaluateAll((entries) => {
+    for (const entry of entries) entry.open = true;
+  });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '/docs fits the mobile viewport');
+  failures.push(...await scan(page, '/docs (mobile, expanded API reference)'));
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  const playground = await page.goto(new URL('/playground', baseURL).href);
+  assert.equal(playground.status(), 200, '/playground response');
+  await page.addScriptTag({ content: source });
+  // The page opens on the Web Component. Once its player is up the page answers clicks,
+  // and the React player is asked for before its scan.
+  const integration = page.getByRole('group', { name: 'Integration target' });
+  await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
+  await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
+  await integration.getByRole('button', { name: 'React', exact: true }).click();
+  await integration.getByRole('button', { name: 'React', exact: true, pressed: true }).waitFor();
+  await page.locator('main .lb-player').waitFor();
+  failures.push(...await scan(page, '/playground (React)'));
+
+  await integration.getByRole('button', { name: 'Web Component' }).click();
+  await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
+  await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
+  const fileInput = page.getByLabel('Drop or browse a video');
+  await page.getByRole('button', { name: 'Big Buck Bunny', exact: true }).press('Shift+Tab');
+  assert(await fileInput.evaluate((input) => document.activeElement === input), 'The file input accepts keyboard focus');
+  failures.push(...await scan(page, '/playground (Web Component)'));
+  const player = page.locator('lightbird-player');
+  await player.evaluate((element) => {
+    element.setAttribute('role', 'region');
+    element.setAttribute('aria-label', 'Demo player');
+  });
+  await page.getByRole('region', { name: 'Demo player' }).waitFor();
+  const settings = player.getByRole('button', { name: 'Settings', exact: true });
+  await settings.press('Enter');
+  const dialog = player.getByRole('dialog', { name: 'Settings' });
+  await dialog.waitFor();
+  assert.equal(await settings.getAttribute('aria-expanded'), 'true');
+  const firstControl = dialog.getByRole('button').first();
+  const lastControl = dialog.getByRole('button', { name: 'Reset display' });
+  const isFocused = (locator) => locator.evaluate((element) => element.getRootNode().activeElement === element);
+  assert(await isFocused(firstControl), 'Settings takes focus on open');
+  await page.keyboard.press('Shift+Tab');
+  assert(await isFocused(lastControl), 'Shift+Tab wraps to the last settings control');
+  await page.keyboard.press('Tab');
+  assert(await isFocused(firstControl), 'Tab wraps to the first settings control');
+  failures.push(...await scan(page, '/playground (Web Component settings)'));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await settings.getAttribute('aria-expanded'), 'false');
+  assert(await isFocused(settings), 'Escape returns focus to Settings');
+  assert.equal(
+    await player.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuetext'), '100%',
+    'The Web Component volume slider reports a percentage',
+  );
+  await fileInput.setInputFiles({ name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture });
+  await page.waitForFunction(() => {
+    const video = document.querySelector('lightbird-player')?.mediaElement;
+    return video?.currentSrc.startsWith('blob:') && video.readyState >= 2;
+  });
+  const seek = player.getByRole('slider', { name: 'Seek' });
+  await seek.focus();
+  for (const [key, position] of [['ArrowRight', 5], ['Shift+ArrowRight', 8], ['PageDown', 0], ['End', 8], ['Home', 0]]) {
+    await page.keyboard.press(key);
+    const actual = await player.evaluate((element) => element.mediaElement.currentTime);
+    assert(Math.abs(actual - position) < 0.04, `Web Component ${key} seeks to ${position}s, got ${actual}s`);
+    assert.equal(await seek.getAttribute('aria-valuetext'), `0:0${position} of 0:08`);
+  }
+  assert(await isFocused(seek), 'Keyboard seeking keeps focus on the seek slider');
+  console.log('PASS Web Component keyboard seek and value text');
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
@@ -283,86 +364,11 @@ async function main() {
   });
   const failures = [];
   try {
-    const page = await browser.newPage({ reducedMotion: 'reduce' });
-    const docs = await page.goto(new URL('/docs', baseURL).href);
-    assert.equal(docs.status(), 200, '/docs response');
-    await page.addScriptTag({ content: source });
-    failures.push(...await scan(page, '/docs'));
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('#api details').evaluateAll((entries) => {
-      for (const entry of entries) entry.open = true;
-    });
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '/docs fits the mobile viewport');
-    failures.push(...await scan(page, '/docs (mobile, expanded API reference)'));
-    await page.setViewportSize({ width: 1280, height: 720 });
-
-    const playground = await page.goto(new URL('/playground', baseURL).href);
-    assert.equal(playground.status(), 200, '/playground response');
-    await page.addScriptTag({ content: source });
-    // The page opens on the Web Component. Once its player is up the page answers clicks,
-    // and the React player is asked for before its scan.
-    const integration = page.getByRole('group', { name: 'Integration target' });
-    await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
-    await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
-    await integration.getByRole('button', { name: 'React', exact: true }).click();
-    await integration.getByRole('button', { name: 'React', exact: true, pressed: true }).waitFor();
-    await page.locator('main .lb-player').waitFor();
-    failures.push(...await scan(page, '/playground (React)'));
-
-    await integration.getByRole('button', { name: 'Web Component' }).click();
-    await integration.getByRole('button', { name: 'Web Component', pressed: true }).waitFor();
-    await page.locator('lightbird-player').getByRole('button', { name: 'Play', exact: true }).waitFor();
-    const fileInput = page.getByLabel('Drop or browse a video');
-    await page.getByRole('button', { name: 'Big Buck Bunny', exact: true }).press('Shift+Tab');
-    assert(await fileInput.evaluate((input) => document.activeElement === input), 'The file input accepts keyboard focus');
-    failures.push(...await scan(page, '/playground (Web Component)'));
-    const player = page.locator('lightbird-player');
-    await player.evaluate((element) => {
-      element.setAttribute('role', 'region');
-      element.setAttribute('aria-label', 'Demo player');
-    });
-    await page.getByRole('region', { name: 'Demo player' }).waitFor();
-    const settings = player.getByRole('button', { name: 'Settings', exact: true });
-    await settings.press('Enter');
-    const dialog = player.getByRole('dialog', { name: 'Settings' });
-    await dialog.waitFor();
-    assert.equal(await settings.getAttribute('aria-expanded'), 'true');
-    const firstControl = dialog.getByRole('button').first();
-    const lastControl = dialog.getByRole('button', { name: 'Reset display' });
-    const isFocused = (locator) => locator.evaluate((element) => element.getRootNode().activeElement === element);
-    assert(await isFocused(firstControl), 'Settings takes focus on open');
-    await page.keyboard.press('Shift+Tab');
-    assert(await isFocused(lastControl), 'Shift+Tab wraps to the last settings control');
-    await page.keyboard.press('Tab');
-    assert(await isFocused(firstControl), 'Tab wraps to the first settings control');
-    failures.push(...await scan(page, '/playground (Web Component settings)'));
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await settings.getAttribute('aria-expanded'), 'false');
-    assert(await isFocused(settings), 'Escape returns focus to Settings');
-    assert.equal(
-      await player.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuetext'), '100%',
-      'The Web Component volume slider reports a percentage',
-    );
-    await fileInput.setInputFiles({ name: 'Sample.webm', mimeType: 'video/webm', buffer: fixture });
-    await page.waitForFunction(() => {
-      const video = document.querySelector('lightbird-player')?.mediaElement;
-      return video?.currentSrc.startsWith('blob:') && video.readyState >= 2;
-    });
-    const seek = player.getByRole('slider', { name: 'Seek' });
-    await seek.focus();
-    for (const [key, position] of [['ArrowRight', 5], ['Shift+ArrowRight', 8], ['PageDown', 0], ['End', 8], ['Home', 0]]) {
-      await page.keyboard.press(key);
-      const actual = await player.evaluate((element) => element.mediaElement.currentTime);
-      assert(Math.abs(actual - position) < 0.04, `Web Component ${key} seeks to ${position}s, got ${actual}s`);
-      assert.equal(await seek.getAttribute('aria-valuetext'), `0:0${position} of 0:08`);
-    }
-    assert(await isFocused(seek), 'Keyboard seeking keeps focus on the seek slider');
-    console.log('PASS Web Component keyboard seek and value text');
-    await page.close();
-
-    await checkReactPlayer(browser, failures);
-    await checkSiteShell(browser, failures);
+    await runChecks([
+      ['docs and playground', () => checkDocsAndPlayground(browser, failures)],
+      ['React player', () => checkReactPlayer(browser, failures)],
+      ['site shell', () => checkSiteShell(browser, failures)],
+    ]);
   } finally {
     await browser.close();
   }

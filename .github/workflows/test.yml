@@ -67,9 +67,9 @@ jobs:
       matrix:
         include:
           - name: responsive
-            checks: test:responsive test:seo
+            checks: test:payloads test:responsive test:seo
           - name: accessibility
-            checks: test:payloads test:accessibility test:native-requests
+            checks: test:accessibility test:native-requests
           - name: media
             checks: test:media
     name: browser (${{ matrix.name }})
