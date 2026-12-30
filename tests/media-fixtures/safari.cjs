@@ -98,7 +98,10 @@ async function checkSubtitles(evaluate, media, native) {
   await checkCue('Fixture English', 'English');
 
   await open(`${media}/master.m3u8`, mode);
-  await waitFor('no subtitles', ({ menu, tracks }) => menu.length === 0 && tracks.every(({ mode }) => mode !== 'showing'));
+  // This stream does not say whether it has captions, so Safari's own player lists an empty track for them.
+  await waitFor('no subtitles of the stream before', ({ source, menu, tracks }) => source.endsWith('/master.m3u8')
+    && menu.every(item => native && ['Off', 'Closed captions'].includes(item.replace('*', '')))
+    && tracks.every(({ mode, cues }) => cues.length === 0 && (native || mode !== 'showing')));
 
   await open(`${media}/dubbed.m3u8`, mode);
   await waitFor('the subtitle menu', ({ menu }) => menu.length > 1);
