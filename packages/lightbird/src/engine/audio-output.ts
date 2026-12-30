@@ -63,8 +63,10 @@ const HIDDEN_PAUSE_MS = 2000;
 
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'];
 const VIDEO_EVENTS = [
-  'play', 'playing', 'waiting', 'seeked', 'ended', 'canplay', 'timeupdate',
+  'play', 'playing', 'waiting', 'ended', 'canplay', 'timeupdate',
 ];
+/** The browser can settle on another time than the one asked for, so the end of a seek counts too. */
+const POSITION_EVENTS = ['seeking', 'seeked', 'emptied'];
 
 interface Block {
   /** In samples of the audio context's time. */
@@ -146,8 +148,7 @@ export class AudioOutput {
     private readonly options: AudioOutputOptions = {},
   ) {
     for (const type of VIDEO_EVENTS) video.addEventListener(type, this.update);
-    video.addEventListener('seeking', this.onSeeking);
-    video.addEventListener('emptied', this.onSeeking);
+    for (const type of POSITION_EVENTS) video.addEventListener(type, this.onSeeking);
     video.addEventListener('ratechange', this.onRateChange);
     video.addEventListener('volumechange', this.onVolumeChange);
     video.addEventListener('pause', this.onPause);
@@ -184,8 +185,7 @@ export class AudioOutput {
     this.destroyed = true;
     const { video, context } = this;
     for (const type of VIDEO_EVENTS) video.removeEventListener(type, this.update);
-    video.removeEventListener('seeking', this.onSeeking);
-    video.removeEventListener('emptied', this.onSeeking);
+    for (const type of POSITION_EVENTS) video.removeEventListener(type, this.onSeeking);
     video.removeEventListener('ratechange', this.onRateChange);
     video.removeEventListener('volumechange', this.onVolumeChange);
     video.removeEventListener('pause', this.onPause);

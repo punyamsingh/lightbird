@@ -493,6 +493,23 @@ describe('AudioOutput', () => {
       expect(video.paused).toBe(true);
     });
 
+    test('plays on when the browser pauses the picture at the end of a slow seek', async () => {
+      create(fakePcm());
+      void video.play();
+      await run(500);
+      hide();
+      await run(3000);
+      video.set({ seeking: true, currentTime: 60 });
+      video.fire('seeking');
+      await run(3000);
+      video.set({ seeking: false });
+      video.fire('seeked');
+      video.pause();
+      expect(video.paused).toBe(false);
+      await run(500);
+      expect(Math.abs(offset())).toBeLessThan(10);
+    });
+
     test('stays paused when the page itself pauses', async () => {
       create(fakePcm());
       void video.play();
