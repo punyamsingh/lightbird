@@ -12,24 +12,21 @@ on:
 permissions:
   contents: read
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
+# A new push to a pull request replaces the run of the push before it. Runs on release all finish.
+concurrency:
+  group: test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: Build packages
-        run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+        run: pnpm turbo build --filter='./packages/*'
 
       - name: Bundle size budget
         run: node scripts/check-core-bundle.js
@@ -48,34 +45,84 @@ jobs:
       - name: Typecheck
         run: pnpm turbo typecheck
 
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
       - name: Test
         run: |
           pnpm turbo test --verbosity=2
           pnpm test:media-benchmark
 
-      - name: Build web application
-        run: pnpm --filter web build
+  # Each job builds the site itself. Passing one build on would take longer: the jobs would wait
+  # for it and only then start their own setup.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: responsive
+            checks: test:responsive test:seo
+          - name: accessibility
+            checks: test:payloads test:accessibility test:native-requests
+          - name: media
+            checks: test:media
+    name: browser (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
 
-      - name: Deferred payload budgets
-        run: pnpm test:payloads
+      # The downloads do not depend on the build. The runner image comes with Chrome, and so with
+      # the system libraries that Chromium needs.
+      - name: Build web application, install browser and media fixture generator
+        run: |
+          (
+            pnpm exec playwright install --only-shell chromium
+            if [ "${{ matrix.name }}" = media ]; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            fi
+          ) > /tmp/tools.log 2>&1 &
+          tools=$!
+          pnpm turbo build --filter=web
+          wait "$tools" || { cat /tmp/tools.log; exit 1; }
 
-      - name: Install browser for responsive checks
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Install media fixture generator
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      - name: Responsive, SEO, accessibility, and playback browser checks
+      - name: Browser checks
         run: |
           pnpm --filter web exec next start -p 9002 > /tmp/lightbird-browser.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
-          pnpm test:responsive
-          pnpm test:seo
-          pnpm test:accessibility
-          pnpm test:native-requests
-          pnpm test:media
+          curl --silent --show-error --fail --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:9002/
+          for check in ${{ matrix.checks }}; do
+            pnpm "$check"
+          done
 
       - name: Browser server logs
         if: failure()
         run: cat /tmp/lightbird-browser.log 2>/dev/null || true
+
+      # One job is enough: all of them build the same.
+      - name: Keep the builds
+        if: matrix.name == 'responsive' && steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .turbo/cache
+          key: ${{ steps.setup.outputs.build-cache-key }}
+
+  # The check that branch rules require. It always runs, because GitHub counts a skipped check as passed.
+  test:
+    needs: [packages, unit, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: jq --exit-status 'map_values(.result) | ., all(. == "success")' <<< "$JOBS"

@@ -14,6 +14,7 @@ const { join, relative } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { chromium } = require('playwright');
 const { WEB_DIR, findDeferredAssets } = require('./check-deferred-payloads.cjs');
+const { runChecks } = require('./run-checks.cjs');
 
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const fixtures = join(WEB_DIR, '__tests__', 'fixtures');
@@ -144,8 +145,9 @@ async function main() {
   });
   try {
     let failed = false;
-    for (const clip of clips) {
-      for (const source of ['file', 'URL']) {
+    await runChecks(clips.flatMap(clip => ['file', 'URL'].map(source => [
+      `${clip.name} from a ${source}`,
+      async () => {
         const unwanted = await record(browser, deferred, async page => {
           if (source === 'file') {
             await openFile(page, clip);
@@ -159,8 +161,8 @@ async function main() {
         console[unwanted.length ? 'error' : 'log'](`${unwanted.length ? 'FAIL' : 'PASS'} ${clip.name} from a ${source}`);
         for (const line of unwanted) console.error(`  requested ${line}`);
         failed ||= unwanted.length > 0;
-      }
-    }
+      },
+    ])));
 
     // The same recorder on sources that need the deferred code. Without this, a check that had
     // stopped seeing requests would pass for good.
