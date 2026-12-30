@@ -771,7 +771,17 @@ describe('HLS subtitle selection', () => {
         await player.switchAudioTrack(String(index));
         await emit('hlsAudioTrackSwitching');
       };
-      return { video, player, hls, emit, shown, id, switchAudio };
+      /** As hls.js does it: no track, then the event, then the first one in the old language. */
+      const changeGroup = async (tracks: MockHlsInstance['subtitleTracks']) => {
+        const hadTrack = hls.subtitleTrack !== -1;
+        await emit('hlsSubtitleTrackSwitch');
+        hls.subtitleTracks = tracks;
+        hls.subtitleTrack = -1;
+        const updated = emit('hlsSubtitleTracksUpdated');
+        if (hadTrack && hls.subtitleTrack === -1) hls.subtitleTrack = tracks.findIndex(({ lang }) => lang.startsWith('en'));
+        await updated;
+      };
+      return { video, player, hls, emit, shown, id, switchAudio, changeGroup };
     }
 
     it('shows the track in the audio language while subtitles are off, and reports them as off', async () => {
@@ -811,16 +821,7 @@ describe('HLS subtitle selection', () => {
     });
 
     it('keeps the exact track when a rendition brings another subtitle group', async () => {
-      const { player, hls, shown, emit, id } = await open([english, carteles, signs]);
-      /** As hls.js does it: no track, then the event, then the first one in the old language. */
-      const changeGroup = async (tracks: MockHlsInstance['subtitleTracks']) => {
-        await emit('hlsSubtitleTrackSwitch');
-        hls.subtitleTracks = tracks;
-        hls.subtitleTrack = -1;
-        const updated = emit('hlsSubtitleTracksUpdated');
-        if (hls.subtitleTrack === -1) hls.subtitleTrack = tracks.findIndex(({ lang }) => lang.startsWith('en'));
-        await updated;
-      };
+      const { player, shown, changeGroup, id } = await open([english, carteles, signs]);
       await changeGroup([carteles, english, signs]);
       expect(shown()).toBe('Signs');
 
@@ -834,6 +835,16 @@ describe('HLS subtitle selection', () => {
       await changeGroup([signs, english, carteles]);
       expect(shown()).toBe('English');
       expect(player.getActiveSubtitleTrackId()).toBe(id('English'));
+    });
+
+    it.each(['nothing', 'Off', 'the forced track'])('stays off in a group without the forced track, after picking %s', async (picked) => {
+      const { player, shown, changeGroup, id } = await open([english, carteles, signs]);
+      if (picked !== 'nothing') await player.switchSubtitle(picked === 'Off' ? '-1' : id('Signs'));
+      await changeGroup([english, carteles]);
+      expect(shown()).toBeUndefined();
+      expect(player.getActiveSubtitleTrackId()).toBe('-1');
+      await changeGroup([carteles, english, signs]);
+      expect(shown()).toBe('Signs');
     });
 
     it('hides them for subtitles of the page, also after an audio change', async () => {

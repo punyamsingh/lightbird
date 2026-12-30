@@ -19,7 +19,7 @@ export class HlsSubtitles {
   /** The subtitle picked with `select`, or `null` while the stream's default applies. */
   private subtitleChoice: string | null = null;
   /** The playlist subtitle that hls.js selected last. The viewer may pick one in the browser's own menu. */
-  private engineSubtitleId = '-1';
+  private engineSubtitle: Subtitle | undefined;
   /** Whether a forced track may show while no other subtitle does. */
   private allowForced = true;
 
@@ -37,15 +37,21 @@ export class HlsSubtitles {
     }, { signal });
     if (!hls) return;
     hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, () => {
-      this.engineSubtitleId = this.playlistSubtitles[hls.subtitleTrack]?.subtitle.id ?? '-1';
+      this.engineSubtitle = this.playlistSubtitles[hls.subtitleTrack]?.subtitle;
     });
     // Another rendition can bring another subtitle group. hls.js then looks for the language only,
     // and so mixes up full and forced subtitles, unless a track is selected during this event.
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
-      const id = this.engineSubtitleId;
-      if (this.playlistSubtitles.some(({ subtitle }) => subtitle.id === id)) this.show(id);
+      const before = this.engineSubtitle;
+      if (before && this.playlistSubtitles.some(({ subtitle }) => subtitle.id === before.id)) this.show(before.id);
       // hls.js selects its default right after the event.
-      queueMicrotask(this.updateForced);
+      queueMicrotask(() => {
+        if (signal.aborted) return;
+        // Without the forced track it had, hls.js takes a full one in that language. Nobody asked for it.
+        const shown = this.shownSubtitle;
+        if (before?.forced && shown && !shown.forced && shown.id !== this.subtitleChoice) this.show('-1');
+        this.updateForced();
+      });
     });
     hls.on(Hls.Events.AUDIO_TRACK_SWITCHING, () => queueMicrotask(this.updateForced));
   }
@@ -135,7 +141,7 @@ export class HlsSubtitles {
       choice === null ? track.default && !track.forced : track.id === choice);
     if (selected) {
       // It is back after a rendition that did not have it.
-      if (shown && shown.id !== selected.id) this.show(selected.id);
+      if (shown ? shown.id !== selected.id : selected.forced) this.show(selected.id);
       return;
     }
     // hls.js would turn off a caption track that the page added.

@@ -27,8 +27,8 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `styled.ass`, `bitmap.sup` | Styled text and bitmap source cues from 1 to 3 seconds, no video keyframes | Inline ASS style and authored PGS display sets from [bitmap-caption.cjs](bitmap-caption.cjs) |
 | `hls/master.m3u8` | 160×90 and 320×180 H.264 Main level 3.0 / AAC LC VOD renditions, eight independent one-second MPEG-TS segments per rendition | `libx264 -g 24`, `aac`, `-hls_time 1 -hls_playlist_type vod` |
 | `live/master.m3u8` | Same two renditions and codecs, four-segment sliding window, one new sequence per second | Same encoded segments as VOD. The server signals a discontinuity when timestamps reset on each loop |
-| `hls/subtitles.m3u8`, `live/subtitles.m3u8` | The renditions above with WebVTT subtitles: English (default), Spanish, and forced tracks in both languages. Live cues name their segment | Written by the generator and the server, one cue per segment |
-| `hls/dubbed.m3u8` | The renditions above with English and Spanish audio, no default subtitle, and a differently ordered subtitle group for each rendition | `hls/audio/` from `anullsrc`, `aac` |
+| `hls/subtitles.m3u8`, `live/subtitles.m3u8` | The renditions above with WebVTT subtitles: English (default), Spanish, and a forced English track. Live cues name their segment | Written by the generator and the server, one cue per segment |
+| `hls/dubbed.m3u8` | The renditions above with English and Spanish audio, forced subtitles in both languages, no default subtitle, and a differently ordered subtitle group for each rendition | `hls/audio/` from `anullsrc`, `aac` |
 | `hls/captions.m3u8` | One rendition with CEA-608 captions inside the video | Captions added to the H.264 stream by [closed-captions.cjs](closed-captions.cjs) |
 | `large.mp4` | Same tracks and keyframes as `native.mp4`, 4 GiB HTTP entity | The server streams a trailing ISO BMFF `free` box on demand without generating a multi-GB file |
 

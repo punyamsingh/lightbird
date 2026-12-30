@@ -680,6 +680,31 @@ describe('subtitles', () => {
     expect(tracks[0].getAttribute('src')).toBe('fr.vtt');
   });
 
+  it('lets the forced subtitles of a stream back when the added file that shows is removed', async () => {
+    const el = mount({ controls: '', src: 'https://cdn.example.com/stream.m3u8' });
+    await flush();
+    await flush();
+    const player = createdPlayers[0].player as HLSPlayer;
+    const switchSubtitle = jest.spyOn(player, 'switchSubtitle');
+    const add = (mode: TextTrackMode) => {
+      el.subtitles = [{ src: 'en.vtt', label: 'English', srclang: 'en' }];
+      Object.defineProperty(el.mediaElement.querySelector('track[data-lightbird]')!, 'track', { value: { mode } });
+    };
+
+    add('disabled');
+    el.subtitles = [];
+    expect(switchSubtitle).not.toHaveBeenCalled();
+
+    add('showing');
+    el.subtitles = [];
+    expect(switchSubtitle.mock.calls).toEqual([['-1']]);
+
+    // A new default takes its place.
+    add('showing');
+    el.subtitles = [{ src: 'es.vtt', label: 'Spanish', srclang: 'es', default: true }];
+    expect(switchSubtitle).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a malformed subtitles attribute', () => {
     const el = mount({ subtitles: 'not json' });
     expect(el.mediaElement.querySelectorAll('track[data-lightbird]')).toHaveLength(0);

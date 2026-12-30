@@ -695,7 +695,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private renderSubtitleTracks(): void {
-    this.video.querySelectorAll('track[data-lightbird]').forEach((track) => track.remove());
+    const previous = Array.from(this.video.querySelectorAll<HTMLTrackElement>('track[data-lightbird]'));
+    const wasShowing = previous.some(({ track }) => track?.mode === 'showing');
+    previous.forEach((track) => track.remove());
     this.revokeSubtitleUrls();
 
     for (const subtitle of this.subtitleSources) {
@@ -717,6 +719,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     // Let the styled bar show/hide its CC toggle for the new track set.
     this.controlBar?.update();
+
+    // The file that was showing is gone, so the subtitles are off. The stream's forced ones may show again.
+    if (wasShowing && !this.subtitleSources.some((subtitle) => subtitle.default)) {
+      void this.hlsPlayer?.switchSubtitle('-1').then(() => this.syncStreamSubtitles());
+    }
   }
 
   /** Fetches an SRT file, converts it to VTT via core, attaches a blob URL. */
