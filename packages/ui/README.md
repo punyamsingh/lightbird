@@ -67,6 +67,11 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
   playlist is kept. The bar fades together with the control bar during
   playback, and the pointer hides with them. A video in picture-in-picture
   leaves it when it is closed.
+- From a pasted magnet link to the first picture, a loading screen names the video
+  and says what it waits for, with peers and speed. It says so when nobody who
+  shares the video can be reached, and Cancel stops the torrent. The video then
+  starts by itself. While it plays, the top bar shows peers, speed and how much
+  is downloaded, and a notice appears when playback has to wait for data.
 - A video from a magnet link lists its embedded subtitles, its chapters and the
   `.srt` and `.vtt` files of the torrent that belong to it, and plays Dolby and
   DTS sound that the browser cannot decode. This uses the media engine files, as

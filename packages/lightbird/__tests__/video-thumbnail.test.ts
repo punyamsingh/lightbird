@@ -139,6 +139,13 @@ describe("captureVideoThumbnail", () => {
     expect(seeks).toEqual([3, 1]);
   });
 
+  it("captures the frame on screen without seeking when no time is given", async () => {
+    const video = makeVideoElement({ currentTime: 10, duration: 60 }) as FakeVideo;
+    const seeks = trackSeeks(video);
+    await expect(captureVideoThumbnail(video, null)).resolves.toBe("data:image/jpeg;base64,mockeddata");
+    expect(seeks).toEqual([]);
+  });
+
   // A live stream reports Infinity, and so does a recording that was written
   // without a duration. Seeking either would move the picture the viewer sees.
   it.each([Infinity, NaN])(

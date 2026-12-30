@@ -10,6 +10,8 @@ const mockSaveFile = jest.fn();
 const mockToast = jest.fn();
 const mockAddMagnet = jest.fn();
 const mockDestroyMagnet = jest.fn();
+const IDLE = { status: 'idle', torrentName: '', numPeers: 0, downloadSpeed: 0, uploadSpeed: 0, progress: 0, error: null };
+let mockStatus = IDLE as Omit<typeof IDLE, 'error'> & { error: string | null };
 
 jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
@@ -26,7 +28,7 @@ jest.mock('@lightbird/core/react', () => ({
     createPlayer: mockCreatePlayer,
     getSource: () => undefined,
     saveFile: mockSaveFile,
-    torrentStatus: { status: 'idle', progress: 0 },
+    torrentStatus: mockStatus,
   }),
 }));
 jest.mock('../src/playlist-panel', () => ({
@@ -49,6 +51,9 @@ const announcer = () => screen.getByTestId('lb-announcer');
 const closeVideo = () => fireEvent.click(screen.getByRole('button', { name: 'Close video' }));
 
 async function addMagnet(uri: string, files: string[]) {
+  mockStatus = { ...IDLE, status: 'ready', numPeers: 2 };
+  // The file starts at once. What shows until then has its own tests.
+  Object.defineProperty(video(), 'readyState', { configurable: true, value: 4 });
   mockAddMagnet.mockResolvedValueOnce(files.map(torrentFile));
   await act(async () => { await mockPanel.onAddMagnet(uri); });
 }
@@ -81,12 +86,141 @@ function torrentPlayer(url: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockStatus = IDLE;
   mockCreatePlayer.mockImplementation((url: string) => (url.startsWith('blob:') ? torrentPlayer(url) : null));
   localStorage.clear();
   jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('LightBirdPlayer waiting for a torrent', () => {
+  const loading = () => document.querySelector('.lb-torrent-loading');
+  const setReadyState = (value: number, event: string) => {
+    Object.defineProperty(video(), 'readyState', { configurable: true, value });
+    fireEvent(video(), new Event(event));
+  };
+
+  /** Pastes a link whose torrent answers when the returned functions are called. */
+  function pasteLink(rerender: () => void) {
+    let resolve!: (items: unknown[]) => void;
+    let reject!: (error: Error) => void;
+    mockAddMagnet.mockImplementationOnce(() => new Promise((yes, no) => { resolve = yes; reject = no; }));
+    const show = (status: Partial<typeof mockStatus>) => {
+      mockStatus = { ...mockStatus, ...status };
+      rerender();
+    };
+    let added!: Promise<unknown>;
+    act(() => { added = mockPanel.onAddMagnet(MAGNET).catch(() => {}); });
+    show({ ...IDLE, status: 'loading-metadata', torrentName: 'My Film' });
+    return {
+      show,
+      ready: () => act(async () => { mockStatus = { ...mockStatus, status: 'ready' }; resolve([torrentFile('Film.mkv')]); await added; }),
+      fail: (error: string) => act(async () => { mockStatus = { ...mockStatus, status: 'error', error }; reject(new Error(error)); await added; rerender(); }),
+    };
+  }
+  function renderPlayer() {
+    const { rerender } = render(<LightBirdPlayer />);
+    return () => rerender(<LightBirdPlayer />);
+  }
+
+  it('shows each step from the pasted link to the first picture, and then starts the video', async () => {
+    const link = pasteLink(renderPlayer());
+    expect(loading()).toHaveTextContent(/My Film.*Finding people/);
+    expect(screen.queryByRole('button', { name: 'Open video' })).toBeNull();
+    link.show({ numPeers: 3 });
+    expect(loading()).toHaveTextContent(/file list.*3 peers/);
+    await link.ready();
+    expect(loading()).toHaveTextContent(/Film.*Buffering/);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(mockControls.isDisabled).toBe(true);
+    setReadyState(4, 'canplay');
+    expect(loading()).toBeNull();
+    expect(mockControls.isDisabled).toBe(false);
+  });
+
+  it('says so when nobody can be reached, until someone turns up', () => {
+    jest.useFakeTimers();
+    try {
+      const link = pasteLink(renderPlayer());
+      act(() => { jest.advanceTimersByTime(12_000); });
+      expect(loading()).toHaveTextContent('Nobody reachable yet');
+      link.show({ numPeers: 1 });
+      expect(loading()).not.toHaveTextContent('Nobody reachable yet');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a failure on screen until it is closed', async () => {
+    const rerender = renderPlayer();
+    const link = pasteLink(rerender);
+    await link.fail('No video files found in this torrent');
+    expect(loading()).toHaveTextContent('No video files found in this torrent');
+    mockDestroyMagnet.mockImplementationOnce(() => { mockStatus = IDLE; });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(loading()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
+  });
+
+  it('can be cancelled', () => {
+    pasteLink(renderPlayer());
+    mockDestroyMagnet.mockImplementationOnce(() => { mockStatus = IDLE; });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mockDestroyMagnet).toHaveBeenCalled();
+    expect(loading()).toBeNull();
+    expect(announcer()).toHaveTextContent('Torrent stopped');
+  });
+
+  it('takes the artwork in passing, without a seek that would download another part first', async () => {
+    const drawImage = jest.fn();
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    const seek = jest.fn();
+    let time = 0;
+    Object.defineProperty(video(), 'currentTime', { configurable: true, get: () => time, set: seek });
+    Object.defineProperty(video(), 'duration', { configurable: true, value: 60 });
+    fireEvent(video(), new Event('loadeddata'));
+    fireEvent(video(), new Event('timeupdate'));
+    expect(drawImage).not.toHaveBeenCalled();
+    time = 5.2;
+    await act(async () => { fireEvent(video(), new Event('timeupdate')); });
+    await act(async () => { fireEvent(video(), new Event('timeupdate')); });
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(seek).not.toHaveBeenCalled();
+  });
+
+  it('leaves another video that is open alone', () => {
+    const rerender = renderPlayer();
+    addStream('Clip');
+    pasteLink(rerender);
+    expect(loading()).toBeNull();
+    expect(mockControls.isDisabled).toBe(false);
+  });
+
+  it('says that it is buffering when playback runs dry, but not for a short gap', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    setReadyState(4, 'canplay');
+    jest.useFakeTimers();
+    try {
+      setReadyState(2, 'waiting');
+      act(() => { jest.advanceTimersByTime(300); });
+      setReadyState(4, 'playing');
+      act(() => { jest.advanceTimersByTime(300); });
+      expect(screen.queryByText('Buffering')).toBeNull();
+      setReadyState(2, 'waiting');
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(screen.getByText('Buffering')).toBeInTheDocument();
+      setReadyState(4, 'playing');
+      expect(screen.queryByText('Buffering')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
 
 describe('LightBirdPlayer saving a torrent file', () => {
   type Options = { signal: AbortSignal; onProgress: (progress: number) => void };

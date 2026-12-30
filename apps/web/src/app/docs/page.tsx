@@ -106,8 +106,8 @@ const BUNDLE_SIZES = [
     "~15 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
-  ["@lightbird/core/react", "~21 KB", `Optional subpath: ${hookCount} headless React hooks.`],
-  ["@lightbird/player-react", "~39 KB + 9 KB CSS", "Optional: styled drop-in components."],
+  ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
+  ["@lightbird/player-react", "~43 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
     "~14 KB",

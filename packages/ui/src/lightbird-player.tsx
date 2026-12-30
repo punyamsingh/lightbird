@@ -11,7 +11,12 @@ import { VideoInfoPanel } from "./video-info-panel";
 import { ShortcutSettingsDialog } from "./shortcut-settings-dialog";
 import { useToast } from "./hooks/use-toast";
 import { useSaveVideo } from "./hooks/use-save-video";
+import { useDelayed } from "./hooks/use-delayed";
+import { useStreamBuffering } from "./hooks/use-stream-buffering";
 import { SaveVideoButton } from "./save-video-button";
+import { TorrentBuffering } from "./torrent-buffering";
+import { TorrentLoading } from "./torrent-loading";
+import { TorrentStats } from "./torrent-stats";
 import { createVideoPlayer, isHlsUrl, type VideoPlayer } from "@lightbird/core";
 import {
   useVideoPlayback,
@@ -74,6 +79,12 @@ const SHORTCUTS_WITHOUT_VIDEO: ReadonlySet<ShortcutAction> = new Set<ShortcutAct
   "fullscreen",
 ]);
 const NOT_HANDLED = () => false;
+const ARTWORK_SECONDS = 5;
+const NOBODY_REACHABLE_MS = 12_000;
+const NOBODY_REACHABLE = {
+  title: "Nobody reachable yet",
+  description: "Still looking. A browser only reaches people who share through WebTorrent, so many links made for desktop apps find nobody here.",
+};
 
 /** Props of the drop-in player. Every one is optional. */
 export interface LightBirdPlayerProps {
@@ -590,6 +601,8 @@ const LightBirdPlayer = ({
       setTracksLoading(true);
       void (async () => {
         await torrentPlayer.initialize(el);
+        // The viewer has waited for this video, so it starts by itself where the browser allows it.
+        void el.play()?.catch(() => {});
         await torrentPlayer.tracksReady;
         if (!isOpen()) return;
         showTracks();
@@ -770,15 +783,24 @@ const LightBirdPlayer = ({
     }
     setMediaThumbnail(null);
     let cancelled = false;
-    const onLoadedData = () => {
-      captureVideoThumbnail(el).then((dataUrl) => {
+    const capture = (atSeconds?: null) => {
+      void captureVideoThumbnail(el, atSeconds).then((dataUrl) => {
         if (!cancelled) setMediaThumbnail(dataUrl);
       });
     };
-    el.addEventListener("loadeddata", onLoadedData);
+    // A seek would make a torrent download that part first, so its picture is taken in passing.
+    const isTorrent = playlist.currentItem.source === "torrent";
+    const event = isTorrent ? "timeupdate" : "loadeddata";
+    const onEvent = () => {
+      if (!isTorrent) return capture();
+      if (el.currentTime < ARTWORK_SECONDS || el.seeking) return;
+      el.removeEventListener(event, onEvent);
+      capture(null);
+    };
+    el.addEventListener(event, onEvent);
     return () => {
       cancelled = true;
-      el.removeEventListener("loadeddata", onLoadedData);
+      el.removeEventListener(event, onEvent);
     };
   }, [playlist.currentItem]);
 
@@ -1005,6 +1027,12 @@ const LightBirdPlayer = ({
     el.dispatchEvent(new Event("pause"));
   }, [releasePlayer, resetSubtitles]);
 
+  /** Whether a video plays that has nothing to do with a torrent. */
+  const otherVideoOpen = useCallback(() => {
+    const { currentItem } = playlistRef.current;
+    return Boolean(currentItem) && currentItem!.source !== "torrent";
+  }, [playlistRef]);
+
   const handleAddMagnet = useCallback(async (uri: string): Promise<boolean> => {
     if (!hasAcceptedDisclaimer()) {
       setDisclaimerPendingUri(uri);
@@ -1014,6 +1042,8 @@ const LightBirdPlayer = ({
       stopSaving();
       // The torrent before it stops, and its video would report that as an error.
       if (playlistRef.current.currentItem?.source === "torrent") unloadVideo();
+      // The loading screen takes over, unless another video is open.
+      if (compact && !otherVideoOpen()) setMobilePlaylistOpen(false);
     }
     let items: PlaylistItem[];
     try {
@@ -1030,7 +1060,7 @@ const LightBirdPlayer = ({
       toast({ title: `${items.length} videos added from torrent` });
     }
     return true;
-  }, [magnet, playlistRef, replaceTorrentItems, stopSaving, toast, unloadVideo]);
+  }, [compact, magnet, otherVideoOpen, playlistRef, replaceTorrentItems, stopSaving, toast, unloadVideo]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     acceptDisclaimer();
@@ -1041,10 +1071,11 @@ const LightBirdPlayer = ({
         const added = await handleAddMagnet(uri);
         if (added && compact) setMobilePlaylistOpen(false);
       } catch (err) {
-        toast({ title: "Magnet link failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
+        // The loading screen says it otherwise.
+        if (otherVideoOpen()) toast({ title: "Magnet link failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
       }
     }
-  }, [compact, disclaimerPendingUri, handleAddMagnet, toast]);
+  }, [compact, disclaimerPendingUri, handleAddMagnet, otherVideoOpen, toast]);
 
   const handleSubtitleChange = useCallback(async (id: string) => {
     const player = playerRef.current;
@@ -1195,13 +1226,26 @@ const LightBirdPlayer = ({
     onCurrentItemChangeRef.current?.(playlist.currentItem);
   }, [currentItemId, playlist.currentItem, unloadVideo, onCurrentItemChangeRef]);
 
+  const { torrentStatus, destroyMagnet } = magnet;
+  const torrentFailed = torrentStatus.status === "error";
+  const torrentOpen = playlist.currentItem?.source === "torrent";
+  const buffering = useStreamBuffering(videoRef, torrentOpen && torrentStatus.status === "ready" ? playlist.currentItem!.url : null);
+  // From the pasted link to the first picture. Another video that is open plays on in the meantime.
+  const torrentLoading = (torrentOpen || !playlist.currentItem) &&
+    (torrentStatus.status === "loading-metadata" || torrentFailed || buffering === "starting");
+  const nobodyReachable = useDelayed(torrentLoading && !torrentFailed && torrentStatus.numPeers === 0, NOBODY_REACHABLE_MS);
+  // The failure of a link is old news once another video is open.
+  useEffect(() => {
+    if (torrentFailed && playlist.currentItem && !torrentOpen) destroyMagnet();
+  }, [destroyMagnet, playlist.currentItem, torrentFailed, torrentOpen]);
+
   /** Returns to the empty state. The playlist is kept. */
   const closeVideo = (torrentStopped = false) => {
     // "Open URL" of the empty state asks for the URL field afresh, also when
     // the sidebar has stayed open since it was last used.
     setFocusUrl(false);
     playlist.setCurrentIndex(null);
-    announce(torrentStopped ? "Video closed. Torrent stopped." : "Video closed");
+    announce(!torrentStopped ? "Video closed" : playlist.currentItem ? "Video closed. Torrent stopped." : "Torrent stopped");
   };
 
   // The Close video button goes away with the video, so focus moves to the
@@ -1212,7 +1256,7 @@ const LightBirdPlayer = ({
     // Close video is the only control that stops a torrent, which otherwise
     // keeps downloading and uploading. Its files cannot play once it has
     // stopped, so they leave the playlist with it.
-    const torrent = playlist.currentItem?.source === "torrent";
+    const torrent = playlist.currentItem?.source === "torrent" || torrentLoading;
     if (torrent) {
       stopSaving();
       magnet.destroyMagnet();
@@ -1220,7 +1264,7 @@ const LightBirdPlayer = ({
     }
     closeVideo(torrent);
   };
-  const showEmptyState = !playlist.currentItem && !isLoading && !loadingMessage;
+  const showEmptyState = !playlist.currentItem && !isLoading && !loadingMessage && !torrentLoading;
   useEffect(() => {
     if (!showEmptyState || !focusOpenVideoRef.current) return;
     focusOpenVideoRef.current = false;
@@ -1413,18 +1457,27 @@ const LightBirdPlayer = ({
             {playlist.currentItem && (
               <>
                 {/* A loading or error screen says what is happening instead. */}
-                {!isLoading && !loadingMessage && !playerError && <NowPlaying
+                {!isLoading && !loadingMessage && !playerError && !torrentLoading && <NowPlaying
                     name={playlist.currentItem.name}
                     // A stream is named in free text. Only a file has a file type.
                     splitExtension={playlist.currentItem.type === "video" || playlist.currentItem.source === "torrent"}
                   />}
-                {playlist.currentItem.source === "torrent" && (
+                {torrentOpen && !torrentLoading && (
+                  <TorrentStats
+                    numPeers={torrentStatus.numPeers}
+                    downloadSpeed={torrentStatus.downloadSpeed}
+                    progress={torrentStatus.progress}
+                    className="mt-2 transition-opacity duration-300"
+                  />
+                )}
+                {torrentOpen && !torrentLoading && (
                   <SaveVideoButton
                     progress={saving?.url === playlist.currentItem.url ? saving.progress : null}
                     onClick={() => void saveVideo(playlist.currentItem!)}
                   />
                 )}
-                <Button
+                {/* Cancel of the loading screen does the same. */}
+                {!torrentLoading && <Button
                   variant="ghost"
                   size="icon"
                   aria-label="Close video"
@@ -1432,7 +1485,7 @@ const LightBirdPlayer = ({
                   className="lb-close-video group/close pointer-events-auto h-11 w-11 shrink-0 rounded-full bg-white/10 text-white backdrop-blur-md transition-[opacity,background-color] duration-300 ease-in-out hover:bg-white/20 hover:text-white"
                 >
                   <X aria-hidden="true" strokeWidth={1.5} className="transition-transform duration-300 motion-safe:group-hover/close:rotate-90" />
-                </Button>
+                </Button>}
               </>
             )}
             {showPlaylistTrigger && (
@@ -1485,6 +1538,23 @@ const LightBirdPlayer = ({
           onCancel={cancellableProcessing ? handleCloseVideo : undefined}
         />
 
+        {torrentLoading && (
+          <TorrentLoading
+            title={buffering === "starting" ? playlist.currentItem!.name : torrentStatus.torrentName}
+            stage={buffering === "starting" ? "buffering" : torrentStatus.numPeers > 0 ? "metadata" : "connecting"}
+            numPeers={torrentStatus.numPeers}
+            downloadSpeed={torrentStatus.downloadSpeed}
+            failed={torrentFailed}
+            problem={torrentFailed
+              ? { title: "This link could not be played", description: torrentStatus.error ?? "The torrent stopped." }
+              : nobodyReachable ? NOBODY_REACHABLE : undefined}
+            onCancel={handleCloseVideo}
+          />
+        )}
+        {buffering === "waiting" && !playerError && (
+          <TorrentBuffering numPeers={torrentStatus.numPeers} downloadSpeed={torrentStatus.downloadSpeed} />
+        )}
+
         <GestureFeedback feedback={gestures.feedback} />
 
         {playerError && (
@@ -1530,7 +1600,7 @@ const LightBirdPlayer = ({
         )}
 
         <PlayerControls
-            isDisabled={!playlist.currentItem}
+            isDisabled={!playlist.currentItem || torrentLoading}
             onVisibilityChange={setControlsVisible}
             onTogglePlaylist={compact ? () => openMobilePlaylist() : undefined}
             playlistCount={playlist.playlist.length}
@@ -1559,7 +1629,11 @@ const LightBirdPlayer = ({
             tracksLoading={tracksLoading}
             onPlayPause={shortcutHandlers['play-pause']}
             onSeek={seekTo}
-            onSeekHover={(t) => (t === null ? seekPreview.clearPreview() : seekPreview.requestPreview(t))}
+            onSeekHover={(t) => {
+              if (t === null) seekPreview.clearPreview();
+              // Each preview of a torrent would download another part, ahead of what plays next.
+              else if (!torrentOpen || torrentStatus.progress >= 1) seekPreview.requestPreview(t);
+            }}
             seekPreviewThumbnail={seekPreview.thumbnail}
             abLoop={abLoopState}
             onABLoopCycle={handleABLoopCycle}

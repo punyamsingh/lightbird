@@ -59,6 +59,11 @@ needs no bundler configuration. Its service worker must come from your own origi
 reads the tracks inside the file with the media engine while the file downloads. Only the
 file that is open downloads, and `torrentStatus.progress` is the progress of that file.
 
+`torrentStatus` also covers the wait before that: `torrentName` is the name in the link until
+the torrent has loaded, and `numPeers` counts who is connected. `addMagnet` gives up when
+nobody has been connected for a minute. A torrent that breaks off later sets the status to
+`error`.
+
 The data goes to the browser's private storage for your site (OPFS), not to the Downloads
 folder. The last 10 videos stay there, so opening one again needs no new download. The 11th
 removes the oldest one, and older ones go earlier when the space runs out. A browser without

@@ -1,6 +1,10 @@
+/**
+ * Captures a picture of the video at `atSeconds`, and returns to where the video was. With
+ * `null` it captures the frame that is showing, without any seek.
+ */
 export async function captureVideoThumbnail(
   videoEl: HTMLVideoElement,
-  atSeconds = 5
+  atSeconds: number | null = 5
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const savedTime = videoEl.currentTime;
@@ -41,7 +45,7 @@ export async function captureVideoThumbnail(
     // A live stream has no known length, and neither has a recording written
     // without one. Such a video may not be able to seek to the capture time
     // and back, so the frame it is showing is captured instead.
-    if (!Number.isFinite(videoEl.duration)) {
+    if (atSeconds === null || !Number.isFinite(videoEl.duration)) {
       draw();
       return;
     }
