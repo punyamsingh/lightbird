@@ -84,6 +84,8 @@ jest.mock('hls.js', () => {
 });
 
 import HlsImport from 'hls.js';
+jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
+import { watchPlayback } from '../src/support/watch-playback';
 import { HLSPlayer, isHlsUrl, parseHlsCodec } from '../src/players/hls-player';
 
 // The mock exposes a test-only static surface that hls.js's real types lack.
@@ -691,6 +693,23 @@ it('reports fatal manifest authorization failures with safe diagnostics', async 
   player.destroy();
   callback('hlsError', { ...failure, fatal: true });
   expect(report).toHaveBeenCalledTimes(1);
+});
+
+it('checks a playing stream for a slow network until it is destroyed', async () => {
+  const player = new HLSPlayer(HLS_URL);
+  const report = jest.fn();
+  player.onPlaybackWarning(report);
+  const video = document.createElement('video');
+  await player.initialize(video);
+  expect(watchPlayback).not.toHaveBeenCalled();
+  video.dispatchEvent(new Event('timeupdate'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(watchPlayback).toHaveBeenCalledWith(video, { network: true }, expect.any(AbortSignal), expect.any(Function));
+
+  const warning = { code: 'network_slow', message: 'Slow.' } as const;
+  jest.mocked(watchPlayback).mock.lastCall![3](warning);
+  player.destroy();
+  expect(report.mock.calls).toEqual([[warning], [null]]);
 });
 
 describe('HLS subtitle selection', () => {

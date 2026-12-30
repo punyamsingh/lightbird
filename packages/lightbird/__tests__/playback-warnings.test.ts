@@ -1,0 +1,152 @@
+import { MKVPlayer } from '../src/players/mkv-player';
+import { watchPlayback } from '../src/support/watch-playback';
+import type { PlaybackWarning } from '../src/utils/playback-warnings';
+import type { WorkerOutbound } from '../src/workers/ffmpeg-worker';
+
+jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
+
+const LOGS = ['  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080', '  Stream #0:1: Audio: ac3, 48000 Hz, 5.1'].join('\n');
+const WARNING: PlaybackWarning = { code: 'audio_unsupported', message: 'No sound.', codec: 'ac3' };
+
+let worker: { postMessage: jest.Mock; terminate: jest.Mock; onmessage?: (event: { data: WorkerOutbound }) => void };
+let video: HTMLVideoElement;
+let nextUrl = 0;
+
+const watched = jest.mocked(watchPlayback);
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+const requests = () => worker.postMessage.mock.calls.map(([message]) => message);
+const reply = (message: Record<string, unknown>) =>
+  worker.onmessage!({ data: { id: requests().at(-1).id, ...message } as WorkerOutbound });
+/** The checks start with the first progress of playback. */
+const progress = async () => {
+  video.dispatchEvent(new Event('timeupdate'));
+  await flush();
+};
+
+async function openNative(file = new File(['mkv'], 'film.mkv'), onWarning: jest.Mock | null = jest.fn()) {
+  jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(true);
+  const player = new MKVPlayer(file);
+  if (onWarning) player.onPlaybackWarning(onWarning);
+  await player.initialize(video);
+  return { player, onWarning: onWarning! };
+}
+
+beforeEach(() => {
+  watched.mockClear();
+  worker = { postMessage: jest.fn(), terminate: jest.fn() };
+  MKVPlayer._workerFactory = () => worker as unknown as Worker;
+  URL.createObjectURL = jest.fn(() => `blob:${++nextUrl}`);
+  URL.revokeObjectURL = jest.fn();
+  jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  video = document.createElement('video');
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
+describe('MKVPlayer warnings', () => {
+  it('checks a native file with its track description, once it plays', async () => {
+    const { onWarning } = await openNative();
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    expect(watched).not.toHaveBeenCalled();
+
+    await progress();
+    expect(watched).toHaveBeenCalledTimes(1);
+    expect(watched).toHaveBeenCalledWith(video, { logs: LOGS }, expect.any(AbortSignal), expect.any(Function));
+    watched.mock.lastCall![3](WARNING);
+    expect(onWarning.mock.calls).toEqual([[WARNING]]);
+  });
+
+  it('checks nothing when nobody listens', async () => {
+    await openNative(undefined, null);
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    await progress();
+    expect(watched).not.toHaveBeenCalled();
+  });
+
+  it('describes a file that FFmpeg cannot load whole from its headers, and leaves the track list alone', async () => {
+    const file = new File(['mkv'], 'film.mkv');
+    const header = jest.spyOn(file, 'slice');
+    const { player } = await openNative(file);
+    reply({ type: 'ERROR', error: 'too large' });
+    await flush();
+    expect(requests()).toHaveLength(2);
+    expect(header).toHaveBeenCalledWith(0, 16 * 1024 * 1024);
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    await progress();
+    expect(watched).toHaveBeenCalledWith(video, { logs: LOGS }, expect.anything(), expect.anything());
+    expect(player.getAudioTracks()).toEqual([{ id: '0', name: 'Default Audio', lang: 'unknown' }]);
+  });
+
+  it('still watches the speed of a file whose tracks cannot be read', async () => {
+    await openNative();
+    reply({ type: 'ERROR', error: 'failed' });
+    await flush();
+    reply({ type: 'ERROR', error: 'failed' });
+    await flush();
+    await progress();
+    expect(watched).toHaveBeenCalledWith(video, { logs: undefined }, expect.anything(), expect.anything());
+  });
+
+  it('takes the warning back when another track replaces the audio', async () => {
+    const { player, onWarning } = await openNative();
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    await progress();
+    const [, , signal, report] = watched.mock.lastCall!;
+    report(WARNING);
+
+    const switched = player.switchAudioTrack('0');
+    reply({ type: 'REMUX_DONE', data: new Uint8Array(), logs: LOGS });
+    await switched;
+    expect(onWarning).toHaveBeenLastCalledWith(null);
+    expect(signal.aborted).toBe(true);
+    await progress();
+    expect(watched).toHaveBeenLastCalledWith(video, {}, expect.anything(), expect.anything());
+  });
+
+  it('does not judge the converted audio by the tracks of the original file', async () => {
+    jest.spyOn(MKVPlayer, '_canPlayNatively').mockImplementation(async (_url, _timeout, _signal, original) => !original);
+    const player = new MKVPlayer(new File(['mkv'], 'film.mkv'));
+    player.onPlaybackWarning(jest.fn());
+    const ready = player.initialize(video);
+    await flush();
+    reply({ type: 'REMUX_DONE', data: new Uint8Array(), logs: LOGS });
+    await ready;
+    await progress();
+    expect(watched).toHaveBeenCalledWith(video, {}, expect.anything(), expect.anything());
+  });
+
+  it('takes the warning back and stops when it is destroyed', async () => {
+    const { player, onWarning } = await openNative();
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    await progress();
+    const [, , signal, report] = watched.mock.lastCall!;
+    report(WARNING);
+    player.destroy();
+    expect(signal.aborted).toBe(true);
+    expect(onWarning.mock.calls).toEqual([[WARNING], [null]]);
+  });
+
+  it('starts no second probe for a file that is closed during the first', async () => {
+    const { player } = await openNative();
+    player.destroy();
+    await flush();
+    expect(requests()).toHaveLength(1);
+    await progress();
+    expect(watched).not.toHaveBeenCalled();
+  });
+
+  it('stops telling a listener that has unsubscribed', async () => {
+    const { player } = await openNative();
+    const late = jest.fn();
+    player.onPlaybackWarning(late)();
+    reply({ type: 'PROBE_DONE', logs: LOGS });
+    await flush();
+    await progress();
+    watched.mock.lastCall![3](WARNING);
+    expect(late).not.toHaveBeenCalled();
+  });
+});

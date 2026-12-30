@@ -14,7 +14,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
-| `@lightbird/core` | Validation and errors | `parseMediaError`, `validateFile`, `ParsedMediaError`, `MediaErrorType`, `PlaybackError`, `PlaybackErrorCode`, `PlaybackErrorDetail`, `PlaybackStage`, `PlaybackBackend`, `playbackRequestError`, `describePlaybackError`, `describeNativePlaybackError` |
+| `@lightbird/core` | Validation and errors | `parseMediaError`, `validateFile`, `ParsedMediaError`, `MediaErrorType`, `PlaybackError`, `PlaybackErrorCode`, `PlaybackErrorDetail`, `PlaybackStage`, `PlaybackBackend`, `playbackRequestError`, `describePlaybackError`, `describeNativePlaybackError`, `PlaybackWarning` |
 | `@lightbird/core` | Frame capture and export | `captureVideoThumbnail`, `captureFrameAt`, `exportVideoFrame`, `downloadDataUrl`, `frameExportFilename`, `ExportFrameOptions` |
 | `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
@@ -104,3 +104,18 @@ backend, code, and a safe message. The optional HTTP status is numeric.
 The custom element includes `detail.playbackError` for playback failures and
 keeps `detail.error` as a readable message. The React player and the hosted
 app display the message and offer retry when the failure allows it.
+
+### Playback warnings
+
+A `PlaybackWarning` describes a problem that leaves the video playing. Subscribe
+via `VideoPlayer.onPlaybackWarning` before initialization. The callback receives
+`null` once the problem is gone, for example after switching to another audio
+track, and when the player is destroyed. `MKVPlayer` reports audio that the
+browser does not decode (`audio_unsupported`, with the codec when it is known)
+and a device that is too slow (`decoder_slow`). `HLSPlayer` reports
+`decoder_slow` and `network_slow`. The checks load after playback has started,
+and only for a player with a subscriber. Files that `SimplePlayer` hands to the
+browser are not checked.
+
+The React player shows warnings as toasts. The custom element shows them in a
+dismissible message over the video, which can be styled with `::part(notice)`.

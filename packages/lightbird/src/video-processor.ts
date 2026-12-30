@@ -1,4 +1,5 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
+import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
 import { HLSPlayer, isHlsUrl, type LiveWindow } from './players/hls-player';
@@ -43,6 +44,12 @@ export interface VideoPlayer {
   onMetadataChange?(callback: () => void): () => void;
   /** Subscribe to terminal engine failures before initialization. */
   onPlaybackError?(callback: (error: PlaybackErrorDetail) => void): () => void;
+  /**
+   * Subscribe, before initialization, to problems that leave the video playing,
+   * such as audio the browser cannot decode. The callback gets `null` once the
+   * reported problem is gone.
+   */
+  onPlaybackWarning?(callback: (warning: PlaybackWarning | null) => void): () => void;
 }
 
 export function createVideoPlayer(

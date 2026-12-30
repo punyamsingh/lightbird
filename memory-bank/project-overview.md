@@ -201,6 +201,19 @@ from a three-sample laptop run and need a review once scheduled results exist. T
 no mobile or GPU runner, so that part of #131 is open. See
 [docs/performance-gates.md](../docs/performance-gates.md).
 
+### Decode support and playback warnings (issue #150)
+
+`packages/lightbird/src/support/` decides for each track whether the browser can decode
+it (supported, unsupported or unknown, with the evidence), and confirms it during playback
+from decoded bytes, dropped frames and what is buffered. `MKVPlayer` and `HLSPlayer`
+report `audio_unsupported`, `decoder_slow` or `network_slow` through
+`onPlaybackWarning`, and `null` once the problem is gone. The React player shows a toast
+and the custom element a dismissible notice. Playback goes on. The code loads after
+playback starts. Unknown is never reported as unsupported.
+
+Not covered: files played by `SimplePlayer`, direct stream URLs, and the comparison of
+these estimates with the media benchmark.
+
 ### Component Hierarchy
 
 ```text

@@ -195,6 +195,7 @@
     ],
     "PlaybackErrorCode": ["Identifies the playback failure and the action it supports."],
     "PlaybackErrorDetail": ["Serializable error details containing a code, stage, backend, and optional HTTP status."],
+    "PlaybackWarning": ["Describes a problem that leaves the video playing, such as audio the browser cannot decode."],
     "PlaybackStage": ["Identifies where in playback a failure occurred."],
     "PlaybackBackend": ["Identifies the playback route that reported a failure."],
     "playbackRequestError": [

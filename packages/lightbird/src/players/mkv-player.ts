@@ -4,6 +4,7 @@ import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
 import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
 import { getLanguageName } from "../utils/language-names";
+import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
 
@@ -102,6 +103,9 @@ export class CancellationError extends Error {
     this.name = 'CancellationError';
   }
 }
+
+/** Enough of an MKV to hold the headers that list its tracks. */
+const HEADER_BYTES = 16 * 1024 * 1024;
 
 class MKVVideoCodecError extends PlaybackError {
   constructor() {
@@ -273,6 +277,7 @@ export class MKVPlayer {
   // Maps subtitle track ID → blob URL for cleanup
   private subtitleBlobUrls: Map<string, string> = new Map();
   private onProgress?: (progress: number) => void;
+  private readonly warnings = new PlaybackWarnings();
 
   // Parsed chapter data
   private chapters: Chapter[] = [];
@@ -307,6 +312,15 @@ export class MKVPlayer {
       activeAudioTrack: '0',
       activeSubtitleTrack: '-1',
     };
+  }
+
+  /**
+   * Reports problems that do not stop playback, such as audio the browser
+   * cannot decode, and `null` once the problem is gone. Subscribe before
+   * initialization.
+   */
+  onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void {
+    return this.warnings.subscribe(callback);
   }
 
   private getWorker(): Worker {
@@ -398,9 +412,11 @@ export class MKVPlayer {
             this._readMetadata(audioOnlyLogs);
             this.tracksReady = Promise.resolve();
           } else {
-            this.tracksReady = (probeLogs ?? this._requestTrackLogs()).then(logs => {
+            const trackLogs = probeLogs ?? this._requestTrackLogs();
+            this.tracksReady = trackLogs.then(logs => {
               if (!signal.aborted) this._readMetadata(logs);
             }).catch(() => {});
+            void this._watchNative(videoElement, trackLogs, signal);
           }
           this.onProgress?.(1);
           return this.playerFile;
@@ -427,6 +443,7 @@ export class MKVPlayer {
         keepRemuxUrl = true;
         this.playerFile.videoUrl = url;
         videoElement.src = url;
+        this.warnings.watch(videoElement, {});
         this.onProgress?.(1);
       } finally {
         if (!keepRemuxUrl) URL.revokeObjectURL(url);
@@ -440,13 +457,28 @@ export class MKVPlayer {
     return this.playerFile;
   }
 
-  private async _requestTrackLogs(): Promise<string> {
+  private async _requestTrackLogs(file = this.file): Promise<string> {
     const probeResult = await this.sendToWorker<{ type: 'PROBE_DONE'; logs: string }>({
       id: crypto.randomUUID(),
       type: 'PROBE',
-      payload: { file: this.file, fileName: this.file.name },
+      payload: { file, fileName: file.name },
     });
     return probeResult.logs;
+  }
+
+  /** Watches the original file for audio that the browser leaves out. */
+  private async _watchNative(video: HTMLVideoElement, trackLogs: Promise<string>, signal: AbortSignal): Promise<void> {
+    if (!this.warnings.wanted) return;
+    const logs = await trackLogs.catch(() => {
+      // FFmpeg takes the whole file into memory, which fails for a large one.
+      // Its headers are enough to name the codecs.
+      if (signal.aborted) return undefined;
+      const { file } = this;
+      return this._requestTrackLogs(new File([file.slice(0, HEADER_BYTES)], file.name)).catch(() => undefined);
+    });
+    // A track switch replaces the source with converted audio.
+    if (signal.aborted || this.playerFile.videoUrl !== this.nativeUrl) return;
+    this.warnings.watch(video, { logs });
   }
 
   /** Fills the tracks and chapters from an FFmpeg log that describes the file. */
@@ -554,6 +586,7 @@ export class MKVPlayer {
       { once: true, signal },
     );
     video.src = url;
+    this.warnings.watch(video, {});
   }
 
   async switchSubtitle(trackId: string): Promise<void> {
@@ -612,6 +645,7 @@ export class MKVPlayer {
   cancel(): void {
     this.lifetime?.abort();
     this.audioSwitch?.abort();
+    this.warnings.stop();
 
     if (!this.worker) return;
 

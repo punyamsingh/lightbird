@@ -1,4 +1,4 @@
-import type { HLSPlayer, PlaybackErrorDetail, VideoPlayer } from '@lightbird/core';
+import type { HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
@@ -38,6 +38,35 @@ const SHADOW_STYLES = `
     display: block;
     width: 100%;
     height: 100%;
+  }
+  .lb-notice {
+    position: absolute;
+    top: 12px; left: 12px; right: 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: fit-content;
+    max-width: 560px;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(20, 20, 20, 0.92);
+    color: #fff;
+    font: 14px/1.4 system-ui, sans-serif;
+  }
+  .lb-notice[hidden] { display: none; }
+  .lb-notice p { margin: 0; }
+  .lb-notice button {
+    flex: none;
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
 ${CONTROL_STYLES}`;
 
@@ -122,6 +151,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private readonly video: HTMLVideoElement;
   private readonly errorMessage: HTMLParagraphElement;
   private readonly retryButton: HTMLButtonElement;
+  private readonly notice: HTMLDivElement;
+  private readonly noticeText: HTMLParagraphElement;
   private sourceGeneration = 0;
   private readonly forwardEvent: (event: Event) => void;
 
@@ -166,7 +197,22 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.retryButton.setAttribute('part', 'retry');
     this.retryButton.hidden = true;
     this.retryButton.addEventListener('click', () => this.loadSource(true));
-    root.append(style, this.video, this.errorMessage, this.retryButton);
+
+    this.notice = document.createElement('div');
+    this.notice.className = 'lb-notice';
+    this.notice.setAttribute('part', 'notice');
+    this.notice.hidden = true;
+    this.noticeText = document.createElement('p');
+    const dismissNotice = document.createElement('button');
+    dismissNotice.type = 'button';
+    dismissNotice.textContent = 'Dismiss';
+    dismissNotice.addEventListener('click', () => { this.notice.hidden = true; });
+    this.notice.append(this.noticeText, dismissNotice);
+    // The live region stays rendered: one that appears with its text may not be read out.
+    const noticeRegion = document.createElement('div');
+    noticeRegion.setAttribute('role', 'status');
+    noticeRegion.append(this.notice);
+    root.append(style, this.video, this.errorMessage, this.retryButton, noticeRegion);
 
     this.forwardEvent = (event: Event): void => {
       if (event.type === 'error' && this.video.error) {
@@ -536,6 +582,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       player.onPlaybackError?.(error => {
         if (!signal.aborted) this.emitPlaybackError(error);
       });
+      player.onPlaybackWarning?.(warning => this.showNotice(warning));
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
@@ -707,6 +754,12 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       detail: { ...this.snapshot(), error: error.message, playbackError: error },
       composed: true,
     }));
+  }
+
+  /** Shows a problem that leaves the video playing. The core player reports `null` once it is gone. */
+  private showNotice(warning: PlaybackWarning | null): void {
+    this.noticeText.textContent = warning?.message ?? '';
+    this.notice.hidden = !warning;
   }
 
   private emitError(error: unknown): void {
