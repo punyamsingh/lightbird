@@ -259,6 +259,10 @@ let baseURL: string | undefined;
 const opened: MediaEngine[] = [];
 const never = () => new AbortController().signal;
 const pause = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+/** For what the worker does later. A fixed pause is too short on a busy machine. */
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !done(); i++) await pause(10);
+}
 
 function serve(media: FakeMedia, load?: () => Promise<never>) {
   engines = new FakeEngines(media);
@@ -555,7 +559,7 @@ describe('abort and close', () => {
     await pause(50);
     controller.abort();
     await expect(chunks.next()).rejects.toMatchObject({ name: 'AbortError', detail: { code: 'aborted' } });
-    await pause();
+    await until(() => engines.liveDecoders === 0);
     expect(engines.liveDecoders).toBe(0);
     // Also once everything has been decoded and only waits here.
     const again = new AbortController();
@@ -570,7 +574,7 @@ describe('abort and close', () => {
   it('stops the worker when the caller stops taking', async () => {
     const engine = await open(stereo());
     await collect(engine.audio(1).read(0, never()), 1);
-    await pause();
+    await until(() => engines.liveDecoders === 0);
     expect(engines.liveDecoders).toBe(0);
   });
 
