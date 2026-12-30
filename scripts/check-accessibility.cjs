@@ -15,6 +15,12 @@ const controlOrder = [
 ];
 
 async function scan(page, label) {
+  // Reduced motion leaves transitions of 1 ms. Until they have run, axe sees the colours from before.
+  await page.evaluate(async () => {
+    const running = () => document.getAnimations().filter(({ playState, effect }) =>
+      playState === 'running' && Number.isFinite(effect.getComputedTiming().endTime));
+    while (running().length) await Promise.allSettled(running().map(({ finished }) => finished));
+  });
   const { violations } = await page.evaluate(
     (tags) => window.axe.run({ runOnly: { type: 'tag', values: tags } }),
     wcagTags,

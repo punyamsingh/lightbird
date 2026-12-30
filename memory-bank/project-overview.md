@@ -168,8 +168,7 @@ planned user.
 `wasm/` holds LightBird's own FFmpeg build: 1.4 MB gzipped, against about 32 MB raw
 for the general `@ffmpeg/core`. It lists tracks and chapters, returns packets,
 seeks, and decodes audio to PCM, reading only the bytes it needs. No player uses it
-yet. #153 connects it: the browser keeps showing the picture and the engine
-supplies sound the browser cannot decode.
+directly. `MediaEngine` below connects it.
 
 A pilot for #145 compared it with `mediabunny`, a TypeScript reader. That one is
 smaller, but has no DTS or TrueHD, and no subtitle or chapter reading was found in
@@ -178,7 +177,22 @@ See [wasm/README.md](../wasm/README.md).
 
 #### Media engine in the player (issue #153)
 
-`packages/lightbird/src/engine/` runs that build in a worker. No player uses it yet.
+`packages/lightbird/src/engine/` runs that build in a worker. `MKVPlayer` opens it with
+every MKV, and falls back to FFmpeg.wasm for the track list when an app does not serve it.
+
+- **Tracks:** the engine lists tracks and chapters in place of `@ffmpeg/core`, which had
+  to download 32 MB and copy the whole file into memory.
+- **Sound:** when the browser says that it can decode none of the audio tracks,
+  `EmbeddedMedia` decodes one and `AudioOutput` plays it through Web Audio. The video
+  element shows the picture and stays the clock and the remote control, so play, seek,
+  speed, volume and mute need nothing special. Track changes are immediate.
+- **Left to the browser:** files with at least one audio track that it can decode, because
+  its own sound cannot be silenced without changing the element's volume. Changing the
+  track of such a file still converts it with FFmpeg.wasm.
+
+Still on FFmpeg.wasm: embedded subtitle text, and files whose picture the browser cannot
+play. `SimplePlayer` (MP4) does not use the engine.
+
 `MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
 `audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and
 `subtitles(index)` streams text cues. Files are read on demand through `BlobSource`

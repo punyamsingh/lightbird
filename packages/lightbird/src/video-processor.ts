@@ -22,7 +22,7 @@ export interface VideoPlayer {
   seekLive?(time?: number): void;
   /** Return chapter markers when the player supplies them. */
   getChapters?(): Chapter[];
-  /** HLS-only: the ID of the audio track the engine has selected, or `null` when unknown. */
+  /** The ID of the audio track the engine has selected, or `null` when unknown. */
   getActiveAudioTrackId?(): string | null;
   /** Select an audio track by its ID. */
   switchAudioTrack(trackId: string): Promise<void>;
