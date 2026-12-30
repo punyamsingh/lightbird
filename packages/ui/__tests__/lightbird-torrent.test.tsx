@@ -6,6 +6,7 @@ import LightBirdPlayer from '../src/lightbird-player';
 let mockPanel: any;
 let mockControls: any;
 const mockCreatePlayer = jest.fn();
+const mockSaveFile = jest.fn();
 const mockToast = jest.fn();
 const mockAddMagnet = jest.fn();
 const mockDestroyMagnet = jest.fn();
@@ -24,6 +25,7 @@ jest.mock('@lightbird/core/react', () => ({
     destroyMagnet: mockDestroyMagnet,
     createPlayer: mockCreatePlayer,
     getSource: () => undefined,
+    saveFile: mockSaveFile,
     torrentStatus: { status: 'idle', progress: 0 },
   }),
 }));
@@ -85,6 +87,85 @@ beforeEach(() => {
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('LightBirdPlayer saving a torrent file', () => {
+  type Options = { signal: AbortSignal; onProgress: (progress: number) => void };
+  const saveButton = (name: string | RegExp = 'Save video') => screen.queryByRole('button', { name });
+
+  /** A save that goes on until the returned function is called. */
+  function holdSave() {
+    let finish!: (result: string) => void;
+    mockSaveFile.mockImplementationOnce((_url: string, { signal }: Options) => new Promise((resolve, reject) => {
+      finish = resolve;
+      signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+    }));
+    return { finish: (result: string) => finish(result), options: () => mockSaveFile.mock.calls[0][1] as Options };
+  }
+
+  it('saves the open video, shows how far it is, and says when it is done', async () => {
+    const save = holdSave();
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv', 'Extras.mkv']);
+    fireEvent.click(saveButton()!);
+    expect(mockSaveFile).toHaveBeenCalledWith('blob:Film.mkv', expect.anything());
+
+    act(() => save.options().onProgress(0.426));
+    expect(saveButton('Stop saving, 42% saved')).toBeInTheDocument();
+    expect(mockPanel.savingUrl).toBe('blob:Film.mkv');
+
+    // One at a time.
+    act(() => mockPanel.onSaveItem(mockPanel.playlist[1]));
+    expect(mockSaveFile).toHaveBeenCalledTimes(1);
+    expect(mockToast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Another video is being saved' }));
+
+    await act(async () => { save.finish('saved'); });
+    expect(mockToast).toHaveBeenLastCalledWith({ title: 'Video saved', description: 'Film.mkv' });
+    expect(saveButton()).toBeInTheDocument();
+  });
+
+  it('does not say that a video is saved when the browser still has to do it', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    mockSaveFile.mockResolvedValueOnce('downloading');
+    await act(async () => { fireEvent.click(saveButton()!); });
+    expect(mockToast.mock.calls).toEqual([[{ title: 'Saving to your downloads', description: 'Film.mkv' }]]);
+  });
+
+  it('stops saving on a second click, and when the video is closed', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    const first = holdSave();
+    fireEvent.click(saveButton()!);
+    act(() => first.options().onProgress(0.1));
+    await act(async () => { fireEvent.click(saveButton(/Stop saving/)!); });
+    expect(first.options().signal.aborted).toBe(true);
+    expect(mockToast.mock.calls).toEqual([[{ title: 'Saving stopped' }]]);
+
+    mockSaveFile.mockClear();
+    const second = holdSave();
+    fireEvent.click(saveButton()!);
+    await act(async () => { closeVideo(); });
+    expect(second.options().signal.aborted).toBe(true);
+    expect(mockToast).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when saving fails, and nothing when the dialog is closed', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    mockSaveFile.mockResolvedValueOnce('cancelled');
+    await act(async () => { fireEvent.click(saveButton()!); });
+    expect(mockToast).not.toHaveBeenCalled();
+    mockSaveFile.mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'));
+    await act(async () => { fireEvent.click(saveButton()!); });
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', description: 'There is not enough space there.' }));
+  });
+
+  it('is offered for torrent files only', () => {
+    render(<LightBirdPlayer />);
+    addStream('Clip');
+    expect(saveButton()).toBeNull();
+  });
+});
 
 describe('LightBirdPlayer tracks of a torrent file', () => {
   const player = () => mockCreatePlayer.mock.results[0].value as ReturnType<typeof torrentPlayer>;
@@ -242,6 +323,18 @@ describe('LightBirdPlayer second magnet link', () => {
     expect(mockPanel.currentVideoIndex).toBe(0);
     expect(video()).toHaveAttribute('src', 'blob:Second film.mkv');
     expect(screen.getByText('Second film')).toBeInTheDocument();
+  });
+
+  it('unloads the open file before its torrent stops, so that no error shows', async () => {
+    render(<LightBirdPlayer />);
+    await addMagnet(MAGNET, ['Film.mkv']);
+    let sourceAtStop: string | null = '';
+    mockAddMagnet.mockImplementationOnce(async () => {
+      sourceAtStop = video().getAttribute('src');
+      return [];
+    });
+    await act(async () => { await mockPanel.onAddMagnet(OTHER_MAGNET); });
+    expect(sourceAtStop).toBeNull();
   });
 
   it('clears the error and the pending retry of the torrent it replaced', async () => {

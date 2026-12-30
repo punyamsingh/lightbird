@@ -51,7 +51,8 @@ while no video is open: hidden when it is empty, folded to its strip otherwise.
 becomes current, and `null` when the video is closed: with Close video, with
 Cancel while a file loads, or by removing its item from the playlist. Closing
 a video that is streamed from a magnet link also stops the torrent and removes
-the torrent's files from the playlist. The
+the torrent's files from the playlist. `PlaylistPanel` shows a save button on
+torrent items when it gets `onSaveItem`; `savingUrl` marks the one being saved. The
 `lb-empty-state-*` class names on the empty state are stable styling hooks.
 
 `LightBirdPlayer` reads its feature flags through `FeatureFlagsProvider` and

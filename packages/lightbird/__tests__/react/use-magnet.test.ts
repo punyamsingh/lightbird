@@ -18,7 +18,7 @@ const destroyClient = destroyWebTorrentClient as jest.Mock;
 
 const VALID_URI = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10";
 
-type TorrentFile = { name: string; path: string; length: number; streamURL?: string };
+type TorrentFile = { name: string; path: string; length: number; streamURL?: string; progress?: number; select?: jest.Mock };
 
 class FakeTorrent {
   destroyed = false;
@@ -28,6 +28,10 @@ class FakeTorrent {
   downloadSpeed = 0;
   uploadSpeed = 0;
   files: TorrentFile[] = [];
+  infoHash = "08ada5a7a6183aae1e09d831df6748d566095a10";
+  pieceLength = 16;
+  pieces = [null, null];
+  deselect = jest.fn();
   private handlers: Record<string, Array<(...a: unknown[]) => void>> = {};
 
   on(event: string, cb: (...a: unknown[]) => void) {
@@ -37,8 +41,9 @@ class FakeTorrent {
   emit(event: string, ...args: unknown[]) {
     (this.handlers[event] ?? []).forEach((h) => h(...args));
   }
-  destroy = jest.fn(() => {
+  destroy = jest.fn((done?: () => void) => {
     this.destroyed = true;
+    done?.();
   });
 }
 
@@ -58,6 +63,8 @@ async function startAddMagnet(
   let promise!: Promise<unknown>;
   await act(async () => {
     promise = addMagnet(uri);
+    // Unmounting ends a wait that a test leaves open.
+    promise.catch(() => {});
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -206,7 +213,7 @@ describe("useMagnet", () => {
     expect(result.current.createPlayer("blob:v")).toBeNull();
 
     const { promise } = await startAddMagnet(result.current.addMagnet);
-    torrent.files = [{ name: "v.mp4", path: "v.mp4", length: 9, streamURL: "blob:v" }];
+    torrent.files = [{ name: "v.mp4", path: "v.mp4", length: 9, streamURL: "blob:v", select: jest.fn() }];
     await act(async () => {
       torrent.emit("ready");
     });
@@ -219,6 +226,74 @@ describe("useMagnet", () => {
 
     act(() => result.current.destroyMagnet());
     expect(result.current.createPlayer("blob:v")).toBeNull();
+  });
+
+  it("downloads only the video that is open, and reports its progress", async () => {
+    jest.useFakeTimers();
+    try {
+      const torrent = new FakeTorrent();
+      const client = makeClient(torrent);
+      getClient.mockResolvedValue(client);
+      const { result } = renderHook(() => useMagnet());
+      const { promise } = await startAddMagnet(result.current.addMagnet);
+      expect(client.add).toHaveBeenCalledWith(VALID_URI, expect.objectContaining({ deselect: true }));
+      const [one, two] = torrent.files = ["1.mp4", "2.mp4"].map((name) =>
+        ({ name, path: name, length: 9, streamURL: `blob:${name}`, progress: 0.25, select: jest.fn() }));
+      await act(async () => {
+        torrent.emit("ready");
+      });
+      await promise;
+      expect(result.current.torrentStatus.progress).toBe(0);
+
+      act(() => void result.current.createPlayer("blob:1.mp4"));
+      expect(one.select).toHaveBeenCalledTimes(1);
+      expect(two.select).not.toHaveBeenCalled();
+      expect(result.current.torrentStatus.progress).toBe(0.25);
+
+      two.progress = 0.75;
+      torrent.numPeers = 3;
+      act(() => void result.current.createPlayer("blob:2.mp4"));
+      expect(torrent.deselect).toHaveBeenLastCalledWith(0, 1);
+      expect(two.select).toHaveBeenCalledTimes(1);
+      two.progress = 1;
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(result.current.torrentStatus).toMatchObject({ progress: 1, numPeers: 3 });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("ends the wait for a torrent that is stopped or replaced, and leaves the new one alone", async () => {
+    jest.useFakeTimers();
+    try {
+      const [first, second] = [new FakeTorrent(), new FakeTorrent()];
+      getClient.mockResolvedValueOnce(makeClient(first)).mockResolvedValueOnce(makeClient(second));
+      const { result } = renderHook(() => useMagnet());
+      const { promise } = await startAddMagnet(result.current.addMagnet);
+      const rejection = expect(promise).rejects.toMatchObject({ name: "AbortError" });
+      let next!: Promise<unknown>;
+      await act(async () => {
+        next = result.current.addMagnet(VALID_URI);
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      await rejection;
+      expect(first.destroy).toHaveBeenCalled();
+      second.files = [{ name: "v.mp4", path: "v.mp4", length: 1, streamURL: "blob:v" }];
+      await act(async () => {
+        second.emit("ready");
+      });
+      await next;
+      // The time limit of the first one has passed.
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(second.destroy).not.toHaveBeenCalled();
+      expect(result.current.torrentStatus.status).toBe("ready");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("destroyMagnet destroys the active torrent and resets status", async () => {
