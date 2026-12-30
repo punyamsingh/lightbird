@@ -22,6 +22,8 @@ function fakeMedia(audio: ReturnType<typeof stream>[], support: DecodeStatus[], 
     get isPlaying() { return playing; },
     play: jest.fn(() => { playing = true; }),
     stop: jest.fn(() => { playing = false; }),
+    showSubtitle: jest.fn(async () => {}),
+    hideSubtitle: jest.fn(),
     close: jest.fn(() => { playing = false; }),
     ...extra,
   };
@@ -68,6 +70,18 @@ it('lists tracks and chapters without FFmpeg', async () => {
   ]);
   expect(player.getSubtitles()).toEqual([{ id: '0', name: 'Track 1 - [English] [Forced]', lang: 'eng', type: 'embedded' }]);
   expect(player.getChapters()).toHaveLength(1);
+  expect(worker.postMessage).not.toHaveBeenCalled();
+});
+
+it('reads subtitles without FFmpeg', async () => {
+  const media = fakeMedia([stream('aac')], ['supported']);
+  await openNative(media);
+  await player.switchSubtitle('0');
+  expect(media.showSubtitle).toHaveBeenCalledWith(0, '0');
+  media.hideSubtitle.mockClear();
+  await player.switchSubtitle('-1');
+  expect(media.hideSubtitle).toHaveBeenCalled();
+  expect(media.showSubtitle).toHaveBeenCalledTimes(1);
   expect(worker.postMessage).not.toHaveBeenCalled();
 });
 

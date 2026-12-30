@@ -1,0 +1,77 @@
+import type { SubtitleSource } from './media-engine';
+
+/** Seconds of cues to have ready before playback gets to them. */
+const AHEAD = 60;
+
+/** Fills a text track with the cues around the playback position of a video element. */
+export class SubtitleFeed {
+  private reading: AbortController | undefined;
+  /** What the current read has covered. */
+  private from = 0;
+  private reached = 0;
+  private readonly added = new Set<string>();
+
+  constructor(
+    private readonly video: HTMLVideoElement,
+    private readonly track: TextTrack,
+    private readonly source: SubtitleSource,
+    private readonly onError: (error: unknown) => void,
+  ) {}
+
+  start(): void {
+    this.stop();
+    this.video.addEventListener('seeking', this.onSeeking);
+    void this.read();
+  }
+
+  /** Keeps the cues for the next start. */
+  stop(): void {
+    this.video.removeEventListener('seeking', this.onSeeking);
+    this.reading?.abort();
+    this.reading = undefined;
+  }
+
+  private readonly onSeeking = () => {
+    const { currentTime } = this.video;
+    if (currentTime < this.from || currentTime > this.reached) void this.read();
+  };
+
+  private async read(): Promise<void> {
+    this.reading?.abort();
+    const { signal } = this.reading = new AbortController();
+    this.from = this.reached = this.video.currentTime;
+    try {
+      for await (const { startTime, endTime, text } of this.source.read(this.from, signal)) {
+        if (signal.aborted) return;
+        const key = `${startTime} ${endTime} ${text}`;
+        if (!this.added.has(key)) {
+          this.added.add(key);
+          this.track.addCue(new VTTCue(startTime, endTime, text));
+        }
+        this.reached = Math.max(this.reached, startTime);
+        // Nothing more is read from the file while no cue is taken.
+        await this.untilNear(startTime, signal);
+        if (signal.aborted) return;
+      }
+      this.reached = Infinity;
+    } catch (error) {
+      if (!signal.aborted) this.onError(error);
+    }
+  }
+
+  private untilNear(time: number, signal: AbortSignal): Promise<void> {
+    const { video } = this;
+    const near = () => signal.aborted || time <= video.currentTime + AHEAD;
+    if (near()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!near()) return;
+        video.removeEventListener('timeupdate', check);
+        signal.removeEventListener('abort', check);
+        resolve();
+      };
+      video.addEventListener('timeupdate', check);
+      signal.addEventListener('abort', check);
+    });
+  }
+}
