@@ -1,6 +1,6 @@
 "use client";
 import React, { useMemo, useState, useRef, useEffect, type RefObject } from "react";
-import type { Subtitle, VideoFilters, AudioTrack, Chapter, QualityLevel } from "@lightbird/core";
+import type { Subtitle, VideoFilters, AudioTrack, Chapter, QualityLevel, LiveWindow } from "@lightbird/core";
 import { Slider } from "./primitives/slider";
 import { Button } from "./primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
@@ -24,6 +24,8 @@ interface PlayerControlsProps {
   isPlaying: boolean;
   progress: number;
   duration: number;
+  liveWindow?: LiveWindow | null;
+  onLiveSeek?: (time?: number) => void;
   volume: number;
   isMuted: boolean;
   playbackRate: number;
@@ -118,7 +120,7 @@ function activeQualityLabel(levelIndex: number, levels: QualityLevel[] = []): st
 }
 
 export const PlayerControls = React.memo(function PlayerControls({
-  isPlaying, progress, duration, volume, isMuted, playbackRate, loop, isFullScreen,
+  isPlaying, progress, duration, liveWindow, onLiveSeek, volume, isMuted, playbackRate, loop, isFullScreen,
   filters, zoom, subtitles, activeSubtitle, audioTracks, activeAudioTrack,
   chapters = [], currentChapter = null,
   qualityLevels = [], currentQualityLevel = -1, requestedQualityLevel = currentQualityLevel, onSetQualityLevel,
@@ -517,7 +519,40 @@ export const PlayerControls = React.memo(function PlayerControls({
             : "opacity-0 data-[visible=true]:opacity-100 focus-within:opacity-100",
         )}
       >
-        <SeekBar
+        {liveWindow ? (
+          <div className="flex items-center gap-3">
+            {liveWindow.canSeek && (
+              <input
+                type="range"
+                className="min-w-0 flex-1"
+                aria-label="Live seek position"
+                aria-valuetext={Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live"}
+                min={liveWindow.start}
+                max={liveWindow.edge}
+                step="any"
+                value={Math.max(liveWindow.start, Math.min(liveWindow.edge, progress))}
+                onChange={(event) => onLiveSeek?.(Number(event.currentTarget.value))}
+                onKeyDown={(event) => {
+                  const step = event.shiftKey ? 30 : 5;
+                  const positions: Record<string, number> = {
+                    ArrowLeft: progress - step, ArrowDown: progress - step,
+                    ArrowRight: progress + step, ArrowUp: progress + step,
+                    Home: liveWindow.start, End: liveWindow.target,
+                    PageUp: progress + 60, PageDown: progress - 60,
+                  };
+                  if (!Object.prototype.hasOwnProperty.call(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+                  event.preventDefault();
+                  onLiveSeek?.(positions[event.key]);
+                }}
+              />
+            )}
+            {liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5 ? (
+              <Button variant="ghost" size="sm" aria-label="Go Live" onClick={() => onLiveSeek?.()}>
+                {Math.max(0, Math.round(liveWindow.edge - progress))}s behind · Go Live
+              </Button>
+            ) : <span className="text-xs font-semibold">LIVE</span>}
+          </div>
+        ) : <SeekBar
           progress={progress}
           duration={duration}
           isPlaying={isPlaying}
@@ -527,7 +562,7 @@ export const PlayerControls = React.memo(function PlayerControls({
           abLoop={abLoop}
           onSeekHover={onSeekHover}
           seekPreviewThumbnail={seekPreviewThumbnail}
-        />
+        />}
 
         {currentChapter && (
           <span className="text-xs text-muted-foreground -mt-0.5">{currentChapter.title}</span>
@@ -566,7 +601,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               />
             </div>
             <span className="lb-time font-mono text-xs tabular-nums ml-1 text-white/90 whitespace-nowrap">
-              {formattedProgress} <span className="text-white/50">/ {formattedDuration}</span>
+              {!liveWindow && <>{formattedProgress} <span className="text-white/50">/ {formattedDuration}</span></>}
             </span>
           </div>
 

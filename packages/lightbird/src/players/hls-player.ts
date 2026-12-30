@@ -40,6 +40,18 @@ export function parseHlsCodec(codec: string | null | undefined): string | null {
 /** `HTMLMediaElement.audioTracks`, which Safari has and TypeScript's DOM types lack. */
 type NativeAudioTracks = EventTarget & ArrayLike<{ label: string; language: string; enabled: boolean }>;
 
+export interface LiveWindow {
+  kind: 'live' | 'event';
+  start: number;
+  edge: number;
+  target: number;
+  canSeek: boolean;
+}
+
+export function liveWindowPosition(window: LiveWindow, time: number): number {
+  return Math.max(window.start, Math.min(window.edge, time));
+}
+
 /** Plays HLS (`.m3u8`) streams via hls.js, falling back to native HLS (Safari). */
 export class HLSPlayer implements VideoPlayer {
   private readonly url: string;
@@ -308,11 +320,20 @@ export class HLSPlayer implements VideoPlayer {
       list?.addEventListener?.(name, callback, { signal: this.nativeEvents.signal })));
     const unsubscribeLists = () => lists.forEach(list => names.forEach(name =>
       list?.removeEventListener?.(name, callback)));
-    if (!hls || !HlsCtor) return unsubscribeLists;
+    if (!hls || !HlsCtor) {
+      const video = this.nativeVideo;
+      const events = ['durationchange', 'loadedmetadata', 'progress'];
+      events.forEach(event => video?.addEventListener(event, callback, { signal: this.nativeEvents.signal }));
+      return () => {
+        unsubscribeLists();
+        events.forEach(event => video?.removeEventListener(event, callback));
+      };
+    }
 
     const events = [
       HlsCtor.Events.MANIFEST_PARSED,
       HlsCtor.Events.LEVELS_UPDATED,
+      HlsCtor.Events.LEVEL_UPDATED,
       HlsCtor.Events.LEVEL_SWITCHED,
       HlsCtor.Events.AUDIO_TRACKS_UPDATED,
       // hls.js picks the track of a new audio group only after AUDIO_TRACKS_UPDATED.
@@ -344,6 +365,36 @@ export class HLSPlayer implements VideoPlayer {
     if (nativeVideo?.getAttribute('src') === this.url) {
       nativeVideo.removeAttribute('src');
       nativeVideo.load();
+    }
+  }
+
+  /** The latest live seek window. An ended EVENT playlist is exposed as VOD. */
+  getLiveWindow(): LiveWindow | null {
+    const video = this.hls?.media ?? this.nativeVideo;
+    if (!video) return null;
+    const details = this.hls?.latestLevelDetails;
+    if (!(details?.live ?? (this.nativeVideo === video && video.duration === Infinity))) return null;
+
+    const ranges = video.seekable;
+    const index = ranges.length - 1;
+    const start = index >= 0 ? Math.max(ranges.start(index), details?.fragmentStart ?? 0) : 0;
+    const edge = index >= 0 ? Math.max(start, Math.min(ranges.end(index), details?.edge ?? Infinity)) : start;
+    const sync = this.hls?.liveSyncPosition;
+    const target = Math.min(edge, Math.max(start, sync ?? edge - 0.05));
+    // A bare live feed may expose the few segments needed for startup.
+    const minimumWindow = 3 * (details?.targetduration ?? 1);
+    return { kind: details?.type === 'EVENT' ? 'event' : 'live', start, edge, target,
+      canSeek: edge - start >= minimumWindow };
+  }
+
+  /** Seeks within the current window, or to the engine's live sync target. */
+  seekLive(time?: number): void {
+    const window = this.getLiveWindow();
+    const video = this.hls?.media ?? this.nativeVideo;
+    if (!video || !window || window.edge <= window.start) return;
+    if (time === undefined) video.currentTime = window.target;
+    else if (window.canSeek && Number.isFinite(time)) {
+      video.currentTime = liveWindowPosition(window, time);
     }
   }
 

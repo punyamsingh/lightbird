@@ -102,6 +102,21 @@ async function checkHlsSubtitles(page, video) {
     .some(track => track.mode === 'showing'));
 }
 
+async function checkLiveControls(page, video) {
+  await checkPresentedFrame(page, video);
+  const seek = page.getByRole('slider', { name: 'Live seek position', exact: true });
+  await seek.waitFor();
+  const start = Number(await seek.getAttribute('min'));
+  assert(Number(await seek.getAttribute('max')) > start);
+  await video.evaluate(element => element.pause());
+  await seek.press('Home');
+  const goLive = page.getByRole('button', { name: 'Go Live', exact: true });
+  await goLive.waitFor();
+  await goLive.click();
+  await goLive.waitFor({ state: 'hidden' });
+  assert(await video.evaluate(element => element.paused), 'Go Live should preserve pause');
+}
+
 async function checkManifestError(browser, status, message) {
   const page = await browser.newPage();
   const manifest = new URL('/fixture-broken.m3u8?token=private-fixture', appURL).href;
@@ -258,6 +273,7 @@ withFixtures(async url => {
         console.log(name, await checkPresentedFrame(page, video));
       });
     }
+    if (!baseline) await inPlayer(browser, url + '/range/live/master.m3u8', true, checkLiveControls);
     await checkAudioOnly(browser, `${url}/range/audio-only.m4a`);
 
     if (baseline) {

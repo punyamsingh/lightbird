@@ -10,7 +10,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | Entry point | API group | Public surface |
 | --- | --- | --- |
 | `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
-| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `LiveWindow` |
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |

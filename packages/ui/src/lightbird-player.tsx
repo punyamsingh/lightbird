@@ -1466,6 +1466,8 @@ const LightBirdPlayer = ({
             activeSubtitle={activeStreamSubtitle === "-1" ? subtitles.activeSubtitle : activeStreamSubtitle}
             audioTracks={audioTracks}
             activeAudioTrack={activeAudioTrack}
+            liveWindow={playerRef.current?.getLiveWindow?.()}
+            onLiveSeek={(time) => playerRef.current?.seekLive?.(time)}
             qualityLevels={qualityLevels}
             currentQualityLevel={currentQualityLevel}
             requestedQualityLevel={requestedQualityLevel}

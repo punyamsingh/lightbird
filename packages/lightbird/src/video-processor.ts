@@ -1,7 +1,7 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
-import { HLSPlayer, isHlsUrl } from './players/hls-player';
+import { HLSPlayer, isHlsUrl, type LiveWindow } from './players/hls-player';
 import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, VideoMetadata } from "./types";
 
 /** The media description returned by the selected playback engine. */
@@ -17,6 +17,8 @@ export interface VideoPlayer {
   getSubtitles(): Subtitle[];
   /** HLS-only: the selected stream subtitle ID, or '-1' when off. */
   getActiveSubtitleTrackId?(): string;
+  getLiveWindow?(): LiveWindow | null;
+  seekLive?(time?: number): void;
   /** Return chapter markers when the player supplies them. */
   getChapters?(): Chapter[];
   /** HLS-only: the ID of the audio track the engine has selected, or `null` when unknown. */
