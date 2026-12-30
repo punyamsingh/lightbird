@@ -162,7 +162,7 @@ async function main() {
         for (const line of unwanted) console.error(`  requested ${line}`);
         failed ||= unwanted.length > 0;
       },
-    ])));
+    ])), 4);
 
     // The same recorder on sources that need the deferred code. Without this, a check that had
     // stopped seeing requests would pass for good.

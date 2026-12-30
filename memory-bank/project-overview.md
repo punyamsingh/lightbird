@@ -487,6 +487,21 @@ Test locations:
 
 Shared setup: `jest.setup.ts` (root)
 
+### The Test workflow
+
+`.github/workflows/test.yml` runs its checks in parallel jobs: `packages` (build, package
+checks, typecheck), `unit` (all Jest suites) and three `browser` jobs (production site).
+The branch rules require the check named `test`. That job runs last and passes only when
+every other job succeeded, so a new job has to be added to its `needs`.
+
+- `.github/actions/setup` installs the dependencies and restores the package and site
+  builds of identical sources. Only builds are kept between runs. Test results are not,
+  because some tests read files of other packages that Turbo does not track. The release
+  workflow uses no cache.
+- A build input outside its package must be in `turbo.json` and in the cache key of the
+  setup action.
+- The browser scripts run independent checks side by side with `scripts/run-checks.cjs`.
+
 ### Bundle-size guarantee (issue #54)
 
 The base `@lightbird/core` entry must stay FFmpeg-free and lean:
