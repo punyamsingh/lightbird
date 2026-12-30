@@ -14,8 +14,9 @@ export interface MediaEngineOptions {
 
 export interface SubtitleSource {
   /**
-   * Cues in file order, from those shown at `from` on. Reads the file only as far as cues are
-   * taken, but most containers can only be searched by reading all of it.
+   * Cues in file order, from those shown at `from` on. One that began more than ten seconds
+   * earlier can be missing. Reads the file only as far as cues are taken, but most containers
+   * can only be searched by reading all of it.
    */
   read(from: number, signal: AbortSignal): AsyncIterable<SubtitleCue>;
 }

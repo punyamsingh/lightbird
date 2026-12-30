@@ -8,8 +8,8 @@ export interface PcmChunk {
 
 export interface PcmSource {
   /**
-   * Decoded audio in order. Starts with the chunk that contains `from`, or the last one before it.
-   * Only decodes ahead as chunks are taken. Aborting ends the iteration with an AbortError.
+   * Decoded audio in order. Starts with the chunk that contains `from`, or the last one before it
+   * when that ended less than 30 seconds earlier. Only decodes ahead as chunks are taken. Aborting ends the iteration with an AbortError.
    */
   read(from: number, signal: AbortSignal): AsyncIterable<PcmChunk>;
 }

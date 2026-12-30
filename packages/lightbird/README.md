@@ -33,10 +33,6 @@ extra configuration for production. Two things are up to your app:
 - **Serve the FFmpeg core.** The worker loads `/ffmpeg/ffmpeg-core.js` and
   `/ffmpeg/ffmpeg-core.wasm` from your own origin. Copy both files from
   `@ffmpeg/core`: from `dist/umd` with webpack or Next.js, from `dist/esm` with Vite.
-- **Serve the media engine.** It reads tracks and decodes audio that the browser cannot,
-  such as Dolby AC-3 and E-AC-3, DTS and TrueHD. Copy
-  `node_modules/@lightbird/core/dist/engine` to `/ffmpeg` as well, and again after each
-  update of the package. Without it, such files play without sound.
 - **Vite 5 to 7, dev server only.** Dependency pre-bundling moves the package away
   from its worker, so leave it out:
 

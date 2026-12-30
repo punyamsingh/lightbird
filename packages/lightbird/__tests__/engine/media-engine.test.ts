@@ -69,6 +69,8 @@ class FakeEngines {
   audioDecoded = 0;
   liveEngines = 0;
   liveDecoders = 0;
+  /** Holds back new instances. */
+  hold: Promise<void> | undefined;
   /** Makes the next call end like a crash of the instance. */
   crash = false;
 
@@ -76,6 +78,7 @@ class FakeEngines {
 
   create = async (onRead: ReadBytes): Promise<EngineModule> => {
     this.created++;
+    await this.hold;
     const { media } = this;
     const { packets } = media;
     const memory = new ArrayBuffer(1 << 20);
@@ -569,6 +572,23 @@ describe('abort and close', () => {
     again.abort();
     await expect(rest.next()).rejects.toMatchObject({ name: 'AbortError' });
     await expect(collect(engine.audio(1).read(0, again.signal))).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('reads on after a read that was cancelled while its engine started', async () => {
+    const engine = await open(fakeMedia([audioStream(1), audioStream(2)], [...audioPackets(1), ...audioPackets(2)]));
+    const busy = engine.audio(1).read(0, never())[Symbol.asyncIterator]();
+    await busy.next();
+    let start!: () => void;
+    engines.hold = new Promise((resolve) => { start = resolve; });
+    const controller = new AbortController();
+    const cancelled = collect(engine.audio(2).read(0, controller.signal));
+    await until(() => engines.created === 2);
+    controller.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    await pause(); // The worker hears of it.
+    start();
+    await pause();
+    expect(expectWhole(await collect(engine.audio(2).read(0, never())))).toEqual([0, 10]);
   });
 
   it('stops the worker when the caller stops taking', async () => {

@@ -93,6 +93,7 @@ export class Demuxer {
 
   private async open(): Promise<void> {
     this.close();
+    if (this.signal.aborted) throw abortError();
     this.engine = this.module._lb_create(0);
     if (!this.engine) throw new Error('Out of memory.');
     if (await this.call('lb_open', this.cache.size ?? -1, 0) < 0) throw this.failure();
