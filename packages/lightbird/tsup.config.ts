@@ -80,6 +80,9 @@ export default defineConfig([
     entry: {
       'workers/ffmpeg-worker': 'src/workers/ffmpeg-worker.ts',
       'workers/create-ffmpeg-worker': 'src/workers/create-ffmpeg-worker.ts',
+      // Media engine worker. It loads wasm/dist from the app's own assets when it starts.
+      'workers/engine-worker': 'src/workers/engine-worker.ts',
+      'workers/create-engine-worker': 'src/workers/create-engine-worker.ts',
     },
     format: ['esm'],
     splitting: false,
