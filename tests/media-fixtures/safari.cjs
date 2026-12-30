@@ -18,13 +18,14 @@ function playerControls(evaluate) {
     const player = document.querySelector('lightbird-player');
     const video = player?.mediaElement;
     return video && {
-      source: player.getAttribute('src'), time: video.currentTime, ready: video.readyState, error: video.error?.message,
+      source: player.getAttribute('src'), time: video.currentTime, paused: video.paused, ready: video.readyState, error: video.error?.message,
       native: video.currentSrc.endsWith('.m3u8'),
       menu: [...player.shadowRoot.querySelectorAll('[role][aria-label="Subtitles"] .lb-menu-item')]
         .map(item => (item.getAttribute('aria-pressed') === 'true' ? '*' : '') + item.textContent),
       tracks: [...video.textTracks].map(track => ({
         kind: track.kind, label: track.label, language: track.language, mode: track.mode,
         active: [...track.activeCues ?? []].map(cue => cue.text),
+        cues: [...track.cues ?? []].map(cue => `${cue.startTime}-${cue.endTime} ${cue.text}`),
       })),
     };
   });
@@ -40,19 +41,22 @@ function playerControls(evaluate) {
   }
   return {
     waitFor,
-    async open(source) {
+    /** Opens a stream paused at 1.25 seconds, or playing in a loop. */
+    async open(source, { playing }) {
       await evaluate(src => {
         const player = document.querySelector('lightbird-player');
         player.mediaElement.muted = true;
         player.setAttribute('src', src);
       }, source);
       await waitFor('the first frame', state => state.source === source && state.ready >= 2);
-      await evaluate(async () => {
+      await evaluate(async playing => {
         const video = document.querySelector('lightbird-player').mediaElement;
+        video.loop = playing;
         await video.play();
+        if (playing) return;
         video.pause();
         video.currentTime = 1.25;
-      });
+      }, playing);
     },
     choose: (menu, name) => evaluate((label, text) => {
       const items = [...document.querySelector('lightbird-player').shadowRoot
@@ -78,9 +82,11 @@ async function checkSubtitles(evaluate, media, native) {
       .find(button => button.textContent.trim() === 'Web Component').click();
   }, native);
   const { open, choose, checkCue, waitFor } = playerControls(evaluate);
+  // Safari's own player hands out cues as it plays them, and none while it is paused.
+  const mode = { playing: native };
   await waitFor('the player', () => true);
 
-  await open(`${media}/subtitles.m3u8`);
+  await open(`${media}/subtitles.m3u8`, mode);
   const { native: isNative } = await waitFor('the subtitle menu', ({ menu }) => menu.length > 1);
   if (isNative !== native) throw new Error(`Expected the ${native ? 'browser' : 'hls.js'} to play the stream`);
   await choose('Subtitles', 'Spanish');
@@ -90,10 +96,10 @@ async function checkSubtitles(evaluate, media, native) {
   await choose('Subtitles', 'English');
   await checkCue('Fixture English', 'English');
 
-  await open(`${media}/master.m3u8`);
+  await open(`${media}/master.m3u8`, mode);
   await waitFor('no subtitles', ({ menu, tracks }) => menu.length === 0 && tracks.every(({ mode }) => mode !== 'showing'));
 
-  await open(`${media}/dubbed.m3u8`);
+  await open(`${media}/dubbed.m3u8`, mode);
   await waitFor('the subtitle menu', ({ menu }) => menu.length > 1);
   await choose('Subtitles', 'Off');
   await checkCue('Fixture signs', 'Off');
