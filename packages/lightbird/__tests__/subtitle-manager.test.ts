@@ -56,12 +56,14 @@ describe('UniversalSubtitleManager', () => {
       await manager.addSubtitleFiles([makeSubtitleFile('movie.en.vtt')]);
       const subtitles = manager.getSubtitles();
       expect(subtitles[0].lang).toBe('en');
+      expect(subtitles[0].name).toBe('movie.en.vtt - [English]');
     });
 
     it('falls back to "unknown" when language cannot be detected', async () => {
       await manager.addSubtitleFiles([makeSubtitleFile('subtitle.vtt')]);
       const subtitles = manager.getSubtitles();
       expect(subtitles[0].lang).toBe('unknown');
+      expect(subtitles[0].name).toBe('subtitle.vtt');
     });
   });
 

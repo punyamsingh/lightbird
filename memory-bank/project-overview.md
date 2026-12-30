@@ -84,6 +84,11 @@ Component. Decisions that later work must keep:
 - `LightBirdPlayer` announces keyboard shortcuts through a polite
   `role="status"` region (`hooks/use-announcer.ts`). Add an `announce()` call
   to any new shortcut. Sliders announce themselves and do not use the region.
+- The menus of the control bar share one style: `RadioGroupRow` makes a whole row the radio button
+  and marks the choice with a check, a menu opens on its chosen option, and `trackLabel` leads with
+  the language of a track. Rows are 44px tall, or 36px where the pointer is a mouse
+  (`responsive.css`). Size rules there name a class, because a rule for every `button` or
+  `[data-orientation]` also stretches the parts inside radios and sliders.
 - Loop and the A-B loop are buttons in the Settings popover as well as
   shortcuts.
 - Every control icon carries `aria-hidden="true"`. A unit test enforces it.

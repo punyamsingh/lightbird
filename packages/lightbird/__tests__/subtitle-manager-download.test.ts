@@ -35,12 +35,12 @@ describe('UniversalSubtitleManager.addSubtitleFromText', () => {
 
   it('labels the subtitle with its language and filename', async () => {
     const subtitle = await manager.addSubtitleFromText(SAMPLE_SRT, 'Movie.en.srt', 'en', 'srt');
-    expect(subtitle.name).toBe('EN (Movie.en.srt)');
+    expect(subtitle.name).toBe('Movie.en.srt - [English]');
   });
 
   it('falls back to a generic label when the language is unknown', async () => {
     const subtitle = await manager.addSubtitleFromText(SAMPLE_SRT, 'Movie.srt', 'unknown', 'srt');
-    expect(subtitle.name).toBe('SUB (Movie.srt)');
+    expect(subtitle.name).toBe('Movie.srt');
     expect(subtitle.lang).toBe('unknown');
   });
 

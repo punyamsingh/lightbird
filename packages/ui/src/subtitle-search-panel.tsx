@@ -9,7 +9,6 @@ import type {
 } from "@lightbird/core/react";
 import { Button } from "./primitives/button";
 import { Input } from "./primitives/input";
-import { Label } from "./primitives/label";
 import { Search, Loader2, Download, Ear, Hash, AlertCircle } from "lucide-react";
 import { cn } from "./utils/cn";
 
@@ -119,8 +118,8 @@ export function SubtitleSearchPanel({
   };
 
   return (
-    <div className="space-y-2 border-t border-border pt-3">
-      <Label className="text-sm font-medium">Find online</Label>
+    <div className="mt-1.5 space-y-2 border-t border-foreground/10 px-2.5 pb-1.5 pt-3">
+      <p className="text-xs font-medium text-muted-foreground">Find online</p>
 
       <Input
         value={query}
@@ -134,7 +133,7 @@ export function SubtitleSearchPanel({
         placeholder="Title to search for"
         aria-label="Title to search for"
         disabled={!canSearch}
-        className="h-8 text-xs"
+        className="h-9 border-foreground/10 bg-foreground/5 text-sm focus-visible:ring-accent focus-visible:ring-offset-0"
       />
 
       {/* Two explicit searches rather than one button with hidden fallback
@@ -142,7 +141,7 @@ export function SubtitleSearchPanel({
           sync, so the user picks which one they are asking for. */}
       <div className="flex gap-2">
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           onClick={() => run("hash")}
           disabled={busy || !canSearch || !canHash}
@@ -151,27 +150,27 @@ export function SubtitleSearchPanel({
               ? "Match this exact release by video fingerprint"
               : "Only local files can be fingerprinted"
           }
-          className="h-7 px-2 flex-1"
+          className="flex-1 bg-foreground/10 px-2 hover:bg-foreground/20 hover:text-foreground"
         >
           {hashBusy ? (
-            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+            <Loader2 className="animate-spin" />
           ) : (
-            <Hash className="h-3 w-3 mr-1" />
+            <Hash />
           )}
           By hash
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           onClick={() => run("text")}
           disabled={busy || !canSearch || !trimmed}
           title="Search by title — results may need a sync offset"
-          className="h-7 px-2 flex-1"
+          className="flex-1 bg-foreground/10 px-2 hover:bg-foreground/20 hover:text-foreground"
         >
           {nameBusy ? (
-            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+            <Loader2 className="animate-spin" />
           ) : (
-            <Search className="h-3 w-3 mr-1" />
+            <Search />
           )}
           By name
         </Button>
@@ -204,7 +203,7 @@ export function SubtitleSearchPanel({
               : "Matched by name — may need a sync offset."}
           </p>
           <div
-            className="max-h-48 overflow-y-auto overscroll-contain pr-1 space-y-1"
+            className="lb-menu-list -mx-2 max-h-48 space-y-0.5 overflow-y-auto overscroll-contain"
             role="list"
           >
             {results.map((result) => {
@@ -219,8 +218,8 @@ export function SubtitleSearchPanel({
                   onClick={() => onApply(result)}
                   disabled={downloadingId !== null}
                   className={cn(
-                    "w-full text-left rounded-sm px-2 py-1.5 text-xs transition-colors",
-                    "hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "w-full text-left rounded-md px-2 py-1.5 text-xs transition-colors",
+                    "hover:bg-foreground/10",
                     "disabled:opacity-50 disabled:cursor-not-allowed"
                   )}
                 >

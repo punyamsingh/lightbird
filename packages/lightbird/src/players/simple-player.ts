@@ -1,4 +1,5 @@
 import type { AudioTrack, Subtitle } from "../types";
+import { subtitleFileLabel } from "../utils/language-names";
 
 export interface SimplePlayerFile {
   name: string;
@@ -37,7 +38,7 @@ export class SimplePlayer {
       
       subtitles.push({
         id: String(i),
-        name: `${lang.toUpperCase()} (${file.name})`,
+        name: subtitleFileLabel(file.name, lang),
         lang,
         type: 'external',
         url
