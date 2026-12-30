@@ -1,5 +1,11 @@
 import { posix } from 'node:path'
 
+/** The function in dist/workers/create-<name>.js that starts each worker. */
+const STARTERS: Record<string, string> = {
+  'ffmpeg-worker': 'createFFmpegWorker',
+  'engine-worker': 'createEngineWorker',
+}
+
 const NEW_WORKER = /new Worker\(\s*new URL\(\s*["']\.\/([\w-]+)\.ts["'],\s*import\.meta\.url\s*\),\s*\{[^}]*\}\s*\)/g
 
 /**
@@ -21,6 +27,6 @@ export function resolveWorkerUrls(code: string, file: string, format: 'esm' | 'c
   return code.replace(NEW_WORKER, (_, name: string) =>
     format === 'esm'
       ? `new Worker(new URL("${shipped(name)}", import.meta.url), { type: "module" })`
-      : `require("${shipped('create-ffmpeg-worker')}").createFFmpegWorker()`,
+      : `require("${shipped(`create-${name}`)}").${STARTERS[name]}()`,
   )
 }

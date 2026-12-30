@@ -14,6 +14,32 @@
         "VERCEL_ENV"
       ]
     },
+    "web#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "public/ffmpeg/**",
+        "public/webtorrent-sw.js*"
+      ],
+      "env": [
+        "VERCEL_ENV"
+      ]
+    },
+    "@lightbird/core#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/wasm/dist/**"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
     "dev": {
       "dependsOn": [
         "build"

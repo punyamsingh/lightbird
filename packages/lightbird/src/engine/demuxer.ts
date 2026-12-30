@@ -1,0 +1,164 @@
+import { abortError } from '../source/byte-source';
+import type { ByteCache, ByteReader, ReadPriority } from '../source/byte-cache';
+import { PlaybackError } from '../utils/playback-error';
+import type { CreateEngine, EngineModule } from './engine-module';
+import { parseMediaInfo } from './media-info';
+import type { MediaInfo } from './protocol';
+
+/** Describes memory of the engine. Valid until the next call that waits. */
+export interface Packet {
+  /** Seconds. NaN when unknown, like `duration`. */
+  time: number;
+  duration: number;
+  data: number;
+  size: number;
+}
+
+/** Longest time the worker runs without looking at its messages. */
+const SLICE_MS = 8;
+
+/**
+ * One reading position in the media, with an engine instance of its own: an instance
+ * can only wait for one read at a time. One user at a time, from use() on.
+ */
+export class Demuxer {
+  module!: EngineModule;
+  /** 0 when closed. use() opens it again. */
+  engine = 0;
+  info!: MediaInfo;
+  private signal!: AbortSignal;
+  private reader!: ByteReader;
+  private readonly readers: Record<ReadPriority, ByteReader>;
+  private atStart = false;
+  private readFailed = false;
+  private sliceStart = 0;
+
+  private constructor(private readonly cache: ByteCache) {
+    this.readers = { playback: cache.openReader('playback'), background: cache.openReader('background') };
+  }
+
+  static async create(createEngine: CreateEngine, cache: ByteCache): Promise<Demuxer> {
+    const demuxer = new Demuxer(cache);
+    demuxer.module = await createEngine((_id, offset, length) => demuxer.readBytes(offset, length));
+    return demuxer;
+  }
+
+  /** Prepares for a new user. Aborting the signal ends every call it waits for. */
+  async use(signal: AbortSignal, priority: ReadPriority): Promise<void> {
+    this.signal = signal;
+    this.reader = this.readers[priority];
+    if (!this.engine) await this.open();
+  }
+
+  /**
+   * Moves to the last point at or before `time` where the file can be entered. That can
+   * still be after it for `stream`, whose packets need not lie next to those of the video.
+   * Returns whether this is the start of the media.
+   */
+  async moveTo(stream: number, time: number): Promise<boolean> {
+    if (time > this.info.startTime) {
+      for (const anchor of this.anchors(stream)) {
+        // Without an index, FFmpeg finds the time by reading the anchor's packets.
+        this.select(stream, anchor);
+        this.atStart = false;
+        const code = await this.call('lb_seek', anchor, time);
+        this.select(stream);
+        if (code >= 0) return false;
+        if (this.readFailed) throw this.failure();
+      }
+    }
+    // Seeking to the start can miss what comes before the first key frame.
+    if (!this.atStart) await this.open();
+    this.select(stream);
+    return true;
+  }
+
+  /** The next packet of `stream`, or `undefined` at the end. */
+  async next(stream: number): Promise<Packet | undefined> {
+    for (;;) {
+      this.atStart = false;
+      const code = await this.call('lb_read_packet');
+      if (code === 0) return undefined;
+      if (code < 0) throw this.failure();
+      const { module, engine } = this;
+      if (module.HEAP32[(engine + 32) >> 2] !== stream) continue;
+      return {
+        time: module.HEAPF64[engine >> 3],
+        duration: module.HEAPF64[(engine + 16) >> 3],
+        data: module.HEAP32[(engine + 24) >> 2],
+        size: module.HEAP32[(engine + 28) >> 2],
+      };
+    }
+  }
+
+  private async open(): Promise<void> {
+    this.close();
+    if (this.signal.aborted) throw abortError();
+    this.engine = this.module._lb_create(0);
+    if (!this.engine) throw new Error('Out of memory.');
+    if (await this.call('lb_open', this.cache.size ?? -1, 0) < 0) throw this.failure();
+    this.atStart = true;
+    this.info ??= parseMediaInfo(this.module.UTF8ToString(this.module._lb_describe(this.engine)));
+  }
+
+  private close(): void {
+    if (this.engine) this.module._lb_destroy(this.engine);
+    this.engine = 0;
+  }
+
+  private select(...streams: number[]): void {
+    for (const { index } of this.info.streams) {
+      this.module._lb_select(this.engine, index, streams.includes(index) ? 1 : 0);
+    }
+  }
+
+  /** The streams to seek by, best first. */
+  private anchors(stream: number): number[] {
+    const video = this.info.streams.find((s) => s.type === 'video' && !s.attachedPicture)?.index;
+    if (video === undefined || video === stream) return [stream];
+    // MP4 has an index for each stream. Others often have one for the video only.
+    return this.info.format.includes('mp4') ? [stream, video] : [video, stream];
+  }
+
+  private failure(): PlaybackError {
+    this.close();
+    return this.readFailed
+      ? new PlaybackError('unavailable', 'source', 'mkv')
+      : new PlaybackError('corrupt', 'decode', 'mkv');
+  }
+
+  private async call(name: 'lb_open' | 'lb_seek' | 'lb_read_packet', ...args: number[]): Promise<number> {
+    const { module, engine, signal } = this;
+    if (signal.aborted) throw abortError();
+    this.readFailed = false;
+    const abort = () => module._lb_abort(engine);
+    signal.addEventListener('abort', abort, { once: true });
+    let code: number;
+    try {
+      const all = [engine, ...args];
+      code = await module.ccall(name, 'number', all.map(() => 'number'), all, { async: true });
+    } finally {
+      signal.removeEventListener('abort', abort);
+    }
+    if (signal.aborted) {
+      // An aborted engine stays aborted, and may have stopped anywhere in the file.
+      this.close();
+      throw abortError();
+    }
+    return code;
+  }
+
+  private async readBytes(offset: number, length: number): Promise<Uint8Array> {
+    try {
+      // Cached bytes arrive without a pause, and a long scan would hold up everything else.
+      if (performance.now() - this.sliceStart > SLICE_MS) {
+        await new Promise((resolve) => setTimeout(resolve));
+        this.sliceStart = performance.now();
+      }
+      return await this.reader.read(offset, length, this.signal);
+    } catch (error) {
+      this.readFailed = true;
+      throw error;
+    }
+  }
+}

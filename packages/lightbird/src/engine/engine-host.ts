@@ -1,0 +1,130 @@
+import { BlobSource } from '../source/blob-source';
+import { ByteCache } from '../source/byte-cache';
+import { PlaybackError } from '../utils/playback-error';
+import { Demuxer } from './demuxer';
+import { assetError, loadEngine, type CreateEngine } from './engine-module';
+import { WINDOW, type EngineRequest, type EngineResponse, type Failure, type ReadKind } from './protocol';
+import { readAudio } from './read-audio';
+import { readSubtitles } from './read-subtitles';
+
+/** The part of a worker's global scope that the host uses. */
+export interface HostPort {
+  onmessage: ((event: MessageEvent<EngineRequest>) => void) | null;
+  postMessage(message: EngineResponse, transfer: Transferable[]): void;
+}
+
+/** Bytes of the file kept in memory. Enough for a few reading positions and the file's index. */
+const CACHE_BYTES = 16 * 1024 * 1024;
+
+const READERS = { audio: readAudio, subtitles: readSubtitles };
+
+interface Read {
+  controller: AbortController;
+  /** Items that may still be sent. */
+  credit: number;
+  resume?: () => void;
+  done: Promise<void>;
+}
+
+/** Runs in the worker. Holds one media item until the worker is terminated. */
+export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine): void {
+  let createEngine: CreateEngine;
+  let cache: ByteCache;
+  /** Kept for the next read, so that a seek does not start a new engine. */
+  let idle: Demuxer | undefined;
+  const reads = new Map<number, Read>();
+  /** The newest read of each stream. */
+  const newest = new Map<string, Read>();
+
+  const post = (message: EngineResponse, transfer: Transferable[] = []) => port.postMessage(message, transfer);
+
+  async function open(file: Blob, baseURL: string): Promise<void> {
+    try {
+      cache = new ByteCache(new BlobSource(file), { capacity: CACHE_BYTES });
+      let demuxer: Demuxer;
+      try {
+        createEngine = await load(baseURL);
+        demuxer = await Demuxer.create(createEngine, cache);
+      } catch {
+        throw assetError();
+      }
+      await demuxer.use(new AbortController().signal, 'playback');
+      idle = demuxer;
+      post({ type: 'opened', info: demuxer.info });
+    } catch (error) {
+      post({ type: 'open-failed', failure: describe(error) });
+    }
+  }
+
+  async function run(id: number, read: Read, before: Read | undefined, kind: ReadKind, stream: number, from: number) {
+    const { signal } = read.controller;
+    // It has been cancelled, and hands over its engine as soon as it has unwound.
+    await before?.done;
+    if (signal.aborted) return;
+    let demuxer = idle;
+    idle = undefined;
+    let failure: Failure | undefined;
+    try {
+      demuxer ??= await Demuxer.create(createEngine, cache);
+      await demuxer.use(signal, kind === 'audio' ? 'playback' : 'background');
+      const items = READERS[kind](demuxer, stream, from);
+      try {
+        for (;;) {
+          while (read.credit === 0 && !signal.aborted) await new Promise<void>((resolve) => { read.resume = resolve; });
+          if (signal.aborted) break;
+          const { value: item, done } = await items.next();
+          if (done || signal.aborted) break;
+          read.credit--;
+          post({ type: 'item', id, item }, 'channels' in item ? item.channels.map(({ buffer }) => buffer as ArrayBuffer) : []);
+        }
+      } finally {
+        await items.return(undefined);
+      }
+    } catch (error) {
+      failure = describe(error);
+      // After any other error the instance can be in any state.
+      if (!(error instanceof PlaybackError) && (error as Error).name !== 'AbortError') demuxer = undefined;
+    }
+    idle ??= demuxer;
+    if (!signal.aborted) post({ type: 'end', id, failure });
+  }
+
+  port.onmessage = ({ data }) => {
+    switch (data.type) {
+      case 'open':
+        void open(data.file, data.baseURL);
+        break;
+      case 'read': {
+        const { id, kind, stream, from } = data;
+        const key = `${kind}:${stream}`;
+        const read: Read = { controller: new AbortController(), credit: WINDOW[kind], done: Promise.resolve() };
+        const before = newest.get(key);
+        reads.set(id, read);
+        newest.set(key, read);
+        read.done = run(id, read, before, kind, stream, from).finally(() => {
+          reads.delete(id);
+          if (newest.get(key) === read) newest.delete(key);
+        });
+        break;
+      }
+      case 'take': {
+        const read = reads.get(data.id);
+        if (!read) break;
+        read.credit++;
+        read.resume?.();
+        break;
+      }
+      case 'cancel': {
+        const read = reads.get(data.id);
+        read?.controller.abort();
+        read?.resume?.();
+      }
+    }
+  };
+}
+
+function describe(error: unknown): Failure {
+  return error instanceof PlaybackError
+    ? { code: error.detail.code, stage: error.detail.stage }
+    : { code: 'unknown', stage: 'worker' };
+}

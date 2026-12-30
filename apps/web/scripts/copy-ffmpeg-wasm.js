@@ -4,6 +4,10 @@ const { join } = require('path');
 const root = join(__dirname, '..'); // apps/web/
 const dest = join(root, 'public', 'ffmpeg');
 
+mkdirSync(dest, { recursive: true });
+cpSync(join(root, '..', '..', 'wasm', 'dist'), dest, { recursive: true });
+console.log('Copied the media engine to public/ffmpeg/');
+
 // Search multiple possible locations for @ffmpeg/core in pnpm monorepo
 const candidates = [
   join(root, 'node_modules', '@ffmpeg', 'core', 'dist', 'umd'),
@@ -18,6 +22,5 @@ if (!src) {
   process.exit(0);
 }
 
-mkdirSync(dest, { recursive: true });
 cpSync(src, dest, { recursive: true });
 console.log('Copied @ffmpeg/core WASM files to public/ffmpeg/');
