@@ -185,10 +185,23 @@ const LightBirdPlayer = ({
   const pip = usePictureInPicture(videoRef);
   const seekPreview = useSeekPreview(videoRef);
   const abLoop = useABLoop(videoRef);
+  const seekTo = useCallback((time: number): number | null => {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(time)) return null;
+    const player = playerRef.current;
+    const live = player?.getLiveWindow?.();
+    if (live) {
+      if (!live.canSeek || !player?.seekLive) return null;
+      player.seekLive(time);
+    } else {
+      playback.seek(time);
+    }
+    return video.currentTime;
+  }, [playback.seek]);
   const gestures = useTouchGestures(videoRef, {
     seekBy: (seconds) => {
       const el = videoRef.current;
-      if (el) playback.seek(el.currentTime + seconds);
+      if (el) seekTo(el.currentTime + seconds);
     },
     getVolume: () => videoRef.current?.volume ?? 1,
     setVolume: (v) => playback.setVolume(v),
@@ -246,8 +259,8 @@ const LightBirdPlayer = ({
     const seekBy = (seconds: number) => {
       const el = videoRef.current;
       if (!el) return;
-      const target = Math.max(0, Math.min(el.currentTime + seconds, el.duration || 0));
-      playback.seek(el.currentTime + seconds);
+      const target = seekTo(el.currentTime + seconds);
+      if (target === null) return;
       announce(`${seconds > 0 ? "Forward" : "Back"} to ${spokenTime(target)}`);
     };
     const changeVolume = (delta: number) => {
@@ -324,7 +337,7 @@ const LightBirdPlayer = ({
     'ab-loop-cycle': () => abLoopCycleRef.current(),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playback.seek, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, chapters, currentChapter, announce]);
+  }, [seekTo, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, chapters, currentChapter, announce]);
 
   const hasVideo = Boolean(playlist.currentItem);
   const activeShortcutHandlers = useMemo<ShortcutHandlers>(() => {
@@ -1293,13 +1306,13 @@ const LightBirdPlayer = ({
 
   const handleMediaSeekForward = useCallback(() => {
     const el = videoRef.current;
-    if (el) playback.seek(el.currentTime + 10);
-  }, [playback.seek]);
+    if (el) seekTo(el.currentTime + 10);
+  }, [seekTo]);
 
   const handleMediaSeekBackward = useCallback(() => {
     const el = videoRef.current;
-    if (el) playback.seek(el.currentTime - 10);
-  }, [playback.seek]);
+    if (el) seekTo(el.currentTime - 10);
+  }, [seekTo]);
 
   useMediaSession({
     title: playlist.currentItem?.name ?? null,
@@ -1474,7 +1487,7 @@ const LightBirdPlayer = ({
             onSetQualityLevel={setQualityLevel}
             tracksLoading={tracksLoading}
             onPlayPause={shortcutHandlers['play-pause']}
-            onSeek={playback.seek}
+            onSeek={seekTo}
             onSeekHover={(t) => (t === null ? seekPreview.clearPreview() : seekPreview.requestPreview(t))}
             seekPreviewThumbnail={seekPreview.thumbnail}
             abLoop={abLoopState}

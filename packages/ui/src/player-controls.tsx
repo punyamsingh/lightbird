@@ -135,6 +135,7 @@ export const PlayerControls = React.memo(function PlayerControls({
   fullscreenSupported = true, isDisabled = false, onTogglePlaylist, playlistCount = 0,
   onVisibilityChange,
 }: PlayerControlsProps) {
+  const behindLive = !!liveWindow && liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5;
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
   // A live stream, or a recording written without a length, has no duration.
   const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
@@ -526,7 +527,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                 type="range"
                 className="min-w-0 flex-1"
                 aria-label="Live seek position"
-                aria-valuetext={Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live"}
+                aria-valuetext={behindLive ? Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live" : "LIVE"}
                 min={liveWindow.start}
                 max={liveWindow.edge}
                 step="any"
@@ -534,11 +535,12 @@ export const PlayerControls = React.memo(function PlayerControls({
                 onChange={(event) => onLiveSeek?.(Number(event.currentTarget.value))}
                 onKeyDown={(event) => {
                   const step = event.shiftKey ? 30 : 5;
+                  const current = videoRef?.current?.currentTime ?? progress;
                   const positions: Record<string, number> = {
-                    ArrowLeft: progress - step, ArrowDown: progress - step,
-                    ArrowRight: progress + step, ArrowUp: progress + step,
+                    ArrowLeft: current - step, ArrowDown: current - step,
+                    ArrowRight: current + step, ArrowUp: current + step,
                     Home: liveWindow.start, End: liveWindow.target,
-                    PageUp: progress + 60, PageDown: progress - 60,
+                    PageUp: current + 60, PageDown: current - 60,
                   };
                   if (!Object.prototype.hasOwnProperty.call(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
                   event.preventDefault();
@@ -546,7 +548,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                 }}
               />
             )}
-            {liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5 ? (
+            {behindLive ? (
               <Button variant="ghost" size="sm" aria-label="Go Live" onClick={() => onLiveSeek?.()}>
                 {Math.max(0, Math.round(liveWindow.edge - progress))}s behind · Go Live
               </Button>

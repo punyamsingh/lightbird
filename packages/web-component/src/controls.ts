@@ -588,10 +588,16 @@ export function createControlBar(
     paintRange(volume);
   };
 
+  const isBehindLive = (live: LiveWindow, position: number): boolean =>
+    live.edge > live.start && position < live.target - 0.5;
+
+  const liveValueText = (live: LiveWindow, position: number): string =>
+    isBehindLive(live, position) ? Math.max(0, Math.round(live.edge - position)) + ' seconds behind live' : 'LIVE';
+
   const syncTime = (): void => {
     const live = liveControls?.read();
     seek.disabled = !!live && !live.canSeek;
-    goLive.hidden = !live || live.edge <= live.start || video.currentTime >= live.target - 0.5;
+    goLive.hidden = !live || !isBehindLive(live, video.currentTime);
     const dur = live?.edge ?? (Number.isFinite(video.duration) ? video.duration : 0);
     if (!scrubbing) {
       seek.min = String(live?.start ?? 0);
@@ -602,7 +608,7 @@ export function createControlBar(
     if (live) {
       const behind = Math.max(0, Math.round(live.edge - video.currentTime));
       time.textContent = goLive.hidden ? 'LIVE' : behind + 's behind live';
-      seek.setAttribute('aria-valuetext', behind + ' seconds behind live');
+      seek.setAttribute('aria-valuetext', liveValueText(live, Number(seek.value)));
       return;
     }
     time.textContent = `${formatTime(video.currentTime)} / ${formatTime(dur)}`;
@@ -1020,8 +1026,7 @@ export function createControlBar(
     paintRange(seek);
     const live = liveControls?.read();
     if (live) {
-      const behind = Math.max(0, Math.round(live.edge - Number(seek.value)));
-      seek.setAttribute('aria-valuetext', behind + ' seconds behind live');
+      seek.setAttribute('aria-valuetext', liveValueText(live, Number(seek.value)));
       return;
     }
     const position = formatTime(Number(seek.value));

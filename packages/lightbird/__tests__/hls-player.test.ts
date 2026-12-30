@@ -762,6 +762,7 @@ it('clamps live seeks to the latest native DVR window and clears it after VOD tr
   Object.defineProperty(video, 'seekable', { value: { length: 1, start: () => start, end: () => end } });
   const player = new HLSPlayer(HLS_URL);
   await player.initialize(video);
+  expect(player.getLiveWindow()?.kind).toBe('unknown');
   player.seekLive(10);
   expect(video.currentTime).toBe(25);
   start = 35;

@@ -40,7 +40,7 @@
       "const player = new HLSPlayer('/live.m3u8');\nawait player.initialize(video);\nconsole.log(player.getQualityLevels());"
     ],
     "LiveWindow": [
-      "The current live or EVENT playback window in media seconds. The live sync target may lead the playhead without being at the final available sample. Check canSeek before exposing a DVR scrubber.",
+      "The current live or EVENT playback window in media seconds. Native HLS uses unknown because the browser does not expose the playlist type. A finite duration alone cannot identify a native EVENT playlist. The live sync target may lead the playhead without being at the final available sample. Check canSeek before exposing a DVR scrubber.",
       "const window = player.getLiveWindow();\nif (window?.canSeek) player.seekLive(window.start);"
     ],
     "HLSPlayerFile": [

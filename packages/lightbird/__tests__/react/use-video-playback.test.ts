@@ -142,13 +142,13 @@ describe("useVideoPlayback", () => {
     });
   });
 
-  it("updates duration on loadedmetadata event", () => {
+  it.each(["loadedmetadata", "durationchange"])("updates duration on %s", (event) => {
     const el = makeVideoEl();
-    Object.defineProperty(el, "duration", { value: 300, writable: true });
     const ref = makeRef(el);
     const { result } = renderHook(() => useVideoPlayback(ref));
 
-    act(() => el.dispatchEvent(new Event("loadedmetadata")));
+    Object.defineProperty(el, "duration", { value: 300, writable: true });
+    act(() => el.dispatchEvent(new Event(event)));
     expect(result.current.duration).toBe(300);
   });
 

@@ -112,8 +112,10 @@ async function checkLiveControls(page, video) {
   await seek.press('Home');
   const goLive = page.getByRole('button', { name: 'Go Live', exact: true });
   await goLive.waitFor();
+  assert.match(await seek.getAttribute('aria-valuetext'), /seconds behind live/);
   await goLive.click();
   await goLive.waitFor({ state: 'hidden' });
+  assert.equal(await seek.getAttribute('aria-valuetext'), 'LIVE');
   assert(await video.evaluate(element => element.paused), 'Go Live should preserve pause');
 }
 

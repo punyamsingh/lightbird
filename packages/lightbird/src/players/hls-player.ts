@@ -41,7 +41,8 @@ export function parseHlsCodec(codec: string | null | undefined): string | null {
 type NativeAudioTracks = EventTarget & ArrayLike<{ label: string; language: string; enabled: boolean }>;
 
 export interface LiveWindow {
-  kind: 'live' | 'event';
+  /** Native HLS does not expose its playlist type. */
+  kind: 'live' | 'event' | 'unknown';
   start: number;
   edge: number;
   target: number;
@@ -383,7 +384,7 @@ export class HLSPlayer implements VideoPlayer {
     const target = Math.min(edge, Math.max(start, sync ?? edge - 0.05));
     // A bare live feed may expose the few segments needed for startup.
     const minimumWindow = 3 * (details?.targetduration ?? 1);
-    return { kind: details?.type === 'EVENT' ? 'event' : 'live', start, edge, target,
+    return { kind: details ? (details.type === 'EVENT' ? 'event' : 'live') : 'unknown', start, edge, target,
       canSeek: edge - start >= minimumWindow };
   }
 
