@@ -88,6 +88,10 @@ function isSrtSource(src: string): boolean {
 }
 
 /** Parses the JSON `subtitles` attribute into a validated list. */
+function isSameSubtitle(a: SubtitleSource, b: SubtitleSource): boolean {
+  return a.src === b.src && a.label === b.label && a.srclang === b.srclang && Boolean(a.default) === Boolean(b.default);
+}
+
 function parseSubtitlesAttribute(value: string | null): SubtitleSource[] {
   if (!value) return [];
   try {
@@ -170,7 +174,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   /** The audio track picked for the current source, for engines that do not report one. */
   private selectedAudioTrackId: string | null = null;
   private subtitleSources: SubtitleSource[] = [];
-  private subtitleObjectUrls: string[] = [];
+  private readonly subtitleObjectUrls = new Set<string>();
   /** Bumped on every (re)load so stale async work can detect it was superseded. */
   private sourceLoad: AbortController | null = null;
   private isSetUp = false;
@@ -285,7 +289,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.teardownCorePlayer();
     this.video.removeAttribute('src');
     this.video.load();
-    this.revokeSubtitleUrls();
+    this.removeSubtitleTracks(this.renderedSubtitles);
+    this.renderedSubtitles = [];
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -694,36 +699,54 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return new File([blob], name, { type: blob.type || 'video/x-matroska' });
   }
 
+  /** The `<track>` elements of `subtitleSources`, as they were last rendered. */
+  private renderedSubtitles: Array<{ element: HTMLTrackElement; subtitle: SubtitleSource }> = [];
+
+  /**
+   * Leaves the tracks alone that stay in the list. A new `<track>` starts unselected, and adding one
+   * during a stream can make Chromium turn on other tracks, those of the stream too.
+   */
   private renderSubtitleTracks(): void {
-    const previous = Array.from(this.video.querySelectorAll<HTMLTrackElement>('track[data-lightbird]'));
-    const wasShowing = previous.some(({ track }) => track?.mode === 'showing');
-    previous.forEach((track) => track.remove());
-    this.revokeSubtitleUrls();
+    const previous = this.renderedSubtitles;
+    let next = 0;
+    this.renderedSubtitles = this.subtitleSources.map((subtitle) => {
+      const index = previous.findIndex((entry, i) => i >= next && isSameSubtitle(entry.subtitle, subtitle));
+      if (index === -1) return { element: this.createSubtitleTrack(subtitle), subtitle };
+      next = index + 1;
+      return previous[index];
+    });
 
-    for (const subtitle of this.subtitleSources) {
-      const track = document.createElement('track');
-      track.kind = 'subtitles';
-      track.setAttribute('data-lightbird', '');
-      if (subtitle.label) track.label = subtitle.label;
-      if (subtitle.srclang) track.srclang = subtitle.srclang;
-      if (subtitle.default) track.default = true;
-
-      if (isSrtSource(subtitle.src)) {
-        void this.attachConvertedSubtitle(track, subtitle.src);
-      } else {
-        track.src = subtitle.src;
-      }
-
-      this.video.appendChild(track);
+    const removed = previous.filter((entry) => !this.renderedSubtitles.includes(entry));
+    const wasShowing = removed.some(({ element }) => element.track?.mode === 'showing');
+    this.removeSubtitleTracks(removed);
+    const added = this.renderedSubtitles.filter((entry) => !previous.includes(entry));
+    this.renderedSubtitles.reduceRight<HTMLTrackElement | null>((following, entry) => {
+      if (added.includes(entry)) this.video.insertBefore(entry.element, following);
+      return entry.element;
+    }, null);
+    for (const { element, subtitle } of added) {
+      if (isSrtSource(subtitle.src)) void this.attachConvertedSubtitle(element, subtitle.src);
     }
 
     // Let the styled bar show/hide its CC toggle for the new track set.
     this.controlBar?.update();
 
     // The file that was showing is gone, so the subtitles are off. The stream's forced ones may show again.
-    if (wasShowing && !this.subtitleSources.some((subtitle) => subtitle.default)) {
+    if (wasShowing && !added.some(({ subtitle }) => subtitle.default)) {
       void this.hlsPlayer?.switchSubtitle('-1').then(() => this.syncStreamSubtitles());
     }
+  }
+
+  private createSubtitleTrack(subtitle: SubtitleSource): HTMLTrackElement {
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.setAttribute('data-lightbird', '');
+    if (subtitle.label) track.label = subtitle.label;
+    if (subtitle.srclang) track.srclang = subtitle.srclang;
+    if (subtitle.default) track.default = true;
+    // An SRT file gets its address once it is converted.
+    if (!isSrtSource(subtitle.src)) track.src = subtitle.src;
+    return track;
   }
 
   /** Fetches an SRT file, converts it to VTT via core, attaches a blob URL. */
@@ -745,7 +768,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       const vtt = await core.SubtitleConverter.convertSrtToVtt(srt);
       if (!track.isConnected) return;
       const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-      this.subtitleObjectUrls.push(url);
+      this.subtitleObjectUrls.add(url);
       track.src = url;
     } catch (error) {
       this.emitError(error);
@@ -797,10 +820,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
   }
 
-  private revokeSubtitleUrls(): void {
-    for (const url of this.subtitleObjectUrls) {
-      URL.revokeObjectURL(url);
+  private removeSubtitleTracks(entries: Array<{ element: HTMLTrackElement }>): void {
+    for (const { element } of entries) {
+      element.remove();
+      if (this.subtitleObjectUrls.delete(element.src)) URL.revokeObjectURL(element.src);
     }
-    this.subtitleObjectUrls = [];
   }
 }

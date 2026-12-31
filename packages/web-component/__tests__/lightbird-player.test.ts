@@ -705,6 +705,39 @@ describe('subtitles', () => {
     expect(switchSubtitle).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the added file that shows when another one is added or removed', async () => {
+    const textTracks = new WeakMap<object, { mode: string }>();
+    const getter = jest.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(function (this: object) {
+      if (!textTracks.has(this)) textTracks.set(this, { mode: 'disabled' });
+      return textTracks.get(this) as unknown as TextTrack;
+    });
+    try {
+      const el = mount({ controls: '', src: 'https://cdn.example.com/stream.m3u8' });
+      await flush();
+      await flush();
+      const switchSubtitle = jest.spyOn(createdPlayers[0].player as HLSPlayer, 'switchSubtitle');
+      const modes = () => Array.from(el.mediaElement.querySelectorAll('track'), ({ label, track }) => `${label} ${track.mode}`);
+      const english = { src: 'en.vtt', label: 'English', srclang: 'en' };
+      const spanish = { src: 'es.vtt', label: 'Spanish', srclang: 'es' };
+
+      el.subtitles = [english, spanish];
+      const showing = el.mediaElement.querySelectorAll('track')[1];
+      showing.track.mode = 'showing';
+      el.subtitles = [spanish];
+      expect(modes()).toEqual(['Spanish showing']);
+      expect(el.mediaElement.querySelector('track')).toBe(showing);
+      el.subtitles = [english, spanish];
+      expect(modes()).toEqual(['English disabled', 'Spanish showing']);
+      expect(switchSubtitle).not.toHaveBeenCalled();
+
+      el.subtitles = [english];
+      expect(modes()).toEqual(['English disabled']);
+      expect(switchSubtitle.mock.calls).toEqual([['-1']]);
+    } finally {
+      getter.mockRestore();
+    }
+  });
+
   it('ignores a malformed subtitles attribute', () => {
     const el = mount({ subtitles: 'not json' });
     expect(el.mediaElement.querySelectorAll('track[data-lightbird]')).toHaveLength(0);
