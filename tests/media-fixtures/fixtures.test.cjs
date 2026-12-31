@@ -130,5 +130,22 @@ test('generated playback corpus', async t => {
       const looped = await (await fetch(variant)).text();
       assert.match(looped, /#EXT-X-DISCONTINUITY-SEQUENCE:1\n/);
     });
+
+    await t.test('live subtitles move with the video and name their segment', async () => {
+      const live = `${url}/range/live`;
+      const text = async name => (await fetch(`${live}/${name}`)).text();
+      clock = 7000;
+      assert.equal(await text('en.m3u8'), (await text('high/index.m3u8')).replace(/^(\d+)\.ts$/gm, 'en-$1.vtt'));
+      assert.match(await text('en-7.vtt'), /00:00:07\.000 --> 00:00:08\.000\nFixture English 7\n/);
+      assert.match(await text('signs-8.vtt'), /00:00:00\.000 --> 00:00:01\.000\nFixture signs 8\n/);
+    });
+
+    await t.test('closed captions sit in the video of their stream only', () => {
+      const captioned = name => inspect(join(directory, 'hls', name), '-select_streams', 'v:0', '-show_frames',
+        '-show_entries', 'frame=side_data_list').frames
+        .some(frame => frame.side_data_list?.some(({ side_data_type: type }) => /Closed Captions/.test(type)));
+      assert.equal(captioned('cc/1.ts'), true);
+      assert.equal(captioned('low/1.ts'), false);
+    });
   }, { now: () => clock });
 });

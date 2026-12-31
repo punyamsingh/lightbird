@@ -1,8 +1,9 @@
 name: Screen readers and captions
 
-# Runs the players under NVDA and VoiceOver, and checks captions in Firefox and
-# WebKit. It is separate from the Test workflow and only starts for changes
-# that can alter what a screen reader says or how captions show.
+# Runs the players under NVDA and VoiceOver, checks captions in Firefox and
+# WebKit, and checks HLS subtitles in Safari. It is separate from the Test
+# workflow and only starts for changes that can alter what a screen reader says
+# or how captions show.
 # No branch filter: pull requests are stacked, so most do not target release.
 on:
   pull_request:
@@ -12,7 +13,9 @@ on:
       - 'packages/web-component/src/**'
       - 'packages/lightbird/src/react/**'
       - 'packages/lightbird/src/subtitles/**'
+      - 'packages/lightbird/src/players/hls-*'
       - 'tests/accessibility/**'
+      - 'tests/media-fixtures/**'
       - '.github/workflows/screen-readers.yml'
   workflow_dispatch:
 
@@ -46,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: key
-        run: echo "key=screen-readers-passed-${{ hashFiles('packages/*/src/**', 'packages/*/package.json', 'packages/*/tsup.config.*', 'apps/web/package.json', 'apps/web/next.config.ts', 'package.json', 'pnpm-lock.yaml', 'tests/accessibility/**', '.github/workflows/screen-readers.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=screen-readers-passed-${{ hashFiles('packages/*/src/**', 'packages/*/package.json', 'packages/*/tsup.config.*', 'apps/web/package.json', 'apps/web/next.config.ts', 'package.json', 'pnpm-lock.yaml', 'tests/accessibility/**', 'tests/media-fixtures/**', '.github/workflows/screen-readers.yml') }}" >> "$GITHUB_OUTPUT"
       - id: earlier
         uses: actions/cache/restore@v4
         with:
@@ -75,6 +78,11 @@ jobs:
         run: pnpm --filter web build
         env:
           STANDALONE_BUILD: '1'
+      - name: Generate the HLS streams
+        run: |
+          install='sudo apt-get install -y --no-install-recommends ffmpeg'
+          $install || { sudo apt-get update && $install; }
+          node -e "require('./tests/media-fixtures/generate.cjs').generateFixtures(process.argv[1])" "$PWD/apps/web/.next/standalone/media"
       # An archive, because uploading the files one by one loses the links between packages.
       - name: Pack the site
         run: |
@@ -110,6 +118,9 @@ jobs:
           - name: Captions in WebKit
             browser: webkit
             checks: captions
+          - name: HLS subtitles in Safari
+            browser: safari
+            checks: hls
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -117,7 +128,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Let Safari be automated
+        if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+
       - name: Install the check tools
+        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: pnpm install --ignore-workspace --frozen-lockfile
 
@@ -125,6 +141,7 @@ jobs:
       # in the corner of the screen, where the VoiceOver pointer would open Quick Note, so the
       # hot corners are turned off.
       - name: Install the browser and set up VoiceOver
+        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: |
           pnpm exec playwright install --no-shell ${{ matrix.browser }} &
@@ -153,7 +170,12 @@ jobs:
           PORT=9002 HOSTNAME=127.0.0.1 nohup node site/apps/web/server.js > site.log 2>&1 &
           curl --silent --show-error --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9002/
 
+      - name: Checks in Safari
+        if: matrix.browser == 'safari'
+        run: node tests/media-fixtures/safari.cjs "$PWD/site/media"
+
       - name: Checks
+        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: pnpm exec playwright test --config ${{ matrix.checks }}.config.ts --project=${{ matrix.browser }}
 

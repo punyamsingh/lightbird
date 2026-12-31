@@ -28,8 +28,11 @@ export interface VideoPlayer {
   getActiveAudioTrackId?(): string | null;
   /** Select an audio track by its ID. */
   switchAudioTrack(trackId: string): Promise<void>;
-  /** Select a subtitle track by its ID. */
-  switchSubtitle(trackId: string): Promise<void>;
+  /**
+   * Select a subtitle track by its ID. HLS-only: `-1` keeps showing the stream's
+   * forced subtitles, unless `forced` is false.
+   */
+  switchSubtitle(trackId: string, options?: { forced?: boolean }): Promise<void>;
   /** Release resources owned by this player. */
   destroy(): void;
   /** Cancel loading or processing when the playback engine supports it. */

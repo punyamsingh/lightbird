@@ -1081,18 +1081,28 @@ const LightBirdPlayer = ({
     const player = playerRef.current;
     const isHls = Boolean(player?.getActiveSubtitleTrackId);
     const fromStream = streamSubtitles.some((track) => track.id === id);
-    subtitles.switchSubtitle(fromStream ? "-1" : id);
+    if (!isHls) subtitles.switchSubtitle(id);
     if (player) {
       try {
-        await player.switchSubtitle(isHls && !fromStream ? "-1" : id);
+        // Forced subtitles stay when all others are off, but not under an added file.
+        await (isHls
+          ? player.switchSubtitle(fromStream ? id : "-1", { forced: fromStream || id === "-1" })
+          : player.switchSubtitle(id));
         if (playerRef.current === player && isHls) {
           setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
+          // hls.js has just turned off every caption track but its own, so an added file comes last.
+          subtitles.switchSubtitle(fromStream ? "-1" : id);
         }
       } catch (error) {
         console.error("Player subtitle switch failed:", error);
       }
     }
   }, [streamSubtitles, subtitles]);
+
+  const handleSubtitleRemove = useCallback((id: string) => {
+    subtitles.removeSubtitle(id);
+    if (subtitles.activeSubtitle === id) void handleSubtitleChange("-1");
+  }, [handleSubtitleChange, subtitles]);
 
   const handleAudioTrackChange = useCallback(async (id: string) => {
     const player = playerRef.current;
@@ -1641,7 +1651,7 @@ const LightBirdPlayer = ({
             onSubtitleChange={handleSubtitleChange}
             onAudioTrackChange={handleAudioTrackChange}
             onSubtitleUpload={handleSubtitleUpload}
-            onSubtitleRemove={subtitles.removeSubtitle}
+            onSubtitleRemove={handleSubtitleRemove}
             subtitleSearch={subtitleSearchProps}
             onShowInfo={() => setShowInfo((v: boolean) => !v)}
             onOpenShortcuts={() => setShowShortcutsDialog(true)}

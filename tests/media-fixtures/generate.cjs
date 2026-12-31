@@ -1,15 +1,37 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { bitmapCaption } = require('./bitmap-caption.cjs');
+const { addClosedCaptions } = require('./closed-captions.cjs');
 
 const renditions = {
   low: { width: 160, height: 90, bandwidth: 350000, bitrate: '140k' },
   high: { width: 320, height: 180, bandwidth: 750000, bitrate: '400k' },
 };
 const hlsDuration = 8;
+const subtitles = [
+  { id: 'en', name: 'English', lang: 'en', cue: 'Fixture English' },
+  { id: 'es', name: 'Spanish', lang: 'es', cue: 'Fixture Spanish' },
+  { id: 'signs', name: 'Signs', lang: 'en', forced: true, cue: 'Fixture signs' },
+  { id: 'carteles', name: 'Carteles', lang: 'es', forced: true, cue: 'Fixture carteles' },
+];
+
+function subtitleTag(id, group, isDefault = false) {
+  const { name, lang, forced } = subtitles.find(track => track.id === id);
+  return `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="${group}",NAME="${name}",LANGUAGE="${lang}"`
+    + `,DEFAULT=${isDefault ? 'YES' : 'NO'},AUTOSELECT=${isDefault || forced ? 'YES' : 'NO'}`
+    + `,FORCED=${forced ? 'YES' : 'NO'},URI="${id}.m3u8"`;
+}
+
+/** One cue for the length of a media segment, which starts `second` seconds into the clip. */
+function subtitleSegment(second, text) {
+  const time = value => `00:00:${String(value).padStart(2, '0')}.000`;
+  // MPEG-TS starts at 1.4s in the FFmpeg HLS fixture.
+  return 'WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:126000\n\n'
+    + `${time(second)} --> ${time(second + 1)}\n${text}\n`;
+}
 
 const video = (size = '320x180') => ['-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=24`];
 const silence = ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono'];
@@ -86,34 +108,52 @@ END=4000
   }
   writeFileSync(join(directory, 'hls', 'master.m3u8'), master.join('\n') + '\n');
 
-  const subtitles = [
-    { id: 'en', name: 'English', lang: 'en', default: true, forced: false, cue: 'Fixture English' },
-    { id: 'es', name: 'Spanish', lang: 'es', default: false, forced: false, cue: 'Fixture Spanish' },
-    { id: 'signs', name: 'Signs', lang: 'en', default: false, forced: true, cue: 'Fixture signs' },
-  ];
-  const subtitleMaster = [...master.slice(0, 3)];
   for (const track of subtitles) {
     const playlist = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:1', '#EXT-X-PLAYLIST-TYPE:VOD'];
     for (let i = 0; i < hlsDuration; i++) {
-      const start = String(i).padStart(2, '0');
-      const end = String(i + 1).padStart(2, '0');
       const segment = track.id + '-' + i + '.vtt';
       playlist.push('#EXTINF:1.000000,', segment);
-      // MPEG-TS starts at 1.4s in the FFmpeg HLS fixture.
-      writeFileSync(join(directory, 'hls', segment),
-        'WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:126000\n\n'
-        + '00:00:' + start + '.000 --> 00:00:' + end + '.000\n' + track.cue + '\n');
+      writeFileSync(join(directory, 'hls', segment), subtitleSegment(i, track.cue));
     }
     playlist.push('#EXT-X-ENDLIST');
     writeFileSync(join(directory, 'hls', track.id + '.m3u8'), playlist.join('\n') + '\n');
-    subtitleMaster.push('#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="' + track.name
-      + '",LANGUAGE="' + track.lang + '",DEFAULT=' + (track.default ? 'YES' : 'NO')
-      + ',AUTOSELECT=' + (track.default || track.forced ? 'YES' : 'NO')
-      + ',FORCED=' + (track.forced ? 'YES' : 'NO') + ',URI="' + track.id + '.m3u8"');
   }
-  subtitleMaster.push(...master.slice(3).map(line => line.startsWith('#EXT-X-STREAM-INF')
-    ? line + ',SUBTITLES="subs"' : line));
-  writeFileSync(join(directory, 'hls', 'subtitles.m3u8'), subtitleMaster.join('\n') + '\n');
+  const header = master.slice(0, 3);
+  const variants = master.slice(3);
+  const writeMaster = (name, media, attributes) => writeFileSync(join(directory, 'hls', name), [...header, ...media,
+    ...variants.map((line, index) => line.startsWith('#') ? line + attributes(variants[index + 1].split('/')[0]) : line),
+  ].join('\n') + '\n');
+
+  writeMaster('subtitles.m3u8', ['en', 'es', 'signs'].map(id => subtitleTag(id, 'subs', id === 'en')),
+    () => ',SUBTITLES="subs"');
+
+  // Two languages, no default subtitle, and a subtitle group per rendition with its own order.
+  const audio = join(directory, 'hls', 'audio');
+  mkdirSync(audio);
+  encode(silence, ['-t', String(hlsDuration), ...aac, '-f', 'hls', '-hls_time', '1', '-hls_playlist_type', 'vod',
+    '-hls_segment_filename', '%d.ts'], 'index.m3u8', audio);
+  writeMaster('dubbed.m3u8', [
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="audio/index.m3u8"',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Spanish",LANGUAGE="es",DEFAULT=NO,AUTOSELECT=YES,URI="audio/index.m3u8?es"',
+    ...['en', 'signs', 'carteles'].map(id => subtitleTag(id, 'subs-low')),
+    ...['carteles', 'signs', 'en'].map(id => subtitleTag(id, 'subs-high')),
+  ], name => `,AUDIO="audio",SUBTITLES="subs-${name}"`);
+
+  const captions = join(directory, 'hls', 'cc');
+  mkdirSync(captions);
+  encode(video('160x90'), ['-t', String(hlsDuration), ...h264, '-g', '24', '-slices', '1'], 'plain.h264', captions);
+  writeFileSync(join(captions, 'captioned.h264'), addClosedCaptions(readFileSync(join(captions, 'plain.h264')), [
+    // Each caption fits in one segment: hls.js drops one that is cut off by a seek.
+    { start: 1.5, end: 1.875, text: 'Fixture CC one' }, { start: 5.5, end: 5.875, text: 'Fixture CC two' },
+  ], 24));
+  encode(['-framerate', '24', '-i', 'captioned.h264', ...silence], [
+    '-map', '0:v', '-map', '1:a', '-t', String(hlsDuration), '-c:v', 'copy', ...aac, '-f', 'hls',
+    '-hls_time', '1', '-hls_playlist_type', 'vod', '-hls_segment_filename', '%d.ts',
+  ], 'index.m3u8', captions);
+  writeFileSync(join(directory, 'hls', 'captions.m3u8'), [...header,
+    '#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Fixture CC",LANGUAGE="en",INSTREAM-ID="CC1"',
+    variants[0] + ',CLOSED-CAPTIONS="cc"', 'cc/index.m3u8',
+  ].join('\n') + '\n');
 
   if (benchmark) {
     encode([...video(), ...silence, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'], [
@@ -132,4 +172,4 @@ END=4000
   }
 }
 
-module.exports = { generateFixtures, hlsDuration };
+module.exports = { generateFixtures, hlsDuration, subtitles, subtitleSegment };

@@ -70,37 +70,199 @@ async function checkPresentedFrame(page, video) {
   return video.evaluate(element => element.fixturePlayback.frame);
 }
 
-async function checkHlsSubtitles(page, video) {
-  // Use the desktop controls so the subtitle menu has its own button.
+/** Opens the wide layout, where each menu has its own button, and returns ways to use and read it. */
+async function openTrackMenus(page, video) {
   await page.setViewportSize({ width: 1600, height: 900 });
   await checkPresentedFrame(page, video);
-  // Keep the eight-second fixture open while menus, seeks and segment loads finish.
-  await video.evaluate(element => { element.pause(); element.currentTime = 1.25; });
-  const button = page.getByRole('button', { name: 'Subtitles', exact: true });
-  const checkCue = async text => {
-    await page.waitForFunction(expected => {
-      const showing = Array.from(document.querySelector('video').textTracks)
-        .filter(track => track.mode === 'showing');
-      return showing.length === 1 && Array.from(showing[0].activeCues ?? []).some(cue => cue.text === expected);
-    }, text);
-  };
-  const choose = async name => {
-    await button.click();
-    const option = page.getByRole('radio', { name, exact: true });
-    await option.click();
-    assert.equal(await option.getAttribute('aria-checked'), 'true');
+  const withMenu = async (menu, use) => {
+    await page.getByRole('button', { name: menu, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: menu, exact: true });
+    await use(dialog);
     await page.keyboard.press('Escape');
+    // A toast, such as the one about slow playback, takes the first Escape.
+    await dialog.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
+    await dialog.waitFor({ state: 'hidden' });
   };
+  return {
+    choose: (menu, name) => withMenu(menu, async dialog => {
+      await dialog.getByRole('radio', { name }).click();
+      await dialog.getByRole('radio', { name, checked: true }).waitFor();
+    }),
+    checkChosen: (menu, name) => withMenu(menu, dialog => dialog.getByRole('radio', { name, checked: true }).waitFor()),
+    /** Exactly one caption track may show, so that a cue is neither drawn nor announced twice. */
+    checkCue: text => page.waitForFunction(expected => {
+      const showing = Array.from(document.querySelector('video').textTracks).filter(track => track.mode === 'showing');
+      return expected === null ? showing.length === 0
+        : showing.length === 1 && Array.from(showing[0].activeCues ?? []).some(cue => cue.text.trim() === expected);
+    }, text),
+    // Keep the eight-second fixture open while menus, seeks and segment loads finish.
+    pauseAt: seconds => video.evaluate((element, time) => { element.pause(); element.currentTime = time; }, seconds),
+  };
+}
 
+async function checkHlsSubtitles(page, video) {
+  const { choose, checkChosen, checkCue, pauseAt } = await openTrackMenus(page, video);
+  await pauseAt(1.25);
   await checkCue('Fixture English');
-  await choose('Spanish');
+  await choose('Subtitles', 'Spanish');
   await checkCue('Fixture Spanish');
-  await choose('Signs Forced');
-  await video.evaluate(element => { element.currentTime = 5.25; });
+  await choose('Subtitles', 'Signs Forced');
+  await pauseAt(5.25);
   await checkCue('Fixture signs');
-  await choose('Off');
-  await page.waitForFunction(() => !Array.from(document.querySelector('video').textTracks)
-    .some(track => track.mode === 'showing'));
+  await choose('Subtitles', 'Spanish');
+  await checkCue('Fixture Spanish');
+  // The forced track stays when the others are off, and the menu says Off.
+  await choose('Subtitles', 'Off');
+  await checkCue('Fixture signs');
+
+  // A file from the viewer replaces the stream's subtitles, the forced ones too.
+  await page.locator('input[accept=".vtt,.srt,.ass,.ssa"]').setInputFiles({
+    name: 'added.vtt', mimeType: 'text/vtt',
+    buffer: Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:08.000\nAdded caption\n'),
+  });
+  await choose('Subtitles', /^added\.vtt/);
+  const added = page.locator('.lb-video-surface').getByText('Added caption', { exact: true });
+  await added.waitFor();
+  await checkCue(null);
+  await choose('Subtitles', 'English');
+  await added.waitFor({ state: 'detached' });
+  await checkCue('Fixture English');
+  await choose('Subtitles', 'Off');
+  await checkCue('Fixture signs');
+  await checkChosen('Subtitles', 'Off');
+}
+
+/** The stream has no default subtitle, two audio languages, and a subtitle group per rendition. */
+async function checkDubbedSubtitles(page, video) {
+  const { choose, checkChosen, checkCue, pauseAt } = await openTrackMenus(page, video);
+  await pauseAt(1.25);
+  await checkCue('Fixture signs');
+  await checkChosen('Subtitles', 'Off');
+  await choose('Audio track', 'Spanish');
+  await checkCue('Fixture carteles');
+  await checkChosen('Subtitles', 'Off');
+
+  await choose('Subtitles', 'English');
+  await checkCue('Fixture English');
+  await choose('Audio track', 'English');
+  await checkCue('Fixture English');
+  // Each switch brings the other subtitle group, in another order.
+  const chooseQuality = async (name, width, seconds) => {
+    await choose('Quality', new RegExp('^' + name));
+    await checkChosen('Quality', new RegExp('^' + name + '.*\\(active\\)'));
+    // A paused video keeps its size until it draws a frame of the new rendition.
+    await pauseAt(seconds);
+    await page.waitForFunction(expected => document.querySelector('video').videoWidth === expected, width);
+  };
+  for (const [quality, width, seconds] of [['90p', 160, 2.25], ['180p', 320, 3.25]]) {
+    await chooseQuality(quality, width, seconds);
+    await checkCue('Fixture English');
+    await checkChosen('Subtitles', 'English');
+  }
+  await choose('Subtitles', 'Off');
+  await checkCue('Fixture signs');
+  await chooseQuality('90p', 160, 4.25);
+  await checkCue('Fixture signs');
+}
+
+/** Captions carried inside the video, which the playlist only names. */
+async function checkClosedCaptions(page, video) {
+  const { choose, checkCue, pauseAt } = await openTrackMenus(page, video);
+  await pauseAt(1.7);
+  await choose('Subtitles', 'Fixture CC');
+  await checkCue('Fixture CC one');
+  await pauseAt(5.7);
+  await checkCue('Fixture CC two');
+  await choose('Subtitles', 'Off');
+  await checkCue(null);
+}
+
+/** Reads the cues of a live stream while its playlist moves on and its media timestamps start over. */
+async function checkLiveSubtitles(page, video) {
+  const { choose } = await openTrackMenus(page, video);
+  const readCues = async (label, count) => {
+    const cues = await video.evaluate((element, { label, count }) => new Promise((resolve, reject) => {
+      const seen = new Map();
+      const deadline = setTimeout(() => finish(reject, new Error('Only saw ' + JSON.stringify([...seen]))), 30000);
+      let time = element.currentTime;
+      const timer = setInterval(() => {
+        // hls.js jumps to catch up with the live edge, and a busy page polls late. Both pass over
+        // cues, so count again from there.
+        if (Math.abs(element.currentTime - time) > 0.5) seen.clear();
+        time = element.currentTime;
+        const showing = Array.from(element.textTracks).filter(track => track.mode === 'showing');
+        for (const cue of showing.length === 1 && showing[0].label === label ? showing[0].activeCues ?? [] : []) {
+          // Right after a jump, the cue from before it can still be listed.
+          if (cue.startTime > time || cue.endTime <= time) continue;
+          seen.set(cue.text.trim(), { start: cue.startTime, end: cue.endTime });
+        }
+        if (seen.size >= count) finish(resolve, [...seen]);
+      }, 50);
+      function finish(settle, value) {
+        clearInterval(timer);
+        clearTimeout(deadline);
+        settle(value);
+      }
+    }), { label, count });
+    return cues.map(([text, { start, end }]) => ({ text, number: Number(text.split(' ').at(-1)), start, end }));
+  };
+  // Nine numbers in a row always cross the point where the eight-second clip starts over.
+  const english = await readCues('English', 9);
+  for (const [index, cue] of english.entries()) {
+    assert.equal(cue.text, 'Fixture English ' + cue.number);
+    assert(Math.abs(cue.end - cue.start - 1) < 0.1, 'each cue lasts one second');
+    if (!index) continue;
+    assert.equal(cue.number, english[index - 1].number + 1, 'no cue is skipped: ' + JSON.stringify(english));
+    assert(Math.abs(cue.start - english[index - 1].start - 1) < 0.1, 'cues keep following each other in time');
+  }
+  await choose('Subtitles', 'Spanish');
+  assert.match((await readCues('Spanish', 1))[0].text, /^Fixture Spanish \d+$/);
+  await choose('Subtitles', 'Off');
+  assert.match((await readCues('Signs', 1))[0].text, /^Fixture signs \d+$/);
+}
+
+/** The captions of one stream must not reach the next one. */
+async function checkSubtitlesAcrossSources(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.setDefaultTimeout(15000);
+  try {
+    await page.goto(appURL + '/playground', { waitUntil: 'domcontentloaded' });
+    const integration = page.getByRole('group', { name: 'Integration target' });
+    await integration.getByRole('button', { name: 'Web Component' }).click();
+    const player = page.locator('lightbird-player');
+    await player.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    const open = source => player.evaluate((element, src) => element.setAttribute('src', src), source);
+    const checkCue = text => page.waitForFunction(expected => {
+      const video = document.querySelector('lightbird-player').mediaElement;
+      if (video.readyState < 2) return false;
+      // A cue becomes active once the clock moves.
+      if (video.currentTime < 1) video.currentTime = 1.25;
+      const showing = Array.from(video.textTracks).filter(track => track.mode === 'showing');
+      return expected === null ? showing.length === 0
+        : showing.length === 1 && Array.from(showing[0].activeCues ?? []).some(cue => cue.text === expected);
+    }, text);
+    const menu = player.getByRole('button', { name: 'Subtitles', exact: true });
+    const choose = async name => {
+      await menu.click();
+      await player.getByRole('button', { name, exact: true }).click();
+    };
+
+    await open(url + '/range/hls/subtitles.m3u8');
+    await checkCue('Fixture English');
+    await choose('Spanish');
+    await checkCue('Fixture Spanish');
+    await choose('Off');
+    await checkCue('Fixture signs');
+
+    await open(url + '/range/hls/master.m3u8');
+    await menu.waitFor({ state: 'hidden' });
+    await checkCue(null);
+
+    await open(url + '/range/hls/subtitles.m3u8');
+    await checkCue('Fixture English');
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkLiveControls(page, video) {
@@ -273,7 +435,11 @@ withFixtures(async url => {
         ['unreadable manifest', () => checkManifestError(browser, 200, 'The media could not be read')],
         ['HLS recovery', () => checkHlsNetworkRecovery(browser, url)],
         ['unplayable playlist', () => checkBoundedPlaylistFailure(browser)],
+        ['live HLS subtitles', () => inPlayer(browser, url + '/range/live/subtitles.m3u8', true, checkLiveSubtitles)],
         ['HLS subtitles', () => inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles)],
+        ['dubbed HLS subtitles', () => inPlayer(browser, url + '/range/hls/dubbed.m3u8', true, checkDubbedSubtitles)],
+        ['HLS closed captions', () => inPlayer(browser, url + '/range/hls/captions.m3u8', true, checkClosedCaptions)],
+        ['HLS subtitles across sources', () => checkSubtitlesAcrossSources(browser, url)],
       );
     }
     for (const [name, stream] of [

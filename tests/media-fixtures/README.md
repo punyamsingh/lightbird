@@ -27,6 +27,9 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `styled.ass`, `bitmap.sup` | Styled text and bitmap source cues from 1 to 3 seconds, no video keyframes | Inline ASS style and authored PGS display sets from [bitmap-caption.cjs](bitmap-caption.cjs) |
 | `hls/master.m3u8` | 160×90 and 320×180 H.264 Main level 3.0 / AAC LC VOD renditions, eight independent one-second MPEG-TS segments per rendition | `libx264 -g 24`, `aac`, `-hls_time 1 -hls_playlist_type vod` |
 | `live/master.m3u8` | Same two renditions and codecs, four-segment sliding window, one new sequence per second | Same encoded segments as VOD. The server signals a discontinuity when timestamps reset on each loop |
+| `hls/subtitles.m3u8`, `live/subtitles.m3u8` | The renditions above with WebVTT subtitles: English (default), Spanish, and a forced English track. Live cues name their segment | Written by the generator and the server, one cue per segment |
+| `hls/dubbed.m3u8` | The renditions above with English and Spanish audio, forced subtitles in both languages, no default subtitle, and a differently ordered subtitle group for each rendition | `hls/audio/` from `anullsrc`, `aac` |
+| `hls/captions.m3u8` | One rendition with CEA-608 captions inside the video | Captions added to the H.264 stream by [closed-captions.cjs](closed-captions.cjs) |
 | `large.mp4` | Same tracks and keyframes as `native.mp4`, 4 GiB HTTP entity | The server streams a trailing ISO BMFF `free` box on demand without generating a multi-GB file |
 
 ## HTTP delivery
@@ -45,6 +48,14 @@ Use a bounded Range or HEAD request first when inspecting `large.mp4`. A full re
 ## Browser and fixture checks
 
 With the Lightbird web app running on port 9002, run `pnpm test:media`. Use `LIGHTBIRD_TEST_URL` to target another Lightbird web app instance. The command verifies stream metadata, keyframes, delivery modes and live playlist rollover, then observes frames from MP4, WebM, video-only MKV and both HLS masters. It checks decoded audio and advancing playback for the audio-only controls and verifies that the mixed-codec MKV shows an actionable error with no presented frame.
+
+It also checks HLS subtitles: selection, forced subtitles while subtitles are off, quality and audio changes, live playlists, captions inside the video, and moving between sources.
+
+[safari.cjs](safari.cjs) checks HLS subtitles in Safari through `safaridriver`, once with hls.js and once with Safari's own HLS player. It runs in the `screen-readers.yml` workflow on macOS. To run it on a Mac, enable `safaridriver`, generate the fixtures into a directory, start the web app and pass that directory:
+
+```sh
+node tests/media-fixtures/safari.cjs path/to/fixtures
+```
 
 To reproduce the roadmap readiness defect, point the browser check at the web app from the recorded release commit. [Baseline eeb8bf8](https://github.com/punyamsingh/lightbird/commit/eeb8bf8d3125abe120a1e9d5c4f9d54c73994bb1).
 

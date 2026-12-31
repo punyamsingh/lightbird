@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type RefObject } from 'react'
-import { HLSPlayer } from '../players/hls-player'
+import type { HLSPlayer } from '../players/hls-player'
 import type { VideoPlayer } from '../video-processor'
 import type { QualityLevel } from '../types'
 
@@ -14,6 +14,14 @@ export interface UseHlsQualityReturn {
   isAuto: boolean
   /** Switch to a level by index (-1 = auto). No-op when not playing HLS. */
   setLevel: (idx: number) => void
+}
+
+/**
+ * The player, if it plays HLS. The package ships its hooks and its players in separate
+ * bundles with a copy of the class in each, so `instanceof` would never match.
+ */
+function asHlsPlayer(player: VideoPlayer | null): HLSPlayer | null {
+  return player && 'getQualityLevels' in player ? (player as HLSPlayer) : null
 }
 
 /**
@@ -36,10 +44,10 @@ export function useHlsQuality(
 
   // Read the current player on every render so the effect re-runs once the
   // player is created (the parent re-renders when the stream becomes ready).
-  const player = playerRef.current
+  const player = asHlsPlayer(playerRef.current)
 
   useEffect(() => {
-    if (!(player instanceof HLSPlayer)) {
+    if (!player) {
       setQualityLevels([])
       setCurrentLevel(-1)
       setRequestedLevel(-1)
@@ -58,8 +66,8 @@ export function useHlsQuality(
 
   const setLevel = useCallback(
     (idx: number) => {
-      const current = playerRef.current
-      if (!(current instanceof HLSPlayer)) return
+      const current = asHlsPlayer(playerRef.current)
+      if (!current) return
       current.setQualityLevel(idx)
       // Reflect the request immediately. The playing rendition changes later,
       // when LEVEL_SWITCHED reports it.

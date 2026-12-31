@@ -599,9 +599,16 @@ describe('HLSPlayer.onMetadataChange', () => {
     expect(cb).toHaveBeenCalledTimes(5);
   });
 
-  it('returns a no-op unsubscribe before initialize / on the native path', () => {
-    const unsubscribe = new HLSPlayer(HLS_URL).onMetadataChange(jest.fn());
-    expect(() => unsubscribe()).not.toThrow();
+  it('keeps a callback that subscribed before hls.js had loaded', async () => {
+    const player = new HLSPlayer(HLS_URL);
+    const kept = jest.fn();
+    const dropped = jest.fn();
+    player.onMetadataChange(kept);
+    player.onMetadataChange(dropped)();
+    await player.initialize(document.createElement('video'));
+    MockHls.instances[0].emit(MockHls.Events.MANIFEST_PARSED);
+    expect(kept).toHaveBeenCalledTimes(1);
+    expect(dropped).not.toHaveBeenCalled();
   });
 });
 
@@ -734,9 +741,153 @@ describe('HLS subtitle selection', () => {
     expect(player.getActiveSubtitleTrackId()).toBe(forcedTrack.id);
     await player.switchSubtitle('stale-id');
     expect(player.getActiveSubtitleTrackId()).toBe(forcedTrack.id);
+    hls.subtitleTracks = [english];
     await player.switchSubtitle('-1');
     expect(hls.subtitleTrack).toBe(-1);
     expect(player.getActiveSubtitleTrackId()).toBe('-1');
+  });
+
+  describe('forced subtitles', () => {
+    const english = { name: 'English', lang: 'en', default: false, forced: false };
+    const signs = { name: 'Signs', lang: 'en-US', default: false, forced: true };
+    const carteles = { name: 'Carteles', lang: 'spa', default: false, forced: true };
+    const audio = [{ id: 0, name: 'English', lang: 'eng' }, { id: 1, name: 'Spanish', lang: 'es' }];
+
+    /** Opens a stream with the given tracks and lets hls.js report them. */
+    async function open(subtitleTracks: MockHlsInstance['subtitleTracks'], audioTracks: unknown[] = audio) {
+      const video = document.createElement('video');
+      const player = new HLSPlayer(HLS_URL);
+      await player.initialize(video);
+      const hls = MockHls.instances[0];
+      Object.assign(hls, { subtitleTracks, audioTracks, audioTrack: audioTracks.length ? 0 : -1 });
+      const emit = async (event: string) => {
+        hls.emit(event);
+        await Promise.resolve();
+      };
+      await emit('hlsSubtitleTracksUpdated');
+      const shown = () => (hls.subtitleDisplay ? hls.subtitleTracks[hls.subtitleTrack]?.name : undefined);
+      const id = (name: string) => player.getSubtitles().find((track) => track.name === name)!.id;
+      const switchAudio = async (index: number) => {
+        await player.switchAudioTrack(String(index));
+        await emit('hlsAudioTrackSwitching');
+      };
+      /** As hls.js does it: no track, then the event, then the first one in the old language. */
+      const changeGroup = async (tracks: MockHlsInstance['subtitleTracks']) => {
+        const hadTrack = hls.subtitleTrack !== -1;
+        await emit('hlsSubtitleTrackSwitch');
+        hls.subtitleTracks = tracks;
+        hls.subtitleTrack = -1;
+        const updated = emit('hlsSubtitleTracksUpdated');
+        if (hadTrack && hls.subtitleTrack === -1) hls.subtitleTrack = tracks.findIndex(({ lang }) => lang.startsWith('en'));
+        await updated;
+      };
+      return { video, player, hls, emit, shown, id, switchAudio, changeGroup };
+    }
+
+    it('shows the track in the audio language while subtitles are off, and reports them as off', async () => {
+      const { player, shown, id, switchAudio } = await open([english, carteles, signs]);
+      expect(shown()).toBe('Signs');
+      expect(player.getActiveSubtitleTrackId()).toBe('-1');
+      await switchAudio(1);
+      expect(shown()).toBe('Carteles');
+
+      await player.switchSubtitle(id('English'));
+      await switchAudio(0);
+      expect(shown()).toBe('English');
+      await player.switchSubtitle('-1');
+      expect(shown()).toBe('Signs');
+      expect(player.getActiveSubtitleTrackId()).toBe('-1');
+    });
+
+    it('keeps a forced track that was picked when the audio changes', async () => {
+      const { player, shown, id, switchAudio } = await open([english, carteles, signs]);
+      await player.switchSubtitle(id('Signs'));
+      expect(player.getActiveSubtitleTrackId()).toBe(id('Signs'));
+      await switchAudio(1);
+      expect(shown()).toBe('Signs');
+    });
+
+    it('leaves the default of the stream alone, and shows nothing in another language', async () => {
+      const withDefault = await open([{ ...english, default: true }, signs]);
+      expect(withDefault.hls.subtitleTrack).toBe(-1);
+      MockHls.instances.length = 0;
+      expect((await open([english, carteles])).shown()).toBeUndefined();
+    });
+
+    it('needs a single forced track when the audio language is unknown', async () => {
+      expect((await open([english, signs], [])).shown()).toBe('Signs');
+      MockHls.instances.length = 0;
+      expect((await open([english, signs, carteles], [])).shown()).toBeUndefined();
+    });
+
+    it('keeps the exact track when a rendition brings another subtitle group', async () => {
+      const { player, shown, changeGroup, id } = await open([english, carteles, signs]);
+      await changeGroup([carteles, english, signs]);
+      expect(shown()).toBe('Signs');
+
+      await player.switchSubtitle(id('English'));
+      await changeGroup([signs, english, carteles]);
+      expect(shown()).toBe('English');
+
+      // A group without the selected track shows the forced one, and the next group has it again.
+      await changeGroup([signs, carteles]);
+      expect(shown()).toBe('Signs');
+      await changeGroup([signs, english, carteles]);
+      expect(shown()).toBe('English');
+      expect(player.getActiveSubtitleTrackId()).toBe(id('English'));
+    });
+
+    it.each(['nothing', 'Off', 'the forced track'])('stays off in a group without the forced track, after picking %s', async (picked) => {
+      const { player, shown, changeGroup, id } = await open([english, carteles, signs]);
+      if (picked !== 'nothing') await player.switchSubtitle(picked === 'Off' ? '-1' : id('Signs'));
+      await changeGroup([english, carteles]);
+      expect(shown()).toBeUndefined();
+      expect(player.getActiveSubtitleTrackId()).toBe('-1');
+      await changeGroup([carteles, english, signs]);
+      expect(shown()).toBe('Signs');
+    });
+
+    it('hides them for subtitles of the page, also after an audio change', async () => {
+      const { player, shown, switchAudio } = await open([english, carteles, signs]);
+      await player.switchSubtitle('-1', { forced: false });
+      expect(shown()).toBeUndefined();
+      await switchAudio(1);
+      expect(shown()).toBeUndefined();
+    });
+
+    it('does not take over from a caption track of the page that is showing', async () => {
+      const { video, shown, switchAudio } = await open([english, carteles, signs]);
+      const node = document.createElement('track');
+      Object.defineProperty(node, 'track', { value: { kind: 'subtitles', mode: 'showing' } });
+      video.append(node);
+      await switchAudio(1);
+      expect(shown()).toBe('Signs');
+    });
+
+    it('follows the audio on the native path once subtitles were turned off', async () => {
+      MockHls.isSupported.mockReturnValue(false);
+      const video = document.createElement('video');
+      const track = (kind: string, label: string, language: string) => ({ kind, label, language, mode: 'disabled' });
+      const [full, en, es] = [track('subtitles', 'English', 'en'), track('forced', 'Signs', 'en'), track('forced', 'Carteles', 'es')];
+      const audioTracks = Object.assign(new EventTarget(), {
+        0: { label: 'English', language: 'en', enabled: true }, 1: { label: 'Spanish', language: 'es', enabled: false }, length: 2,
+      });
+      Object.defineProperty(video, 'audioTracks', { value: audioTracks });
+      Object.defineProperty(video, 'textTracks', { value: Object.assign(new EventTarget(), { 0: full, 1: en, 2: es, length: 3 }) });
+      const player = new HLSPlayer(HLS_URL);
+      await player.initialize(video);
+      // The browser makes the first choice.
+      audioTracks.dispatchEvent(new Event('change'));
+      expect([full, en, es].map(({ mode }) => mode)).toEqual(['disabled', 'disabled', 'disabled']);
+
+      await player.switchSubtitle('-1');
+      expect(en.mode).toBe('showing');
+      expect(player.getActiveSubtitleTrackId()).toBe('-1');
+      await player.switchAudioTrack('1');
+      audioTracks.dispatchEvent(new Event('change'));
+      expect([full, en, es].map(({ mode }) => mode)).toEqual(['disabled', 'disabled', 'showing']);
+      player.destroy();
+    });
   });
 
   it('exposes native captions and leaves external and non-caption tracks alone', async () => {
