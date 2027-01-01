@@ -46,6 +46,7 @@ export type WorkerOutbound =
 // ─── FFmpeg Instance (worker-local, not the main-thread singleton) ───────────
 
 let ffmpeg: FFmpeg | null = null;
+let assets: { coreURL: string; wasmURL: string } | undefined;
 
 async function getWorkerFFmpeg(): Promise<FFmpeg> {
   if (ffmpeg) return ffmpeg;
@@ -54,12 +55,36 @@ async function getWorkerFFmpeg(): Promise<FFmpeg> {
   // Load from our own origin (public/ffmpeg/) — avoids COEP restrictions on
   // cross-origin fetches that would block unpkg.com at runtime.
   const baseURL = '/ffmpeg';
-  await instance.load({
+  assets ??= {
     coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
     wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-  });
+  };
+  await instance.load(assets);
   ffmpeg = instance;
   return ffmpeg;
+}
+
+async function probeMountedFile(ff: FFmpeg, file: File): Promise<string[]> {
+  const directory = '/probe';
+  const name = 'input.mkv';
+  await ff.createDir(directory);
+  let mounted = false;
+  const logs: string[] = [];
+  const logHandler = ({ message }: { message: string }) => logs.push(message);
+  ff.on('log', logHandler);
+  try {
+    // WORKERFS serves seekable Blob slices. Matroska can follow SeekHead
+    // offsets to find chapters and other metadata outside the header.
+    mounted = await ff.mount(FFFSType.WORKERFS, { blobs: [{ name, data: file }] }, directory);
+    if (!mounted) throw new PlaybackError('worker_asset', 'worker', 'mkv');
+    // With no output specified, FFmpeg lists the input and returns nonzero.
+    await ff.exec(['-hide_banner', '-i', `${directory}/${name}`]);
+  } finally {
+    ff.off('log', logHandler);
+    if (mounted) await ff.unmount(directory);
+    await ff.deleteDir(directory);
+  }
+  return logs;
 }
 
 // ─── Serial Queue ─────────────────────────────────────────────────────────────
@@ -79,27 +104,14 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
     });
 
     if (type === 'PROBE') {
-      const directory = '/probe';
-      const name = 'input.mkv';
-      await ff.createDir(directory);
-      let mounted = false;
-      const logs: string[] = [];
-      const logHandler = ({ message }: { message: string }) => logs.push(message);
-      ff.on('log', logHandler);
-      try {
-        // WORKERFS serves seekable Blob slices. Matroska can follow SeekHead
-        // offsets to find chapters and other metadata outside the header.
-        mounted = await ff.mount(FFFSType.WORKERFS, { blobs: [{ name, data: payload.file }] }, directory);
-        if (!mounted) throw new PlaybackError('worker_asset', 'worker', 'mkv');
-        // With no output specified, FFmpeg lists the input and returns nonzero.
-        await ff.exec(['-hide_banner', '-i', `${directory}/${name}`]);
-        if (!logs.some(line => streamHeader.test(line))) {
-          throw new PlaybackError('corrupt', 'decode', 'mkv');
-        }
-      } finally {
-        ff.off('log', logHandler);
-        if (mounted) await ff.unmount(directory);
-        await ff.deleteDir(directory);
+      const logs = await probeMountedFile(ff, payload.file).catch(error => {
+        // A read exception can leave an open descriptor retaining the mounted File.
+        ffmpeg = null;
+        ff.terminate();
+        throw error;
+      });
+      if (!logs.some(line => streamHeader.test(line))) {
+        throw new PlaybackError('corrupt', 'decode', 'mkv');
       }
       self.postMessage({ id, type: 'PROBE_DONE', logs: logs.join('\n') } satisfies WorkerOutbound);
 

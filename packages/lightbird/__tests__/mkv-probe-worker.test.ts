@@ -12,6 +12,7 @@ const stream = '  Stream #0:0: Video: h264';
 let onLog: (event: { message: string }) => void;
 const ffmpeg = {
   load: jest.fn(),
+  terminate: jest.fn(),
   createDir: jest.fn(),
   mount: jest.fn(),
   unmount: jest.fn(),
@@ -68,10 +69,16 @@ it('reports insufficient metadata and unmounts before the next probe', async () 
   await expect(probe(new File([], 'next.mkv'))).resolves.toMatchObject({ type: 'PROBE_DONE' });
 });
 
-it('cleans up after a read failure without switching to a whole-file copy', async () => {
+it('discards the failed FFmpeg instance and starts a fresh probe', async () => {
   ffmpeg.exec.mockRejectedValueOnce(new DOMException('File is unavailable', 'NotReadableError'));
   await expect(probe(new File([], 'revoked.mkv'))).resolves.toMatchObject({ type: 'ERROR' });
   expect(ffmpeg.unmount).toHaveBeenCalledWith('/probe');
   expect(ffmpeg.deleteDir).toHaveBeenCalledWith('/probe');
+  expect(ffmpeg.terminate).toHaveBeenCalledTimes(1);
+  expect(ffmpeg.deleteDir.mock.invocationCallOrder[0]).toBeLessThan(ffmpeg.terminate.mock.invocationCallOrder[0]);
   expect(fetchFile).not.toHaveBeenCalled();
+
+  await expect(probe(new File([], 'next.mkv'))).resolves.toMatchObject({ type: 'PROBE_DONE' });
+  expect(FFmpeg).toHaveBeenCalledTimes(1);
+  expect(ffmpeg.load).toHaveBeenCalledTimes(1);
 });
