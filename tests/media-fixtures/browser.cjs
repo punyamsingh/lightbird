@@ -6,6 +6,7 @@ const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
 const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
+const { checkDiagnostics } = require('./diagnostics.cjs');
 
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
@@ -479,6 +480,7 @@ withFixtures(async url => {
       // The slowest go first, so that none of them runs on its own at the end.
       checks.push(
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
+        ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
         ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
           failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
         })],

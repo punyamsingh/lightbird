@@ -130,6 +130,17 @@ export interface SubtitleTrackMeta {
   language: string | null;
 }
 
+/** Which engine plays the media, and what decodes its sound. */
+export interface PlaybackPath {
+  /**
+   * `native`: the browser plays the original. `ffmpeg-remux`: it plays a copy that FFmpeg
+   * converted. `hls.js` and `native-hls`: a stream, through hls.js or by the browser itself.
+   */
+  engine: 'native' | 'ffmpeg-remux' | 'hls.js' | 'native-hls';
+  /** `media-engine` is LightBird's own decoder. `null` when the player does not know. */
+  audioDecoder: 'browser' | 'media-engine' | null;
+}
+
 /** A single HLS quality rendition (e.g. 1080p, 720p). */
 export interface QualityLevel {
   index: number;

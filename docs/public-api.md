@@ -10,7 +10,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | Entry point | API group | Public surface |
 | --- | --- | --- |
 | `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
-| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `LiveWindow` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
@@ -18,6 +18,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Frame capture and export | `captureVideoThumbnail`, `captureFrameAt`, `exportVideoFrame`, `downloadDataUrl`, `frameExportFilename`, `ExportFrameOptions` |
 | `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
+| `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
 | `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core/source` | Source discovery | `inferMediaSourceType`, `resolveMediaSourceType`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType` |
@@ -32,7 +33,8 @@ until a dedicated adapter is available.
 The `VideoPlayer` interface defines initialization, teardown, and track selection.
 Engine-specific capabilities, such as HLS quality selection and MKV cancellation,
 are exposed on the corresponding player classes. Subtitle search runtime exports
-live in `@lightbird/core/search` to keep them outside the base bundle.
+live in `@lightbird/core/search` to keep them outside the base bundle, and so does
+`@lightbird/core/diagnostics`.
 
 ## React
 
@@ -59,7 +61,8 @@ while no video is open: hidden when it is empty, folded to its strip otherwise.
 becomes current, and `null` when the video is closed: with Close video, with
 Cancel while a file loads, or by removing its item from the playlist. Closing
 a video that is streamed from a magnet link also stops the torrent and removes
-the torrent's files from the playlist. `PlaylistPanel` shows a save button on
+the torrent's files from the playlist. `diagnostics` takes a `PlaybackDiagnostics`
+(see [Playback diagnostics](#playback-diagnostics)). `PlaylistPanel` shows a save button on
 torrent items when it gets `onSaveItem`; `savingUrl` marks the one being saved. The
 `lb-empty-state-*` class names on the empty state are stable styling hooks.
 
@@ -129,3 +132,28 @@ browser are not checked.
 
 The React player shows warnings as toasts. The custom element shows them in a
 dismissible message over the video, which can be styled with `::part(notice)`.
+
+### Playback diagnostics
+
+`@lightbird/core/diagnostics` is experimental and opt-in. A `PlaybackDiagnostics` belongs
+to one player. Call `start(video, { player, backend, network })` before the source is set, and
+`end()` before the player is destroyed. Another `start()` ends the session before it as
+`replaced`. `LightBirdPlayer` does this itself when it gets one as its `diagnostics` prop.
+The custom element has no such option yet.
+
+- **Privacy.** Events hold fixed codes and numbers. URLs, file and track names, titles, error
+  text and the browser's identity are never read into them. The library makes no requests:
+  `onEvent` hands each event to the host, and `export()` returns plain data.
+- **Startup** runs from `start()` to the first frame on screen, whether or not playback has begun.
+- **Stalls** are waits during playback. The cause is `network` when the buffer of a download ran
+  empty, `decoder` when at least a second was buffered, and `unknown` otherwise. hls.js nudges
+  the position to recover. That belongs to the stall and is not a seek.
+- **Seeks** run from `seeking` to `seeked`. Seeks before playback begins are marked `startup`
+  and left out of the percentiles: they restore a position or capture a picture.
+- **Path** names the engine and what decodes the sound. `audioDecoder` is `null` for a player
+  of your own that does not report it with `getPlaybackPath()`.
+- **A missing value is `null`**, with the reason in `unavailable`. Firefox before version 132 has
+  no frame callback, for example, so it has no startup time.
+
+A session keeps its last 500 events and a recording its last 10 sessions. Both limits are
+options, and the metrics cover the events that were dropped.

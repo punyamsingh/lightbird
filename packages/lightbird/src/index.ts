@@ -83,6 +83,7 @@ export type {
   SubtitleTrackMeta,
   TorrentStatus,
   QualityLevel,
+  PlaybackPath,
   HLSPlayerFile,
 } from './types'
 export { PlaybackError, playbackRequestError, describePlaybackError, describeNativePlaybackError } from './utils/playback-error'

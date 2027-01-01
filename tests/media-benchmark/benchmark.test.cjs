@@ -55,4 +55,15 @@ test('keeps timeouts, zero counts and unavailable samples distinct in summaries 
   const markdown = makeMarkdown({ browser: {}, environment: {}, settings: {}, builds: [] }, [group]);
   assert.match(markdown, /1\/3 \| 20\.0 \/ 29\.0 \/ 10\.0 \(2\)/);
   assert.match(markdown, /— \/ — \(0\)/);
+  assert.doesNotMatch(markdown, /Player diagnostics/);
+});
+
+test('reports what the player recorded about itself next to the path it took', () => {
+  const row = (lane, diagnostics) => ({ case: 'local-mkv', lane, cache: 'cold', outcome: 'ok', mediaClockLeadMs: [], diagnostics });
+  const recorded = { engine: 'native', audioDecoder: 'media-engine', startupMs: 40, stallMs: 0, seekP50Ms: null };
+  const groups = summarize([row('baseline', null), row('candidate', recorded), row('candidate', { ...recorded, startupMs: 60 })]);
+  assert.deepEqual(groups.map(({ paths }) => paths), [[], ['native / media-engine']]);
+  const markdown = makeMarkdown({ browser: {}, environment: {}, settings: {}, builds: [] }, groups);
+  assert.match(markdown, /\| local-mkv \| candidate \| cold \| native \/ media-engine \| 50\.0 \(2\) \| 0\.0 \(2\) \| — \(0\) \|/);
+  assert.equal(markdown.match(/\| baseline \|/g).length, 1);
 });

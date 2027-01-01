@@ -1,5 +1,6 @@
 "use client";
 
+import { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import { LightBirdPlayer, PlayerErrorBoundary } from "@lightbird/player-react";
 import { useEffect, useRef, useState } from "react";
 import { clearOldDownloads } from "@/lib/clear-old-downloads";
@@ -23,6 +24,8 @@ export function HomeStage() {
   const touchOnly = useMediaQuery(TOUCH_ONLY);
   // The hero makes its entrance once per visit, not every time a video is closed.
   const [entrance, setEntrance] = useState(true);
+  // Stays in this tab. Viewers see it, and can save it, under "Video information".
+  const [diagnostics] = useState(() => new PlaybackDiagnostics());
 
   useEffect(() => {
     const element = stage.current;
@@ -76,6 +79,7 @@ export function HomeStage() {
           emptyStateDescription={HERO_DESCRIPTION}
           emptyStateHint={<HeroFootnotes />}
           hideEmptyPlaylist
+          diagnostics={diagnostics}
           onCurrentItemChange={(item) => {
             setVideoOpen(item !== null);
             if (item) setEntrance(false);

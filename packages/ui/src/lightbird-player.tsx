@@ -19,6 +19,7 @@ import { TorrentLoading } from "./torrent-loading";
 import { TorrentStats } from "./torrent-stats";
 import { createVideoPlayer, prepareVideoPlayer, type VideoPlayer } from "@lightbird/core";
 import { inferMediaSourceType, resolveMediaSourceType, type MediaSourceType } from "@lightbird/core/source";
+import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import {
   useVideoPlayback,
   useVideoFilters,
@@ -119,6 +120,13 @@ export interface LightBirdPlayerProps {
    * current item from the playlist closes it too. Not called on mount.
    */
   onCurrentItemChange?: (item: PlaylistItem | null) => void;
+  /**
+   * Records how playback goes, from `@lightbird/core/diagnostics`. Each video becomes a
+   * session, and "Video information" shows its numbers and can save them as a file.
+   * Give every player its own, and keep the same one between renders.
+   * @experimental
+   */
+  diagnostics?: PlaybackDiagnostics;
 }
 
 const LightBirdPlayer = ({
@@ -129,9 +137,12 @@ const LightBirdPlayer = ({
   hideEmptyPlaylist = false,
   sourceType: defaultSourceType,
   onCurrentItemChange,
+  diagnostics,
 }: LightBirdPlayerProps = {}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const subtitleCanvasRef = useRef<HTMLCanvasElement>(null);
+  const diagnosticsRef = useRef(diagnostics);
+  useEffect(() => { diagnosticsRef.current = diagnostics; }, [diagnostics]);
   const containerRef = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout(containerRef);
   const phone = useCompactLayout(containerRef, 640);
@@ -440,6 +451,8 @@ const LightBirdPlayer = ({
    * left behind cannot hold on to the loading screen.
    */
   const releasePlayer = useCallback(() => {
+    // Closing and failing end the session with their own reason first.
+    diagnosticsRef.current?.end("replaced");
     const player = playerRef.current;
     sourceDiscoveryRef.current?.abort();
     sourceDiscoveryRef.current = null;
@@ -527,6 +540,7 @@ const LightBirdPlayer = ({
       setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
       setLoadingMessage("Loading video...");
+      diagnosticsRef.current?.start(videoRef.current, { player, backend });
       await player.initialize(videoRef.current);
       if (playerRef.current !== player) return;
       subtitles.initManager(videoRef.current);
@@ -559,6 +573,8 @@ const LightBirdPlayer = ({
     } catch (error) {
       if (player && playerRef.current !== player) return;
       processingError = describePlaybackError(error, "decode", backend);
+      diagnosticsRef.current?.recordError(processingError);
+      diagnosticsRef.current?.end(processingError.code === "aborted" ? "closed" : "failed");
       releasePlayer();
       if (processingError.code === "aborted") return;
       if (processingError.code === "unknown") {
@@ -614,6 +630,7 @@ const LightBirdPlayer = ({
       };
       torrentPlayer.onMetadataChange?.(showTracks);
       setTracksLoading(true);
+      diagnosticsRef.current?.start(el, { player: torrentPlayer, network: true });
       void (async () => {
         await torrentPlayer.initialize(el);
         // The viewer has waited for this video, so it starts by itself where the browser allows it.
@@ -633,11 +650,14 @@ const LightBirdPlayer = ({
     sourceDiscoveryRef.current = load;
     const startNative = () => {
       startStallDetection();
+      diagnosticsRef.current?.start(el, { network: true });
       el.src = url;
     };
     const fail = (error: PlaybackErrorDetail) => {
       if (error.code === "aborted") return;
       stopStallDetection();
+      diagnosticsRef.current?.recordError(error);
+      diagnosticsRef.current?.end("failed");
       releasePlayer();
       retrySourceRef.current = () => loadStream(url, sourceType);
       if (error.recoverable) setPlayerError(error);
@@ -657,6 +677,8 @@ const LightBirdPlayer = ({
       player.onPlaybackError?.(reportError);
       player.onPlaybackWarning?.(showWarning);
       player.setSubtitleCanvas?.(subtitleCanvasRef.current);
+      // A downloaded MKV plays from a file, so the network has no part in its stalls.
+      diagnosticsRef.current?.start(el, { player, backend: type, network: type === "hls" });
       player
         .initialize(el)
         .then(() => {
@@ -716,6 +738,7 @@ const LightBirdPlayer = ({
             if (load.signal.aborted) return;
             const detail = describePlaybackError(error, "source", type);
             if (detail.code !== "unavailable" || detail.httpStatus !== undefined) {
+              diagnosticsRef.current?.start(el, { backend: type, network: true });
               fail(detail);
               return;
             }
@@ -840,6 +863,7 @@ const LightBirdPlayer = ({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      diagnosticsRef.current?.end();
       sourceDiscoveryRef.current?.abort();
       const player = playerRef.current;
       playerRef.current = null;
@@ -1082,6 +1106,7 @@ const LightBirdPlayer = ({
     failedInARowRef.current = 0;
     stopStallDetection();
     isStreamRef.current = false;
+    diagnosticsRef.current?.end("closed");
     releasePlayer();
     resetSubtitles();
     setAudioTracks([]);
@@ -1649,6 +1674,7 @@ const LightBirdPlayer = ({
         {showInfo && (
           <VideoInfoPanel
             metadata={videoMetadata}
+            diagnostics={diagnostics}
             onClose={() => setShowInfo(false)}
           />
         )}

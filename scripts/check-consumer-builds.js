@@ -36,11 +36,13 @@ const BUNDLERS = {
 const SOURCES = {
   'import.js': `import * as core from '@lightbird/core'
 import * as hooks from '@lightbird/core/react'
-globalThis.lightbird = { core, hooks }
+import * as diagnostics from '@lightbird/core/diagnostics'
+globalThis.lightbird = { core, hooks, diagnostics }
 `,
   'require.cjs': `globalThis.lightbird = {
   core: require('@lightbird/core'),
   hooks: require('@lightbird/core/react'),
+  diagnostics: require('@lightbird/core/diagnostics'),
 }
 `,
   'index.html': '<!doctype html><script type="module" src="./import.js"></script>\n',

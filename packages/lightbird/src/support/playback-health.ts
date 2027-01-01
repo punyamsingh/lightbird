@@ -108,7 +108,7 @@ type CountingVideo = HTMLVideoElement & {
   webkitVideoDecodedByteCount?: number;
 };
 
-function secondsBuffered({ buffered, currentTime }: HTMLVideoElement): number {
+export function secondsBuffered({ buffered, currentTime }: HTMLVideoElement): number {
   for (let i = 0; i < buffered.length; i++) {
     if (buffered.start(i) <= currentTime + 0.1 && buffered.end(i) >= currentTime) {
       return buffered.end(i) - currentTime;

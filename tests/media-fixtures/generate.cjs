@@ -183,6 +183,9 @@ END=4000
       '-metadata:s:a:0', 'title=Main', '-metadata:s:a:0', 'language=eng', '-disposition:a:0', 'default',
       '-metadata:s:a:1', 'title=Alternate', '-metadata:s:a:1', 'language=spa', '-disposition:a:1', '0',
     ], 'benchmark-tracks.mkv');
+    // Chromium leaves this sound out, so LightBird decodes it.
+    encode(['-i', 'benchmark-tracks.mkv'], ['-map', '0:v', '-map', '0:a:0', '-c:v', 'copy', '-c:a', 'ac3'],
+      'benchmark-dolby.mkv');
     encode([...video(), ...silence], ['-t', '15', ...h264, '-g', '144', ...aac, '-movflags', '+faststart'], 'long-gop.mp4');
     const uhd = [...video('3840x2160'), ...silence];
     encode(uhd, ['-t', '4', '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high',

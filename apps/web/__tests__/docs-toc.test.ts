@@ -16,6 +16,7 @@ describe("documentation sections", () => {
       ["api-core", "Core"],
       ["api-source", "Source Discovery"],
       ["api-search", "Subtitle Search"],
+      ["api-diagnostics", "Diagnostics"],
       ["api-hooks", "React Hooks"],
       ["api-ui", "UI Components"],
     ]);
@@ -31,6 +32,7 @@ describe("documentation sections", () => {
       "api-core",
       "api-source",
       "api-search",
+      "api-diagnostics",
       "api-hooks",
       "api-ui",
       "web-component",

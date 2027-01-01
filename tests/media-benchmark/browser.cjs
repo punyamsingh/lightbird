@@ -2,6 +2,7 @@
 
 const { setTimeout: delay } = require('node:timers/promises');
 const { join } = require('node:path');
+const { saveDiagnostics } = require('../media-fixtures/diagnostics.cjs');
 
 function installPageProbe() {
   const longTasks = PerformanceObserver.supportedEntryTypes.includes('longtask') ? [] : null;
@@ -159,6 +160,10 @@ async function prepare(page, item, lane, url, directory) {
 }
 
 async function measureSeek(page, target, timeout) {
+  // A seek before the video moves belongs to its startup, and is not what a viewer waits for.
+  // Larger steps than this are the player's own, to take a picture for the playlist.
+  await page.waitForFunction(() => window.benchmark.frames.some(({ mediaTime }, i, frames) =>
+    i && mediaTime > frames[i - 1].mediaTime && mediaTime < frames[i - 1].mediaTime + 0.5), undefined, { timeout });
   const mark = await page.evaluate(seconds => {
     const probe = window.benchmark;
     const time = probe.mark();
@@ -228,6 +233,18 @@ async function switchAudio(page, movi, timeout) {
     if (error.name !== 'TimeoutError') throw error;
     return null;
   }
+}
+
+/** What the Lightbird player recorded about itself, or null for a build without diagnostics. */
+async function readDiagnostics(page) {
+  const report = await saveDiagnostics(page, 5000, 1000).catch(error => {
+    console.warn(`No player diagnostics: ${error.message.split('\n')[0]}`);
+    return null;
+  });
+  const session = report?.sessions.at(-1);
+  if (!session) return null;
+  const { path, quality, metrics, unavailable } = session;
+  return { engine: path?.engine ?? null, audioDecoder: path?.audioDecoder ?? null, quality, ...metrics, unavailable };
 }
 
 function measureFrameGaps(frames, start, end, endedAt) {
@@ -318,6 +335,8 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
         readyState: element?.readyState ?? null, clock: element?.currentTime ?? null,
       };
     }).catch(() => null);
+    // Opens a dialog, so it comes after everything that is measured.
+    const diagnostics = movi || !snapshot ? null : await readDiagnostics(page);
     start = snapshot?.sourceStart ?? start;
     const first = snapshot?.frames.find(frame => frame.at >= start);
     const steady = snapshot?.frames.filter(frame => frame.at >= steadyStart && frame.at <= steadyEnd) || [];
@@ -347,6 +366,7 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
       longTaskCount: tasks?.length ?? null, longTaskMs: tasks?.reduce((sum, task) => sum + task.ms, 0) ?? null,
       mediaClockLeadMs: steady.length ? steady.map(frame => (frame.clock - frame.mediaTime) * 1000) : [],
       avDriftMs: null, peakWasmBytes: null, peakRendererBytes: null,
+      diagnostics,
       decoder: qoe.findLast(event => event.type === 'heartbeat')?.decoder ?? null,
       softwareAttribute: snapshot?.softwareAttribute ?? null, softwarePrompt: snapshot?.softwarePrompt ?? false,
       fallbacks: qoe.filter(event => event.type === 'decode_fallback').map(event => event.codec),
@@ -364,4 +384,4 @@ async function identifyBrowser(browser, browserCdp, origin) {
   };
 }
 
-module.exports = { identifyBrowser, runTrial, installPageProbe, measureNetwork, measureFrameGaps };
+module.exports = { identifyBrowser, runTrial, readDiagnostics, installPageProbe, measureNetwork, measureFrameGaps };

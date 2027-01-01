@@ -4,7 +4,7 @@ import type Hls from 'hls.js';
 import type { HlsRecovery } from './hls-recovery';
 import type { HlsSubtitles } from './hls-subtitles';
 import type { VideoPlayer } from '../video-processor';
-import type { AudioTrack, HLSPlayerFile, QualityLevel, Subtitle, VideoMetadata } from '../types';
+import type { AudioTrack, HLSPlayerFile, PlaybackPath, QualityLevel, Subtitle, VideoMetadata } from '../types';
 
 const HLS_MIME_HINTS = ['application/x-mpegurl', 'application/vnd.apple.mpegurl'];
 
@@ -141,6 +141,11 @@ export class HLSPlayer implements VideoPlayer {
   getCapabilities(): { audioSelection: boolean; qualitySelection: boolean } {
     const qualitySelection = !!this.hls;
     return { audioSelection: qualitySelection || !!this.nativeAudioTracks, qualitySelection };
+  }
+
+  getPlaybackPath(): PlaybackPath | null {
+    const engine = this.hls ? 'hls.js' : this.nativeVideo && 'native-hls';
+    return engine && { engine, audioDecoder: 'browser' };
   }
 
   getAudioTracks(): AudioTrack[] {

@@ -67,6 +67,9 @@
       "Convert an HLS codec string to a display name.",
       "const codec = parseHlsCodec('avc1.64001f');"
     ],
+    "PlaybackPath": [
+      "Which engine plays the media, and what decodes its sound."
+    ],
     "QualityLevel": [
       "A stream rendition that HLSPlayer can select."
     ],
@@ -322,6 +325,55 @@
       "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
     ]
   },
+  "@lightbird/core/diagnostics": {
+    "PlaybackDiagnostics": [
+      "Record how playback goes in one player, and export it as plain data without addresses or file names. Experimental.",
+      "const diagnostics = new PlaybackDiagnostics({ onEvent: event => console.log(event.type) });\ndiagnostics.start(video, { player, backend: 'mkv' });\nawait player.initialize(video);\nconst report = JSON.stringify(diagnostics.export());"
+    ],
+    "PlaybackDiagnosticsOptions": [
+      "An ID for the player, a listener for events, and how much to keep."
+    ],
+    "DiagnosticsSessionOptions": [
+      "What is about to play: its player, the route it takes, and whether it is downloaded while it plays."
+    ],
+    "DiagnosticsPlayer": [
+      "The parts of a player that a recording observes. Each is optional."
+    ],
+    "PlaybackPath": [
+      "Which engine plays the media, and what decodes its sound."
+    ],
+    "DiagnosticsReport": [
+      "The export: a schema name, its version, and the recorded sessions."
+    ],
+    "DiagnosticsSession": [
+      "One video from start to close, with its events, metrics and buffered ranges."
+    ],
+    "DiagnosticsMetrics": [
+      "Startup, stalls, seeks and dropped frames. A value that was not measured is null."
+    ],
+    "DiagnosticsEvent": [
+      "An event with its session, its place in it, and when it happened."
+    ],
+    "DiagnosticsEventData": [
+      "The kinds of event and the fields of each."
+    ],
+    "DiagnosticsQuality": [
+      "A stream rendition, and whether the engine or the viewer chose it."
+    ],
+    "UnavailableReason": [
+      "Why a metric has no value."
+    ],
+    "StallCause": [
+      "What the evidence says stopped playback."
+    ],
+    "SessionEndReason": [
+      "Why a session ended."
+    ],
+    "DIAGNOSTICS_VERSION": [
+      "Version of the events and the report.",
+      "console.log(DIAGNOSTICS_VERSION);"
+    ]
+  },
   "@lightbird/core/search": {
     "computeOpenSubtitlesHash": [
       "Compute the OpenSubtitles file fingerprint from the first and last chunks.",
@@ -520,7 +572,7 @@
       "import '@lightbird/player-react/styles.css';\n\n<LightBirdPlayer\n  emptyStateTitle=\"Drop a film to begin\"\n  hideEmptyPlaylist\n  onCurrentItemChange={(item) => console.log(item ? item.name : 'closed')}\n/>"
     ],
     "LightBirdPlayerProps": [
-      "Props for the drop-in player: the empty state content, hideEmptyPlaylist, and onCurrentItemChange. Every prop is optional."
+      "Props for the drop-in player: the empty state content, hideEmptyPlaylist, onCurrentItemChange, and diagnostics. Every prop is optional."
     ],
     "PlayerControls": [
       "Render transport, track selection, and playback controls for a custom player.",
@@ -539,7 +591,7 @@
       "<SubtitleOverlay videoRef={videoRef} activeSubtitle={subtitleId} />"
     ],
     "VideoInfoPanel": [
-      "Show media and track metadata.",
+      "Show media and track metadata, and playback statistics when it gets a recording.",
       "<VideoInfoPanel metadata={metadata} onClose={close} />"
     ],
     "PlayerErrorDisplay": [
