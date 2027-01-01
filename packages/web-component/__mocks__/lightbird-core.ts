@@ -6,6 +6,8 @@
  */
 
 import type { Subtitle } from '../../lightbird/src/types';
+import { prepareRemoteSource } from '../../lightbird/src/source/prepare-remote-source';
+import type { MediaSourceOptions } from '../../lightbird/src/source';
 import type { PlaybackWarning } from '../../lightbird/src/utils/playback-warnings';
 
 /** Audio tracks the next-created mock player will report. Set in a test. */
@@ -164,6 +166,11 @@ export function createVideoPlayer(source: File | string): MockVideoPlayer {
   const player = typeof source === 'string' ? new HLSPlayer(source) : new MockVideoPlayer(source);
   createdPlayers.push({ source, player });
   return player;
+}
+
+export async function prepareVideoPlayer(url: string, options: MediaSourceOptions): Promise<MockVideoPlayer> {
+  const { source } = await prepareRemoteSource(url, options);
+  return createVideoPlayer(source);
 }
 
 export class SubtitleConverter {

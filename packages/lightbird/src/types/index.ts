@@ -1,3 +1,4 @@
+import type { MediaSourceType } from '../source';
 
 export interface Chapter {
   index: number;
@@ -11,6 +12,8 @@ export interface PlaylistItem {
   name: string;
   url: string;
   type: 'video' | 'stream';
+  /** Optional routing hint for a stream URL. */
+  sourceType?: MediaSourceType;
   /** Set only on items added via magnet link. */
   source?: 'torrent';
   file?: File;

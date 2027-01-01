@@ -29,6 +29,8 @@ jest.mock('../src/player-controls', () => ({
 }));
 
 const HLS = 'https://example.com/live/master.m3u8';
+const EXTENSIONLESS = 'https://example.com/live/channel';
+const originalFetch = global.fetch;
 const WEBM = 'https://example.com/clip.webm';
 
 /** Stands in for the hls.js player: it attaches itself and never touches the element's src. */
@@ -58,7 +60,10 @@ beforeEach(() => {
   jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  global.fetch = originalFetch;
+  jest.restoreAllMocks();
+});
 
 describe('LightBirdPlayer stream added while nothing is open', () => {
   it('plays an HLS URL through the HLS player, not through the src of the element', async () => {
@@ -75,6 +80,35 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     // The stream's own audio tracks reach the controls once it has attached.
     expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
     expect(player.onMetadataChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes an extensionless manifest through HLS discovery', async () => {
+    const read = jest.fn()
+      .mockResolvedValueOnce({ value: new TextEncoder().encode('#EXTM3U\n'), done: false })
+      .mockResolvedValueOnce({ done: true });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, url: EXTENSIONLESS, headers: { get: () => 'text/plain' },
+      body: { getReader: () => ({ read, cancel: jest.fn().mockResolvedValue(undefined), releaseLock: jest.fn() }) },
+    });
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(EXTENSIONLESS, 'Live'); });
+    expect(createVideoPlayer).toHaveBeenCalledWith(EXTENSIONLESS, [], undefined, { type: 'hls' });
+    expect(player.initialize).toHaveBeenCalledWith(video());
+  });
+
+  it('aborts discovery when the user closes the stream', async () => {
+    let signal: AbortSignal | undefined;
+    global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+      });
+    });
+    render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(EXTENSIONLESS, 'Live'));
+    await act(async () => { closeVideo(); });
+    expect(signal?.aborted).toBe(true);
+    expect(createVideoPlayer).not.toHaveBeenCalled();
   });
 
   it('follows the audio track the engine selects when a manifest update replaces the list', async () => {
@@ -129,10 +163,12 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(engine.switchSubtitle).toHaveBeenLastCalledWith('-1', { forced: true });
   });
 
-  it('gives any other URL to the video element', () => {
+  it('gives known progressive URLs straight to the video element', () => {
+    global.fetch = jest.fn();
     render(<LightBirdPlayer />);
     act(() => mockPanel.onAddStream(WEBM, 'Clip'));
     expect(video()).toHaveAttribute('src', WEBM);
+    expect(global.fetch).not.toHaveBeenCalled();
     expect(createVideoPlayer).not.toHaveBeenCalled();
     expect(mockPanel.currentVideoIndex).toBe(0);
   });

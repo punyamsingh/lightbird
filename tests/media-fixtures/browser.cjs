@@ -486,6 +486,9 @@ withFixtures(async url => {
         ['manifest 403', () => checkManifestError(browser, 403, 'Open a fresh authorized link')],
         ['manifest 404', () => checkManifestError(browser, 404, 'Media is unavailable')],
         ['unreadable manifest', () => checkManifestError(browser, 200, 'The media could not be read')],
+        ['HLS discovery after a redirect', () => inPlayer(browser, url + '/stream', true, async (page, video) => {
+          console.log('Extensionless HLS frame', await checkPresentedFrame(page, video));
+        })],
         ['HLS recovery', () => checkHlsNetworkRecovery(browser, url)],
         ['unplayable playlist', () => checkBoundedPlaylistFailure(browser)],
         ['live HLS subtitles', () => inPlayer(browser, url + '/range/live/subtitles.m3u8', true, checkLiveSubtitles)],

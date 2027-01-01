@@ -44,7 +44,7 @@ export default defineConfig([
   // Online subtitle search subpath. Kept out of the base entry so it stays
   // within the gzipped budget enforced by scripts/check-core-bundle.js.
   {
-    entry: { search: 'src/search.ts' },
+    entry: { search: 'src/search.ts', source: 'src/source.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     splitting: true,

@@ -69,6 +69,7 @@ function livePlaylist(elapsed, segment) {
 function findAsset(name, elapsed) {
   if (mediaNames.has(name)) return { path: name };
   if (name === 'large.mp4') return { path: 'native.mp4', size: largeSize };
+  if (name === 'hls/channel') return { path: 'hls/master.m3u8', type: 'text/plain' };
   if (name === 'hls/master.m3u8' || name === 'live/master.m3u8') return { path: 'hls/master.m3u8' };
   if (name === 'live/subtitles.m3u8') return { path: 'hls/subtitles.m3u8' };
   if (/^hls\/((subtitles|dubbed|captions)\.m3u8|(audio|cc)\/(index\.m3u8|\d+\.ts)|(en|es|signs|carteles)(\.m3u8|-[0-7]\.vtt))$/.test(name)) {
@@ -108,6 +109,7 @@ async function serve(directory, request, response, elapsed) {
     return response.writeHead(405, { Allow: 'GET, HEAD, OPTIONS' }).end();
   }
   const pathname = new URL(request.url, 'http://localhost').pathname;
+  if (pathname === '/stream') return response.writeHead(302, { Location: '/range/hls/channel' }).end();
   const match = /^\/(range|ignore-range|slow|fail)\/(.+)$/.exec(pathname);
   const asset = match && findAsset(match[2], elapsed);
   if (!asset) return response.writeHead(404).end();
@@ -124,7 +126,7 @@ async function serve(directory, request, response, elapsed) {
   const size = asset.size ?? fileSize;
   const acceptsRange = mode !== 'ignore-range';
   response.setHeader('Accept-Ranges', acceptsRange ? 'bytes' : 'none');
-  response.setHeader('Content-Type', contentTypes[extname(name)]);
+  response.setHeader('Content-Type', asset.type ?? contentTypes[extname(name)]);
   const range = acceptsRange && request.headers.range;
   const bytes = range ? getRange(range, size) : { start: 0, end: size - 1 };
   if (!bytes) return response.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();

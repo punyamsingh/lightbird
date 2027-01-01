@@ -35,15 +35,16 @@ import '@lightbird/player';
 ></lightbird-player>
 ```
 
-That is the whole API surface for a basic player. For HLS or MKV, just point
-`src` at a `.m3u8` or `.mkv` URL — the element loads the right engine itself.
+The element recognizes `.m3u8` and `.mkv` URLs. It can discover HLS at
+an extensionless URL. Set `source-type="hls"` to specify the format without a probe.
 
 ## Attributes & properties
 
 | Attribute / property | Type | Description |
 |---|---|---|
-| `src` | `string` | Video URL. `.m3u8` → HLS, `.mkv` → MKV (via core), anything else → native. |
-| `sources` | `PlaylistItem[]` | Playlist of videos as a JSON array of `{ src, title?, poster? }`. When set with 2+ entries it drives playback (overriding `src`) and the bar shows prev/next + a playlist menu; the player auto-advances on `ended`. |
+| `src` | `string` | Media URL. Known progressive URLs go directly to the browser. |
+| `source-type` | `MediaSourceType` | Optional routing hint for `src`. Accepts `native`, `hls`, `mkv`, or `dash`. DASH depends on native browser support. |
+| `sources` | `PlaylistItem[]` | Playlist of videos as a JSON array of `{ src, type?, title?, poster? }`. When set with 2+ entries it drives playback (overriding `src`) and the bar shows prev/next + a playlist menu; the player auto-advances on `ended`. |
 | `controls` | `boolean` \| allow-list | Show LightBird's styled control bar — play/pause, scrubber, volume, time, an audio-track picker (multi-track MKV/HLS), a quality picker (multi-level HLS), a subtitle (CC) track picker, picture-in-picture, a settings menu (playback-speed presets + brightness/contrast/saturation/hue), and fullscreen. A bare `controls` enables every feature; pass a space-separated allow-list to choose, e.g. `controls="play seek volume fullscreen"`. Features: `play seek volume time audio quality subtitles pip settings fullscreen playlist`. |
 | `nativecontrols` | `boolean` | With `controls`, use the browser's built-in `<video>` controls instead of the styled bar. |
 | `autoplay` | `boolean` | Autoplay once ready (pair with `muted`). |

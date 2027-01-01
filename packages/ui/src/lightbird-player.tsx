@@ -17,7 +17,8 @@ import { SaveVideoButton } from "./save-video-button";
 import { TorrentBuffering } from "./torrent-buffering";
 import { TorrentLoading } from "./torrent-loading";
 import { TorrentStats } from "./torrent-stats";
-import { createVideoPlayer, isHlsUrl, type VideoPlayer } from "@lightbird/core";
+import { createVideoPlayer, prepareVideoPlayer, type VideoPlayer } from "@lightbird/core";
+import { inferMediaSourceType, resolveMediaSourceType, type MediaSourceType } from "@lightbird/core/source";
 import {
   useVideoPlayback,
   useVideoFilters,
@@ -42,7 +43,7 @@ import {
 // From the /search entry, not the base one: the base bundle has a size budget
 // (issue #54) and this helper is only needed where search is used.
 import { fileNameToSearchQuery } from "@lightbird/core/search";
-import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, describeNativePlaybackError, describePlaybackError, validateFile, type PlaybackErrorDetail, type PlaybackBackend, type PlaybackWarning, MKVPlayer, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
+import { isMagnetUri, captureVideoThumbnail, exportVideoFrame, downloadDataUrl, frameExportFilename, describeNativePlaybackError, describePlaybackError, validateFile, type PlaybackErrorDetail, type PlaybackBackend, type PlaybackWarning, loadShortcuts, type ShortcutAction, type ShortcutBinding, ProgressEstimator, hasAcceptedDisclaimer, acceptDisclaimer, FLAG_MAGNET_LINK } from "@lightbird/core";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { SubtitleOverlay } from "./subtitle-overlay";
 import {
@@ -110,6 +111,8 @@ export interface LightBirdPlayerProps {
    * again once the last item is removed. Defaults to false.
    */
   hideEmptyPlaylist?: boolean;
+  /** Default routing hint for opened URLs. Playlist entries can override it. */
+  sourceType?: MediaSourceType;
   /**
    * Called when the current playlist item changes: a video starts loading,
    * another one is selected, or the video is closed (`null`). Removing the
@@ -124,6 +127,7 @@ const LightBirdPlayer = ({
   emptyStateDescription = "Open a video from your device or paste a stream URL.",
   emptyStateHint = "You can also drop video and subtitle files here.",
   hideEmptyPlaylist = false,
+  sourceType: defaultSourceType,
   onCurrentItemChange,
 }: LightBirdPlayerProps = {}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -174,6 +178,7 @@ const LightBirdPlayer = ({
   const subtitleFilesMapRef = useRef<Map<string, File[]>>(new Map());
   const retryCountRef = useRef(0);
   const retrySourceRef = useRef<(() => void) | null>(null);
+  const sourceDiscoveryRef = useRef<AbortController | null>(null);
   const playbackBackendRef = useRef<PlaybackBackend>("native");
   /** Items in a row that could not be played, counted by the automatic skip. */
   const failedInARowRef = useRef(0);
@@ -436,6 +441,8 @@ const LightBirdPlayer = ({
    */
   const releasePlayer = useCallback(() => {
     const player = playerRef.current;
+    sourceDiscoveryRef.current?.abort();
+    sourceDiscoveryRef.current = null;
     clearRetryTimer();
     retrySourceRef.current = null;
     playbackBackendRef.current = "native";
@@ -489,7 +496,7 @@ const LightBirdPlayer = ({
     releasePlayer();
     setIsLoading(true);
     setLoadingMessage("Initializing player...");
-    const backend = MKVPlayer.isCompatible(file) ? "mkv" : "native";
+    const backend = inferMediaSourceType(file) === "mkv" ? "mkv" : "native";
     playbackBackendRef.current = backend;
     setPlayerError(null);
     progressEstimatorRef.current = new ProgressEstimator(file.size);
@@ -578,7 +585,7 @@ const LightBirdPlayer = ({
    * Plays a stream URL in the video element. Every stream starts here: one
    * picked from the playlist, and one that is added while nothing is open.
    */
-  const startStream = useCallback(function loadStream(url: string) {
+  const startStream = useCallback(function loadStream(url: string, sourceType = defaultSourceType) {
     // An error of the video that was open, and its pending retry, end with it.
     setPlayerError(null);
     clearRetryTimer();
@@ -622,54 +629,91 @@ const LightBirdPlayer = ({
       })();
       return;
     }
-    if (!isHlsUrl(url)) {
+    const load = new AbortController();
+    sourceDiscoveryRef.current = load;
+    const startNative = () => {
       startStallDetection();
       el.src = url;
-      return;
-    }
-    // HLS streams play through hls.js, which exposes richer metadata
-    // (codec, bitrate, renditions) than the bare <video> element.
-    const player = createVideoPlayer(url);
-    playerRef.current = player;
-    playbackBackendRef.current = "hls";
-    retrySourceRef.current = () => loadStream(url);
-    const reportError = (error: PlaybackErrorDetail) => {
-      if (playerRef.current !== player || error.code === "aborted") return;
-      stopStallDetection();
-      releasePlayer();
-      retrySourceRef.current = () => loadStream(url);
-      if (error.recoverable) setPlayerError(error);
-      else showUnrecoverableError(error);
     };
-    player.onPlaybackError?.(reportError);
-    player.onPlaybackWarning?.(showWarning);
-    player
-      .initialize(el)
-      .then(() => {
-        if (playerRef.current !== player) return;
-        const refresh = () => {
+    const startEngine = (player: VideoPlayer, type: "hls" | "mkv") => {
+      if (load.signal.aborted) {
+        player.destroy();
+        return;
+      }
+      playerRef.current = player;
+      playbackBackendRef.current = type;
+      retrySourceRef.current = () => loadStream(url, sourceType);
+      const reportError = (error: PlaybackErrorDetail) => {
+        if (playerRef.current !== player || error.code === "aborted") return;
+        stopStallDetection();
+        releasePlayer();
+        retrySourceRef.current = () => loadStream(url, sourceType);
+        if (error.recoverable) setPlayerError(error);
+        else showUnrecoverableError(error);
+      };
+      player.onPlaybackError?.(reportError);
+      player.onPlaybackWarning?.(showWarning);
+      player.setSubtitleCanvas?.(subtitleCanvasRef.current);
+      player
+        .initialize(el)
+        .then(() => {
           if (playerRef.current !== player) return;
-          enrichMetadata(player.getMetadata?.() ?? {});
-          setStreamSubtitles(player.getSubtitles?.() ?? []);
-          setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
-          const tracks = player.getAudioTracks();
-          setAudioTracks(tracks);
-          // A manifest update can drop or renumber the old track, and the engine
-          // picks the replacement. Show its choice. Without one, keep the
-          // previous selection while it is still listed.
-          const engineTrack = player.getActiveAudioTrackId?.();
-          setActiveAudioTrack((prev) =>
-            [engineTrack, prev].find((id) => tracks.some((track) => track.id === id))
-              ?? tracks[0]?.id ?? "0");
-        };
-        // Re-enrich on manifest parse, quality switch, and audio updates.
-        player.onMetadataChange?.(refresh);
-        refresh();
-      })
-      .catch((error) => {
-        reportError(describePlaybackError(error, "manifest", "hls"));
-      });
-  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning]);
+          const refresh = () => {
+            if (playerRef.current !== player) return;
+            enrichMetadata(player.getMetadata?.() ?? {});
+            if (type === "hls") {
+              setStreamSubtitles(player.getSubtitles());
+              setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
+            } else {
+              subtitles.importSubtitles(player.getSubtitles());
+            }
+            const tracks = player.getAudioTracks();
+            setAudioTracks(tracks);
+            // A manifest update can drop or renumber the old track, and the engine
+            // picks the replacement. Show its choice. Without one, keep the
+            // previous selection while it is still listed.
+            const engineTrack = player.getActiveAudioTrackId?.();
+            setActiveAudioTrack((prev) =>
+              [engineTrack, prev].find((id) => tracks.some((track) => track.id === id))
+                ?? tracks[0]?.id ?? "0");
+          };
+          // Re-enrich on manifest parse, quality switch, and audio updates.
+          player.onMetadataChange?.(refresh);
+          if (type === "mkv") {
+            void player.tracksReady?.then(refresh).catch(() => {});
+          }
+          refresh();
+        })
+        .catch((error) => {
+          reportError(describePlaybackError(error, type === "hls" ? "manifest" : "decode", type));
+        });
+    };
+    const route = (type: MediaSourceType) => {
+      if (load.signal.aborted) return;
+      if (type === "hls") {
+        const player = inferMediaSourceType(url) === type
+          ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type });
+        startEngine(player, type);
+      } else if (type === "mkv") {
+        void prepareVideoPlayer(url, { type, signal: load.signal })
+          .then(player => startEngine(player, type))
+          .catch(error => {
+            if (!load.signal.aborted) showUnrecoverableError(describePlaybackError(error, "source", type));
+          });
+      } else {
+        startNative();
+      }
+    };
+    const inferred = inferMediaSourceType(url, sourceType);
+    if (inferred) route(inferred);
+    else {
+      if (el.hasAttribute("src")) {
+        el.removeAttribute("src");
+        el.load();
+      }
+      void resolveMediaSourceType(url, { signal: load.signal }).then(route, () => {});
+    }
+  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
@@ -683,7 +727,7 @@ const LightBirdPlayer = ({
     clearRetryTimer();
     retryCountRef.current = 0;
     if (item.type === "stream") {
-      startStream(item.url);
+      startStream(item.url, item.sourceType);
     } else if (item.file) {
       isStreamRef.current = false;
       stopStallDetection();
@@ -774,6 +818,7 @@ const LightBirdPlayer = ({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      sourceDiscoveryRef.current?.abort();
       const player = playerRef.current;
       playerRef.current = null;
       player?.destroy();
@@ -964,7 +1009,7 @@ const LightBirdPlayer = ({
       const firstStream = items.findIndex((i) => i.type === "stream");
       if (playlist.currentIndex === null && firstStream !== -1) {
         playlist.selectItem(playlist.playlist.length + firstStream);
-        startStream(items[firstStream].url);
+        startStream(items[firstStream].url, items[firstStream].sourceType);
       }
     },
     [playlist, startStream]

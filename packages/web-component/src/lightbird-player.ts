@@ -1,4 +1,5 @@
 import type { HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
+import { inferMediaSourceType, resolveMediaSourceType, type MediaSourceType } from '@lightbird/core/source';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
@@ -82,14 +83,6 @@ function stripUrl(url: string): string {
   return url.split(/[?#]/)[0].toLowerCase();
 }
 
-function isHlsSource(src: string): boolean {
-  return stripUrl(src).endsWith('.m3u8');
-}
-
-function isMkvSource(src: string): boolean {
-  return stripUrl(src).endsWith('.mkv');
-}
-
 function isSrtSource(src: string): boolean {
   return stripUrl(src).endsWith('.srt');
 }
@@ -158,6 +151,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   static get observedAttributes(): string[] {
     return [
       'src',
+      'source-type',
       'sources',
       'controls',
       'nativecontrols',
@@ -177,6 +171,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private readonly notice: HTMLDivElement;
   private readonly noticeText: HTMLParagraphElement;
   private sourceGeneration = 0;
+  private sourceType?: MediaSourceType;
   private readonly forwardEvent: (event: Event) => void;
 
   /** Our styled control bar; null when controls are off or native. */
@@ -248,10 +243,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         // The active HLS adapter reports its terminal error after recovery.
         if (error.code === 1 || this.hlsPlayer) return;
         const generation = this.sourceGeneration;
-        const src = this.effectiveSource().src;
+        const backend = this.sourceType === 'mkv' ? 'mkv' : 'native';
         void import('@lightbird/core').then(core => {
           if (generation !== this.sourceGeneration || !this.isSetUp) return;
-          const backend = src && isMkvSource(src) ? 'mkv' : 'native';
           this.emitPlaybackError(core.describeNativePlaybackError(error, backend));
         }).catch(() => {
           if (generation === this.sourceGeneration && this.isSetUp) this.emitError('Playback failed.');
@@ -322,6 +316,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     switch (name) {
       case 'src':
+      case 'source-type':
         // The playlist, when present, owns playback — ignore bare src changes.
         if (this.playlist.length === 0) this.loadSource();
         break;
@@ -517,19 +512,21 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   /** The source to play now: the active playlist entry, or the `src` attribute. */
-  private effectiveSource(): { src: string | null; poster?: string } {
+  private effectiveSource(): { src: string | null; poster?: string; type?: MediaSourceType } {
     if (this.playlist.length > 0) {
       const item = this.playlist[this.playlistIndex];
-      return { src: item?.src ?? null, poster: item?.poster };
+      return { src: item?.src ?? null, poster: item?.poster, type: item?.type };
     }
-    return { src: this.getAttribute('src') };
+    const type = this.getAttribute('source-type') as MediaSourceType | null;
+    return { src: this.getAttribute('src'), type: type ?? undefined };
   }
 
   private loadSource(autoplay = false): void {
     this.sourceGeneration += 1;
     this.errorMessage.hidden = true;
     this.retryButton.hidden = true;
-    const { src, poster } = this.effectiveSource();
+    const { src, poster, type } = this.effectiveSource();
+    this.sourceType = undefined;
     this.teardownCorePlayer();
 
     // A per-entry poster overrides the attribute poster while it's playing.
@@ -543,16 +540,28 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       return;
     }
 
-    if (isHlsSource(src) || isMkvSource(src)) {
-      const load = new AbortController();
-      this.sourceLoad = load;
-      this.video.removeAttribute('src');
-      this.video.load();
-      void this.loadViaCore(src, load.signal, autoplay);
-    } else {
-      this.video.src = src;
-      if (autoplay) void this.video.play().catch(() => {});
+    const inferred = inferMediaSourceType(src, type);
+    if (inferred === 'native' || inferred === 'dash') {
+      this.loadNative(src, autoplay);
+      return;
     }
+    const load = new AbortController();
+    this.sourceLoad = load;
+    this.video.removeAttribute('src');
+    this.video.load();
+    if (inferred) void this.loadViaCore(src, inferred, load.signal, autoplay);
+    else {
+      void resolveMediaSourceType(src, { signal: load.signal }).then(resolved => {
+        if (load.signal.aborted) return;
+        if (resolved === 'hls' || resolved === 'mkv') void this.loadViaCore(src, resolved, load.signal, autoplay);
+        else this.loadNative(src, autoplay);
+      }, () => {});
+    }
+  }
+
+  private loadNative(src: string, autoplay: boolean): void {
+    this.video.src = src;
+    if (autoplay) void this.video.play().catch(() => {});
   }
 
   /** Re-parse the `sources` attribute and refresh the playlist UI/playback. */
@@ -560,7 +569,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const next = parseSourcesAttribute(this.getAttribute('sources'));
     const changed =
       next.length !== this.playlist.length ||
-      next.some((item, i) => item.src !== this.playlist[i]?.src);
+      next.some((item, i) => item.src !== this.playlist[i]?.src || item.type !== this.playlist[i]?.type);
     this.playlist = next;
     if (changed) this.playlistIndex = 0;
 
@@ -590,22 +599,20 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   /** Lazy-loads `@lightbird/core` to handle HLS streams and MKV files. */
-  private async loadViaCore(src: string, signal: AbortSignal, autoplay: boolean): Promise<void> {
+  private async loadViaCore(src: string, backend: 'mkv' | 'hls', signal: AbortSignal, autoplay: boolean): Promise<void> {
     let core: typeof import('@lightbird/core') | undefined;
-    const backend = isMkvSource(src) ? 'mkv' : 'hls';
+    this.sourceType = backend;
     try {
       core = await import('@lightbird/core');
       if (signal.aborted) return;
 
-      let player: VideoPlayer;
-      if (isMkvSource(src)) {
-        const file = await this.fetchAsFile(src, signal, core.playbackRequestError);
-        if (signal.aborted) return;
-        player = core.createVideoPlayer(file);
-      } else {
-        player = core.createVideoPlayer(src);
+      const player = backend === 'mkv'
+        ? await core.prepareVideoPlayer(src, { type: backend, signal })
+        : core.createVideoPlayer(src, [], undefined, { type: backend });
+      if (signal.aborted) {
+        player.destroy();
+        return;
       }
-
       this.corePlayer = player;
       this.hlsPlayer = player instanceof core.HLSPlayer ? player : null;
       player.onPlaybackError?.(error => {
@@ -627,7 +634,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         if (signal.aborted || this.corePlayer !== player) return;
         void this.syncAudioTracks(signal);
         this.syncQualityLevels();
-      this.syncStreamSubtitles();
+        this.syncStreamSubtitles();
       });
       if (autoplay) void this.video.play().catch(() => {});
     } catch (error) {
@@ -735,24 +742,6 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       activeId: this.embeddedSubtitleId,
       onSelect: (id) => void show(id).catch((error) => this.emitError(error)),
     });
-  }
-
-  /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
-  private async fetchAsFile(
-    src: string,
-    signal: AbortSignal,
-    requestError: typeof import('@lightbird/core').playbackRequestError,
-  ): Promise<File> {
-    const response = await fetch(src, { signal }).catch(error => {
-      if (signal.aborted) throw error;
-      throw requestError('source', 'mkv');
-    });
-    if (!response.ok) {
-      throw requestError('source', 'mkv', response.status);
-    }
-    const blob = await response.blob();
-    const name = stripUrl(src).split('/').pop() || 'video.mkv';
-    return new File([blob], name, { type: blob.type || 'video/x-matroska' });
   }
 
   /** The `<track>` elements of `subtitleSources`, as they were last rendered. */

@@ -8,8 +8,21 @@
       "Configuration passed to configureLightBird."
     ],
     "createVideoPlayer": [
-      "Select a player for a local file or an HLS URL.",
+      "Selects a playback engine synchronously using the source type, filename, or local MIME type.",
       "const player = createVideoPlayer('/live.m3u8');\nawait player.initialize(video);"
+    ],
+    "prepareVideoPlayer": [
+      "Prepares a player after resolving an ambiguous URL, with optional cancellation.",
+      "const player = await prepareVideoPlayer(\"/live/entry\", { type: \"hls\", signal });\nawait player.initialize(video);"
+    ],
+    "MediaSource": [
+      "A media URL, File, or Blob."
+    ],
+    "MediaSourceOptions": [
+      "An optional routing hint and abort signal for source preparation."
+    ],
+    "MediaSourceType": [
+      "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
     ],
     "VideoPlayer": [
       "Shared contract for initializing a player, selecting tracks, and cleaning up."

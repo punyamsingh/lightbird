@@ -20,7 +20,7 @@ for (const line of contract.split(/\r?\n/)) {
 }
 
 assert.deepEqual([...names.keys()].sort(), [
-  '@lightbird/core', '@lightbird/core/react', '@lightbird/core/search',
+  '@lightbird/core', '@lightbird/core/react', '@lightbird/core/search', '@lightbird/core/source',
   '@lightbird/player', '@lightbird/player-react',
 ]);
 
@@ -59,7 +59,7 @@ for (const file of ['styles.css', 'responsive.css']) {
 }
 
 for (const [pkg, subpaths] of [
-  ['@lightbird/core', ['.', './react', './search']],
+  ['@lightbird/core', ['.', './react', './search', './source']],
   ['@lightbird/player', ['.']],
   ['@lightbird/player-react', ['.', './responsive.css', './styles.css']],
 ]) {
