@@ -17,6 +17,13 @@ on:
       - 'tests/accessibility/**'
       - 'tests/media-fixtures/**'
       - '.github/workflows/screen-readers.yml'
+  # Only keeps the Windows packages, see `windows-packages`. It runs no checks.
+  push:
+    branches: [release]
+    paths:
+      - 'pnpm-lock.yaml'
+      - 'tests/accessibility/pnpm-lock.yaml'
+      - '.github/workflows/screen-readers.yml'
   workflow_dispatch:
 
 concurrency:
@@ -41,6 +48,8 @@ jobs:
   # workflow opens its pages with the players in them. A run started by hand always checks.
   changed:
     name: Look for an earlier pass
+    # The jobs with checks need this one, so a push to release skips them too.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -72,17 +81,22 @@ jobs:
           node-version: 24
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
-      - name: Build packages
-        run: pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
-      - name: Build web application
-        run: pnpm --filter web build
+      # The streams do not depend on the build. They move into it afterwards, because the build
+      # clears its output first.
+      - name: Build the site and generate the HLS streams
         env:
           STANDALONE_BUILD: '1'
-      - name: Generate the HLS streams
         run: |
-          install='sudo apt-get install -y --no-install-recommends ffmpeg'
-          $install || { sudo apt-get update && $install; }
-          node -e "require('./tests/media-fixtures/generate.cjs').generateFixtures(process.argv[1])" "$PWD/apps/web/.next/standalone/media"
+          (
+            install='sudo apt-get install -y --no-install-recommends ffmpeg'
+            $install || { sudo apt-get update && $install; }
+            node -e "require('./tests/media-fixtures/generate.cjs').generateFixtures(process.argv[1])" "$RUNNER_TEMP/media"
+          ) > "$RUNNER_TEMP/media.log" 2>&1 &
+          media=$!
+          pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
+          pnpm --filter web build
+          wait "$media" || { cat "$RUNNER_TEMP/media.log"; exit 1; }
+          mv "$RUNNER_TEMP/media" apps/web/.next/standalone/media
       # An archive, because uploading the files one by one loses the links between packages.
       - name: Pack the site
         run: |
@@ -105,6 +119,8 @@ jobs:
     # because no runner took them.
     runs-on: macos-15-intel
     timeout-minutes: 20
+    # As few jobs as possible: GitHub runs only five macOS jobs of an account at a time, and a job
+    # can wait minutes for a runner.
     strategy:
       fail-fast: false
       matrix:
@@ -115,12 +131,10 @@ jobs:
           - name: VoiceOver in Chrome
             browser: chromium
             checks: screen-reader
-          - name: Captions in WebKit
+          - name: Captions in WebKit, HLS subtitles in Safari
             browser: webkit
             checks: captions
-          - name: HLS subtitles in Safari
-            browser: safari
-            checks: hls
+            safari: true
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -129,11 +143,10 @@ jobs:
           node-version: 24
 
       - name: Let Safari be automated
-        if: matrix.browser == 'safari'
+        if: matrix.safari
         run: sudo safaridriver --enable
 
       - name: Install the check tools
-        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: pnpm install --ignore-workspace --frozen-lockfile
 
@@ -141,7 +154,6 @@ jobs:
       # in the corner of the screen, where the VoiceOver pointer would open Quick Note, so the
       # hot corners are turned off.
       - name: Install the browser and set up VoiceOver
-        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: |
           pnpm exec playwright install --no-shell ${{ matrix.browser }} &
@@ -158,6 +170,7 @@ jobs:
           wait "$browser"
 
       - name: Start the site
+        id: site
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -170,14 +183,14 @@ jobs:
           PORT=9002 HOSTNAME=127.0.0.1 nohup node site/apps/web/server.js > site.log 2>&1 &
           curl --silent --show-error --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9002/
 
-      - name: Checks in Safari
-        if: matrix.browser == 'safari'
-        run: node tests/media-fixtures/safari.cjs "$PWD/site/media"
-
       - name: Checks
-        if: matrix.browser != 'safari'
         working-directory: tests/accessibility
         run: pnpm exec playwright test --config ${{ matrix.checks }}.config.ts --project=${{ matrix.browser }}
+
+      # Also when the checks before it failed, so that one run reports on both.
+      - name: Checks in Safari
+        if: ${{ !cancelled() && matrix.safari && steps.site.outcome == 'success' }}
+        run: node tests/media-fixtures/safari.cjs "$PWD/site/media"
 
       - name: Site log
         if: failure()
@@ -192,13 +205,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Builds the site itself: the links in the archive do not survive on Windows.
+  # These jobs build the site themselves: the links in the archive do not survive on Windows.
   windows:
-    name: NVDA and captions in Firefox
+    name: ${{ matrix.name }}
     needs: changed
     if: needs.changed.outputs.passed != 'true'
     runs-on: windows-2025
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: NVDA in Firefox
+            checks: screen-reader
+          - name: Captions in Firefox
+            checks: captions
     steps:
       - uses: actions/checkout@v4
 
@@ -220,36 +241,54 @@ jobs:
 
       # The build and the downloads do not depend on each other.
       - name: Build the site, install the browser and set up NVDA
-        id: ready
         run: |
           (
             cd tests/accessibility
             pnpm exec playwright install firefox
-            npx --yes @guidepup/setup@0.30.0 setup --ci
-            npx --yes @guidepup/setup@0.30.0 install
+            if [ "${{ matrix.checks }}" = screen-reader ]; then
+              npx --yes @guidepup/setup@0.30.0 setup --ci
+              npx --yes @guidepup/setup@0.30.0 install
+            fi
           ) > tools.log 2>&1 &
           tools=$!
           pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
           pnpm --filter web build
           wait "$tools" || { cat tools.log; exit 1; }
 
-      - name: Caption checks
+      - name: Checks
         working-directory: tests/accessibility
-        run: pnpm exec playwright test --config captions.config.ts --project=firefox
-
-      - name: Screen reader checks
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        working-directory: tests/accessibility
-        run: pnpm exec playwright test --config screen-reader.config.ts
+        run: pnpm exec playwright test --config ${{ matrix.checks }}.config.ts --project=firefox
 
       - name: Keep traces from failed checks
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: accessibility-results-Windows
+          name: accessibility-results-Windows-${{ matrix.checks }}
           path: tests/accessibility/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # A pull request can read the package cache of release, but not that of another pull request.
+  # Without this, every pull request would download the packages and store a copy of its own.
+  # The setup matches the `windows` jobs, so that the cache key does too.
+  windows-packages:
+    name: Keep the Windows packages
+    if: github.event_name == 'push'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            tests/accessibility/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - working-directory: tests/accessibility
+        run: pnpm install --ignore-workspace --frozen-lockfile
 
   # Runs only when every check passed. A failed or cancelled run leaves no mark.
   passed:
