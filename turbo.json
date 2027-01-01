@@ -28,7 +28,11 @@
         "public/webtorrent-sw.js*"
       ],
       "env": [
-        "VERCEL_ENV"
+        "VERCEL_ENV",
+        "SKIP_BUILD_TRACES"
+      ],
+      "passThroughEnv": [
+        "SKIP_BUILD_TYPES"
       ]
     },
     "@lightbird/core#build": {

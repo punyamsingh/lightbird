@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   ...(process.env.STANDALONE_BUILD
     ? { output: 'standalone' as const, outputFileTracingRoot: path.resolve(__dirname, '../..') }
     : {}),
+  // The Test workflow sets these two. Its browser jobs run `next start`, which does not read the
+  // file traces: they tell a deployment which files to copy. They take longer than the compiler.
+  ...(process.env.SKIP_BUILD_TRACES ? { outputFileTracingExcludes: { '**': ['**/*'] } } : {}),
+  // One job checks the types. The others build the same sources.
+  typescript: { ignoreBuildErrors: Boolean(process.env.SKIP_BUILD_TYPES) },
   transpilePackages: ['@lightbird/core', '@lightbird/player-react', 'lucide-react'],
   images: {
     remotePatterns: [

@@ -575,6 +575,10 @@ every other job succeeded, so a new job has to be added to its `needs`.
   workflow uses no cache.
 - A build input outside its package must be in `turbo.json` and in the cache key of the
   setup action.
+- The browser jobs build the site without file traces (`SKIP_BUILD_TRACES`), which only a
+  deployment reads. Only the `responsive` job checks types while it builds, and only its build
+  is kept (`SKIP_BUILD_TYPES` in the others). The compiler cache of Next.js is kept once for
+  each lockfile and `next.config.ts`.
 - The browser scripts run independent checks side by side with `scripts/run-checks.cjs`.
 
 ### Bundle-size guarantee (issue #54)
