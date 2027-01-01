@@ -54,6 +54,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:01.00,0:00:03.00,Fixture,,0,0,0,,{\\i1}Synthetic caption{\\i0}
 `;
 
+/** A sign in the corner and a line of dialogue, in colours that the picture can be searched for. */
+const signCaption = styledCaption.replace(/Dialogue:[^]*$/, [
+  'Dialogue: 0,0:00:01.00,0:00:03.00,Fixture,,0,0,0,,Fixture line',
+  'Dialogue: 1,0:00:01.00,0:00:03.00,Fixture,,0,0,0,,{\\an7\\pos(16,9)\\c&HFF00FF&}Fixture sign',
+].join('\n') + '\n');
+const plainCaption = '1\n00:00:01,000 --> 00:00:03,000\nFixture plain\n';
+
 function generateFixtures(directory, { benchmark = false } = {}) {
   mkdirSync(directory, { recursive: true });
   const ffmpeg = process.env.FFMPEG || 'ffmpeg';
@@ -93,6 +100,21 @@ END=4000
     '-metadata:s:s:0', 'title=Styled text', '-metadata:s:s:1', 'title=Bitmap',
     '-disposition:s:1', 'forced',
   ], 'tracks.mkv');
+
+  writeFileSync(join(directory, 'sign.ass'), signCaption);
+  writeFileSync(join(directory, 'plain.srt'), plainCaption);
+  // A black picture, so that only the subtitles have a colour.
+  const black = ['-f', 'lavfi', '-i', 'color=black:size=320x180:rate=24'];
+  encode([...black, ...silence, '-i', 'plain.srt', '-i', 'sign.ass', '-i', 'bitmap.sup'], [
+    '-map', '0:v', '-map', '1:a', '-map', '2:s', '-map', '3:s', '-map', '4:s', '-t', '4', ...h264, '-g', '48', ...aac,
+    '-c:s:0', 'srt', '-c:s:1', 'copy', '-c:s:2', 'copy',
+    '-metadata:s:s:0', 'title=Plain', '-metadata:s:s:0', 'language=eng',
+    '-metadata:s:s:1', 'title=Styled', '-metadata:s:s:1', 'language=jpn', '-metadata:s:s:2', 'title=Bitmap',
+  ], 'subtitles.mkv');
+  encode([...black, ...silence, '-i', 'plain.srt'], [
+    '-map', '0:v', '-map', '1:a', '-map', '2:s', '-t', '4', ...h264, '-g', '48', ...aac,
+    '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart',
+  ], 'subtitles.mp4');
 
   const master = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-INDEPENDENT-SEGMENTS'];
   for (const [name, { width, height, bandwidth, bitrate }] of Object.entries(renditions)) {

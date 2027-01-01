@@ -24,6 +24,8 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `video-only.mkv` | H.264 Main level 3.0 only | `libx264 -g 48` |
 | `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
 | `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap, two chapters | `libx264 -g 48`, two `anullsrc` inputs, `aac`, generated chapter metadata, and `-c:s copy` from the generated subtitle files |
+| `subtitles.mkv` | H.264 black picture, AAC LC, plain SRT (English), ASS with a positioned sign and its own resolution (Japanese), PGS bitmap | `libx264`, `aac`, and `-c:s copy` from the generated subtitle files |
+| `subtitles.mp4` | H.264 black picture, AAC LC, mov_text (English) | `libx264`, `aac`, `mov_text` from the same SRT |
 | `styled.ass`, `bitmap.sup` | Styled text and bitmap source cues from 1 to 3 seconds, no video keyframes | Inline ASS style and authored PGS display sets from [bitmap-caption.cjs](bitmap-caption.cjs) |
 | `hls/master.m3u8` | 160×90 and 320×180 H.264 Main level 3.0 / AAC LC VOD renditions, eight independent one-second MPEG-TS segments per rendition | `libx264 -g 24`, `aac`, `-hls_time 1 -hls_playlist_type vod` |
 | `live/master.m3u8` | Same two renditions and codecs, four-segment sliding window, one new sequence per second | Same encoded segments as VOD. The server signals a discontinuity when timestamps reset on each loop |

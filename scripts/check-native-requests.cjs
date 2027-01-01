@@ -19,8 +19,8 @@ const { runChecks } = require('./run-checks.cjs');
 const baseURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const fixtures = join(WEB_DIR, '__tests__', 'fixtures');
 const clips = [
-  // It has no sound, so the player looks in its header for audio that the browser left out.
-  { name: 'responsive.mp4', mimeType: 'video/mp4', allowed: { file: 'MP4 sound' } },
+  // The player looks in the header of a file for subtitles and for audio that the browser left out.
+  { name: 'responsive.mp4', mimeType: 'video/mp4', allowed: { file: 'MP4 tracks' } },
   { name: 'responsive.webm', mimeType: 'video/webm' },
 ].map(clip => ({ ...clip, buffer: readFileSync(join(fixtures, clip.name)) }));
 

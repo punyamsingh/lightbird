@@ -27,6 +27,7 @@ function fakeMedia(audio: ReturnType<typeof stream>[], support: DecodeStatus[]) 
     stop: jest.fn(() => { playing = false; }),
     showSubtitle: jest.fn(async () => {}),
     hideSubtitle: jest.fn(),
+    setSubtitleCanvas: jest.fn(),
     close: jest.fn(),
   };
 }

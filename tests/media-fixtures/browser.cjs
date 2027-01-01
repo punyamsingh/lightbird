@@ -5,6 +5,7 @@ const { chromium } = require('playwright');
 const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
+const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
 
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
@@ -491,6 +492,15 @@ withFixtures(async url => {
         ['HLS subtitles', () => inPlayer(browser, url + '/range/hls/subtitles.m3u8', true, checkHlsSubtitles)],
         ['dubbed HLS subtitles', () => inPlayer(browser, url + '/range/hls/dubbed.m3u8', true, checkDubbedSubtitles)],
         ['HLS closed captions', () => inPlayer(browser, url + '/range/hls/captions.m3u8', true, checkClosedCaptions)],
+        ['embedded MKV subtitles', () => inPlayer(browser, url + '/range/subtitles.mkv', false, async (page, video) => {
+          const { choose } = await openTrackMenus(page, video);
+          await checkReactMkv(page, video, name => choose('Subtitles', name));
+        })],
+        ['embedded MP4 subtitles', () => inPlayer(browser, url + '/range/subtitles.mp4', false, async (page, video) => {
+          const { choose } = await openTrackMenus(page, video);
+          await checkReactMp4(page, video, name => choose('Subtitles', name));
+        })],
+        ['embedded MKV subtitles in the custom element', () => checkElementMkv(browser, appURL, url + '/range/subtitles.mkv')],
         ['HLS subtitles across sources', () => checkSubtitlesAcrossSources(browser, url)],
         ['files added to an HLS stream', () => checkFilesAddedToStream(browser, url)],
       );

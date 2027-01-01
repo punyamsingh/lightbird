@@ -1,21 +1,26 @@
 import { EmbeddedMedia } from '../../src/engine/embedded-media';
 import { MediaEngine } from '../../src/engine/media-engine';
-import type { SubtitleCue } from '../../src/types';
+import type { EmbeddedCue } from '../../src/engine/protocol';
+import { StyledSubtitles } from '../../src/subtitles/styled-subtitles';
 
-const cue = (startTime: number, text = `at ${startTime}`): SubtitleCue => ({ startTime, endTime: startTime + 2, text });
+jest.mock('../../src/subtitles/styled-subtitles', () => ({
+  StyledSubtitles: jest.fn(() => ({ refresh: jest.fn(), destroy: jest.fn() })),
+}));
+
+const cue = (startTime: number, text = `at ${startTime}`): EmbeddedCue => ({ startTime, endTime: startTime + 2, text });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 class FakeTrack {
   mode = 'disabled';
-  cues: SubtitleCue[] = [];
-  addCue(added: SubtitleCue) { this.cues.push(added); }
+  cues: EmbeddedCue[] = [];
+  addCue(added: EmbeddedCue) { this.cues.push(added); }
 }
 
 let video: HTMLVideoElement;
 let media: EmbeddedMedia;
 /** Every read, with the cues that were taken from it. */
 let reads: Array<{ stream: number; from: number; taken: number; signal: AbortSignal }>;
-let files: Record<number, SubtitleCue[]>;
+let files: Record<number, EmbeddedCue[]>;
 let failure: Error | undefined;
 
 const element = (id: string) => video.querySelector(`track[data-id="${id}"]`) as HTMLTrackElement;
@@ -35,7 +40,7 @@ async function show(track: number) {
 beforeEach(async () => {
   reads = [];
   failure = undefined;
-  files = { 2: [cue(1), cue(30), cue(100), cue(200)], 3: [cue(5, 'other')] };
+  files = { 2: [cue(1), cue(30), cue(100), cue(200)], 3: [cue(5, 'other')], 5: [{ ...cue(1, 'Hi'), event: 'glow' }, { ...cue(1, 'Hi'), event: 'text' }] };
   Object.assign(globalThis, { VTTCue: class { constructor(public startTime: number, public endTime: number, public text: string) {} } });
   jest.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(function (this: HTMLTrackElement & { fake?: FakeTrack }) {
     return (this.fake ??= new FakeTrack()) as unknown as TextTrack;
@@ -46,7 +51,7 @@ beforeEach(async () => {
   Object.defineProperty(video, 'currentTime', { value: 0, writable: true });
   const subtitle = (index: number, text = true) => ({ type: 'subtitle', index, codec: text ? 'subrip' : 'hdmv_pgs_subtitle', text });
   jest.spyOn(MediaEngine, 'open').mockResolvedValue({
-    info: { streams: [subtitle(2), subtitle(3), subtitle(4, false)], chapters: [] },
+    info: { streams: [subtitle(2), subtitle(3), subtitle(4, false), { ...subtitle(5), codec: 'ass', header: 'styles' }], chapters: [] },
     subtitles: (stream: number) => ({
       async *read(from: number, signal: AbortSignal) {
         const read = { stream, from, taken: 0, signal };
@@ -140,4 +145,41 @@ it('reports a failed read, and refuses subtitles that are pictures', async () =>
   await show(0);
   expect(error).toHaveBeenCalledWith('MKVPlayer: Failed to read subtitle', failure);
   await expect(media.showSubtitle(2, '2')).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+});
+
+describe('styled subtitles', () => {
+  const drawing = jest.mocked(StyledSubtitles);
+  const canvas = document.createElement('canvas');
+  beforeEach(() => drawing.mockClear());
+
+  it('draws them on the canvas, with one cue for lines that only differ in style', async () => {
+    media.setSubtitleCanvas(canvas);
+    await show(3);
+    expect(texts('3')).toEqual(['Hi']);
+    expect(drawing).toHaveBeenCalledTimes(1);
+    const [on, , track, header, events] = drawing.mock.calls[0];
+    expect([on, track, header]).toEqual([canvas, element('3').track, 'styles']);
+    expect([...events.values()].map((set) => [...set])).toEqual([['glow', 'text']]);
+    const { destroy } = drawing.mock.results[0].value;
+    expect(destroy).not.toHaveBeenCalled();
+    media.hideSubtitle();
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  it('draws nothing for plain subtitles, without a canvas, or once turned off', async () => {
+    await show(3);
+    media.setSubtitleCanvas(canvas);
+    media.hideSubtitle();
+    await show(0);
+    expect(drawing).not.toHaveBeenCalled();
+  });
+
+  it('starts when the canvas arrives later, and stops without one', async () => {
+    await show(3);
+    media.setSubtitleCanvas(canvas);
+    await flush();
+    expect(drawing).toHaveBeenCalledTimes(1);
+    media.setSubtitleCanvas(null);
+    expect(drawing.mock.results[0].value.destroy).toHaveBeenCalled();
+  });
 });

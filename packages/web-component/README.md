@@ -54,6 +54,11 @@ That is the whole API surface for a basic player. For HLS or MKV, just point
 `SubtitleSource` is `{ src, label?, srclang?, default? }`. `.vtt` files are
 used directly; `.srt` files are converted to VTT automatically.
 
+The Subtitles menu of the styled bar also lists the text subtitles inside an MKV. Those in
+ASS or SSA keep their position, colours and fonts, as far as the page or the device has the
+font. Fonts attached to the file are not loaded, and animations stand still. Subtitles
+inside an MP4, and subtitles stored as pictures, are not listed.
+
 The styled control bar is themeable via the `--lb-accent` CSS custom property
 and exposes a `controls` CSS part, e.g.:
 

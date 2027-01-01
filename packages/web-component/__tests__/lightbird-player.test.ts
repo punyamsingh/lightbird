@@ -6,6 +6,7 @@ import {
   __resetCoreMock,
   __setNextAudioTracks,
   __setNextQualityLevels,
+  __setNextSubtitles,
 } from '../__mocks__/lightbird-core';
 
 /** Drains the microtask queue so lazy `import()` chains settle. */
@@ -782,6 +783,72 @@ describe('subtitles', () => {
       tracks()[0].mode = 'showing';
       el.subtitles = [spanish];
       expect(tracks()).toMatchObject([{ mode: 'disabled', configured: false }]);
+    } finally {
+      getter.mockRestore();
+    }
+  });
+
+  it('lists the subtitles inside an MKV file, and leaves styled ones to the core player', async () => {
+    (global as unknown as { fetch: jest.Mock }).fetch = jest.fn()
+      .mockResolvedValue({ ok: true, blob: async () => new Blob(['mkv']) });
+    const textTracks = new WeakMap<object, { mode: string; kind: string }>();
+    /** The first modes that an added file gets. */
+    const configured: string[] = [];
+    const getter = jest.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(function (this: object) {
+      if (!textTracks.has(this)) {
+        let mode = 'disabled';
+        const added = (this as unknown as HTMLElement).dataset.mkvId === undefined;
+        textTracks.set(this, {
+          kind: 'subtitles',
+          get mode() { return mode; },
+          set mode(value) {
+            if (added && configured.length < 2) configured.push(value);
+            mode = value;
+          },
+        });
+      }
+      return textTracks.get(this) as unknown as TextTrack;
+    });
+    try {
+      __setNextSubtitles([
+        { id: '0', name: 'English', lang: 'eng', type: 'embedded' },
+        { id: '1', name: 'Signs', lang: 'jpn', type: 'embedded', format: 'ass' },
+        { id: '2', name: 'Pictures', lang: 'eng', type: 'embedded', supported: false },
+      ]);
+      const el = mount({ controls: '', src: 'https://cdn.example.com/a.mkv' });
+      await flush();
+      await flush();
+      const canvas = el.shadowRoot!.querySelector('canvas.lb-styled-subtitles');
+      expect(canvas).not.toBeNull();
+      expect(createdPlayers[0].player.subtitleCanvas).toBe(canvas);
+      const switchSubtitle = jest.spyOn(createdPlayers[0].player, 'switchSubtitle');
+      const items = () => Array.from(el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.lb-menu-item'));
+      const item = (name: string) => items().find(({ textContent }) => textContent === name);
+      const modes = () => Array.from(el.mediaElement.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]'),
+        ({ dataset, track }) => `${dataset.mkvId} ${track.mode}`);
+      expect(item('Pictures')).toBeUndefined();
+
+      item('English')!.click();
+      await flush();
+      expect(modes()).toEqual(['0 showing']);
+      item('Signs')!.click();
+      await flush();
+      expect(modes()).toEqual(['0 disabled', '1 hidden']);
+      expect(item('Signs')!.classList).toContain('lb-checked');
+      expect(items().filter(({ textContent }) => textContent === 'Signs')).toHaveLength(1);
+      // The styled one is drawn from a hidden track, and still the only one that shows.
+      el.subtitles = [{ src: 'es.vtt', label: 'Spanish', srclang: 'es', default: true }];
+      expect(configured).toEqual(['hidden', 'disabled']);
+      item('Off')!.click();
+      await flush();
+      expect(modes()).toEqual(['0 disabled', '1 disabled']);
+      expect(switchSubtitle.mock.calls).toEqual([['0'], ['1'], ['-1']]);
+
+      __setNextSubtitles([]);
+      el.src = 'https://cdn.example.com/b.mkv';
+      await flush();
+      await flush();
+      expect(item('English')).toBeUndefined();
     } finally {
       getter.mockRestore();
     }

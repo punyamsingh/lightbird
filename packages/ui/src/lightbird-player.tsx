@@ -127,6 +127,7 @@ const LightBirdPlayer = ({
   onCurrentItemChange,
 }: LightBirdPlayerProps = {}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const subtitleCanvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout(containerRef);
   const phone = useCompactLayout(containerRef, 640);
@@ -515,6 +516,7 @@ const LightBirdPlayer = ({
       });
       playerRef.current = player;
       player.onPlaybackWarning?.(showWarning);
+      player.setSubtitleCanvas?.(subtitleCanvasRef.current);
       setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
       setLoadingMessage("Loading video...");
@@ -522,6 +524,11 @@ const LightBirdPlayer = ({
       if (playerRef.current !== player) return;
       subtitles.initManager(videoRef.current);
       subtitles.importSubtitles(player.getSubtitles());
+      const openedPlayer = player;
+      // An MP4 file lists the subtitles inside it later on.
+      player.onMetadataChange?.(() => {
+        if (playerRef.current === openedPlayer) subtitles.importSubtitles(openedPlayer.getSubtitles());
+      });
       const newAudioTracks = player.getAudioTracks();
       setAudioTracks(newAudioTracks);
       setActiveAudioTrack(player.getActiveAudioTrackId?.() ?? newAudioTracks[0]?.id ?? "0");
@@ -590,6 +597,7 @@ const LightBirdPlayer = ({
       // Without stall detection: a reload would drop what a slow torrent has buffered.
       playerRef.current = torrentPlayer;
       torrentPlayer.onPlaybackWarning?.(showWarning);
+      torrentPlayer.setSubtitleCanvas?.(subtitleCanvasRef.current);
       const isOpen = () => playerRef.current === torrentPlayer;
       const showTracks = () => {
         if (!isOpen()) return;
@@ -1099,6 +1107,9 @@ const LightBirdPlayer = ({
     }
   }, [streamSubtitles, subtitles]);
 
+  const styledSubtitle = subtitles.subtitles.some(({ id, type, format }) =>
+    id === subtitles.activeSubtitle && type === "embedded" && format === "ass");
+
   const handleSubtitleRemove = useCallback((id: string) => {
     subtitles.removeSubtitle(id);
     if (subtitles.activeSubtitle === id) void handleSubtitleChange("-1");
@@ -1526,7 +1537,9 @@ const LightBirdPlayer = ({
           crossOrigin="anonymous"
           aria-label={playlist.currentItem?.name ?? "Video player"}
         />
-        <SubtitleOverlay videoRef={videoRef} activeSubtitle={subtitles.activeSubtitle} />
+        {/* The player draws styled subtitles here, and gives the canvas their text as its name. */}
+        <canvas ref={subtitleCanvasRef} className="lb-styled-subtitles pointer-events-none absolute inset-0 z-10 h-full w-full" />
+        <SubtitleOverlay videoRef={videoRef} activeSubtitle={styledSubtitle ? "-1" : subtitles.activeSubtitle} />
         <VideoOverlay
           isLoading={isLoading}
           loadingMessage={loadingMessage}

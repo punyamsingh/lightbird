@@ -23,6 +23,7 @@ export class TorrentPlayer implements VideoPlayer {
   private readonly listeners = new Set<() => void>();
   private readonly subtitleTracks = new Map<string, number>();
   private media: EmbeddedMedia | null = null;
+  private subtitleCanvas: HTMLCanvasElement | null = null;
   private video: HTMLVideoElement | null = null;
   private audioTracks: AudioTrack[] = [];
   private activeAudioTrack: string | null = null;
@@ -51,6 +52,7 @@ export class TorrentPlayer implements VideoPlayer {
     });
     if (signal.aborted) return media.close();
     this.media = media;
+    media.setSubtitleCanvas(this.subtitleCanvas);
 
     const support = await media.browserSupport();
     if (signal.aborted) return;
@@ -140,6 +142,11 @@ export class TorrentPlayer implements VideoPlayer {
     if (!media || track === undefined) return;
     if (!media.subtitles[track].text) throw new PlaybackError('unsupported', 'decode', 'mkv');
     await media.showSubtitle(track, trackId);
+  }
+
+  setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
+    this.subtitleCanvas = canvas;
+    this.media?.setSubtitleCanvas(canvas);
   }
 
   onMetadataChange(callback: () => void): () => void {

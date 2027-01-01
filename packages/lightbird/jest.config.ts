@@ -15,6 +15,8 @@ const config: Config = {
       },
     }],
   },
+  // Jest does not load the ES module that the package names.
+  moduleNameMapper: { '^ass-compiler$': 'ass-compiler/dist/ass-compiler.js' },
   setupFilesAfterEnv: ['../../jest.setup.ts'],
 };
 

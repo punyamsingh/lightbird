@@ -25,6 +25,9 @@ test('generated playback corpus', async t => {
         'legacy.avi': [['mpeg4', 'Simple Profile']],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
           ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
+        'subtitles.mkv': [['h264', 'Main'], ['aac', 'LC'],
+          ['subrip', undefined], ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
+        'subtitles.mp4': [['h264', 'Main'], ['aac', 'LC'], ['mov_text', undefined]],
       };
       for (const [name, streams] of Object.entries(expected)) {
         const file = join(directory, name);

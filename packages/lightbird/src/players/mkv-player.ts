@@ -221,6 +221,7 @@ export class MKVPlayer {
 
   private file: File;
   private media: EmbeddedMedia | null = null;
+  private subtitleCanvas: HTMLCanvasElement | null = null;
   private playerFile: MKVPlayerFile;
   private videoElement: HTMLVideoElement | null = null;
   private nativeUrl: string | null = null;
@@ -438,6 +439,7 @@ export class MKVPlayer {
     }
     if (signal.aborted) return media.close();
     this.media = media;
+    media.setSubtitleCanvas(this.subtitleCanvas);
     this.chapters = media.chapters;
     this._setTracks(toTrackInfo(media.audio), toTrackInfo(media.subtitles));
 
@@ -661,6 +663,11 @@ export class MKVPlayer {
     } catch (error) {
       if (!signal?.aborted) console.error('MKVPlayer: Failed to extract subtitle', error);
     }
+  }
+
+  setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
+    this.subtitleCanvas = canvas;
+    this.media?.setSubtitleCanvas(canvas);
   }
 
   /** The ID of the audio track that plays, once `tracksReady` has resolved. */

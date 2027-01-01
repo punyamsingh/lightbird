@@ -630,7 +630,9 @@ export function createControlBar(
       const external = new Set(Array.from(video.querySelectorAll('track'), node => node.track));
       allTracks.filter(track => !external.has(track)).forEach(track => engineTextTracks.add(track));
     }
-    const tracks = allTracks.filter(track => !engineTextTracks.has(track)
+    // The player lists the subtitles inside a file itself.
+    const embedded = new Set(Array.from(video.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]'), node => node.track));
+    const tracks = allTracks.filter(track => !engineTextTracks.has(track) && !embedded.has(track)
       && (track.kind === 'subtitles' || track.kind === 'captions'));
     const selectTrack = (selected: TextTrack | null) => {
       tracks.forEach(track => {

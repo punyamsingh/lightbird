@@ -9,7 +9,11 @@ export class SubtitleFeed {
   /** What the current read has covered. */
   private from = 0;
   private reached = 0;
-  private readonly added = new Set<string>();
+  private readonly added = new Map<string, VTTCue>();
+  /** The ASS events of each cue. Lines that only differ in style, such as a glow, share one. */
+  readonly events = new Map<TextTrackCue, Set<string>>();
+  /** Called after `events` has changed. */
+  onEvent: (() => void) | undefined;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -41,12 +45,17 @@ export class SubtitleFeed {
     const { signal } = this.reading = new AbortController();
     this.from = this.reached = this.video.currentTime;
     try {
-      for await (const { startTime, endTime, text } of this.source.read(this.from, signal)) {
+      for await (const { startTime, endTime, text, event } of this.source.read(this.from, signal)) {
         if (signal.aborted) return;
         const key = `${startTime} ${endTime} ${text}`;
-        if (!this.added.has(key)) {
-          this.added.add(key);
-          this.track.addCue(new VTTCue(startTime, endTime, text));
+        let cue = this.added.get(key);
+        if (!cue) {
+          this.added.set(key, cue = new VTTCue(startTime, endTime, text));
+          this.track.addCue(cue);
+        }
+        if (event !== undefined) {
+          this.events.set(cue, (this.events.get(cue) ?? new Set()).add(event));
+          this.onEvent?.();
         }
         this.reached = Math.max(this.reached, startTime);
         // Nothing more is read from the file while no cue is taken.

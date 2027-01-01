@@ -5,6 +5,7 @@
  * FFmpeg.wasm / hls.js without losing coverage of the core-routed paths.
  */
 
+import type { Subtitle } from '../../lightbird/src/types';
 import type { PlaybackWarning } from '../../lightbird/src/utils/playback-warnings';
 
 /** Audio tracks the next-created mock player will report. Set in a test. */
@@ -32,6 +33,14 @@ export function __setNextQualityLevels(levels: MockQualityLevel[]): void {
   nextQualityLevels = levels;
 }
 
+/** Subtitles the next-created mock player will report. Set in a test. */
+let nextSubtitles: Subtitle[] = [];
+
+/** Configure the subtitles the next `createVideoPlayer()` will expose. */
+export function __setNextSubtitles(subtitles: Subtitle[]): void {
+  nextSubtitles = subtitles;
+}
+
 export class MockVideoPlayer {
   initializedWith: HTMLVideoElement | null = null;
   destroyed = false;
@@ -40,6 +49,9 @@ export class MockVideoPlayer {
   emitWarning: (warning: PlaybackWarning | null) => void = () => {};
   readonly switchAudioTrackCalls: string[] = [];
   audioTracks: { id: string; name: string; lang: string }[];
+
+  readonly subtitles = nextSubtitles;
+  subtitleCanvas: HTMLCanvasElement | null = null;
 
   constructor(public readonly source: File | string) {
     this.audioTracks = nextAudioTracks;
@@ -62,15 +74,25 @@ export class MockVideoPlayer {
     return this.audioTracks;
   }
 
-  getSubtitles(): never[] {
-    return [];
+  getSubtitles(): Subtitle[] {
+    return this.subtitles;
+  }
+
+  setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
+    this.subtitleCanvas = canvas;
   }
 
   async switchAudioTrack(id: string): Promise<void> {
     this.switchAudioTrackCalls.push(id);
   }
 
-  async switchSubtitle(): Promise<void> {}
+  /** As the core player: each chosen subtitle gets a text track of its own. */
+  async switchSubtitle(id: string): Promise<void> {
+    if (id === '-1' || this.initializedWith?.querySelector(`[data-mkv-id="${id}"]`)) return;
+    const track = document.createElement('track');
+    track.dataset.mkvId = id;
+    this.initializedWith?.append(track);
+  }
 
   destroy(): void {
     this.destroyed = true;
@@ -134,6 +156,7 @@ export function __resetCoreMock(): void {
   createdPlayers.length = 0;
   nextAudioTracks = [];
   nextQualityLevels = [];
+  nextSubtitles = [];
 }
 
 export function createVideoPlayer(source: File | string): MockVideoPlayer {
