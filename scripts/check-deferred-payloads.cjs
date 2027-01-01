@@ -40,7 +40,7 @@ const BUDGETS = [
   { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
   { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: '../subtitles/styled-subtitles', raw: 20, gzip: 9 },
-  { name: 'Media engine worker', worker: 'open-failed', raw: 18, gzip: 7 },
+  { name: 'Media engine worker', worker: 'open-failed', raw: 20, gzip: 7 },
   { name: 'Media engine JS', file: 'ffmpeg/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/engine.wasm', raw: 3520, gzip: 1484 },
 ];

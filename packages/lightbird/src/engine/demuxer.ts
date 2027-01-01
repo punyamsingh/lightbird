@@ -7,6 +7,7 @@ import type { MediaInfo } from './protocol';
 
 /** Describes memory of the engine. Valid until the next call that waits. */
 export interface Packet {
+  stream: number;
   /** Seconds. NaN when unknown, like `duration`. */
   time: number;
   duration: number;
@@ -53,36 +54,46 @@ export class Demuxer {
   /**
    * Moves to the last point at or before `time` where the file can be entered. That can
    * still be after it for `stream`, whose packets need not lie next to those of the video.
-   * Returns whether this is the start of the media.
+   * Returns whether this is the start of the media. Packets of `guide` are kept as well.
    */
-  async moveTo(stream: number, time: number): Promise<boolean> {
+  async moveTo(stream: number, time: number, guide?: number): Promise<boolean> {
     if (time > this.info.startTime) {
       for (const anchor of this.anchors(stream)) {
         // Without an index, FFmpeg finds the time by reading the anchor's packets.
         this.select(stream, anchor);
         this.atStart = false;
         const code = await this.call('lb_seek', anchor, time);
-        this.select(stream);
+        this.select(stream, guide);
         if (code >= 0) return false;
         if (this.readFailed) throw this.failure();
       }
     }
     // Seeking to the start can miss what comes before the first key frame.
     if (!this.atStart) await this.open();
-    this.select(stream);
+    this.select(stream, guide);
     return true;
   }
 
-  /** The next packet of `stream`, or `undefined` at the end. */
-  async next(stream: number): Promise<Packet | undefined> {
+  /**
+   * The video, in files where a search for other packets reads all of it anyway. Its packets
+   * then show at no cost how far the search is. Other files have an index for each stream.
+   */
+  get guide(): number | undefined {
+    return this.info.format.includes('matroska') ? this.video : undefined;
+  }
+
+  /** The next packet of `stream`, or of the `guide` that moveTo was given, or `undefined` at the end. */
+  async next(stream: number, guide?: number): Promise<Packet | undefined> {
     for (;;) {
       this.atStart = false;
       const code = await this.call('lb_read_packet');
       if (code === 0) return undefined;
       if (code < 0) throw this.failure();
       const { module, engine } = this;
-      if (module.HEAP32[(engine + 32) >> 2] !== stream) continue;
+      const found = module.HEAP32[(engine + 32) >> 2];
+      if (found !== stream && found !== guide) continue;
       return {
+        stream: found,
         time: module.HEAPF64[engine >> 3],
         duration: module.HEAPF64[(engine + 16) >> 3],
         data: module.HEAP32[(engine + 24) >> 2],
@@ -106,15 +117,19 @@ export class Demuxer {
     this.engine = 0;
   }
 
-  private select(...streams: number[]): void {
+  private select(...streams: Array<number | undefined>): void {
     for (const { index } of this.info.streams) {
       this.module._lb_select(this.engine, index, streams.includes(index) ? 1 : 0);
     }
   }
 
+  private get video(): number | undefined {
+    return this.info.streams.find((s) => s.type === 'video' && !s.attachedPicture)?.index;
+  }
+
   /** The streams to seek by, best first. */
   private anchors(stream: number): number[] {
-    const video = this.info.streams.find((s) => s.type === 'video' && !s.attachedPicture)?.index;
+    const { video } = this;
     if (video === undefined || video === stream) return [stream];
     // MP4 has an index for each stream. Others often have one for the video only.
     return this.info.format.includes('mp4') ? [stream, video] : [video, stream];

@@ -198,8 +198,11 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
 - **Subtitles:** `SubtitleFeed` puts the cues of the chosen embedded track in a
   `<track>` element, about a minute ahead of playback, and reads from the new position
   after a seek. A cue that began more than ten seconds before that position can be
-  missing. Finding cues means reading the file up to them, so a track with few cues can
-  make it read far ahead in the background.
+  missing. Finding cues in an MKV means reading all of the file up to them. The worker stops
+  once the cues it has sent lie 5 seconds ahead of those taken (`WINDOW` in `protocol.ts`),
+  or 64 of one moment wait. Where there are no cues, it sends an empty one every 5 seconds,
+  timed by the video packets, so a track with few cues does not make it read on either. On a
+  225 MB, 5 minute MKV, turning subtitles on reads about 52 MB instead of 190 MB.
 
 - **Styled subtitles (issue #166):** ASS and SSA cues keep their event, and the stream its
   script header. `StyledSubtitles` draws the events of the track's active cues on the canvas

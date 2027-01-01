@@ -109,6 +109,16 @@ it('does not read again for a seek to a part that it has', async () => {
   expect(reads).toHaveLength(1);
 });
 
+it('goes by how far the file has been read where there are no cues', async () => {
+  files[2] = [cue(1), ...[30, 61, 90].map((time) => ({ startTime: time, endTime: time, text: '' })), cue(100)];
+  await show(0);
+  expect(reads[0].taken).toBe(3);
+  await moveTo(55, 'seeking');
+  expect(reads).toHaveLength(1);
+  await moveTo(55, 'timeupdate');
+  expect(texts('0')).toEqual(['at 1', 'at 100']);
+});
+
 it('reads one track at a time, and keeps the cues of the last one', async () => {
   await show(0);
   await show(1);
