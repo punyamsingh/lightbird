@@ -111,15 +111,18 @@ async function checkHlsSubtitles(page, video) {
   await checkCue('Fixture signs');
   await choose('Subtitles', 'Spanish');
   await checkCue('Fixture Spanish');
-  // The forced track stays when the others are off, and the menu says Off.
-  await choose('Subtitles', 'Off');
-  await checkCue('Fixture signs');
-
-  // A file from the viewer replaces the stream's subtitles, the forced ones too.
+  // A file from the viewer changes nothing until it is picked.
   await page.locator('input[accept=".vtt,.srt,.ass,.ssa"]').setInputFiles({
     name: 'added.vtt', mimeType: 'text/vtt',
     buffer: Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:08.000\nAdded caption\n'),
   });
+  // The browser selects tracks a moment after one is added.
+  await page.waitForTimeout(300);
+  await checkCue('Fixture Spanish');
+  // The forced track stays when the others are off, and the menu says Off.
+  await choose('Subtitles', 'Off');
+  await checkCue('Fixture signs');
+  // The file replaces the stream's subtitles, the forced ones too.
   await choose('Subtitles', /^added\.vtt/);
   const added = page.locator('.lb-video-surface').getByText('Added caption', { exact: true });
   await added.waitFor();
@@ -260,6 +263,55 @@ async function checkSubtitlesAcrossSources(browser, url) {
 
     await open(url + '/range/hls/subtitles.m3u8');
     await checkCue('Fixture English');
+  } finally {
+    await page.close();
+  }
+}
+
+/** The files that a page adds to a stream must not show together with another subtitle. */
+async function checkFilesAddedToStream(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.setDefaultTimeout(15000);
+  try {
+    await page.goto(appURL + '/playground', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('group', { name: 'Integration target' }).getByRole('button', { name: 'Web Component' }).click();
+    const player = page.locator('lightbird-player');
+    await player.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await player.evaluate((element, src) => element.setAttribute('src', src), url + '/range/hls/subtitles.m3u8');
+    const addFiles = files => player.evaluate((element, list) => {
+      element.subtitles = list.map(([label, srclang, isDefault]) => ({
+        label, srclang, default: isDefault,
+        src: 'data:text/vtt,' + encodeURIComponent(`WEBVTT\n\n00:00:00.000 --> 00:00:08.000\n${label}\n`),
+      }));
+    }, files);
+    const checkShowing = async label => {
+      const isOnlyOne = expected => {
+        const showing = Array.from(document.querySelector('lightbird-player').mediaElement.textTracks)
+          .filter(track => track.mode === 'showing');
+        return showing.length === 1 && showing[0].label === expected;
+      };
+      await page.waitForFunction(isOnlyOne, label);
+      // The browser selects tracks a moment after they are added.
+      await page.waitForTimeout(300);
+      assert(await page.evaluate(isOnlyOne, label), 'only ' + label + ' shows');
+    };
+    const spanish = ['File Spanish', 'es'];
+    const english = ['File English', 'en'];
+    const french = ['File French', 'fr', true];
+
+    await checkShowing('English');
+    await addFiles([spanish, english]);
+    await checkShowing('English');
+    await player.getByRole('button', { name: 'Subtitles', exact: true }).click();
+    await player.getByRole('button', { name: 'File Spanish', exact: true }).click();
+    await checkShowing('File Spanish');
+    await addFiles([spanish]);
+    await checkShowing('File Spanish');
+    await addFiles([french, spanish, english]);
+    await checkShowing('File Spanish');
+    // The forced subtitles of the stream come back with the file gone, also when another one is added.
+    await addFiles([['File German', 'de'], ['Other English', 'en']]);
+    await checkShowing('Signs');
   } finally {
     await page.close();
   }
@@ -440,6 +492,7 @@ withFixtures(async url => {
         ['dubbed HLS subtitles', () => inPlayer(browser, url + '/range/hls/dubbed.m3u8', true, checkDubbedSubtitles)],
         ['HLS closed captions', () => inPlayer(browser, url + '/range/hls/captions.m3u8', true, checkClosedCaptions)],
         ['HLS subtitles across sources', () => checkSubtitlesAcrossSources(browser, url)],
+        ['files added to an HLS stream', () => checkFilesAddedToStream(browser, url)],
       );
     }
     for (const [name, stream] of [

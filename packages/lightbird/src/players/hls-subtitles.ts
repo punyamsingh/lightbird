@@ -22,6 +22,8 @@ export class HlsSubtitles {
   private engineSubtitle: Subtitle | undefined;
   /** Whether a forced track may show while no other subtitle does. */
   private allowForced = true;
+  /** The text track on screen, a file of the page too. */
+  private shownTextTrack: TextTrack | undefined;
 
   constructor(
     private readonly audio: Pick<HLSPlayer, 'getAudioTracks' | 'getActiveAudioTrackId'>,
@@ -36,6 +38,7 @@ export class HlsSubtitles {
       if (!hls) this.updateForced();
     }, { signal });
     if (!hls) return;
+    video.textTracks?.addEventListener?.('change', this.keepOne, { signal });
     hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, () => {
       this.engineSubtitle = this.playlistSubtitles[hls.subtitleTrack]?.subtitle;
     });
@@ -55,6 +58,27 @@ export class HlsSubtitles {
     });
     hls.on(Hls.Events.AUDIO_TRACK_SWITCHING, () => queueMicrotask(this.updateForced));
   }
+
+  private get showingTextTracks(): TextTrack[] {
+    return Array.from(this.video.textTracks ?? []).filter((track) =>
+      track.mode === 'showing' && ['subtitles', 'captions'].includes(track.kind));
+  }
+
+  /**
+   * When the page adds a file while a subtitle shows, Chromium also turns on a track of the stream in
+   * its language. This turns it off again before hls.js, which waits for a timer, switches to it.
+   */
+  private keepOne = (): void => {
+    const showing = this.showingTextTracks;
+    if (showing.length < 2 || !this.shownTextTrack || !showing.includes(this.shownTextTrack)) {
+      this.shownTextTrack = showing[0];
+      return;
+    }
+    const files = new Set(Array.from(this.video.querySelectorAll('track'), (node) => node.track));
+    showing.forEach((track) => {
+      if (track !== this.shownTextTrack && !files.has(track)) track.mode = 'disabled';
+    });
+  };
 
   list(): Subtitle[] {
     return [...this.playlistSubtitles, ...this.browserSubtitles].map(({ subtitle }) => subtitle);
@@ -170,6 +194,7 @@ export class HlsSubtitles {
       const mode = subtitle.id === id ? 'showing' : 'disabled';
       if (track.mode !== mode) track.mode = mode;
     });
+    this.shownTextTrack = this.showingTextTracks[0];
   }
 
   destroy(): void {
