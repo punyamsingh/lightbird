@@ -105,9 +105,6 @@ export class CancellationError extends Error {
   }
 }
 
-/** Enough of an MKV to hold the headers that list its tracks. */
-const HEADER_BYTES = 16 * 1024 * 1024;
-
 class MKVVideoCodecError extends PlaybackError {
   constructor() {
     super('video_codec', 'decode', 'mkv');
@@ -432,7 +429,7 @@ export class MKVPlayer {
       media = await opening;
     } catch {
       if (signal.aborted) return;
-      // Apps that do not serve the engine still have FFmpeg, which copies the whole file to list the tracks.
+      // Apps that do not serve the engine still have FFmpeg, which can list tracks from a mounted File.
       const trackLogs = probeLogs ?? this._requestTrackLogs();
       void this._watchNative(video, trackLogs, signal);
       return trackLogs.then(logs => {
@@ -483,11 +480,11 @@ export class MKVPlayer {
     this.warnings.watch(videoElement, { streams: media.descriptions });
   }
 
-  private async _requestTrackLogs(file = this.file): Promise<string> {
+  private async _requestTrackLogs(): Promise<string> {
     const probeResult = await this.sendToWorker<{ type: 'PROBE_DONE'; logs: string }>({
       id: crypto.randomUUID(),
       type: 'PROBE',
-      payload: { file, fileName: file.name },
+      payload: { file: this.file },
     });
     return probeResult.logs;
   }
@@ -495,13 +492,7 @@ export class MKVPlayer {
   /** Watches the original file for audio that the browser leaves out. */
   private async _watchNative(video: HTMLVideoElement, trackLogs: Promise<string>, signal: AbortSignal): Promise<void> {
     if (!this.warnings.wanted) return;
-    const logs = await trackLogs.catch(() => {
-      // FFmpeg takes the whole file into memory, which fails for a large one.
-      // Its headers are enough to name the codecs.
-      if (signal.aborted) return undefined;
-      const { file } = this;
-      return this._requestTrackLogs(new File([file.slice(0, HEADER_BYTES)], file.name)).catch(() => undefined);
-    });
+    const logs = await trackLogs.catch(() => undefined);
     // A track switch replaces the source with converted audio.
     if (signal.aborted || this.playerFile.videoUrl !== this.nativeUrl) return;
     this.warnings.watch(video, { logs });

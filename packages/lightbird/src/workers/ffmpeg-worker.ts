@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
 import { PlaybackError, type PlaybackErrorCode } from '../utils/playback-error';
 import { streamHeader } from '../parsers/ffmpeg-log';
@@ -23,10 +23,7 @@ export type WorkerInbound =
   | {
       id: string;
       type: 'PROBE';
-      payload: {
-        file: File;
-        fileName: string;
-      };
+      payload: { file: File };
     }
   | {
       id: string;
@@ -82,23 +79,29 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
     });
 
     if (type === 'PROBE') {
+      const directory = '/probe';
+      const name = 'input.mkv';
+      await ff.createDir(directory);
+      let mounted = false;
       const logs: string[] = [];
       const logHandler = ({ message }: { message: string }) => logs.push(message);
       ff.on('log', logHandler);
       try {
-        await ff.writeFile(payload.fileName, await fetchFile(payload.file));
-        try {
-          // No output specified — FFmpeg reads container headers and exits
-          // with code 1. That's expected; stream info is in the captured logs.
-          await ff.exec(['-i', payload.fileName]);
-        } catch {
-          // Non-zero exit is expected when no output file is given
+        // WORKERFS serves seekable Blob slices. Matroska can follow SeekHead
+        // offsets to find chapters and other metadata outside the header.
+        mounted = await ff.mount(FFFSType.WORKERFS, { blobs: [{ name, data: payload.file }] }, directory);
+        if (!mounted) throw new PlaybackError('worker_asset', 'worker', 'mkv');
+        // With no output specified, FFmpeg lists the input and returns nonzero.
+        await ff.exec(['-hide_banner', '-i', `${directory}/${name}`]);
+        if (!logs.some(line => streamHeader.test(line))) {
+          throw new PlaybackError('corrupt', 'decode', 'mkv');
         }
-        self.postMessage({ id, type: 'PROBE_DONE', logs: logs.join('\n') } satisfies WorkerOutbound);
       } finally {
         ff.off('log', logHandler);
-        try { await ff.deleteFile(payload.fileName); } catch { /* ignore */ }
+        if (mounted) await ff.unmount(directory);
+        await ff.deleteDir(directory);
       }
+      self.postMessage({ id, type: 'PROBE_DONE', logs: logs.join('\n') } satisfies WorkerOutbound);
 
     } else if (type === 'EXTRACT_SUBTITLE') {
       const outputName = `subtitle_${payload.trackIndex}_${Date.now()}.srt`;
