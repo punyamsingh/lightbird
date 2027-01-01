@@ -1,3 +1,7 @@
+/**
+ * `@lightbird/core/source` — stable source discovery API.
+ * A separate entry point, so that a player can route a URL without loading the engines.
+ */
 import { inferMediaSourceType, mimeType, pathType, type MediaSource, type MediaSourceOptions, type MediaSourceType } from './source/media-kind';
 
 export { inferMediaSourceType } from './source/media-kind';
@@ -49,9 +53,11 @@ export async function resolveMediaSourceType(
     }
     metadata = pathType(response.url) ?? mimeType(response.headers.get('Content-Type') ?? '');
     const prefix = await probePrefix(response, probe.signal);
-    // The manifest signature takes precedence over an advertised MIME or redirected URL.
+    // The signature takes precedence over an advertised MIME or redirected URL.
     if (/^#EXTM3U(?:\s|$)/.test(prefix)) return 'hls';
     if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<MPD(?:\s|>)/.test(prefix)) return 'dash';
+    // An EBML header names its document type: "matroska" here, "webm" for a WebM file.
+    if (prefix.startsWith('\x1aE') && prefix.slice(0, 64).includes('matroska')) return 'mkv';
     if (prefix) return 'native';
     return metadata ?? 'native';
   } catch {

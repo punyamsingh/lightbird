@@ -32,6 +32,29 @@ it('orders explicit types, filenames and local MIME without making requests', as
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it('reads the extension of a file name that contains URL punctuation', () => {
+  expect(inferMediaSourceType(new File([], 'Episode #1.mkv'))).toBe('mkv');
+  expect(inferMediaSourceType(new File([], 'Who? Part 2.MKV'))).toBe('mkv');
+  expect(inferMediaSourceType('https://media.example.com/clip.mp4#t=1.mkv')).toBe('native');
+});
+
+it('keeps treating an HLS MIME hint in the URL as HLS', () => {
+  expect(inferMediaSourceType('/play.mp4?type=application/x-mpegURL')).toBe('hls');
+});
+
+it.each([
+  ['matroska', 'video/mp4', 'mkv'],
+  ['webm', 'video/x-matroska', 'native'],
+])('tells %s apart by its header, not by the MIME type %s', async (docType, mime, expected) => {
+  response(`\x1aE\uFFFD\uFFFD\x01\x00\x42\uFFFD${docType}`, mime);
+  await expect(resolveMediaSourceType(URL)).resolves.toBe(expected);
+});
+
+it('uses the MIME type when the body is empty', async () => {
+  response('', 'application/dash+xml; charset=utf-8');
+  await expect(resolveMediaSourceType(URL)).resolves.toBe('dash');
+});
+
 it('recognizes HLS after a redirect even with a misleading MIME type', async () => {
   const { cancel, releaseLock } = response('#EXTM3U\n#EXT-X-VERSION:3', 'video/mp4', 'https://cdn.example.net/redirected');
   await expect(resolveMediaSourceType(URL)).resolves.toBe('hls');

@@ -16,8 +16,9 @@ export function mimeType(value: string): MediaSourceType | undefined {
   if (mime.startsWith('video/') || mime.startsWith('audio/')) return 'native';
 }
 
-export function pathType(path: string): MediaSourceType | undefined {
-  const name = path.split(/[?#]/, 1)[0].toLowerCase();
+/** For a file name, in which `?` and `#` are ordinary characters. */
+function nameType(fileName: string): MediaSourceType | undefined {
+  const name = fileName.toLowerCase();
   if (name.endsWith('.m3u8')) return 'hls';
   if (name.endsWith('.mpd')) return 'dash';
   if (/\.(mkv|mka)$/.test(name)) return 'mkv';
@@ -26,16 +27,21 @@ export function pathType(path: string): MediaSourceType | undefined {
   }
 }
 
+/** For a URL, without its query string and fragment. */
+export function pathType(url: string): MediaSourceType | undefined {
+  return nameType(url.split(/[?#]/, 1)[0]);
+}
+
 /** Synchronous classification. Undefined means the URL can benefit from discovery. */
 export function inferMediaSourceType(source: MediaSource, type?: MediaSourceType): MediaSourceType | undefined {
   if (type === 'native' || type === 'hls' || type === 'dash' || type === 'mkv') return type;
   if (typeof source !== 'string') {
-    return pathType('name' in source ? String(source.name) : '') ?? mimeType(source.type) ?? 'native';
+    return nameType('name' in source ? String(source.name) : '') ?? mimeType(source.type) ?? 'native';
   }
   if (source.startsWith('data:')) return mimeType(source.slice(5).split(/[,;]/, 1)[0]) ?? 'native';
   if (/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(source)) return 'native';
-  // Relative network URLs use the same rules as absolute ones.
-  const path = pathType(source.replace(/^(?:https?:)?\/\/[^/?#]+/i, ''));
-  if (path) return path;
+  // A MIME hint anywhere in the URL means HLS, as it does for isHlsUrl.
   if (/application\/(x-mpegurl|vnd\.apple\.mpegurl)/i.test(source)) return 'hls';
+  // Relative network URLs use the same rules as absolute ones.
+  return pathType(source.replace(/^(?:https?:)?\/\/[^/?#]+/i, ''));
 }

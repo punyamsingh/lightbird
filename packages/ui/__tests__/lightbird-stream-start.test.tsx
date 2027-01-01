@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createVideoPlayer, hasAcceptedDisclaimer } from '@lightbird/core';
+import { createVideoPlayer, hasAcceptedDisclaimer, playbackRequestError, prepareVideoPlayer } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 let mockPanel: any;
@@ -12,6 +12,7 @@ jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }))
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
   createVideoPlayer: jest.fn(),
+  prepareVideoPlayer: jest.fn(),
   hasAcceptedDisclaimer: jest.fn(),
 }));
 jest.mock('@lightbird/core/react', () => ({
@@ -32,6 +33,7 @@ const HLS = 'https://example.com/live/master.m3u8';
 const EXTENSIONLESS = 'https://example.com/live/channel';
 const originalFetch = global.fetch;
 const WEBM = 'https://example.com/clip.webm';
+const MKV = 'https://example.com/movie.mkv';
 
 /** Stands in for the hls.js player: it attaches itself and never touches the element's src. */
 function hlsPlayer() {
@@ -161,6 +163,49 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     await act(async () => { await mockControls.onSubtitleChange(added.id); });
     await act(async () => { mockControls.onSubtitleRemove(added.id); });
     expect(engine.switchSubtitle).toHaveBeenLastCalledWith('-1', { forced: true });
+  });
+
+  it('covers the download of an MKV with the loading screen, then starts its engine', async () => {
+    let finish!: (engine: any) => void;
+    jest.mocked(prepareVideoPlayer).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    expect(prepareVideoPlayer).toHaveBeenCalledWith(MKV, { type: 'mkv', signal: expect.any(AbortSignal) });
+    expect(screen.getByText('Downloading video...')).toBeInTheDocument();
+
+    await act(async () => { finish(player); });
+    expect(player.initialize).toHaveBeenCalledWith(video());
+    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
+    expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
+  });
+
+  it('gives an MKV that cannot be read across origins to the video element', async () => {
+    jest.mocked(prepareVideoPlayer).mockRejectedValue(playbackRequestError('source', 'mkv'));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    expect(video()).toHaveAttribute('src', MKV);
+    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('downloads an MKV again when the viewer retries after a server error', async () => {
+    jest.mocked(prepareVideoPlayer).mockRejectedValue(playbackRequestError('source', 'mkv', 503));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
+    expect(video()).not.toHaveAttribute('src');
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /try again|retry/i })); });
+    expect(prepareVideoPlayer).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels the download of an MKV when the viewer closes it', async () => {
+    jest.mocked(prepareVideoPlayer).mockReturnValue(new Promise(() => {}));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    await act(async () => { closeVideo(); });
+    expect(jest.mocked(prepareVideoPlayer).mock.calls[0][1]!.signal!.aborted).toBe(true);
+    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
   });
 
   it('gives known progressive URLs straight to the video element', () => {

@@ -635,6 +635,14 @@ const LightBirdPlayer = ({
       startStallDetection();
       el.src = url;
     };
+    const fail = (error: PlaybackErrorDetail) => {
+      if (error.code === "aborted") return;
+      stopStallDetection();
+      releasePlayer();
+      retrySourceRef.current = () => loadStream(url, sourceType);
+      if (error.recoverable) setPlayerError(error);
+      else showUnrecoverableError(error);
+    };
     const startEngine = (player: VideoPlayer, type: "hls" | "mkv") => {
       if (load.signal.aborted) {
         player.destroy();
@@ -644,12 +652,7 @@ const LightBirdPlayer = ({
       playbackBackendRef.current = type;
       retrySourceRef.current = () => loadStream(url, sourceType);
       const reportError = (error: PlaybackErrorDetail) => {
-        if (playerRef.current !== player || error.code === "aborted") return;
-        stopStallDetection();
-        releasePlayer();
-        retrySourceRef.current = () => loadStream(url, sourceType);
-        if (error.recoverable) setPlayerError(error);
-        else showUnrecoverableError(error);
+        if (playerRef.current === player) fail(error);
       };
       player.onPlaybackError?.(reportError);
       player.onPlaybackWarning?.(showWarning);
@@ -658,6 +661,8 @@ const LightBirdPlayer = ({
         .initialize(el)
         .then(() => {
           if (playerRef.current !== player) return;
+          setIsLoading(false);
+          setLoadingMessage("");
           const refresh = () => {
             if (playerRef.current !== player) return;
             enrichMetadata(player.getMetadata?.() ?? {});
@@ -688,6 +693,12 @@ const LightBirdPlayer = ({
           reportError(describePlaybackError(error, type === "hls" ? "manifest" : "decode", type));
         });
     };
+    /** Ends the video that was open, which would play on until the new one is ready. */
+    const clearVideo = () => {
+      if (!el.hasAttribute("src")) return;
+      el.removeAttribute("src");
+      el.load();
+    };
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
       if (type === "hls") {
@@ -695,10 +706,24 @@ const LightBirdPlayer = ({
           ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type });
         startEngine(player, type);
       } else if (type === "mkv") {
+        // The engine reads a file, so the whole video is downloaded first.
+        clearVideo();
+        setIsLoading(true);
+        setLoadingMessage("Downloading video...");
         void prepareVideoPlayer(url, { type, signal: load.signal })
           .then(player => startEngine(player, type))
           .catch(error => {
-            if (!load.signal.aborted) showUnrecoverableError(describePlaybackError(error, "source", type));
+            if (load.signal.aborted) return;
+            const detail = describePlaybackError(error, "source", type);
+            if (detail.code !== "unavailable" || detail.httpStatus !== undefined) {
+              fail(detail);
+              return;
+            }
+            // No response to read, as from a server without CORS headers. The video
+            // element may still play such a URL.
+            setIsLoading(false);
+            setLoadingMessage("");
+            startNative();
           });
       } else {
         startNative();
@@ -707,10 +732,7 @@ const LightBirdPlayer = ({
     const inferred = inferMediaSourceType(url, sourceType);
     if (inferred) route(inferred);
     else {
-      if (el.hasAttribute("src")) {
-        el.removeAttribute("src");
-        el.load();
-      }
+      clearVideo();
       void resolveMediaSourceType(url, { signal: load.signal }).then(route, () => {});
     }
   }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType]);

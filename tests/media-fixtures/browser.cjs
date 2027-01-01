@@ -489,6 +489,10 @@ withFixtures(async url => {
         ['HLS discovery after a redirect', () => inPlayer(browser, url + '/stream', true, async (page, video) => {
           console.log('Extensionless HLS frame', await checkPresentedFrame(page, video));
         })],
+        ['MKV from a URL', () => inPlayer(browser, url + '/range/subtitles.mkv', true, async (page, video) => {
+          const { choose } = await openTrackMenus(page, video);
+          await checkReactMkv(page, video, name => choose('Subtitles', name));
+        })],
         ['HLS recovery', () => checkHlsNetworkRecovery(browser, url)],
         ['unplayable playlist', () => checkBoundedPlaylistFailure(browser)],
         ['live HLS subtitles', () => inPlayer(browser, url + '/range/live/subtitles.m3u8', true, checkLiveSubtitles)],

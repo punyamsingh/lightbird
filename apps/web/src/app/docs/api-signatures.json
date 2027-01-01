@@ -345,6 +345,28 @@
       "typeOnly": false
     }
   },
+  "@lightbird/core/source": {
+    "inferMediaSourceType": {
+      "signature": "declare function inferMediaSourceType(source: MediaSource, type?: MediaSourceType): MediaSourceType | undefined;",
+      "typeOnly": false
+    },
+    "resolveMediaSourceType": {
+      "signature": "declare function resolveMediaSourceType(source: MediaSource, { type, signal }?: MediaSourceOptions): Promise<MediaSourceType>;",
+      "typeOnly": false
+    },
+    "MediaSource": {
+      "signature": "type MediaSource = string | Blob;",
+      "typeOnly": true
+    },
+    "MediaSourceOptions": {
+      "signature": "interface MediaSourceOptions {\n    type?: MediaSourceType;\n    signal?: AbortSignal;\n}",
+      "typeOnly": true
+    },
+    "MediaSourceType": {
+      "signature": "type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';",
+      "typeOnly": true
+    }
+  },
   "@lightbird/core/search": {
     "computeOpenSubtitlesHash": {
       "signature": "declare function computeOpenSubtitlesHash(source: HashableSource): Promise<string>;",

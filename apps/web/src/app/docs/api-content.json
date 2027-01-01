@@ -303,6 +303,25 @@
       "resetFFmpeg();"
     ]
   },
+  "@lightbird/core/source": {
+    "inferMediaSourceType": [
+      "Classifies a source from the type option, its extension, or its local MIME type. Returns undefined for a URL that needs a probe.",
+      "const type = inferMediaSourceType('/movie.mkv'); // 'mkv'"
+    ],
+    "resolveMediaSourceType": [
+      "Classifies a source and reads up to 1 KB of a URL that does not name its format. Resolves to native when the URL cannot be read.",
+      "const type = await resolveMediaSourceType('/live/channel', { signal });"
+    ],
+    "MediaSource": [
+      "A media URL, File, or Blob."
+    ],
+    "MediaSourceOptions": [
+      "An optional routing hint and abort signal for source preparation."
+    ],
+    "MediaSourceType": [
+      "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
+    ]
+  },
   "@lightbird/core/search": {
     "computeOpenSubtitlesHash": [
       "Compute the OpenSubtitles file fingerprint from the first and last chunks.",

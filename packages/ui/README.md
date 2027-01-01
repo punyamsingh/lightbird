@@ -42,6 +42,7 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 | `emptyStateTitle` | `ReactNode` | `"No video loaded"` | Heading shown before a video is loaded. |
 | `emptyStateDescription` | `ReactNode` | `"Open a video from your device or paste a stream URL."` | Text under the heading. |
 | `emptyStateHint` | `ReactNode` | `"You can also drop video and subtitle files here."` | Small print under the buttons, shown on wider screens only. |
+| `sourceType` | `'native' \| 'mkv' \| 'hls' \| 'dash'` | none | The format of URLs that do not show it, such as `hls` for `/live/channel`. Skips the probe. A playlist item can override it with its own `sourceType`. DASH plays only where the browser supports it. |
 | `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way while no video is open. With an empty playlist the sidebar takes up no space and the "Playlist" button of a narrow player is not shown; "Open URL" still opens it. Opening a video brings the sidebar in. Closing the video folds it to its strip, and removing the last item hides it again. |
 | `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too, and so does Cancel while a file loads. Not called on mount. |
 
@@ -96,7 +97,10 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
   the loading screen covers it.
 - A stream URL added while nothing is open starts at once. An HLS URL
   (`.m3u8`) plays through hls.js, whether it is typed into the URL field,
-  imported from an M3U playlist, or picked from the playlist later.
+  imported from an M3U playlist, or picked from the playlist later. A URL that
+  does not name its format is probed first, unless `sourceType` gives it.
+- An MKV URL is downloaded in full before it plays. If the server does not let
+  the page read it, the browser gets the URL and plays it where it can.
 
 ### Styling hooks
 

@@ -83,6 +83,7 @@ describe("the documentation page", () => {
 
   it.each([
     "api-core-heading",
+    "api-source-heading",
     "api-search-heading",
     "api-hooks-heading",
     "api-ui-heading",
@@ -122,6 +123,7 @@ describe("the documentation page", () => {
     const headings = all(markup, "h3").filter(({ attributes }) => /^api-\w+-heading$/.test(attributes.id ?? ""));
     expect(headings.map(({ text }) => text)).toEqual([
       "Core @lightbird/core",
+      "Source Discovery @lightbird/core/source",
       "Subtitle Search @lightbird/core/search",
       "React Hooks @lightbird/core/react",
       "UI Components @lightbird/player-react",
@@ -342,7 +344,7 @@ describe("reference content in the server markup", () => {
   it("has a row for every documented export", () => {
     const rows = opening(markup, "details").map(({ id }) => id);
     expect(rows).toHaveLength(documented.length);
-    expect(rows.every((id) => /^(api-(core|search|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
+    expect(rows.every((id) => /^(api-(core|source|search|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
   });
 
   it("starts with every export closed", () => {
