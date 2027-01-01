@@ -66,29 +66,18 @@ describe('MKVPlayer warnings', () => {
     expect(watched).not.toHaveBeenCalled();
   });
 
-  it('describes a file that FFmpeg cannot load whole from its headers, and leaves the track list alone', async () => {
+  it('keeps monitoring playback if the mounted file cannot be read', async () => {
     const file = new File(['mkv'], 'film.mkv');
-    const header = jest.spyOn(file, 'slice');
+    const slice = jest.spyOn(file, 'slice');
     const { player } = await openNative(file);
-    reply({ type: 'ERROR', error: 'too large' });
-    await flush();
-    expect(requests()).toHaveLength(2);
-    expect(header).toHaveBeenCalledWith(0, 16 * 1024 * 1024);
-    reply({ type: 'PROBE_DONE', logs: LOGS });
+    reply({ type: 'ERROR', error: 'failed' });
     await flush();
     await progress();
-    expect(watched).toHaveBeenCalledWith(video, { logs: LOGS }, expect.anything(), expect.anything());
-    expect(player.getAudioTracks()).toEqual([{ id: '0', name: 'Default Audio', lang: 'unknown' }]);
-  });
 
-  it('still watches the speed of a file whose tracks cannot be read', async () => {
-    await openNative();
-    reply({ type: 'ERROR', error: 'failed' });
-    await flush();
-    reply({ type: 'ERROR', error: 'failed' });
-    await flush();
-    await progress();
+    expect(requests()).toEqual([{ id: expect.any(String), type: 'PROBE', payload: { file } }]);
+    expect(slice).not.toHaveBeenCalled();
     expect(watched).toHaveBeenCalledWith(video, { logs: undefined }, expect.anything(), expect.anything());
+    expect(player.getAudioTracks()).toEqual([{ id: '0', name: 'Default Audio', lang: 'unknown' }]);
   });
 
   it('takes the warning back when another track replaces the audio', async () => {
