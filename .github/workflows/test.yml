@@ -78,9 +78,24 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
 
+      # What the compiler keeps between builds. It is stored once for each set of dependencies, and
+      # modules that changed since then are compiled again.
+      - name: Bring back the compiler cache
+        id: compiler
+        if: steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ runner.os }}-node22-${{ hashFiles('pnpm-lock.yaml', 'apps/web/next.config.ts') }}
+
       # The downloads do not depend on the build. The runner image comes with Chrome, and so with
       # the system libraries that Chromium needs.
+      # Only the job that keeps the builds checks the types, so every kept build has been checked.
+      # The `packages` job does not see the types that Next.js generates for the pages.
       - name: Build web application, install browser and media fixture generator
+        env:
+          SKIP_BUILD_TRACES: '1'
+          SKIP_BUILD_TYPES: ${{ matrix.name != 'responsive' && '1' || '' }}
         run: |
           (
             pnpm exec playwright install --only-shell chromium
@@ -116,6 +131,13 @@ jobs:
         with:
           path: .turbo/cache
           key: ${{ steps.setup.outputs.build-cache-key }}
+
+      - name: Keep the compiler cache
+        if: matrix.name == 'responsive' && steps.setup.outputs.build-cache-hit != 'true' && steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/web/.next/cache
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
 
   # The check that branch rules require. It always runs, because GitHub counts a skipped check as passed.
   test:
