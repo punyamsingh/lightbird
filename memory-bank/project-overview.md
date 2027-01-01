@@ -253,6 +253,11 @@ player keeps the exact track when a quality change brings another subtitle group
 hls.js then matches the language only and can mix up full and forced subtitles.
 `onMetadataChange` can be called before the stream loads.
 
+When the page adds a file while a subtitle shows, Chromium also turns on a track in its language.
+A `<track>` whose mode has changed is left alone, so the web component changes the mode of a new
+file. Tracks made by hls.js have no such way out: `HlsSubtitles` turns the extra one off in the
+`change` event, before hls.js switches to it.
+
 `useHlsQuality` recognises the player by its methods. The published hooks bundle their own
 copy of `HLSPlayer`, so `instanceof` never matched and the React player had no Quality menu.
 

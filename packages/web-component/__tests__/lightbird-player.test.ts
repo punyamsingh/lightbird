@@ -738,6 +738,52 @@ describe('subtitles', () => {
     }
   });
 
+  it('lets the browser select a new file only while nothing shows', () => {
+    /** As in Chromium, which leaves a track alone once its mode has changed. */
+    class FakeTrack {
+      configured = false;
+      private current = 'disabled';
+      get mode() { return this.current; }
+      set mode(mode: string) {
+        if (mode !== this.current) this.configured = true;
+        this.current = mode;
+      }
+    }
+    const textTracks = new WeakMap<object, FakeTrack>();
+    const getter = jest.spyOn(HTMLTrackElement.prototype, 'track', 'get').mockImplementation(function (this: object) {
+      if (!textTracks.has(this)) textTracks.set(this, new FakeTrack());
+      return textTracks.get(this) as unknown as TextTrack;
+    });
+    try {
+      const el = mount({ controls: '' });
+      const stream = new FakeTrack();
+      const tracks = () => Array.from(el.mediaElement.querySelectorAll('track'), ({ track }) => track as unknown as FakeTrack);
+      Object.defineProperty(el.mediaElement, 'textTracks', {
+        value: Object.assign(new EventTarget(), { [Symbol.iterator]: () => [stream, ...tracks()][Symbol.iterator]() }),
+      });
+      const english = { src: 'en.vtt', label: 'English', srclang: 'en' };
+      const spanish = { src: 'es.vtt', label: 'Spanish', srclang: 'es', default: true };
+
+      el.subtitles = [english];
+      expect(tracks()).toMatchObject([{ mode: 'disabled', configured: false }]);
+
+      // A track of the stream shows.
+      el.subtitles = [];
+      stream.mode = 'showing';
+      el.subtitles = [english, spanish];
+      expect(tracks()).toMatchObject([{ mode: 'disabled', configured: true }, { mode: 'disabled', configured: true }]);
+
+      // The new default takes the place of the file that showed.
+      el.subtitles = [english];
+      stream.mode = 'disabled';
+      tracks()[0].mode = 'showing';
+      el.subtitles = [spanish];
+      expect(tracks()).toMatchObject([{ mode: 'disabled', configured: false }]);
+    } finally {
+      getter.mockRestore();
+    }
+  });
+
   it('ignores a malformed subtitles attribute', () => {
     const el = mount({ subtitles: 'not json' });
     expect(el.mediaElement.querySelectorAll('track[data-lightbird]')).toHaveLength(0);

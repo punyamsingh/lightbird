@@ -92,6 +92,16 @@ function isSameSubtitle(a: SubtitleSource, b: SubtitleSource): boolean {
   return a.src === b.src && a.label === b.label && a.srclang === b.srclang && Boolean(a.default) === Boolean(b.default);
 }
 
+/**
+ * Keeps the browser from selecting a track that was just added. While another track shows, Chromium
+ * also turns on a new one that is the default or in its language. It leaves a `<track>` alone once
+ * its mode has changed.
+ */
+function keepTrackOff(track: TextTrack): void {
+  track.mode = 'hidden';
+  track.mode = 'disabled';
+}
+
 function parseSubtitlesAttribute(value: string | null): SubtitleSource[] {
   if (!value) return [];
   try {
@@ -703,8 +713,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private renderedSubtitles: Array<{ element: HTMLTrackElement; subtitle: SubtitleSource }> = [];
 
   /**
-   * Leaves the tracks alone that stay in the list. A new `<track>` starts unselected, and adding one
-   * during a stream can make Chromium turn on other tracks, those of the stream too.
+   * Leaves the tracks alone that stay in the list, since a new `<track>` starts unselected. What is
+   * showing stays the only one that shows, also when a new file is the default.
    */
   private renderSubtitleTracks(): void {
     const previous = this.renderedSubtitles;
@@ -720,11 +730,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const wasShowing = removed.some(({ element }) => element.track?.mode === 'showing');
     this.removeSubtitleTracks(removed);
     const added = this.renderedSubtitles.filter((entry) => !previous.includes(entry));
+    const replaced = wasShowing && added.some(({ subtitle }) => subtitle.default);
+    const isShowing = Array.from(this.video.textTracks).some((track) => track.mode === 'showing');
     this.renderedSubtitles.reduceRight<HTMLTrackElement | null>((following, entry) => {
       if (added.includes(entry)) this.video.insertBefore(entry.element, following);
       return entry.element;
     }, null);
     for (const { element, subtitle } of added) {
+      if (isShowing || (wasShowing && !replaced)) keepTrackOff(element.track);
       if (isSrtSource(subtitle.src)) void this.attachConvertedSubtitle(element, subtitle.src);
     }
 
@@ -732,7 +745,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.controlBar?.update();
 
     // The file that was showing is gone, so the subtitles are off. The stream's forced ones may show again.
-    if (wasShowing && !added.some(({ subtitle }) => subtitle.default)) {
+    if (wasShowing && !replaced) {
       void this.hlsPlayer?.switchSubtitle('-1').then(() => this.syncStreamSubtitles());
     }
   }

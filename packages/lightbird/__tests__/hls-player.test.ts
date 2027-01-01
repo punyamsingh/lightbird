@@ -284,6 +284,39 @@ describe('HLSPlayer.getAudioTracks', () => {
   });
 });
 
+it('turns off a stream subtitle that the browser shows beside another one', async () => {
+  const video = document.createElement('video');
+  const [file, otherFile, en, es] = Array.from({ length: 4 }, () => ({ kind: 'subtitles', mode: 'disabled' }));
+  for (const track of [file, otherFile]) {
+    const node = document.createElement('track');
+    Object.defineProperty(node, 'track', { value: track });
+    video.append(node);
+  }
+  const tracks = Object.assign(new EventTarget(), { 0: file, 1: otherFile, 2: en, 3: es, length: 4 });
+  Object.defineProperty(video, 'textTracks', { value: tracks });
+  const player = new HLSPlayer(HLS_URL);
+  const initialized = player.initialize(video);
+  await new Promise((resolve) => setTimeout(resolve));
+  const change = (modes: Array<[{ mode: string }, string]>) => {
+    modes.forEach(([track, mode]) => { track.mode = mode; });
+    tracks.dispatchEvent(new Event('change'));
+    return [file, otherFile, en, es].map(({ mode }) => mode === 'showing');
+  };
+
+  expect(change([[es, 'showing']])).toEqual([false, false, false, true]);
+  expect(change([[en, 'showing']])).toEqual([false, false, false, true]);
+  // The viewer picks another one in the menu of the browser.
+  expect(change([[es, 'disabled'], [en, 'showing']])).toEqual([false, false, true, false]);
+  expect(change([[en, 'disabled'], [file, 'showing']])).toEqual([true, false, false, false]);
+  expect(change([[en, 'showing']])).toEqual([true, false, false, false]);
+  // The files belong to the page.
+  expect(change([[otherFile, 'showing']])).toEqual([true, true, false, false]);
+
+  player.destroy();
+  expect(change([[otherFile, 'disabled'], [en, 'showing']])).toEqual([true, false, true, false]);
+  await initialized.catch(() => {});
+});
+
 describe('HLSPlayer on the native path', () => {
   type NativeTrack = { label: string; language: string; enabled: boolean };
 
