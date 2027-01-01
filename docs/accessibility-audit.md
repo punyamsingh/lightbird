@@ -188,8 +188,10 @@ A second workflow, `Screen readers and captions`, runs the checks in `tests/acce
 
 | Job | Runner | Checks |
 | --- | --- | --- |
-| NVDA and captions in Firefox | Windows | Caption checks in Firefox, then both players under NVDA in Firefox |
-| VoiceOver in WebKit and Chrome, captions in WebKit | macOS | Caption checks in WebKit, then both players under VoiceOver in WebKit and in Chrome |
+| NVDA in Firefox | Windows | Both players under NVDA in Firefox |
+| Captions in Firefox | Windows | Caption checks in Firefox |
+| VoiceOver in WebKit, VoiceOver in Chrome | macOS | Both players under VoiceOver, one job for each browser |
+| Captions in WebKit, HLS subtitles in Safari | macOS | Caption checks in WebKit, then HLS subtitles in Safari |
 
 The workflow starts for pull requests that change the player sources, the subtitle code, or the checks. It can also be started by hand from the Actions tab. [Guidepup](https://www.guidepup.dev) starts each screen reader and reads back its speech.
 
