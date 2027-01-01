@@ -36,6 +36,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./diagnostics": {
+      "import": {
+        "types": "./dist/diagnostics.d.ts",
+        "default": "./dist/diagnostics.js"
+      },
+      "require": {
+        "types": "./dist/diagnostics.d.cts",
+        "default": "./dist/diagnostics.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react/index.d.ts",

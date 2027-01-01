@@ -82,6 +82,26 @@ import { useVideoPlayback, useSubtitles } from '@lightbird/core/react'
 const { isPlaying, togglePlay, seek } = useVideoPlayback(videoRef)
 ```
 
+### Playback diagnostics
+
+Opt-in and experimental. `PlaybackDiagnostics` records startup, stalls, seeks, dropped frames, quality and
+engine changes, and errors. Nothing is sent anywhere unless you do it in `onEvent`, and a recording holds
+no addresses, file names or error text.
+
+```ts
+import { PlaybackDiagnostics } from '@lightbird/core/diagnostics';
+
+const diagnostics = new PlaybackDiagnostics({ onEvent: (event) => console.log(event.type, event.at) });
+diagnostics.start(video, { player, backend: 'mkv' }); // before initialize()
+await player.initialize(video);
+
+const report = JSON.stringify(diagnostics.export());
+diagnostics.end(); // before player.destroy()
+```
+
+See the [public API](https://github.com/punyamsingh/lightbird/blob/release/docs/public-api.md#playback-diagnostics)
+for the metrics and why one can be missing.
+
 ### Full UI Component
 
 ```bash

@@ -1,9 +1,13 @@
 import React from "react";
 import type { VideoMetadata } from "@lightbird/core";
+import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
+import { PlaybackStats } from "./playback-stats";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./primitives/dialog";
 
 interface VideoInfoPanelProps {
   metadata: VideoMetadata | null;
+  /** Adds the numbers of the current session, and a button that saves the recording. */
+  diagnostics?: PlaybackDiagnostics;
   onClose: () => void;
 }
 
@@ -30,10 +34,11 @@ function formatBitrate(bps: number | null): string {
     : `${(bps / 1e3).toFixed(0)} Kbps`;
 }
 
-export function VideoInfoPanel({ metadata, onClose }: VideoInfoPanelProps) {
-  if (!metadata) return null;
+export function VideoInfoPanel({ metadata, diagnostics, onClose }: VideoInfoPanelProps) {
+  // A video that failed to open has no metadata, but its recording can say why.
+  if (!metadata && !diagnostics?.getSession()) return null;
 
-  const rows: [string, string][] = [
+  const rows: [string, string][] = !metadata ? [] : [
     ["File", metadata.filename ? metadata.filename.split("/").pop() ?? metadata.filename : "—"],
     ["Size", formatSize(metadata.fileSize)],
     ["Duration", formatTime(metadata.duration)],
@@ -75,6 +80,7 @@ export function VideoInfoPanel({ metadata, onClose }: VideoInfoPanelProps) {
           ))}
         </tbody>
       </table>
+      {diagnostics && <PlaybackStats diagnostics={diagnostics} />}
       </DialogContent>
     </Dialog>
   );

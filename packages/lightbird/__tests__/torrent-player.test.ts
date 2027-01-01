@@ -98,6 +98,7 @@ it('plays the sound that the browser cannot decode, and changes its track', asyn
   const media = fakeMedia([stream('ac3'), stream('atrac', { decodable: false }), stream('dts')], ['unsupported', 'unsupported', 'unsupported']);
   await open(media);
   expect(media.play.mock.calls).toEqual([[0]]);
+  expect(player.getPlaybackPath()).toEqual({ engine: 'native', audioDecoder: 'media-engine' });
   expect(player.getAudioTracks().map(({ id }) => id)).toEqual(['0', '2']);
   await player.switchAudioTrack('2');
   expect(media.play).toHaveBeenLastCalledWith(2);

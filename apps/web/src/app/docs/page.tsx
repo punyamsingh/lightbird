@@ -107,7 +107,7 @@ const BUNDLE_SIZES = [
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
   ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
-  ["@lightbird/player-react", "~43 KB + 11 KB CSS", "Optional: styled drop-in components."],
+  ["@lightbird/player-react", "~44 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
     "~14 KB",
@@ -215,6 +215,15 @@ export default function DocsPage() {
           <div id="api-search" className="mt-12">
             <ApiHeading id="api-search-heading" title="Subtitle Search" entryPoint="@lightbird/core/search" />
             <ApiEntries entryPoint="@lightbird/core/search" />
+          </div>
+
+          <div id="api-diagnostics" className="mt-12">
+            <ApiHeading id="api-diagnostics-heading" title="Playback Diagnostics" entryPoint="@lightbird/core/diagnostics" />
+            <p className={noteClasses}>
+              Experimental: the format can change in a minor release, together with its version number. A recording
+              stays in the page unless you send it somewhere yourself.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/diagnostics" />
           </div>
 
           <div id="api-hooks" className="mt-12">

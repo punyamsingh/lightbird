@@ -14,6 +14,7 @@ type Signature = { signature: string; typeOnly: boolean };
 const sectionIds: Record<EntryPoint, string> = {
   "@lightbird/core": "api-core",
   "@lightbird/core/search": "api-search",
+  "@lightbird/core/diagnostics": "api-diagnostics",
   "@lightbird/core/react": "api-hooks",
   "@lightbird/player-react": "api-ui",
   "@lightbird/player": "web-component",

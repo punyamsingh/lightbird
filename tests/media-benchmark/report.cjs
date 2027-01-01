@@ -41,6 +41,9 @@ const metrics = {
   dropRatio: row => row.framesReported ? row.dropsReported / row.framesReported : null,
   mediaClockLeadMs: row => distribution(row.mediaClockLeadMs).p50,
   avDriftMs: row => row.avDriftMs,
+  selfStartupMs: row => row.diagnostics?.startupMs,
+  selfStallMs: row => row.diagnostics?.stallMs,
+  selfSeekMs: row => row.diagnostics?.seekP50Ms,
 };
 
 function summarize(rows) {
@@ -58,6 +61,8 @@ function summarize(rows) {
       steady: group.filter(row => row.outcome === 'ok').length,
       outcomes: Object.fromEntries([...new Set(group.map(row => row.outcome))]
         .map(outcome => [outcome, group.filter(row => row.outcome === outcome).length])),
+      paths: [...new Set(group.filter(row => row.diagnostics?.engine).map(({ diagnostics }) =>
+        `${diagnostics.engine} / ${diagnostics.audioDecoder ?? 'unreported'}`))],
       ...Object.fromEntries(Object.entries(metrics).map(([metric, get]) => [metric, distribution(group.map(get))])),
     };
   });
@@ -102,6 +107,17 @@ function makeMarkdown(metadata, groups) {
       + `| ${display(bytesBeforeFrame.p50 === null ? null : bytesBeforeFrame.p50 / 1024)} (${bytesBeforeFrame.n}) `
       + `| ${display(seekMs.p50)} / ${display(seekMs.p95)} (${seekMs.n}) `
       + `| ${display(audioSwitchMs.p50)} / ${display(audioSwitchMs.p95)} (${audioSwitchMs.n}) |`);
+  }
+  const recorded = groups.filter(group => group.paths?.length);
+  if (recorded.length) {
+    lines.push('', '## Player diagnostics', '',
+      'What the Lightbird player recorded about itself. Startup begins when the player starts to load, after the page has handled the file or address.', '',
+      '| Workload | Build | Cache | Engine / audio decoder | Startup p50 (n) | Stalls p50 (n) | Seek p50 (n) |',
+      '| --- | --- | --- | --- | ---: | ---: | ---: |');
+    for (const { paths, selfStartupMs, selfStallMs, selfSeekMs, ...group } of recorded) {
+      lines.push(`| ${group.case} | ${group.lane} | ${group.cache} | ${paths.join(', ')} `
+        + [selfStartupMs, selfStallMs, selfSeekMs].map(({ p50, n }) => `| ${display(p50)} (${n}) `).join('') + '|');
+    }
   }
   lines.push('', 'The JSON and CSV contain individual trials, failure reasons and the remaining counters.', '');
   return lines.join('\n');

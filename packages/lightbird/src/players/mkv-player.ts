@@ -1,5 +1,5 @@
 import { PlaybackError } from '../utils/playback-error';
-import type { AudioTrack, Subtitle, Chapter } from "../types";
+import type { AudioTrack, Subtitle, Chapter, PlaybackPath } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
 import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
@@ -668,6 +668,14 @@ export class MKVPlayer {
   setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
     this.subtitleCanvas = canvas;
     this.media?.setSubtitleCanvas(canvas);
+  }
+
+  getPlaybackPath(): PlaybackPath | null {
+    const { videoUrl } = this.playerFile;
+    return videoUrl ? {
+      engine: videoUrl === this.nativeUrl ? 'native' : 'ffmpeg-remux',
+      audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
+    } : null;
   }
 
   /** The ID of the audio track that plays, once `tracksReady` has resolved. */

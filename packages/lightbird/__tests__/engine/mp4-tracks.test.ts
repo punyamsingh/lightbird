@@ -128,6 +128,15 @@ it('reads only the parts of the header that name the formats', async () => {
 });
 
 describe('SimplePlayer', () => {
+  it('says who decodes the sound', async () => {
+    await start(0);
+    expect(player.getPlaybackPath()).toEqual({ engine: 'native', audioDecoder: 'browser' });
+    Object.assign(media, { isPlaying: true });
+    element.dispatchEvent(new Event('canplay'));
+    await waitFor(() => expect(player.getPlaybackPath())
+      .toEqual({ engine: 'native', audioDecoder: 'media-engine' }), { timeout: 4000 });
+  });
+
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   let player: SimplePlayer;
   let element: HTMLVideoElement;

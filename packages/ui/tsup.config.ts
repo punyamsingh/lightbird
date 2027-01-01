@@ -15,6 +15,7 @@ export default defineConfig({
     'react-dom',
     '@lightbird/core',
     '@lightbird/core/react',
+    '@lightbird/core/diagnostics',
   ],
   onSuccess: async () => {
     // Prepend "use client" directive to output files

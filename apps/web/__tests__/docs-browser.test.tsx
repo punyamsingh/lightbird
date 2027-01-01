@@ -185,18 +185,18 @@ describe("DocsNav", () => {
     it("scrolls a rail too tall for the screen to the section, and back again", () => {
       const page = layOutSections();
       render(<DocsNav />);
-      layOutScroller(nav(), { top: 96, height: 360, contentHeight: 580 });
+      layOutScroller(nav(), { top: 96, height: 360, contentHeight: 626 });
       layOutLinks(nav(), 96);
 
-      // React Hooks is the eighth link: it ends 396px down a rail that shows 360px.
-      page.scrollTo(112 + 7000 - SCROLL_PADDING);
+      // React Hooks is the ninth link: it ends 442px down a rail that shows 360px.
+      page.scrollTo(112 + 8000 - SCROLL_PADDING);
       expect(current()).toEqual(["React Hooks"]);
-      expect(nav().scrollTop).toBe(396 + 44 - 360);
+      expect(nav().scrollTop).toBe(442 + 44 - 360);
 
-      // Back a section: Subtitle Search still shows, so the rail stays where it is.
-      page.scrollTo(112 + 6000 - SCROLL_PADDING);
-      expect(current()).toEqual(["Subtitle Search"]);
-      expect(nav().scrollTop).toBe(80);
+      // Back a section: Diagnostics still shows, so the rail stays where it is.
+      page.scrollTo(112 + 7000 - SCROLL_PADDING);
+      expect(current()).toEqual(["Diagnostics"]);
+      expect(nav().scrollTop).toBe(126);
 
       page.scrollTo(0);
       expect(current()).toEqual(["Overview"]);
@@ -206,27 +206,27 @@ describe("DocsNav", () => {
     it("leaves a rail that shows every link alone", () => {
       const page = layOutSections();
       render(<DocsNav />);
-      layOutScroller(nav(), { top: 96, height: 580, contentHeight: 580 });
+      layOutScroller(nav(), { top: 96, height: 626, contentHeight: 626 });
       layOutLinks(nav(), 96);
       const scrolled = jest.fn();
       Object.defineProperty(nav(), "scrollTop", { configurable: true, get: () => 0, set: scrolled });
 
-      page.scrollTo(112 + 11000 - SCROLL_PADDING);
+      page.scrollTo(112 + 12000 - SCROLL_PADDING);
       expect(current()).toEqual(["Browser Support"]);
       expect(scrolled).not.toHaveBeenCalled();
     });
 
     it("opens the narrow-screen list at the section being read", () => {
-      // Opened at #bundle-size, the eleventh link.
-      layOutSections(112 + 10000 - SCROLL_PADDING);
+      // Opened at #bundle-size, the twelfth link.
+      layOutSections(112 + 11000 - SCROLL_PADDING);
       render(<DocsNav />);
-      layOutScroller(list(), { top: 300, height: 200, contentHeight: 580 });
+      layOutScroller(list(), { top: 300, height: 200, contentHeight: 626 });
       layOutLinks(list(), 300);
       expect(list().scrollTop).toBe(0);
 
       click(toggle());
       expect(current()).toEqual(["Bundle Size"]);
-      expect(list().scrollTop).toBe(30 + 10 * 46 + 44 + 44 - 200);
+      expect(list().scrollTop).toBe(30 + 11 * 46 + 44 + 44 - 200);
     });
   });
 
@@ -325,12 +325,12 @@ describe("DocsNav", () => {
       click(toggle());
       expect(isParked()).toBe(false);
 
-      // The last section starts at 112 + 11000 and is 900 tall.
-      page.scrollTo(112 + 11000 + 900 - VIEWPORT_HEIGHT + 1);
+      // The last section starts at 112 + 12000 and is 900 tall.
+      page.scrollTo(112 + 12000 + 900 - VIEWPORT_HEIGHT + 1);
       expect(isParked()).toBe(true);
       expect(isOpen()).toBe(false);
 
-      page.scrollTo(112 + 11000 + 900 - VIEWPORT_HEIGHT - 1);
+      page.scrollTo(112 + 12000 + 900 - VIEWPORT_HEIGHT - 1);
       expect(isParked()).toBe(false);
       expect(isOpen()).toBe(false);
     });

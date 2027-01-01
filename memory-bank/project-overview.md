@@ -253,6 +253,31 @@ playback starts. Unknown is never reported as unsupported.
 Not covered: files played by `SimplePlayer`, direct stream URLs, and the comparison of
 these estimates with the media benchmark.
 
+### Playback diagnostics (issue #193)
+
+`@lightbird/core/diagnostics` (experimental) exports `PlaybackDiagnostics`. It listens to a
+`<video>` and records one session per source: first frame, stalls with a likely cause, seeks,
+quality and engine changes, errors, warnings and the end. Nothing is recorded unless the host
+creates one, and it sends nothing. A host gets each event through `onEvent`, or the whole
+report from `export()`.
+
+- **Shape:** `DIAGNOSTICS_VERSION` numbers the format. Each event carries its instance and
+  session, so players on one page stay apart. There is no shared state.
+- **Privacy:** the report has no file names, addresses or error texts, and the library sends
+  nothing. Sending events on is up to the host.
+- **Missing values** are `null`, and `unavailable` says why.
+- **Path:** a player names its engine and audio decoder with the optional
+  `VideoPlayer.getPlaybackPath()`. All four built-in players have it.
+- **Startup seeks:** the React player seeks to take a picture for the playlist, and back. Seeks
+  before playback, and a return to where such a seek came from, are marked `startup` and not
+  counted. A return is recognised by its destination, so a quick seek of the viewer counts.
+- **React player:** the `diagnostics` prop records, and "Video information" shows the numbers
+  with a "Save diagnostics" button. lightbird.app turns it on. The web component has no option
+  for it yet.
+- **Checks:** `tests/media-fixtures/diagnostics.cjs` runs a stream with a planned stall, and a
+  file with AC-3 sound. The media benchmark adds a "Player diagnostics" table to its summary,
+  and its `local-mkv-dolby` workload plays sound that LightBird decodes.
+
 ### HLS subtitles (issue #134)
 
 `players/hls-subtitles.ts` lists and selects subtitles. It loads with hls.js, which keeps

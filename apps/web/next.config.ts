@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
     // an entry here.
     config.resolve.alias = {
       ...config.resolve.alias,
+      '@lightbird/core/diagnostics': path.resolve(__dirname, '../../packages/lightbird/src/diagnostics.ts'),
       '@lightbird/core/react': path.resolve(__dirname, '../../packages/lightbird/src/react/index.ts'),
       '@lightbird/core/search': path.resolve(__dirname, '../../packages/lightbird/src/search.ts'),
       '@lightbird/core': path.resolve(__dirname, '../../packages/lightbird/src/index.ts'),

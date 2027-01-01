@@ -15,6 +15,7 @@ describe("documentation sections", () => {
     expect(toc.find(({ id }) => id === "api")?.children?.map(({ id, label }) => [id, label])).toEqual([
       ["api-core", "Core"],
       ["api-search", "Subtitle Search"],
+      ["api-diagnostics", "Diagnostics"],
       ["api-hooks", "React Hooks"],
       ["api-ui", "UI Components"],
     ]);
@@ -29,6 +30,7 @@ describe("documentation sections", () => {
       "api",
       "api-core",
       "api-search",
+      "api-diagnostics",
       "api-hooks",
       "api-ui",
       "web-component",
