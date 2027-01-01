@@ -3,7 +3,7 @@ import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
 import { HLSPlayer, isHlsUrl, type LiveWindow } from './players/hls-player';
-import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, VideoMetadata } from "./types";
+import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, PlaybackPath, VideoMetadata } from "./types";
 
 /** The media description returned by the selected playback engine. */
 export type ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;
@@ -49,6 +49,8 @@ export interface VideoPlayer {
    * For all other players/paths this is already resolved when initialize() returns.
    */
   tracksReady?: Promise<void>;
+  /** How the media is being played, or `null` while that is not decided. It can change during playback. */
+  getPlaybackPath?(): PlaybackPath | null;
   /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */
   getMetadata?(): Partial<VideoMetadata>;
   /** Subscribe to changes of the tracks or metadata during playback. Returns an unsubscribe fn. */

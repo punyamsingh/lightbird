@@ -16,6 +16,7 @@ const workloads = [
   { name: 'native-mp4', file: 'native.mp4' },
   { name: 'native-webm', file: 'native.webm' },
   { name: 'local-mkv-tracks', file: 'benchmark-tracks.mkv', local: true, audioSwitch: true },
+  { name: 'local-mkv-dolby', file: 'benchmark-dolby.mkv', local: true, seek: 6 },
   { name: 'remote-mkv', file: 'tracks.mkv' },
   { name: 'local-mkv-legacy', file: 'audio-with-unsupported-video.mkv', local: true, software: true },
   { name: 'long-gop-seek', file: 'long-gop.mp4', seek: 9.5 },

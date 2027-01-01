@@ -1,6 +1,6 @@
 # Matched playback benchmark
 
-The runner opens the hosted Lightbird React player from two production builds and the stock Movi custom element from the published npm package. It serves their pages, assets and URLs on a single isolated loopback origin and generates one shared media corpus. The workloads cover native MP4 and WebM, local and remote MKV, alternate audio, long-GOP seeking, paced HTTP, live HLS, 4K H.264 High, and 4K HEVC Main10.
+The runner opens the hosted Lightbird React player from two production builds and the stock Movi custom element from the published npm package. It serves their pages, assets and URLs on a single isolated loopback origin and generates one shared media corpus. The workloads cover native MP4 and WebM, local and remote MKV, alternate audio, AC-3 sound, long-GOP seeking, paced HTTP, live HLS, 4K H.264 High, and 4K HEVC Main10.
 
 ## Run
 
@@ -37,6 +37,8 @@ Use `--cases native-mp4,live-hls` for a smaller run, `--timeout-ms` to bound eac
 
 - The cold sample uses a fresh browser context. The warm sample opens a new page in the same context after clearing player preferences while preserving the HTTP cache. Both navigate before loading the source, and the fixture server uses `no-store` for media. Record both navigation-to-frame and load-to-frame times. Chromium resolves loopback names only in this run.
 - Start and seek require a positive-dimension frame callback. For Movi's adaptive path the callback must also draw to the visible canvas. A seek requires frame time within 250 ms of the target. In the audio case, the runner restores Main before timing a switch to Alternate. The switch starts at the control event and ends at the first frame after the public selection acknowledges the alternate track. Seek and switch waits return an unavailable sample when they time out.
+- The seek starts once the video moves, so it is not part of the startup.
+- After everything is measured, the runner saves the player's own diagnostics through "Video information". The summary lists the engine, audio decoder, startup, stalls and seeks that each Lightbird build recorded. A build without diagnostics has no rows there, and the runner prints why.
 - CDP timestamps cut off request counts at the first frame, and the loopback origin counts body bytes written before the same time. The JSON reports all resource and media-only counts, as well as cache hits and external request attempts. Both players receive the same identity-encoded loopback responses. The paced case uses 4 KiB per 60 ms per request.
 - The JSON records the OS, CPU, Chromium version, GPU backend, isolation state, fixture hashes and stream profiles, and the raw samples. It includes Chromium process CPU deltas, main-thread task time, long tasks and sampled page JS heap. Process deltas cover processes visible at the end of the sample.
 - A frame gap over 250 ms in the steady window counts as a stall proxy. This includes an unfinished gap at the window boundary while playback is expected to continue. Drop ratios use each player's reported total and dropped frames. The raw data distinguishes timed-out playback, playback errors, and runs that presented a first frame but failed to sustain frames.

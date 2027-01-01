@@ -44,6 +44,7 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 | `emptyStateHint` | `ReactNode` | `"You can also drop video and subtitle files here."` | Small print under the buttons, shown on wider screens only. |
 | `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way while no video is open. With an empty playlist the sidebar takes up no space and the "Playlist" button of a narrow player is not shown; "Open URL" still opens it. Opening a video brings the sidebar in. Closing the video folds it to its strip, and removing the last item hides it again. |
 | `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too, and so does Cancel while a file loads. Not called on mount. |
+| `diagnostics` | `PlaybackDiagnostics` | None | Experimental. Records how playback goes, and adds the numbers and a "Save diagnostics" button to "Video information". Create it once for each player with `new PlaybackDiagnostics()` from `@lightbird/core/diagnostics`. Nothing leaves the page unless you send it from its `onEvent` option. |
 
 ```tsx
 <LightBirdPlayer

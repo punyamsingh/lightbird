@@ -58,6 +58,16 @@ export default defineConfig([
       '@ffmpeg/util',
     ],
   },
+  // Playback diagnostics subpath. Opt-in, so pages that do not measure playback never load it.
+  {
+    entry: { diagnostics: 'src/diagnostics.ts' },
+    format: ['esm', 'cjs'],
+    dts: true,
+    splitting: false,
+    treeshake: true,
+    plugins,
+    outDir: 'dist',
+  },
   // React subpath (hooks)
   {
     entry: { 'react/index': 'src/react/index.ts' },

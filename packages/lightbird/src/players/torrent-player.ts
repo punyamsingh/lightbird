@@ -1,6 +1,6 @@
 import type { EmbeddedMedia } from '../engine/embedded-media';
 import { TorrentSource, type TorrentBytes } from '../source/torrent-source';
-import type { AudioTrack, Chapter, HLSPlayerFile, Subtitle } from '../types';
+import type { AudioTrack, Chapter, HLSPlayerFile, PlaybackPath, Subtitle } from '../types';
 import { PlaybackError } from '../utils/playback-error';
 import { PlaybackWarnings, type PlaybackWarning } from '../utils/playback-warnings';
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo } from '../utils/track-lists';
@@ -106,6 +106,10 @@ export class TorrentPlayer implements VideoPlayer {
 
   getAudioTracks(): AudioTrack[] {
     return this.audioTracks;
+  }
+
+  getPlaybackPath(): PlaybackPath {
+    return { engine: 'native', audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser' };
   }
 
   getActiveAudioTrackId(): string | null {

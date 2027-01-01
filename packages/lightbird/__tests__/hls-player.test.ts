@@ -423,6 +423,16 @@ describe('HLSPlayer on the native path', () => {
     await player.initialize(document.createElement('video'));
     expect(player.getCapabilities()).toEqual({ audioSelection: true, qualitySelection: true });
   });
+
+  it('says which engine plays the stream', async () => {
+    expect(new HLSPlayer(HLS_URL).getPlaybackPath()).toBeNull();
+    expect((await loadNative()).getPlaybackPath()).toEqual({ engine: 'native-hls', audioDecoder: 'browser' });
+
+    MockHls.isSupported.mockReturnValue(true);
+    const player = new HLSPlayer(HLS_URL);
+    await player.initialize(document.createElement('video'));
+    expect(player.getPlaybackPath()).toEqual({ engine: 'hls.js', audioDecoder: 'browser' });
+  });
 });
 
 describe('HLSPlayer.getQualityLevels', () => {

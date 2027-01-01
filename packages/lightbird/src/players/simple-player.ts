@@ -1,5 +1,5 @@
 import type { EmbeddedMedia } from "../engine/embedded-media";
-import type { AudioTrack, Subtitle } from "../types";
+import type { AudioTrack, PlaybackPath, Subtitle } from "../types";
 import { subtitleFileLabel } from "../utils/language-names";
 import { buildSubtitleTracks, toTrackInfo } from "../utils/track-lists";
 
@@ -109,6 +109,10 @@ export class SimplePlayer {
   onMetadataChange(callback: () => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
+  }
+
+  getPlaybackPath(): PlaybackPath {
+    return { engine: 'native', audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser' };
   }
 
   getAudioTracks(): AudioTrack[] {

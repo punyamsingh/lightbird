@@ -13,6 +13,7 @@ export const toc: readonly TocEntry[] = [
     children: [
       { id: "api-core", label: "Core" },
       { id: "api-search", label: "Subtitle Search" },
+      { id: "api-diagnostics", label: "Diagnostics" },
       { id: "api-hooks", label: "React Hooks" },
       { id: "api-ui", label: "UI Components" },
     ],
