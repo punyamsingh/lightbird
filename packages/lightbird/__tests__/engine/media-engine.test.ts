@@ -6,6 +6,7 @@ import type { EngineResponse } from '../../src/engine/protocol';
 import { abortError } from '../../src/source/byte-source';
 import { BlobSource } from '../../src/source/blob-source';
 import type { ByteSource } from '../../src/source/byte-source';
+import { TorrentSource } from '../../src/source/torrent-source';
 import { createEngineWorker } from '../../src/workers/create-engine-worker';
 
 jest.mock('../../src/workers/create-engine-worker', () => ({ createEngineWorker: jest.fn() }));
@@ -703,7 +704,7 @@ describe('subtitles', () => {
     ['mov_text', '\0\0', undefined],
   ])('reads %s text', async (codec, text, expected) => {
     const engine = await open(subtitle(codec, [{ time: 1, duration: 1, text }]));
-    const cues = await collect(engine.subtitles(1).read(0, never()));
+    const cues = (await collect(engine.subtitles(1).read(0, never()))).filter((cue) => cue.text);
     expect(cues.map((cue) => cue.text)).toEqual(expected === undefined ? [] : [expected]);
   });
 
@@ -714,12 +715,108 @@ describe('subtitles', () => {
     Object.assign(media.description.streams[1], { extradata: 2048, extradataSize: new TextEncoder().encode(media.header).length });
     const engine = await open(media);
     expect(engine.info.streams[1]).toMatchObject({ type: 'subtitle', text: true, header: media.header });
-    expect(await collect(engine.subtitles(1).read(0, never()))).toEqual([{ startTime: 1, endTime: 2, text: 'Exit', event }]);
+    expect(await collect(engine.subtitles(1).read(0, never()), 1)).toEqual([{ startTime: 1, endTime: 2, text: 'Exit', event }]);
   });
 
   it('refuses subtitles stored as pictures', async () => {
     const engine = await open(subtitle('hdmv_pgs_subtitle', []));
     await expect(collect(engine.subtitles(1).read(0, never()))).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+  });
+
+  describe('of a long file', () => {
+    /** 300 s with a picture every second. */
+    function long(times: number[], format = 'matroska,webm') {
+      const media = subtitle('subrip', []);
+      media.description.format = format;
+      media.packets = [
+        ...Array.from({ length: 300 }, (_, time) => ({ stream: 0, time })),
+        ...times.map((time, i) => ({ stream: 1, time, duration: 1, text: `${i}` })),
+      ].sort((a, b) => a.time - b.time || a.stream - b.stream);
+      return media;
+    }
+    const regular = () => long(Array.from({ length: 100 }, (_, i) => i * 3));
+    const spoken = <T extends { text: string }>(cues: T[]) => cues.filter(({ text }) => text);
+    /** Waits until the worker has stopped reading. */
+    async function rest() {
+      for (let before = -1; before !== engines.packetsRead;) {
+        before = engines.packetsRead;
+        await pause(50);
+      }
+    }
+
+    it('reads only some seconds further than cues are taken', async () => {
+      const engine = await open(regular());
+      const cues = engine.subtitles(1).read(0, never())[Symbol.asyncIterator]();
+      expect((await cues.next()).value).toMatchObject({ startTime: 0 });
+      await rest();
+      // 4 packets are 3 seconds.
+      expect(engines.packetsRead).toBeLessThan(20);
+      for (let i = 1; i <= 20; i++) expect((await cues.next()).value).toMatchObject({ startTime: i * 3 });
+      await rest();
+      expect(engines.packetsRead).toBeGreaterThan(80);
+      expect(engines.packetsRead).toBeLessThan(100);
+      await cues.return!();
+    });
+
+    it('does not read on to a cue that is far away', async () => {
+      const engine = await open(long([1, 280]));
+      const cues = engine.subtitles(1).read(0, never())[Symbol.asyncIterator]();
+      expect((await cues.next()).value).toMatchObject({ startTime: 1, text: '0' });
+      expect((await cues.next()).value).toEqual({ startTime: 6, endTime: 6, text: '' });
+      await rest();
+      expect(engines.packetsRead).toBeLessThan(20);
+      await cues.return!();
+      expect(spoken(await collect(engine.subtitles(1).read(0, never()))).map((cue) => cue.startTime)).toEqual([1, 280]);
+    });
+
+    it('returns every cue of a busy moment, and sends many of them at once', async () => {
+      const engine = await open(long([...Array.from({ length: 200 }, () => 4), 5]));
+      const cues = engine.subtitles(1).read(0, never())[Symbol.asyncIterator]();
+      const first = await cues.next();
+      await rest();
+      expect(engines.packetsRead).toBeGreaterThan(60);
+      expect(engines.packetsRead).toBeLessThan(80);
+      const rested = [first.value!];
+      while (rested.length < 201) rested.push((await cues.next()).value!);
+      expect(rested.map(({ text }) => text)).toEqual(Array.from({ length: 201 }, (_, i) => `${i}`));
+      await cues.return!();
+    });
+
+    it('reads from a new time while the read before waits', async () => {
+      const engine = await open(regular());
+      const before = engine.subtitles(1).read(0, never())[Symbol.asyncIterator]();
+      await before.next();
+      await rest();
+      const read = engines.packetsRead;
+      const [cue] = await collect(engine.subtitles(1).read(200.5, never()), 1);
+      expect(cue).toMatchObject({ startTime: 201 });
+      expect(engines.packetsRead - read).toBeLessThan(40);
+      await expect(before.next()).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('leaves the picture out where a search does not have to read it', async () => {
+      const engine = await open(long([1, 280], 'mov,mp4,m4a,3gp,3g2,mj2'));
+      expect((await collect(engine.subtitles(1).read(0, never()))).map((cue) => cue.startTime)).toEqual([1, 280]);
+    });
+
+    it('asks a torrent only for what it reads', async () => {
+      const file = serve(regular());
+      const asked: number[] = [];
+      const torrent = new TorrentSource({
+        length: file.size,
+        async *[Symbol.asyncIterator]({ start, end }) {
+          asked.push(end);
+          yield new Uint8Array(end + 1 - start);
+        },
+      });
+      const engine = await MediaEngine.open(torrent);
+      opened.push(engine);
+      const cues = engine.subtitles(1).read(0, never())[Symbol.asyncIterator]();
+      await cues.next();
+      await rest();
+      expect(Math.max(...asked)).toBeLessThan(file.size / 4);
+      await cues.return!();
+    });
   });
 });
 

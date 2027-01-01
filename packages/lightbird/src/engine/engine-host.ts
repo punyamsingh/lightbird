@@ -21,8 +21,8 @@ const READERS = { audio: readAudio, subtitles: readSubtitles };
 
 interface Read {
   controller: AbortController;
-  /** Items that may still be sent. */
-  credit: number;
+  /** Times of the items that were sent and not yet taken, in that order. */
+  waiting: number[];
   resume?: () => void;
   done: Promise<void>;
 }
@@ -69,6 +69,9 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
     // It has been cancelled, and hands over its engine as soon as it has unwound.
     await before?.done;
     if (signal.aborted) return;
+    const { waiting } = read;
+    const full = () => waiting.length >= WINDOW[kind].items ||
+      waiting[waiting.length - 1] - waiting[0] >= WINDOW[kind].seconds;
     let demuxer = idle;
     idle = undefined;
     let failure: Failure | undefined;
@@ -78,11 +81,11 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       const items = READERS[kind](demuxer, stream, from);
       try {
         for (;;) {
-          while (read.credit === 0 && !signal.aborted) await new Promise<void>((resolve) => { read.resume = resolve; });
+          while (full() && !signal.aborted) await new Promise<void>((resolve) => { read.resume = resolve; });
           if (signal.aborted) break;
           const { value: item, done } = await items.next();
           if (done || signal.aborted) break;
-          read.credit--;
+          waiting.push('channels' in item ? item.time : item.startTime);
           post({ type: 'item', id, item }, 'channels' in item ? item.channels.map(({ buffer }) => buffer as ArrayBuffer) : []);
         }
       } finally {
@@ -108,7 +111,7 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       case 'read': {
         const { id, kind, stream, from } = data;
         const key = `${kind}:${stream}`;
-        const read: Read = { controller: new AbortController(), credit: WINDOW[kind], done: Promise.resolve() };
+        const read: Read = { controller: new AbortController(), waiting: [], done: Promise.resolve() };
         const before = newest.get(key);
         reads.set(id, read);
         newest.set(key, read);
@@ -121,7 +124,7 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       case 'take': {
         const read = reads.get(data.id);
         if (!read) break;
-        read.credit++;
+        read.waiting.shift();
         read.resume?.();
         break;
       }

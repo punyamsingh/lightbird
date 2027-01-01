@@ -72,8 +72,15 @@ export interface ReadItems {
 }
 export type ReadKind = keyof ReadItems;
 
-/** Most items that can wait to be taken. The worker stops there. */
-export const WINDOW: Record<ReadKind, number> = { audio: 4, subtitles: 64 };
+/**
+ * How much can wait to be taken before the worker stops reading: a number of items, or
+ * items whose times lie this many seconds apart. Cues of one moment can be many, and cues
+ * far apart take a lot of file to read.
+ */
+export const WINDOW: Record<ReadKind, { items: number; seconds: number }> = {
+  audio: { items: 4, seconds: Infinity },
+  subtitles: { items: 64, seconds: 5 },
+};
 
 export type EngineRequest =
   /** With only a size, the worker asks for the bytes. */

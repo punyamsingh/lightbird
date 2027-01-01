@@ -7,18 +7,30 @@ import type { EmbeddedCue } from './protocol';
 const LOOK_BACK = 10;
 /** Used when the file does not say how long a cue is shown. */
 const DEFAULT_DURATION = 5;
+/** Seconds of the file without a cue after which an empty one is returned. */
+const MAX_SILENCE = 5;
 
+/** An empty cue shows that the file has been read up to its time. */
 export async function* readSubtitles(demuxer: Demuxer, stream: number, from: number): AsyncGenerator<EmbeddedCue> {
   const info = demuxer.info.streams.find(({ index }) => index === stream);
   if (info?.type !== 'subtitle') throw new RangeError(`No subtitle stream at index ${stream}`);
   if (!info.text) throw new PlaybackError('unsupported', 'decode', 'mkv');
-  await demuxer.moveTo(stream, from - LOOK_BACK);
-  for (let packet; (packet = await demuxer.next(stream));) {
+  const { guide } = demuxer;
+  await demuxer.moveTo(stream, from - LOOK_BACK, guide);
+  let reached = from;
+  for (let packet; (packet = await demuxer.next(stream, guide));) {
+    if (packet.stream !== stream) {
+      if (!(packet.time - reached >= MAX_SILENCE)) continue;
+      reached = packet.time;
+      yield { startTime: reached, endTime: reached, text: '' };
+      continue;
+    }
     const endTime = packet.time + (packet.duration || DEFAULT_DURATION);
     if (!(endTime > from)) continue;
     const data = demuxer.module.HEAPU8.slice(packet.data, packet.data + packet.size);
     const text = cueText(data, info.codec);
     if (!text) continue;
+    reached = Math.max(reached, packet.time);
     yield { startTime: packet.time, endTime, text, ...(isStyled(info.codec) && { event: new TextDecoder().decode(data) }) };
   }
 }

@@ -1,4 +1,5 @@
 import type { SubtitleSource } from './media-engine';
+import type { EmbeddedCue } from './protocol';
 
 /** Seconds of cues to have ready before playback gets to them. */
 const AHEAD = 60;
@@ -45,26 +46,31 @@ export class SubtitleFeed {
     const { signal } = this.reading = new AbortController();
     this.from = this.reached = this.video.currentTime;
     try {
-      for await (const { startTime, endTime, text, event } of this.source.read(this.from, signal)) {
+      for await (const cue of this.source.read(this.from, signal)) {
         if (signal.aborted) return;
-        const key = `${startTime} ${endTime} ${text}`;
-        let cue = this.added.get(key);
-        if (!cue) {
-          this.added.set(key, cue = new VTTCue(startTime, endTime, text));
-          this.track.addCue(cue);
-        }
-        if (event !== undefined) {
-          this.events.set(cue, (this.events.get(cue) ?? new Set()).add(event));
-          this.onEvent?.();
-        }
-        this.reached = Math.max(this.reached, startTime);
-        // Nothing more is read from the file while no cue is taken.
-        await this.untilNear(startTime, signal);
+        // One without text only shows how far the file has been read.
+        if (cue.text) this.add(cue);
+        this.reached = Math.max(this.reached, cue.startTime);
+        // Hardly more is read from the file while no cue is taken.
+        await this.untilNear(cue.startTime, signal);
         if (signal.aborted) return;
       }
       this.reached = Infinity;
     } catch (error) {
       if (!signal.aborted) this.onError(error);
+    }
+  }
+
+  private add({ startTime, endTime, text, event }: EmbeddedCue): void {
+    const key = `${startTime} ${endTime} ${text}`;
+    let cue = this.added.get(key);
+    if (!cue) {
+      this.added.set(key, cue = new VTTCue(startTime, endTime, text));
+      this.track.addCue(cue);
+    }
+    if (event !== undefined) {
+      this.events.set(cue, (this.events.get(cue) ?? new Set()).add(event));
+      this.onEvent?.();
     }
   }
 
