@@ -39,6 +39,13 @@ const SHADOW_STYLES = `
     width: 100%;
     height: 100%;
   }
+  .lb-styled-subtitles {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
   .lb-notice {
     position: absolute;
     top: 12px; left: 12px; right: 12px;
@@ -163,6 +170,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private readonly shadow: ShadowRoot;
   private readonly video: HTMLVideoElement;
+  /** Where the core player draws subtitles that have styles. */
+  private readonly subtitleCanvas: HTMLCanvasElement;
   private readonly errorMessage: HTMLParagraphElement;
   private readonly retryButton: HTMLButtonElement;
   private readonly notice: HTMLDivElement;
@@ -181,6 +190,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private corePlayer: VideoPlayer | null = null;
   /** `corePlayer` when it is the HLS engine, which adds quality selection. */
   private hlsPlayer: HLSPlayer | null = null;
+  /** The chosen subtitle inside an MKV file, or '-1'. */
+  private embeddedSubtitleId = '-1';
   /** The audio track picked for the current source, for engines that do not report one. */
   private selectedAudioTrackId: string | null = null;
   private subtitleSources: SubtitleSource[] = [];
@@ -200,6 +211,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.video = document.createElement('video');
     this.video.setAttribute('part', 'video');
     this.video.playsInline = true;
+
+    this.subtitleCanvas = document.createElement('canvas');
+    this.subtitleCanvas.className = 'lb-styled-subtitles';
 
     this.errorMessage = document.createElement('p');
     this.errorMessage.setAttribute('part', 'error');
@@ -226,7 +240,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const noticeRegion = document.createElement('div');
     noticeRegion.setAttribute('role', 'status');
     noticeRegion.append(this.notice);
-    root.append(style, this.video, this.errorMessage, this.retryButton, noticeRegion);
+    root.append(style, this.video, this.subtitleCanvas, this.errorMessage, this.retryButton, noticeRegion);
 
     this.forwardEvent = (event: Event): void => {
       if (event.type === 'error' && this.video.error) {
@@ -598,11 +612,15 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         if (!signal.aborted) this.emitPlaybackError(error);
       });
       player.onPlaybackWarning?.(warning => this.showNotice(warning));
+      player.setSubtitleCanvas?.(this.subtitleCanvas);
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
       this.syncQualityLevels();
       this.syncStreamSubtitles();
+      void player.tracksReady?.then(() => {
+        if (!signal.aborted) this.syncStreamSubtitles();
+      }, () => {});
       // Re-sync audio and quality when the manifest updates (delayed manifest,
       // alternate audio, adaptation) so menus never show stale selections.
       player.onMetadataChange?.(() => {
@@ -677,6 +695,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private syncStreamSubtitles(): void {
+    if (this.corePlayer && !this.hlsPlayer) return this.syncEmbeddedSubtitles(this.corePlayer);
     const player = this.hlsPlayer;
     const signal = this.sourceLoad?.signal;
     this.controlBar?.setStreamSubtitles(player && signal ? {
@@ -689,6 +708,33 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         });
       },
     } : null);
+  }
+
+  /** Lists the subtitles inside an MKV file in the control bar. */
+  private syncEmbeddedSubtitles(player: VideoPlayer): void {
+    const tracks = player.getSubtitles().filter(({ supported }) => supported !== false);
+    const show = async (id: string): Promise<void> => {
+      if (this.corePlayer !== player) return;
+      this.embeddedSubtitleId = id;
+      const styled = tracks.some((track) => track.id === id && track.format === 'ass');
+      const syncModes = () => {
+        if (this.corePlayer !== player || this.embeddedSubtitleId !== id) return;
+        for (const element of this.video.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]')) {
+          const chosen = element.dataset.mkvId === id;
+          // The browser draws plain cues. The core player draws styled ones from a hidden track.
+          element.track.mode = !chosen ? 'disabled' : styled ? 'hidden' : 'showing';
+        }
+      };
+      syncModes();
+      this.syncStreamSubtitles();
+      await player.switchSubtitle(id);
+      syncModes();
+    };
+    this.controlBar?.setStreamSubtitles({
+      tracks: tracks.map(({ id, name }) => ({ id, name })),
+      activeId: this.embeddedSubtitleId,
+      onSelect: (id) => void show(id).catch((error) => this.emitError(error)),
+    });
   }
 
   /** Downloads an MKV URL into a `File` so the core MKV player can probe it. */
@@ -731,7 +777,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.removeSubtitleTracks(removed);
     const added = this.renderedSubtitles.filter((entry) => !previous.includes(entry));
     const replaced = wasShowing && added.some(({ subtitle }) => subtitle.default);
-    const isShowing = Array.from(this.video.textTracks).some((track) =>
+    // Styled subtitles are drawn from a hidden track.
+    const isShowing = this.embeddedSubtitleId !== '-1' || Array.from(this.video.textTracks).some((track) =>
       track.mode === 'showing' && ['subtitles', 'captions'].includes(track.kind));
     this.renderedSubtitles.reduceRight<HTMLTrackElement | null>((following, entry) => {
       if (added.includes(entry)) this.video.insertBefore(entry.element, following);
@@ -825,6 +872,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.controlBar?.setLiveControls(null);
     this.controlBar?.setStreamSubtitles(null);
     this.selectedAudioTrackId = null;
+    this.embeddedSubtitleId = '-1';
     this.controlBar?.setAudioTracks([], '0', () => {});
     this.controlBar?.setQualityLevels([], -1, -1, () => {});
     try {

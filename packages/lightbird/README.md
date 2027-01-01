@@ -97,11 +97,34 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 ## Features
 
 - **MKV playback** — FFmpeg.wasm client-side remuxing
-- **Subtitles** — SRT, VTT, ASS/SSA with encoding detection and sync offset
+- **Subtitles** — SRT, VTT, ASS/SSA with encoding detection and sync offset, and the
+  text subtitles inside MKV and MP4 files with their ASS styles
 - **Audio tracks** — Multi-track switching for MKV
 - **Chapters** — Auto-extraction, seek bar markers, navigation
 - **Playlist** — Drag-and-drop, M3U8 import/export
 - **More** — PiP, Media Session, keyboard shortcuts, video filters, screenshots
+
+### Styled subtitles inside a file
+
+`getSubtitles()` lists the tracks inside a file. An MP4 lists them a moment after it can
+play, and then calls `onMetadataChange`. A track with the format `ass` has styles. Give
+the player a canvas that covers the video to have them drawn:
+
+```ts
+player.setSubtitleCanvas?.(canvas)
+await player.switchSubtitle('1')
+```
+
+The cues are also in a hidden `<track>` as plain text, with the same times. The canvas gets
+that text as its accessible name, so do not show the text of such a track as well.
+
+- Drawn: position, alignment, margins, line breaks, rotation, fonts, colours, outline,
+  shadow and boxes.
+- Not drawn: animations, which stand still, and vector drawings, clips and blur.
+- Fonts attached to an MKV are not loaded. A font that the page or the device has is used
+  by its name, and otherwise the browser's sans-serif.
+- Tracks stored as pictures, such as PGS, have `supported: false`.
+- When FFmpeg.wasm has to convert the picture of an MKV, its subtitles are plain text.
 
 ## Documentation
 
@@ -124,6 +147,7 @@ names.
 
 - Use WebVTT or SRT for captions. Both become `TextTrack` cues that the page can
   render as text.
+- Styled subtitles inside a file are drawn on a canvas, which is named with their text.
 - `ASSRenderer` draws ASS/SSA text onto a canvas and is visual only. Provide a
   matching WebVTT track or a transcript when offering styled captions.
 

@@ -5,6 +5,7 @@ import { AudioOutput } from './audio-output';
 import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
+import type { StyledSubtitles } from '../subtitles/styled-subtitles';
 import type { Chapter } from '../types';
 
 export interface EmbeddedMediaOptions {
@@ -26,6 +27,8 @@ export class EmbeddedMedia {
   private output: AudioOutput | null = null;
   private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
   private activeSubtitle = -1;
+  private canvas: HTMLCanvasElement | null = null;
+  private styled: StyledSubtitles | null = null;
 
   static async open(video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
     const engine = await MediaEngine.open(file, { signal: options.signal });
@@ -114,13 +117,44 @@ export class EmbeddedMedia {
     shown.element.track.mode = 'hidden';
     // Loading removes the cues that are there.
     await shown.loaded;
-    if (this.activeSubtitle === track) shown.feed.start();
+    if (this.activeSubtitle !== track) return;
+    shown.feed.start();
+    await this.drawStyled();
   }
 
   /** Stops reading cues. */
   hideSubtitle(): void {
     this.shown.get(this.activeSubtitle)?.feed.stop();
     this.activeSubtitle = -1;
+    this.stopDrawing();
+  }
+
+  /** Draws subtitles that have styles on a canvas that covers the video. */
+  setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
+    this.stopDrawing();
+    this.canvas = canvas;
+    void this.drawStyled();
+  }
+
+  private async drawStyled(): Promise<void> {
+    const { canvas, activeSubtitle } = this;
+    const header = this.subtitles[activeSubtitle]?.header;
+    const shown = this.shown.get(activeSubtitle);
+    if (!canvas || header === undefined || !shown) return;
+    const drawing = await import('../subtitles/styled-subtitles').catch((error) => {
+      console.error('Styled subtitles could not be loaded', error);
+    });
+    if (!drawing || this.canvas !== canvas || this.activeSubtitle !== activeSubtitle) return;
+    this.stopDrawing();
+    const { element, feed } = shown;
+    this.styled = new drawing.StyledSubtitles(canvas, this.video, element.track, header, feed.events);
+    feed.onEvent = this.styled.refresh;
+  }
+
+  private stopDrawing(): void {
+    this.styled?.destroy();
+    this.styled = null;
+    for (const { feed } of this.shown.values()) feed.onEvent = undefined;
   }
 
   close(): void {

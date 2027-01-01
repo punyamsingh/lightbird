@@ -44,8 +44,13 @@ export interface Subtitle {
   default?: boolean;
   url?: string; // For external subtitles
   type: 'embedded' | 'external';
-  /** Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. */
+  /**
+   * Detected source format (vtt, srt, ass, ssa). Defaults to 'vtt'. An embedded track that
+   * is 'ass' has styles, which a player draws on the canvas given to `setSubtitleCanvas`.
+   */
   format?: 'vtt' | 'srt' | 'ass' | 'ssa';
+  /** `false` for an embedded track stored as pictures, which cannot be shown yet. */
+  supported?: boolean;
 }
 
 /** A single subtitle offered by the online search provider. */

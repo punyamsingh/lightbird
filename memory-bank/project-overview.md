@@ -1,6 +1,6 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2026-12-31
+> **Last updated:** 2027-01-01
 > **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options, and the web app was redesigned around them (December 2026).
 
 ---
@@ -111,7 +111,7 @@ Component. Decisions that later work must keep:
 
 Still open: checks in Safari itself, and the announcements the sample video
 cannot exercise (chapters, fullscreen, quality, audio tracks). ASS/SSA canvas
-rendering is documented as visual only.
+rendering with `ASSRenderer` is documented as visual only.
 
 ---
 
@@ -201,10 +201,17 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   missing. Finding cues means reading the file up to them, so a track with few cues can
   make it read far ahead in the background.
 
-- **MP4 and MOV:** `SimplePlayer` asks whether the browser has decoded any sound once it
-  can play. If not, `engine/mp4-audio.ts` looks in the file's header for audio that browsers
-  often lack, and only then opens the engine. Other files never load it. The audio menu
-  does not list the tracks of these files.
+- **Styled subtitles (issue #166):** ASS and SSA cues keep their event, and the stream its
+  script header. `StyledSubtitles` draws the events of the track's active cues on the canvas
+  given to `setSubtitleCanvas`, so text, drawing and the accessible name share one timeline.
+  It shares `ass-drawing.ts` with the public `ASSRenderer`. Attached fonts, animations,
+  vector drawings, clips and blur are not supported. `.ass` files that a viewer adds are
+  still not drawn by the React player.
+- **MP4 and MOV:** once a file can play, `engine/mp4-tracks.ts` reads the format of each
+  track from its header. The engine is opened for `mov_text` subtitles, and, when the
+  browser has decoded no sound, for audio that browsers often lack. Other files never load
+  it. The audio menu does not list the tracks of these files. The web component plays MP4
+  natively and does not list their subtitles.
 
 Still on FFmpeg.wasm: MKV files whose picture the browser cannot play, with their subtitles.
 

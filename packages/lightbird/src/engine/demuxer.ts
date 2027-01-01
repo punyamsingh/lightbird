@@ -98,7 +98,7 @@ export class Demuxer {
     if (!this.engine) throw new Error('Out of memory.');
     if (await this.call('lb_open', this.cache.size ?? -1, 0) < 0) throw this.failure();
     this.atStart = true;
-    this.info ??= parseMediaInfo(this.module.UTF8ToString(this.module._lb_describe(this.engine)));
+    this.info ??= parseMediaInfo(this.module.UTF8ToString(this.module._lb_describe(this.engine)), this.module.HEAPU8);
   }
 
   private close(): void {

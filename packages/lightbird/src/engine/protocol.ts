@@ -39,6 +39,8 @@ export interface SubtitleStreamInfo extends StreamBase {
   type: 'subtitle';
   /** `false` for subtitles stored as pictures, which have no cues to read. */
   text: boolean;
+  /** The script of an ASS or SSA track up to its events, with the styles. */
+  header?: string;
 }
 
 export interface OtherStreamInfo extends StreamBase {
@@ -57,10 +59,16 @@ export interface MediaInfo {
   chapters: Chapter[];
 }
 
+/** A cue with its plain text, and how an ASS or SSA track stores it. */
+export interface EmbeddedCue extends SubtitleCue {
+  /** ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text */
+  event?: string;
+}
+
 /** What each kind of read returns, one message per item. */
 export interface ReadItems {
   audio: PcmChunk;
-  subtitles: SubtitleCue;
+  subtitles: EmbeddedCue;
 }
 export type ReadKind = keyof ReadItems;
 
@@ -88,6 +96,6 @@ export type EngineResponse =
   | { type: 'ask'; id: number; offset: number; length: number }
   /** The bytes that were asked for are no longer wanted. */
   | { type: 'drop'; id: number }
-  | { type: 'item'; id: number; item: PcmChunk | SubtitleCue }
+  | { type: 'item'; id: number; item: PcmChunk | EmbeddedCue }
   /** Follows the last item. */
   | { type: 'end'; id: number; failure?: Failure };

@@ -23,19 +23,25 @@ interface Description {
     sampleRate?: number;
     decodable?: boolean;
     layout?: string;
+    /** Where the codec's own header is in the memory of the engine. */
+    extradata: number;
+    extradataSize: number;
   }>;
   chapters: Array<{ start?: number; end?: number; title?: string }>;
 }
 
 const TEXT_SUBTITLES = new Set(['subrip', 'srt', 'text', 'ass', 'ssa', 'webvtt', 'mov_text']);
 
-export function parseMediaInfo(json: string): MediaInfo {
+export const isStyled = (codec: string) => codec === 'ass' || codec === 'ssa';
+
+/** `memory` is that of the engine the JSON comes from. */
+export function parseMediaInfo(json: string, memory: Uint8Array): MediaInfo {
   const media = JSON.parse(json) as Description;
   return {
     format: media.format,
     duration: media.duration,
     startTime: media.start ?? 0,
-    streams: media.streams.map(toStream),
+    streams: media.streams.map((stream) => toStream(stream, memory)),
     chapters: media.chapters.map(({ start = 0, end, title }, index, all) => ({
       index,
       title: title?.trim() || `Chapter ${index + 1}`,
@@ -45,7 +51,7 @@ export function parseMediaInfo(json: string): MediaInfo {
   };
 }
 
-function toStream(stream: Description['streams'][number]): StreamInfo {
+function toStream(stream: Description['streams'][number], memory: Uint8Array): StreamInfo {
   const base = {
     index: stream.index,
     codec: stream.codec,
@@ -76,7 +82,14 @@ function toStream(stream: Description['streams'][number]): StreamInfo {
         decodable: stream.decodable ?? false,
       };
     case 'subtitle':
-      return { ...base, type: 'subtitle', text: TEXT_SUBTITLES.has(stream.codec) };
+      return {
+        ...base,
+        type: 'subtitle',
+        text: TEXT_SUBTITLES.has(stream.codec),
+        ...(isStyled(stream.codec) && {
+          header: new TextDecoder().decode(memory.slice(stream.extradata, stream.extradata + stream.extradataSize)),
+        }),
+      };
     default:
       return { ...base, type: 'other' };
   }

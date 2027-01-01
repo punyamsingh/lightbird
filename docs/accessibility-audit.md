@@ -12,7 +12,7 @@ Each axis below has one of three verdicts:
 
 | Axis | Verdict | Detail |
 | --- | --- | --- |
-| Captions | Pass for WebVTT and SRT in Chromium, Firefox, and WebKit. Gap noted for ASS/SSA. | [Captions](#captions) |
+| Captions | Pass for WebVTT and SRT in Chromium, Firefox, and WebKit. Styled subtitles inside a file have their text. Gap noted for `ASSRenderer`. | [Captions](#captions) |
 | ARIA | Fixed | [ARIA](#aria) |
 | Keyboard | Fixed | [Keyboard](#keyboard) |
 | Focus | Fixed | [Focus](#focus) |
@@ -31,7 +31,7 @@ CI checks captions in three engines. In Chromium, the Test workflow loads one We
 
 Two gaps remain:
 
-- **ASS/SSA is visual only.** `ASSRenderer` in `@lightbird/core` draws styled text onto a canvas, which has no text alternative. Offer a WebVTT or SRT track, or a transcript, alongside styled ASS/SSA captions. Neither the React player nor the Web Component uses the canvas renderer.
+- **`ASSRenderer` is visual only.** It draws ASS/SSA text onto a canvas without a text alternative. Offer a WebVTT or SRT track, or a transcript, alongside it. Neither the React player nor the Web Component uses it. They draw the styled subtitles inside a file from the same cues that the browser times as text, and the canvas is an image named with the text that it shows.
 - **Safari itself is not run.** The WebKit check uses the WebKit build that Playwright ships, on macOS. It is the same engine as Safari and not the same application.
 
 ## ARIA

@@ -12,7 +12,11 @@ export interface TrackInfo {
   forced?: boolean;
   /** Matroska "default" disposition — the track FFmpeg auto-selects. */
   default?: boolean;
+  /** Whether the styles of an ASS or SSA track can be drawn. */
+  styled?: boolean;
 }
+
+const PICTURE_SUBTITLES = /^(hdmv_pgs|dvd|dvb|xsub)/;
 
 /**
  * Build a VLC-style track label: the embedded track name (verbatim) or a
@@ -30,9 +34,13 @@ function formatTrackName(index: number, t: TrackInfo): string {
 
 /** The engine's streams of one type, in the shape that the FFmpeg log is parsed into. */
 export function toTrackInfo(streams: Array<AudioStreamInfo | SubtitleStreamInfo>): TrackInfo[] {
-  return streams.map(({ type, codec, language, title, forced, default: isDefault }, index) => ({
-    index, type, codec, lang: language, title, forced, default: isDefault,
-  }));
+  return streams.map((stream, index) => {
+    const { type, codec, language, title, forced, default: isDefault } = stream;
+    return {
+      index, type, codec, lang: language, title, forced, default: isDefault,
+      styled: stream.type === 'subtitle' && stream.header !== undefined,
+    };
+  });
 }
 
 /** Map parsed audio streams to AudioTrack metadata (VLC-style names). */
@@ -61,6 +69,8 @@ export function buildSubtitleTracks(
       name: formatTrackName(i, t),
       lang: t.lang ?? 'unknown',
       type: 'embedded' as const,
+      ...(t.styled && { format: 'ass' as const }),
+      ...(PICTURE_SUBTITLES.test(t.codec) && { supported: false }),
     };
   });
 }

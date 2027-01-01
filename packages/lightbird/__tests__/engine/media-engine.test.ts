@@ -35,6 +35,8 @@ interface FakePacket {
 
 interface FakeMedia {
   description: { format: string; duration?: number; start?: number; streams: object[]; chapters: object[] };
+  /** What the memory of the engine has at address 2048. */
+  header?: string;
   packets: FakePacket[];
   corrupt?: boolean;
 }
@@ -89,6 +91,7 @@ class FakeEngines {
     const HEAPF64 = new Float64Array(memory);
     const PACKET_DATA = 4096;
     const DECODER_DATA = 8192;
+    HEAPU8.set(new TextEncoder().encode(media.header ?? ''), 2048);
     const PLANES = 65536;
     const engines = new Map<number, Engine>();
     const decoders = new Map<number, Decoder>();
@@ -702,6 +705,16 @@ describe('subtitles', () => {
     const engine = await open(subtitle(codec, [{ time: 1, duration: 1, text }]));
     const cues = await collect(engine.subtitles(1).read(0, never()));
     expect(cues.map((cue) => cue.text)).toEqual(expected === undefined ? [] : [expected]);
+  });
+
+  it('keeps the styles of ASS tracks', async () => {
+    const event = '3,1,Sign,,0,0,0,,{\\pos(1,2)}Exit';
+    const media = subtitle('ass', [{ time: 1, duration: 1, text: event }]);
+    media.header = '[Script Info]\nTitle: Ünï';
+    Object.assign(media.description.streams[1], { extradata: 2048, extradataSize: new TextEncoder().encode(media.header).length });
+    const engine = await open(media);
+    expect(engine.info.streams[1]).toMatchObject({ type: 'subtitle', text: true, header: media.header });
+    expect(await collect(engine.subtitles(1).read(0, never()))).toEqual([{ startTime: 1, endTime: 2, text: 'Exit', event }]);
   });
 
   it('refuses subtitles stored as pictures', async () => {

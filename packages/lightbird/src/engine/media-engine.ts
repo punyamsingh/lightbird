@@ -1,10 +1,9 @@
 import type { ByteSource } from '../source/byte-source';
-import type { SubtitleCue } from '../types';
 import { PlaybackError } from '../utils/playback-error';
 import { createEngineWorker } from '../workers/create-engine-worker';
 import { assetError } from './engine-module';
 import type { PcmSource } from './pcm';
-import type { EngineRequest, EngineResponse, Failure, MediaInfo, ReadItems, ReadKind } from './protocol';
+import type { EmbeddedCue, EngineRequest, EngineResponse, Failure, MediaInfo, ReadItems, ReadKind } from './protocol';
 
 export interface MediaEngineOptions {
   /** Stops the opening. Later on, use close(). */
@@ -19,7 +18,7 @@ export interface SubtitleSource {
    * earlier can be missing. Reads the file only as far as cues are taken, but most containers
    * can only be searched by reading all of it.
    */
-  read(from: number, signal: AbortSignal): AsyncIterable<SubtitleCue>;
+  read(from: number, signal: AbortSignal): AsyncIterable<EmbeddedCue>;
 }
 
 /**

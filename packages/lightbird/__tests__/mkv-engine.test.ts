@@ -24,6 +24,7 @@ function fakeMedia(audio: ReturnType<typeof stream>[], support: DecodeStatus[], 
     stop: jest.fn(() => { playing = false; }),
     showSubtitle: jest.fn(async () => {}),
     hideSubtitle: jest.fn(),
+    setSubtitleCanvas: jest.fn(),
     close: jest.fn(() => { playing = false; }),
     ...extra,
   };
@@ -71,6 +72,24 @@ it('lists tracks and chapters without FFmpeg', async () => {
   expect(player.getSubtitles()).toEqual([{ id: '0', name: 'Track 1 - [English] [Forced]', lang: 'eng', type: 'embedded' }]);
   expect(player.getChapters()).toHaveLength(1);
   expect(worker.postMessage).not.toHaveBeenCalled();
+});
+
+it('tells styled subtitles and pictures apart, and hands over the canvas for the first', async () => {
+  const canvas = document.createElement('canvas');
+  const subtitles = [
+    { type: 'subtitle', codec: 'ass', header: '[Script Info]', text: true },
+    { type: 'subtitle', codec: 'hdmv_pgs_subtitle', text: false },
+  ];
+  const media = fakeMedia([stream('aac')], ['supported'], { subtitles });
+  player.setSubtitleCanvas(canvas);
+  await openNative(media);
+  expect(player.getSubtitles()).toEqual([
+    { id: '0', name: 'Track 1', lang: 'unknown', type: 'embedded', format: 'ass' },
+    { id: '1', name: 'Track 2', lang: 'unknown', type: 'embedded', supported: false },
+  ]);
+  expect(media.setSubtitleCanvas).toHaveBeenLastCalledWith(canvas);
+  player.setSubtitleCanvas(null);
+  expect(media.setSubtitleCanvas).toHaveBeenLastCalledWith(null);
 });
 
 it('reads subtitles without FFmpeg', async () => {

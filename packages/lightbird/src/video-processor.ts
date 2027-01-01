@@ -33,6 +33,12 @@ export interface VideoPlayer {
    * forced subtitles, unless `forced` is false.
    */
   switchSubtitle(trackId: string, options?: { forced?: boolean }): Promise<void>;
+  /**
+   * Draw the styled subtitles inside the file, those with the format `ass`, on a canvas that
+   * covers the video element. The text is also the accessible name of the canvas, so do not
+   * show the cues of such a track as well. `null` stops it.
+   */
+  setSubtitleCanvas?(canvas: HTMLCanvasElement | null): void;
   /** Release resources owned by this player. */
   destroy(): void;
   /** Cancel loading or processing when the playback engine supports it. */
