@@ -731,7 +731,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.removeSubtitleTracks(removed);
     const added = this.renderedSubtitles.filter((entry) => !previous.includes(entry));
     const replaced = wasShowing && added.some(({ subtitle }) => subtitle.default);
-    const isShowing = Array.from(this.video.textTracks).some((track) => track.mode === 'showing');
+    const isShowing = Array.from(this.video.textTracks).some((track) =>
+      track.mode === 'showing' && ['subtitles', 'captions'].includes(track.kind));
     this.renderedSubtitles.reduceRight<HTMLTrackElement | null>((following, entry) => {
       if (added.includes(entry)) this.video.insertBefore(entry.element, following);
       return entry.element;

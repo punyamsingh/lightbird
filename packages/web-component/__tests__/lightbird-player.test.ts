@@ -742,6 +742,7 @@ describe('subtitles', () => {
     /** As in Chromium, which leaves a track alone once its mode has changed. */
     class FakeTrack {
       configured = false;
+      constructor(readonly kind = 'subtitles') {}
       private current = 'disabled';
       get mode() { return this.current; }
       set mode(mode: string) {
@@ -757,9 +758,11 @@ describe('subtitles', () => {
     try {
       const el = mount({ controls: '' });
       const stream = new FakeTrack();
+      const chapters = new FakeTrack('chapters');
+      chapters.mode = 'showing';
       const tracks = () => Array.from(el.mediaElement.querySelectorAll('track'), ({ track }) => track as unknown as FakeTrack);
       Object.defineProperty(el.mediaElement, 'textTracks', {
-        value: Object.assign(new EventTarget(), { [Symbol.iterator]: () => [stream, ...tracks()][Symbol.iterator]() }),
+        value: Object.assign(new EventTarget(), { [Symbol.iterator]: () => [chapters, stream, ...tracks()][Symbol.iterator]() }),
       });
       const english = { src: 'en.vtt', label: 'English', srclang: 'en' };
       const spanish = { src: 'es.vtt', label: 'Spanish', srclang: 'es', default: true };
