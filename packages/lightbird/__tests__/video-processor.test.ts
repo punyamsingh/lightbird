@@ -18,7 +18,7 @@ jest.mock('@ffmpeg/util', () => ({
   fetchFile: jest.fn().mockResolvedValue(new Uint8Array()),
 }));
 
-import { createVideoPlayer } from '../src/video-processor';
+import { createVideoPlayer, prepareVideoPlayer } from '../src/video-processor';
 import { MKVPlayer } from '../src/players/mkv-player';
 import { HLSPlayer } from '../src/players/hls-player';
 
@@ -166,8 +166,35 @@ describe('createVideoPlayer — HLS URL routing', () => {
     expect(player).toBeInstanceOf(HLSPlayer);
   });
 
-  it('throws for non-HLS URL strings', () => {
-    expect(() => createVideoPlayer('https://example.com/video.mp4')).toThrow(/HLS/);
+  it('attaches a progressive URL without a discovery request', async () => {
+    const url = 'https://example.com/video.mp4';
+    const video = document.createElement('video');
+    const player = await prepareVideoPlayer(url);
+    await player.initialize(video);
+    expect(video.src).toBe(url);
+  });
+
+  it('supports an explicit HLS type for an extensionless URL', async () => {
+    const url = 'https://example.com/live/channel';
+    expect(createVideoPlayer(url, [], undefined, { type: 'hls' })).toBeInstanceOf(HLSPlayer);
+    await expect(prepareVideoPlayer(url, { type: 'hls' })).resolves.toBeInstanceOf(HLSPlayer);
+  });
+
+  it('discovers HLS when the URL and response MIME omit the format', async () => {
+    const fetchBefore = global.fetch;
+    const url = 'https://example.com/live/channel';
+    const read = jest.fn()
+      .mockResolvedValueOnce({ value: new TextEncoder().encode('#EXTM3U\n'), done: false })
+      .mockResolvedValueOnce({ done: true });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, url, headers: { get: () => 'text/plain' },
+      body: { getReader: () => ({ read, cancel: jest.fn().mockResolvedValue(undefined), releaseLock: jest.fn() }) },
+    });
+    try {
+      await expect(prepareVideoPlayer(url)).resolves.toBeInstanceOf(HLSPlayer);
+    } finally {
+      global.fetch = fetchBefore;
+    }
   });
 
   it('still routes File inputs through format detection (not HLS)', () => {

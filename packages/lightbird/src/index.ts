@@ -9,8 +9,10 @@ export { configureLightBird } from './config'
 export type { LightBirdConfig } from './config'
 
 // Player factory + interface
-export { createVideoPlayer } from './video-processor'
+export { createVideoPlayer, prepareVideoPlayer } from './video-processor'
 export type { VideoPlayer, ProcessedFile } from './video-processor'
+
+export type { MediaSource, MediaSourceOptions, MediaSourceType } from './source'
 
 // Individual players
 export { SimplePlayer } from './players/simple-player'

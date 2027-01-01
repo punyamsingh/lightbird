@@ -212,6 +212,11 @@ export default function DocsPage() {
             <ApiEntries entryPoint="@lightbird/core" />
           </div>
 
+          <div id="api-source" className="mt-12">
+            <ApiHeading id="api-source-heading" title="Source Discovery" entryPoint="@lightbird/core/source" />
+            <ApiEntries entryPoint="@lightbird/core/source" />
+          </div>
+
           <div id="api-search" className="mt-12">
             <ApiHeading id="api-search-heading" title="Subtitle Search" entryPoint="@lightbird/core/search" />
             <ApiEntries entryPoint="@lightbird/core/search" />

@@ -1,8 +1,9 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
+import { inferMediaSourceType, type MediaSource, type MediaSourceOptions } from './source/media-kind';
 import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
-import { HLSPlayer, isHlsUrl, type LiveWindow } from './players/hls-player';
+import { HLSPlayer, type LiveWindow } from './players/hls-player';
 import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, PlaybackPath, VideoMetadata } from "./types";
 
 /** The media description returned by the selected playback engine. */
@@ -65,26 +66,49 @@ export interface VideoPlayer {
   onPlaybackWarning?(callback: (warning: PlaybackWarning | null) => void): () => void;
 }
 
+/** Construct a player using an explicit type or synchronous filename/MIME detection. */
 export function createVideoPlayer(
-  source: File | string,
+  source: MediaSource,
   externalSubtitles: File[] = [],
   onProgress?: (progress: number) => void,
+  options: Pick<MediaSourceOptions, 'type'> = {},
 ): VideoPlayer {
-  // String sources are remote URLs; only HLS streams have a dedicated player.
+  const type = inferMediaSourceType(source, options.type);
   if (typeof source === 'string') {
-    if (isHlsUrl(source)) {
-      return new HLSPlayer(source);
-    }
-    throw new Error(
-      `createVideoPlayer: unsupported URL "${source}" — only HLS (.m3u8) stream URLs are supported; pass a File for other formats.`,
-    );
+    if (type === 'hls') return new HLSPlayer(source);
+    let video: HTMLVideoElement | undefined;
+    return {
+      async initialize(element) {
+        video = element;
+        video.src = source;
+        return { url: source, qualityLevels: [] };
+      },
+      getAudioTracks: () => [],
+      getSubtitles: () => [],
+      getPlaybackPath: () => ({ engine: 'native', audioDecoder: 'browser' }),
+      async switchAudioTrack() {},
+      async switchSubtitle() {},
+      destroy() {
+        if (video?.getAttribute('src') === source) {
+          video.removeAttribute('src');
+          video.load();
+        }
+        video = undefined;
+      },
+    };
   }
-
-  // Smart format detection for File sources
-  if (MKVPlayer.isCompatible(source)) {
-    return new MKVPlayer(source, onProgress);
-  }
-  // Everything else, unknown formats included, goes to the browser's own player.
-  return new SimplePlayer(source, externalSubtitles);
+  const file = 'name' in source ? source as File : new File([source], 'video', { type: source.type });
+  return type === 'mkv' ? new MKVPlayer(file, onProgress) : new SimplePlayer(file, externalSubtitles);
 }
 
+/** Resolve ambiguous URLs and prepare remote MKV files before constructing the engine. */
+export async function prepareVideoPlayer(source: MediaSource, options: MediaSourceOptions = {}): Promise<VideoPlayer> {
+  options.signal?.throwIfAborted();
+  const type = inferMediaSourceType(source, options.type);
+  if (typeof source !== 'string' || (type && type !== 'mkv')) {
+    return createVideoPlayer(source, [], undefined, options);
+  }
+  const { prepareRemoteSource } = await import('./source/prepare-remote-source');
+  const prepared = await prepareRemoteSource(source, options);
+  return createVideoPlayer(prepared.source, [], undefined, { type: prepared.type });
+}

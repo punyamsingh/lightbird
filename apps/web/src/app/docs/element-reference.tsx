@@ -5,7 +5,8 @@ import { ReferenceCode, ReferenceLink } from "./api-reference";
 
 const attributes = [
   ["src", "string", "Video URL. HLS and MKV load their corresponding engines.", 'src="/movie.mp4"'],
-  ["sources", "JSON PlaylistItem[]", "Two or more sources override src and advance automatically.", `sources='[{"src":"/part-1.mp4"},{"src":"/part-2.mp4"}]'`],
+  ["source-type", "MediaSourceType", "Override source discovery for a URL.", 'source-type="hls"'],
+  ["sources", "JSON PlaylistItem[]", "Playlist entries override src, advance automatically, and accept an optional type hint.", `sources='[{"src":"/part-1.mp4"},{"src":"/part-2.mp4"}]'`],
   ["controls", "boolean or feature list", "A bare attribute enables all controls. Supply space-separated names to limit the control bar.", 'controls="play seek volume fullscreen"'],
   ["nativecontrols", "boolean", "Use the browser's built-in controls when controls is present.", "controls nativecontrols"],
   ["autoplay", "boolean", "Request automatic playback when ready. Pair with muted for browser autoplay policies.", "autoplay muted"],

@@ -1,4 +1,4 @@
-import type { PlaybackErrorDetail } from '@lightbird/core';
+import type { PlaybackErrorDetail, MediaSourceType } from '@lightbird/core';
 
 /** A subtitle track to attach to a `<lightbird-player>`. */
 export interface SubtitleSource {
@@ -17,8 +17,10 @@ export interface SubtitleSource {
 
 /** A single entry in a `<lightbird-player>` playlist (the `sources` attribute). */
 export interface PlaylistItem {
-  /** Video URL. `.m3u8` → HLS, `.mkv` → MKV (via core), otherwise native. */
+  /** Media URL. */
   src: string;
+  /** Optional override for URL discovery. */
+  type?: MediaSourceType;
   /** Human-readable title shown in the playlist menu. */
   title?: string;
   /** Poster image for this entry. */

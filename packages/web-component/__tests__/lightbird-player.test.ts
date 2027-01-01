@@ -35,6 +35,52 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
+describe('source discovery', () => {
+  const url = 'https://example.com/live/channel';
+  const originalFetch = global.fetch;
+
+  afterEach(() => { global.fetch = originalFetch; });
+
+  it('routes an extensionless manifest through the HLS engine', async () => {
+    const read = jest.fn()
+      .mockResolvedValueOnce({ value: new TextEncoder().encode('#EXTM3U\n'), done: false })
+      .mockResolvedValueOnce({ done: true });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, url, headers: { get: () => 'text/plain' },
+      body: { getReader: () => ({ read, cancel: jest.fn().mockResolvedValue(undefined), releaseLock: jest.fn() }) },
+    });
+    const element = mount({ src: url });
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].player).toBeInstanceOf(HLSPlayer);
+    expect(createdPlayers[0].player.initializedWith).toBe(element.mediaElement);
+  });
+
+  it('skips probing when the host supplies a source type', async () => {
+    global.fetch = jest.fn();
+    mount({ src: url, 'source-type': 'hls' });
+    await flush();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(createdPlayers[0].player).toBeInstanceOf(HLSPlayer);
+  });
+
+  it('cancels discovery on source replacement and keeps the new native URL', async () => {
+    let signal: AbortSignal | undefined;
+    global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+      });
+    });
+    const element = mount({ src: url });
+    element.src = '/next.mp4';
+    await flush();
+    expect(signal?.aborted).toBe(true);
+    expect(createdPlayers).toHaveLength(0);
+    expect(element.mediaElement.getAttribute('src')).toBe('/next.mp4');
+  });
+});
+
 describe('registration', () => {
   it('defines the <lightbird-player> custom element', () => {
     expect(customElements.get('lightbird-player')).toBe(LightBirdPlayerElement);

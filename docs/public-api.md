@@ -10,7 +10,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | Entry point | API group | Public surface |
 | --- | --- | --- |
 | `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
-| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
@@ -21,9 +21,16 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
 | `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
+| `@lightbird/core/source` | Source discovery | `inferMediaSourceType`, `resolveMediaSourceType`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType` |
 
-`createVideoPlayer` selects a player from a local `File` or an HLS URL. The
-`VideoPlayer` interface defines initialization, teardown, and track selection.
+`createVideoPlayer` selects a player synchronously from a local File or Blob, a known URL, or a typed source option.
+Use `await prepareVideoPlayer(url, { type, signal })` to discover extensionless manifests or prepare a remote MKV.
+A host hint takes precedence over the filename, then the local MIME type. Ambiguous network URLs get a bounded,
+cancelable signature probe. Ordinary media URLs with known extensions go directly to the browser. If discovery
+is inconclusive, the browser gets the URL directly. DASH is classified for routing and remains native-only
+until a dedicated adapter is available.
+
+The `VideoPlayer` interface defines initialization, teardown, and track selection.
 Engine-specific capabilities, such as HLS quality selection and MKV cancellation,
 are exposed on the corresponding player classes. Subtitle search runtime exports
 live in `@lightbird/core/search` to keep them outside the base bundle, and so does
@@ -45,7 +52,8 @@ The exported components' declared props are part of their contract. They can
 be inferred with `React.ComponentProps<typeof Component>` where a package does
 not export a named props type.
 
-Every prop in `LightBirdPlayerProps` is optional. `emptyStateIcon`,
+Every prop in `LightBirdPlayerProps` is optional. `sourceType` sets the default routing hint for URLs.
+A playlist entry can override it with its own `sourceType`. `emptyStateIcon`,
 `emptyStateTitle`, `emptyStateDescription`, and `emptyStateHint` replace parts of
 the screen shown before a video is loaded. `hideEmptyPlaylist` keeps the playlist out of the way
 while no video is open: hidden when it is empty, folded to its strip otherwise.
@@ -71,9 +79,10 @@ together with the Ctrl, Shift and Alt modifiers held with it.
 package registers `<lightbird-player>` in a browser. `register(tagName?)` allows
 registration under another name.
 
-- Attributes include `src`, `sources`, `controls`, `nativecontrols`, `autoplay`,
+- Attributes include `src`, `source-type`, `sources`, `controls`, `nativecontrols`, `autoplay`,
   `muted`, `poster`, and `subtitles`. The `sources` attribute accepts JSON playlist
-  entries and `subtitles` accepts JSON subtitle tracks.
+  entries and `subtitles` accepts JSON subtitle tracks. Set `source-type="hls"` for a bare URL
+  or `type: "hls"` on a playlist entry to skip discovery.
 - Read/write properties include `src`, `controls`, `nativeControls`, `autoplay`,
   `muted`, `poster`, `subtitles`, `currentTime`, `volume`, and `playbackRate`.
   `duration`, `paused`, `ended`, and `mediaElement` are read-only. `play()` returns

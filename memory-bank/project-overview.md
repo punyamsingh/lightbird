@@ -143,13 +143,32 @@ not delete `dist`.
 | `MKVPlayer` | MKV | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 
-The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File` (MP4/MKV/etc., routed by format detection) or an HLS `.m3u8` URL string (routed to `HLSPlayer`); other URL strings throw.
+The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File`, `Blob` or URL and decides at once, from the `type` option, the extension, or the local MIME type. A URL that it cannot classify goes to the video element. `prepareVideoPlayer` also probes such URLs and downloads a remote MKV.
 
 MKV initialization checks that the native source or remux can present a video frame before attaching it. Browsers without frame callbacks use current frame data with positive video dimensions. Playable audio is sufficient when the container probe confirms an audio-only file.
 
 The [browser support matrix](https://lightbird.app/docs#browser-support)
 records feature availability and the cross-origin isolation requirements for
 multithreaded FFmpeg integrations.
+
+### Source routing (issue #132)
+
+Core, `LightBirdPlayer` and the custom element share one resolver,
+`@lightbird/core/source`. It is an entry point of its own, so the element can
+route a URL without loading the engines.
+
+- Priority: the host's hint (`type`, `sourceType` or `source-type`), then the
+  extension, then the MIME type of a local file. Only an http(s) or relative URL
+  that none of these settles is probed.
+- The probe reads at most 1 KB within 2 seconds and is aborted with the load. The
+  signature decides: `#EXTM3U`, `<MPD`, or an EBML header with the document type
+  `matroska`. The MIME type and the redirected URL count only when no body could
+  be read. A probe without a result means `native`.
+- A known progressive URL is never probed.
+- A remote MKV is downloaded in full, as the element already did. Before this,
+  React gave it to the video element. React still does when the server does not
+  let the page read it, and the element reports an error.
+- DASH is recognized but plays only where the browser supports it.
 
 ### Byte sources (issue #142)
 

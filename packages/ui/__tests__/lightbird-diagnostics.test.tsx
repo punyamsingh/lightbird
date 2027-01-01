@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createVideoPlayer, downloadDataUrl, PlaybackError, type PlaybackErrorDetail } from '@lightbird/core';
+import { createVideoPlayer, downloadDataUrl, PlaybackError, prepareVideoPlayer, type PlaybackErrorDetail } from '@lightbird/core';
 import { PlaybackDiagnostics } from '@lightbird/core/diagnostics';
 import LightBirdPlayer from '../src/lightbird-player';
 import { VideoInfoPanel } from '../src/video-info-panel';
@@ -13,6 +13,7 @@ jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }))
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
   createVideoPlayer: jest.fn(),
+  prepareVideoPlayer: jest.fn(),
   downloadDataUrl: jest.fn(),
 }));
 jest.mock('@lightbird/core/react', () => ({
@@ -105,6 +106,16 @@ describe('LightBirdPlayer diagnostics', () => {
     expect(summary(diagnostics)).toEqual(['hls network failed']);
     expect(diagnostics.getSession()!.events.filter(({ type }) => type === 'error')).toHaveLength(1);
     expect(JSON.stringify(diagnostics.export())).not.toContain('private');
+  });
+
+  it('records an MKV link that cannot be downloaded', async () => {
+    jest.mocked(prepareVideoPlayer).mockRejectedValueOnce(new PlaybackError('unavailable', 'source', 'mkv', 503));
+    render(<LightBirdPlayer diagnostics={diagnostics} />);
+    await openStream('https://example.com/movie.mkv');
+    expect(summary(diagnostics)).toEqual(['mkv network failed']);
+    expect(diagnostics.getSession()!.events.filter(({ type }) => type === 'error')).toMatchObject([
+      { code: 'unavailable', stage: 'source', backend: 'mkv', httpStatus: 503 },
+    ]);
   });
 
   it('shows the numbers under "Video information", also for a video that failed', async () => {

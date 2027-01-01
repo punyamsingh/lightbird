@@ -36,6 +36,7 @@ const BUDGETS = [
   { name: '@ffmpeg/util', import: '@ffmpeg/util', raw: 3, gzip: 2 },
   { name: 'FFmpeg core JS', file: 'ffmpeg/ffmpeg-core.js', raw: 115, gzip: 31 },
   { name: 'FFmpeg core WASM', file: 'ffmpeg/ffmpeg-core.wasm', raw: 31 * 1024, gzip: 10 * 1024 },
+  { name: 'Remote MKV', import: './source/prepare-remote-source', raw: 2, gzip: 1 },
   { name: 'Playback warnings', import: '../support/watch-playback', raw: 10, gzip: 5 },
   { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
   { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },

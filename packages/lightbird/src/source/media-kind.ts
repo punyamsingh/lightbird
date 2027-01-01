@@ -1,0 +1,47 @@
+/** Override the source type when a filename or MIME type is unreliable. */
+export type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';
+
+export interface MediaSourceOptions {
+  type?: MediaSourceType;
+  signal?: AbortSignal;
+}
+
+export type MediaSource = string | Blob;
+
+export function mimeType(value: string): MediaSourceType | undefined {
+  const mime = value.split(';', 1)[0].trim().toLowerCase();
+  if (/^(application|audio)\/(x-mpegurl|vnd\.apple\.mpegurl|mpegurl)$/.test(mime)) return 'hls';
+  if (mime === 'application/dash+xml') return 'dash';
+  if (mime === 'video/x-matroska' || mime === 'video/matroska' || mime === 'audio/x-matroska') return 'mkv';
+  if (mime.startsWith('video/') || mime.startsWith('audio/')) return 'native';
+}
+
+/** For a file name, in which `?` and `#` are ordinary characters. */
+function nameType(fileName: string): MediaSourceType | undefined {
+  const name = fileName.toLowerCase();
+  if (name.endsWith('.m3u8')) return 'hls';
+  if (name.endsWith('.mpd')) return 'dash';
+  if (/\.(mkv|mka)$/.test(name)) return 'mkv';
+  if (/\.(mp4|m4v|webm|ogg|ogv|mov|avi|wmv|flv|mpeg|mpg|mp3|m4a|aac|wav|flac|opus|ts)$/.test(name)) {
+    return 'native';
+  }
+}
+
+/** For a URL, without its query string and fragment. */
+export function pathType(url: string): MediaSourceType | undefined {
+  return nameType(url.split(/[?#]/, 1)[0]);
+}
+
+/** Synchronous classification. Undefined means the URL can benefit from discovery. */
+export function inferMediaSourceType(source: MediaSource, type?: MediaSourceType): MediaSourceType | undefined {
+  if (type === 'native' || type === 'hls' || type === 'dash' || type === 'mkv') return type;
+  if (typeof source !== 'string') {
+    return nameType('name' in source ? String(source.name) : '') ?? mimeType(source.type) ?? 'native';
+  }
+  if (source.startsWith('data:')) return mimeType(source.slice(5).split(/[,;]/, 1)[0]) ?? 'native';
+  if (/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(source)) return 'native';
+  // A MIME hint anywhere in the URL means HLS, as it does for isHlsUrl.
+  if (/application\/(x-mpegurl|vnd\.apple\.mpegurl)/i.test(source)) return 'hls';
+  // Relative network URLs use the same rules as absolute ones.
+  return pathType(source.replace(/^(?:https?:)?\/\/[^/?#]+/i, ''));
+}
