@@ -1,6 +1,7 @@
 import type { EmbeddedMedia } from "../engine/embedded-media";
 import type { AudioTrack, PlaybackPath, Subtitle } from "../types";
 import { subtitleFileLabel } from "../utils/language-names";
+import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { buildSubtitleTracks, toTrackInfo } from "../utils/track-lists";
 
 export interface SimplePlayerFile {
@@ -19,6 +20,7 @@ export class SimplePlayer {
   private embedded: Subtitle[] = [];
   private readonly embeddedTracks = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
+  private readonly warnings = new PlaybackWarnings();
 
   constructor(file: File, externalSubtitles: File[] = []) {
     this.file = {
@@ -62,11 +64,13 @@ export class SimplePlayer {
     this.media = undefined;
     this.embedded = [];
     this.embeddedTracks.clear();
+    this.warnings.watch(videoElement, {});
     if (/\.(mp4|m4v|mov)$/i.test(this.file.name)) videoElement.addEventListener('canplay', () => {
       // Chromium counts the audio that it has decoded. By now there is some if it can.
       const silent = !(videoElement as { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount;
       void import('../engine/mp4-tracks')
-        .then(({ openMissingTracks }) => openMissingTracks(videoElement, this.file.file, signal, silent))
+        .then(({ openMissingTracks }) => openMissingTracks(videoElement, this.file.file, signal, silent,
+          streams => this.warnings.watch(videoElement, { streams })))
         .then((media) => { if (media && !signal.aborted) this.listEmbedded(media); })
         .catch(() => {}); // The video plays on without them.
     }, { once: true, signal });
@@ -109,6 +113,11 @@ export class SimplePlayer {
   onMetadataChange(callback: () => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
+  }
+
+  /** Reports audio that cannot be played and a device that is too slow, and `null` once that is over. */
+  onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void {
+    return this.warnings.subscribe(callback);
   }
 
   getPlaybackPath(): PlaybackPath {
@@ -166,6 +175,7 @@ export class SimplePlayer {
   destroy(): void {
     this.lifetime?.abort();
     this.listeners.clear();
+    this.warnings.stop();
     this.videoElement?.querySelectorAll('track[data-mkv-id]').forEach((track) => track.remove());
     // Clean up object URLs
     if (this.file.url.startsWith('blob:')) {

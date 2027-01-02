@@ -17,7 +17,12 @@ async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, si
       const createObjectURL = URL.createObjectURL;
       URL.createObjectURL = blob => {
         const url = createObjectURL(blob);
-        if (blob instanceof File && blob.name.endsWith('.mkv')) mkvUrls.add(url);
+        if (blob instanceof File && blob.name.endsWith('.mkv')) {
+          mkvUrls.add(url);
+          window.mkvOpenedAt ??= performance.now();
+        } else if (window.MediaSource && blob instanceof MediaSource) {
+          window.mkvStreamedAt ??= performance.now();
+        }
         return url;
       };
 
@@ -44,7 +49,7 @@ async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, si
     });
     await page.waitForFunction(() => document.querySelector('video').src.startsWith('blob:'));
     await page.getByRole('button', { name: 'Subtitles', exact: true }).waitFor();
-    await check(page, page.locator('video'));
+    return await check(page, page.locator('video'));
   } finally {
     await page.close();
   }

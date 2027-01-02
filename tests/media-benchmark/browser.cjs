@@ -255,11 +255,14 @@ function measureFrameGaps(frames, start, end, endedAt) {
   return { count: stalls.length, ms: stalls.reduce((sum, ms) => sum + ms, 0) };
 }
 
+const { watchDecoders } = require('./estimates.cjs');
+
 async function runTrial(context, { lane, item, origin, directory, timeout, soak, cache, browserCdp, reportTransfers }) {
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
   const cdp = await context.newCDPSession(page);
   const reportNetwork = await measureNetwork(cdp, origin);
+  const reportDecoders = await watchDecoders(cdp);
   await cdp.send('Performance.enable');
   const heap = [];
   const sampleHeap = async () => {
@@ -367,6 +370,7 @@ async function runTrial(context, { lane, item, origin, directory, timeout, soak,
       mediaClockLeadMs: steady.length ? steady.map(frame => (frame.clock - frame.mediaTime) * 1000) : [],
       avDriftMs: null, peakWasmBytes: null, peakRendererBytes: null,
       diagnostics,
+      decoders: movi ? null : reportDecoders(),
       decoder: qoe.findLast(event => event.type === 'heartbeat')?.decoder ?? null,
       softwareAttribute: snapshot?.softwareAttribute ?? null, softwarePrompt: snapshot?.softwarePrompt ?? false,
       fallbacks: qoe.filter(event => event.type === 'decode_fallback').map(event => event.codec),

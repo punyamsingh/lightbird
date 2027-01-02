@@ -120,6 +120,8 @@ async function main() {
   check('a picked quality stays, and automatic quality comes back', async context => {
     const src = address('vod.mpd');
     const page = await open(context, { film: { src } });
+    // A slow computer can take the rest of the film to show a quality, and after its end nothing new shows.
+    await page.evaluate(() => { window.players.film.video.loop = true; });
     await reaches(page, 'film', 0.2);
     for (const [level, height] of [[0, 90], [1, 180]]) {
       await choose(page, 'quality', level);

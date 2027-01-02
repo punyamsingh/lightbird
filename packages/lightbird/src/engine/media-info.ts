@@ -1,3 +1,4 @@
+import type { Colours } from './colour-box';
 import { mp4Codec } from './mp4-codec';
 import type { PixelShape } from './pixel-shape';
 import type { MediaInfo, StreamInfo } from './protocol';
@@ -7,7 +8,7 @@ interface Description {
   format: string;
   duration?: number;
   start?: number;
-  streams: Array<{
+  streams: Array<Colours & {
     index: number;
     type: string;
     codec: string;

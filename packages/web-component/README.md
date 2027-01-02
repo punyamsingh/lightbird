@@ -40,7 +40,7 @@ import '@lightbird/player';
 One script from a CDN is enough:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.25.0/dist/embed/lightbird-player.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.26.1/dist/embed/lightbird-player.global.js"></script>
 
 <lightbird-player src="https://example.com/video.mp4" controls></lightbird-player>
 ```
@@ -48,7 +48,7 @@ One script from a CDN is enough:
 Or as a module:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.25.0/dist/embed/lightbird-player.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.26.1/dist/embed/lightbird-player.js"></script>
 ```
 
 See [Standalone files](#standalone-files) for what else loads, hosting them yourself, and a
@@ -133,10 +133,11 @@ the files of one version belong together.
 | `lightbird-player.global.js` or `lightbird-player.js` | with the page. It is all that an MP4 or WebM needs. |
 | `core.js` and the files it names | with the first MKV, HLS or DASH source, or another feature that needs it |
 | `captions.js` | with the first subtitle that the control bar lists |
+| `warnings.js` and the files it names | when an MP4 or WebM has to wait for data or loses frames, to tell the viewer why |
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
-The first file is about 17 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
+The first file is about 18 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
 compare it with other ways to load a player.
 
 The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.

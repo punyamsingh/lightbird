@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createVideoPlayer, type PlaybackWarning } from '@lightbird/core';
+import { PlaybackDiagnostics } from '@lightbird/core/diagnostics';
 import LightBirdPlayer from '../src/lightbird-player';
 import { Toaster } from '../src/primitives/toaster';
 
@@ -10,7 +11,7 @@ jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => fa
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
-  createVideoPlayer: jest.fn(),
+  createVideoPlayer: jest.fn((...args: unknown[]) => jest.requireActual('../test-utils/plain-url-player').plainUrlPlayer(...args)),
 }));
 jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),
@@ -28,15 +29,16 @@ const NO_SOUND: PlaybackWarning = {
 
 /** Reports its warnings the way the core players do, including the last `null` when destroyed. */
 function fakePlayer() {
-  let listener: (warning: PlaybackWarning | null) => void = () => {};
+  const listeners = new Set<(warning: PlaybackWarning | null) => void>();
+  const report = (warning: PlaybackWarning | null) => listeners.forEach((listener) => listener(warning));
   return {
-    onPlaybackWarning: (callback: typeof listener) => { listener = callback; return () => {}; },
+    onPlaybackWarning: (callback: typeof report) => { listeners.add(callback); return () => listeners.delete(callback); },
     initialize: jest.fn().mockResolvedValue(undefined),
-    destroy: jest.fn(() => listener(null)),
+    destroy: jest.fn(() => report(null)),
     getSubtitles: () => [],
     getAudioTracks: () => [],
     switchSubtitle: jest.fn(),
-    warn: (warning: PlaybackWarning | null) => act(() => listener(warning)),
+    warn: (warning: PlaybackWarning | null) => act(() => report(warning)),
   };
 }
 
@@ -91,5 +93,21 @@ describe('LightBirdPlayer playback warnings', () => {
     await act(async () => { mockPanel.onSelectVideo(1); });
     expect(film.destroy).toHaveBeenCalled();
     expect(toastText()).toBeNull();
+  });
+
+  it('shows and records the problems of an address that the browser plays', async () => {
+    const diagnostics = new PlaybackDiagnostics();
+    const film = fakePlayer();
+    jest.mocked(createVideoPlayer).mockReturnValueOnce(film as any);
+    render(<><LightBirdPlayer diagnostics={diagnostics} /><Toaster /></>);
+    await act(async () => { mockPanel.onAddStream('https://example.com/film.mp4', 'Film'); });
+    expect(createVideoPlayer).toHaveBeenLastCalledWith('https://example.com/film.mp4', [], undefined, { type: 'native' });
+
+    film.warn({ code: 'network_slow', message: 'The connection is too slow for this video.' });
+
+    expect(toastText()).toContain('Playback is slow');
+    expect(diagnostics.export().sessions.at(-1)).toMatchObject({
+      network: true, events: expect.arrayContaining([expect.objectContaining({ type: 'warning', code: 'network_slow' })]),
+    });
   });
 });

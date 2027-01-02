@@ -2,6 +2,7 @@
 
 const { mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
+const { compareEstimate } = require('./estimates.cjs');
 
 function quantile(sorted, p) {
   const index = (sorted.length - 1) * p;
@@ -61,6 +62,7 @@ function summarize(rows) {
       steady: group.filter(row => row.outcome === 'ok').length,
       outcomes: Object.fromEntries([...new Set(group.map(row => row.outcome))]
         .map(outcome => [outcome, group.filter(row => row.outcome === outcome).length])),
+      decoders: group.map(row => row.decoders).filter(Boolean),
       paths: [...new Set(group.filter(row => row.diagnostics?.engine).map(({ diagnostics }) =>
         `${diagnostics.engine} / ${diagnostics.audioDecoder ?? 'unreported'}`))],
       ...Object.fromEntries(Object.entries(metrics).map(([metric, get]) => [metric, distribution(group.map(get))])),
@@ -84,6 +86,26 @@ function makeCsv(rows) {
 
 function display(value) {
   return Number.isFinite(value) ? value.toFixed(1) : '—';
+}
+
+const answer = value => value === null ? '—' : value ? 'yes' : 'no';
+
+/** What the browser promised about each workload, next to what the newest build saw of it. */
+function estimateLines({ estimates, beyondAnyDevice }, groups) {
+  const rows = groups.filter(({ lane, cache, case: name }) =>
+    lane === 'lightbird-candidate' && cache === 'cold' && estimates?.[name]).flatMap(group => {
+    const names = key => [...new Set(group.decoders.map(decoder => decoder[key]).filter(Boolean))].join(', ') || '—';
+    return compareEstimate(estimates[group.case], group).map(({ what, expected, observed, result }) =>
+      `| ${group.case} | ${what} | ${answer(expected)} | ${answer(observed)} | ${what === 'sound' ? names('audio') : names('video')} | ${result} |`);
+  });
+  if (!rows.length) return [];
+  const defaults = [beyondAnyDevice?.smooth && 'smooth', beyondAnyDevice?.powerEfficient && 'power efficient'].filter(Boolean);
+  return ['', '## Estimates against playback', '',
+    'The estimate comes from the APIs of the browser, before anything plays. The observation is from the cold trials of the candidate. '
+      + 'Smooth means that at most a fifth of the frames was dropped. Power use is not measured: the observation is whether the decoder is in hardware.', '',
+    ...defaults.length ? [`This browser also says ${defaults.map(word => `"${word}"`).join(' and ')} about 8K at 960 frames a second, which no device plays. That answer is a default here: the profile is new, and has no playback to go by.`, ''] : [],
+    '| Workload | Question | Estimate | Observed | Decoder | Result |',
+    '| --- | --- | --- | --- | --- | --- |', ...rows];
 }
 
 function makeMarkdown(metadata, groups) {
@@ -119,6 +141,7 @@ function makeMarkdown(metadata, groups) {
         + [selfStartupMs, selfStallMs, selfSeekMs].map(({ p50, n }) => `| ${display(p50)} (${n}) `).join('') + '|');
     }
   }
+  lines.push(...estimateLines(metadata, groups));
   lines.push('', 'The JSON and CSV contain individual trials, failure reasons and the remaining counters.', '');
   return lines.join('\n');
 }

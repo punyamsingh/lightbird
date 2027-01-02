@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createVideoPlayer, hasAcceptedDisclaimer, PlaybackError, playbackRequestError, prepareVideoPlayer, type PlaybackErrorDetail } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 import { loadingText, showPicture } from '../test-utils/load-state';
+import { plainUrlPlayer } from '../test-utils/plain-url-player';
 
 let mockPanel: any;
 let mockControls: any;
@@ -59,7 +60,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
   player = hlsPlayer();
-  jest.mocked(createVideoPlayer).mockReturnValue(player as any);
+  jest.mocked(createVideoPlayer).mockImplementation((...args) => plainUrlPlayer(...args) ?? player as any);
   jest.mocked(hasAcceptedDisclaimer).mockReturnValue(true);
   jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
 });
@@ -243,7 +244,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     act(() => mockPanel.onAddStream(WEBM, 'Clip'));
     expect(video()).toHaveAttribute('src', WEBM);
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(createVideoPlayer).toHaveBeenCalledWith(WEBM, [], undefined, { type: 'native' });
     expect(mockPanel.currentVideoIndex).toBe(0);
   });
 
@@ -304,7 +305,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(mockPanel.playlist).toHaveLength(2);
     expect(mockPanel.currentVideoIndex).toBe(0);
     expect(video()).toHaveAttribute('src', 'blob:torrent-1');
-    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(player.initialize).not.toHaveBeenCalled();
   });
 });
 
@@ -441,7 +442,7 @@ describe('LightBirdPlayer stream added while a video is open', () => {
     expect(mockPanel.playlist).toHaveLength(3);
     expect(mockPanel.currentVideoIndex).toBe(0);
     expect(video()).toHaveAttribute('src', WEBM);
-    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(createVideoPlayer).toHaveBeenCalledTimes(1);
   });
 
   it('plays through the HLS player once it is picked from the playlist', async () => {

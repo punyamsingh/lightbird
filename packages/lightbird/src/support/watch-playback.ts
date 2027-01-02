@@ -24,7 +24,7 @@ function overallStatus(audio: TrackSupport[]): DecodeStatus | undefined {
 
 function describe(code: PlaybackWarningCode, audio: TrackSupport[], playbackRate: number): PlaybackWarning {
   if (code === 'network_slow') {
-    return { code, message: 'The connection is too slow for this video. Try a lower quality, or pause to let it load.' };
+    return { code, message: 'The connection is too slow for this video. Pause to let it load, or try a lower quality if there is one.' };
   }
   if (code === 'decoder_slow') {
     const advice = playbackRate > 1 ? 'Try normal (1x) speed.' : 'Try a lower quality or a smaller version.';
@@ -44,12 +44,12 @@ function describe(code: PlaybackWarningCode, audio: TrackSupport[], playbackRate
 
 export async function watchPlayback(
   video: HTMLVideoElement,
-  { logs, streams, network }: WatchOptions,
+  { logs, streams, network, started }: WatchOptions,
   signal: AbortSignal,
   onChange: (warning: PlaybackWarning | null) => void,
 ): Promise<void> {
   const source = streams ?? logs;
   const audio = source ? (await assessDecodeSupport(source, { videoPresented: true })).audio : [];
-  watchHealth(video, { audio: overallStatus(audio), network }, signal, code =>
+  watchHealth(video, { audio: overallStatus(audio), network, started }, signal, code =>
     onChange(code && describe(code, audio, video.playbackRate)));
 }

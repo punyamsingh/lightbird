@@ -10,6 +10,7 @@ const { chromium } = require('playwright');
 const { withFixtures } = require('../media-fixtures/server.cjs');
 const { checkMovi, openOrigin } = require('./origin.cjs');
 const { identifyBrowser, installPageProbe, runTrial } = require('./browser.cjs');
+const { estimateSupport } = require('./estimates.cjs');
 const { writeReport } = require('./report.cjs');
 
 const workloads = [
@@ -121,10 +122,12 @@ async function main() {
             mediaCache: 'no-store', network: { range: 'unthrottled loopback', slow: '4096 bytes per 60 ms per request' },
           },
           workloads: config.cases, fixtures: await describeFixtures(directory, config.cases),
+          ...await estimateSupport(browser, origin.url, directory, config.cases),
           unavailable: {
             avDriftMs: 'The tested entry points do not expose synchronized audio output and video presentation timestamps',
             peakWasmBytes: 'Worker and main-thread decoder memory lack a common counter',
             peakRendererBytes: 'The page CDP session exposes JS heap, not renderer process RSS',
+            powerUse: 'Chromium names the decoder and says whether it is in hardware, but measures no power',
             lightbirdSoftware: 'The tested Lightbird builds expose no forced software video decoder',
           },
         };

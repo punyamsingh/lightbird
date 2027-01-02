@@ -604,5 +604,6 @@ withFixtures(async (url, directory) => {
   }
 }, { remote: !baseline }).catch(error => {
   console.error(error);
-  process.exitCode = 1;
+  // Not `exitCode`: a check that was still running can keep the process alive until CI gives up.
+  process.exit(1);
 });

@@ -76,7 +76,7 @@ jobs:
       matrix:
         include:
           - name: responsive
-            checks: test:payloads test:responsive test:seo
+            checks: test:payloads test:responsive test:seo test:playback-warnings
           - name: accessibility
             checks: test:accessibility test:native-requests test:media-requests test:source-renewal test:dash test:load-state
           - name: media

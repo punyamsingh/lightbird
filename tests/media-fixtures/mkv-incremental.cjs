@@ -18,6 +18,36 @@ async function seekTo(page, seconds) {
 const playsPast = (page, seconds) =>
   page.waitForFunction(time => document.querySelector('video').currentTime > time, seconds);
 
+/** The picture has the same colours piece by piece as when the browser reads the file. Resolves to their matrix. */
+async function checkColours(browser, appURL, source, watch) {
+  return withRefusedMkv(browser, appURL, source, { watch }, async (page, video) => {
+    const { matrix, difference } = await video.evaluate(async (pieces, source) => {
+      const pixels = element => {
+        const context = new OffscreenCanvas(64, 36).getContext('2d');
+        context.drawImage(element, 0, 0, 64, 36);
+        return context.getImageData(0, 0, 64, 36).data;
+      };
+      const seek = element => new Promise(resolve => {
+        element.addEventListener('seeked', resolve, { once: true });
+        element.currentTime = 1;
+      });
+      const file = document.createElement('video');
+      // Not a File, which the browser is kept from reading here.
+      file.src = URL.createObjectURL(await (await fetch(source)).blob());
+      await new Promise((resolve, reject) => { file.onloadeddata = resolve; file.onerror = () => reject(file.error); });
+      await Promise.all([pieces, file].map(seek));
+      const frame = new VideoFrame(file);
+      const { matrix } = frame.colorSpace;
+      frame.close();
+      const expected = pixels(file);
+      const difference = pixels(pieces).reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0) / expected.length;
+      return { matrix, difference };
+    }, source);
+    assert(difference < 1, `${source} should have the same colours piece by piece, but they are ${difference.toFixed(2)} off`);
+    return matrix;
+  });
+}
+
 /** MKV files in a browser that decodes the picture but does not read the file. */
 async function checkMkvIncremental(browser, appURL, url) {
   const converted = [];
@@ -85,12 +115,15 @@ async function checkMkvIncremental(browser, appURL, url) {
     await checkElement((run, ...args) => page.evaluate(([code, values]) => (0, eval)(`(${code})`)(...values), [String(run), args]), url);
   });
 
-  // A browser that does not answer is not waited for. Opening the page is part of this time.
-  const started = Date.now();
+  // A browser that does not answer is not waited for.
   await withRefusedMkv(browser, appURL, `${url}/range/tracks.mkv`, { silent: true, watch }, async (page, video) => {
     assert(await video.evaluate(element => element.videoWidth > 0), 'the picture should show');
+    const waited = await page.evaluate(() => window.mkvStreamedAt - window.mkvOpenedAt);
+    assert(waited > 0 && waited < 10000, `a slow answer of the browser should not hold up the video for ${Math.round(waited)} ms`);
   });
-  assert(Date.now() - started < 15000, 'a slow answer of the browser should not hold up the video');
+
+  await checkColours(browser, appURL, `${url}/range/tracks.mkv`, watch);
+  assert.equal(await checkColours(browser, appURL, `${url}/range/colours.mkv`, watch), 'smpte170m', 'the file should name its colours');
 
   // Chromium has no HEVC decoder, and another container would not give it one.
   await withRefusedMkv(browser, appURL, null, { watch }, async page => {

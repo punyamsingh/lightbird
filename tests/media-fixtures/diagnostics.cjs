@@ -97,11 +97,18 @@ async function checkFaultTimeline(browser, appURL, url, file) {
     await page.getByRole('dialog', { name: 'Quality', exact: true })
       .getByRole('radio', { name: width === 320 ? /^90p/ : /^180p/ }).click();
     await page.keyboard.press('Escape');
-    // A paused video keeps its size until it draws a frame of the new rendition.
-    await page.evaluate(() => { document.querySelector('video').currentTime = 2.25; });
-    await page.waitForFunction(before => document.querySelector('video').videoWidth !== before, width);
+    // A paused video keeps its size until it draws a frame of the new rendition. Chromium does not
+    // always draw one after a seek, even with that rendition loaded, so seek until it does.
+    await page.waitForFunction(before => {
+      const video = document.querySelector('video');
+      if (video.videoWidth !== before) return true;
+      if (!video.seeking) video.currentTime = video.currentTime === 2.25 ? 2.5 : 2.25;
+      return false;
+    }, width, { polling: 500 });
     await page.getByRole('button', { name: 'Close video', exact: true }).click();
     await openFile(page, 'private-fixture.mp4', file);
+    // At its end, the next video in the playlist would start, which is a session too.
+    await page.evaluate(() => document.querySelector('video').pause());
 
     const report = await saveDiagnostics(page);
     assert.equal(report.version, 1);
