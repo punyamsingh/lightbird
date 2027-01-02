@@ -16,7 +16,7 @@ Bytes, measured on 2027-01-02.
 | FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
-Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 88% smaller raw and 83% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
+Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 85% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
 
 [Budgets in CI](performance-gates.md#deferred-payload-budgets) hold these sizes for the site.
 

@@ -42,13 +42,25 @@ grep -q '^License: LGPL version 2.1 or later' "$work/configure.log"
 emmake make -j"$(nproc)" install > "$work/make.log" 2>&1 || { tail -60 "$work/make.log"; exit 1; }
 
 cd "$root"
-emcc engine.c -o dist/engine.mjs $flags -Wall -Werror \
-  -I"$work/install/include" -L"$work/install/lib" -lavformat -lavcodec -lswresample -lavutil -sUSE_ZLIB=1 \
-  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createEngine -sENVIRONMENT=web,worker,node \
-  -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
-  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16777216 -sFILESYSTEM=0 -sMALLOC=emmalloc \
-  -sEXPORTED_FUNCTIONS=_main,_malloc,_free \
+link=(engine.c $flags -Wall -Werror
+  -I"$work/install/include" -L"$work/install/lib" -lavformat -lavcodec -lswresample -lavutil -sUSE_ZLIB=1
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createEngine -sENVIRONMENT=web,worker,node
+  -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576
+  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16777216 -sFILESYSTEM=0 -sMALLOC=emmalloc
+  -sEXPORTED_FUNCTIONS=_main,_malloc,_free
   -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,HEAPU8,HEAP32,HEAPF32,HEAPF64
+  # Equal functions stay apart. Merged ones have one name, which could be that of one that never waits.
+  -sBINARYEN_EXTRA_PASSES=--skip-pass=duplicate-function-elimination)
+# Linked twice: once for the names of its functions, then with those that never wait for a read left out
+# of Asyncify. That makes the file smaller and decoding faster. See never-waits.mjs.
+emcc "${link[@]}" -o "$work/named.mjs" --emit-symbol-map
+for library in avformat avcodec swresample avutil; do
+  emnm --defined-only "$work/install/lib/lib$library.a" > "$work/lib$library.names"
+done
+node never-waits.mjs "$work" "$work/named.mjs.symbols" "$work/never-waits.txt"
+# Warns about every function of the list that the linker has already dropped.
+emcc "${link[@]}" -o dist/engine.mjs -sASYNCIFY_REMOVE=@"$work/never-waits.txt" 2> "$work/link.log" \
+  || { tail -60 "$work/link.log"; exit 1; }
 
 cp "$work/ffmpeg/COPYING.LGPLv2.1" dist/COPYING.LGPLv2.1
 cp THIRD_PARTY_NOTICES.txt dist/
