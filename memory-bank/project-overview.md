@@ -142,6 +142,7 @@ not delete `dist`.
 | `SimplePlayer` | MP4, WebM, AVI, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
 | `MKVPlayer` | MKV | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
+| `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
 The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File`, `Blob` or URL and decides at once, from the `type` option, the extension, or the local MIME type. A URL that it cannot classify goes to the video element. `prepareVideoPlayer` also probes such URLs and opens a remote MKV, in parts where the server allows it.
 
@@ -168,7 +169,7 @@ route a URL without loading the engines.
 - A remote MKV is read by the page (issue #144 below), not by the video element.
   React gives it to the video element when the server does not let the page read
   it, and the element reports an error.
-- DASH is recognized but plays only where the browser supports it.
+- DASH goes to `DashPlayer` (#139).
 
 ### Request policy (issue #137)
 
@@ -194,7 +195,8 @@ passes a policy, so plain embeds keep the browser's defaults and the base bundle
 - The two seconds that a probe may take start once its headers are ready, so a slow token does
   not make an extensionless stream look like a native file.
 - License requests have no kind yet. Protected playback (#197) has to add one, and a rule
-  without `kinds` must not cover it. DASH (#139) should go through `fetchMedia`, as ranged reads do.
+  without `kinds` must not cover it. DASH (`players/dash-loader.ts`) and ranged reads
+  (`prepareRemoteSource`) go through `fetchMedia`.
 - `pnpm test:media-requests` records in a real browser what two origins receive.
 
 ### Renewed addresses (issue #138)
@@ -219,6 +221,47 @@ playlist item), and the element `media-id` and `renewSource`.
 - Resume positions still use the name of a file. Using the media ID for them is #181.
 - `pnpm test:source-renewal` checks expiry in a real browser with the two recordings in `scripts/fixtures`.
 
+### MPEG-DASH (issue #139)
+
+`DashPlayer` plays `.mpd` streams with the contracts of `HLSPlayer`: tracks, subtitles, quality, live window,
+errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and the element treat both as streams.
+
+- **Engine: Shaka Player 5.4.0**, its `dash-es2021` build. dash.js 5.3.0 played the same fixtures as fast (first
+  frame 261 to 442 ms, Shaka 286 to 360 ms). Shaka won on the API: it names the severity of an error and its
+  network layer can be replaced, while dash.js uses XMLHttpRequest, which cannot keep added headers from following a
+  redirect. It is also smaller: 201 against 221 KB gzip.
+- `players/dash-player.ts` is the small class in the base entry. `dash-session.ts` has everything that touches Shaka.
+- Shaka closes in several steps and then empties the element, which may hold the next source by then. It therefore
+  gets a stand-in for the element (`detachable-video.ts`) that `destroy` disconnects at once. The quality manager is
+  the one part that gives the element to the browser (`ResizeObserver`), so `AbrManager` gives it the real one.
+- `AbrManager.chooseVariant` also keeps a picked quality. Choosing a variant before Shaka's first choice has no
+  effect, and turning adaptation on at that moment leaves Shaka without a variant.
+- Shaka's answer to dropped frames is off. It took the quality out of the menu for 30 seconds. hls.js does not do
+  this by default either, and `decoder_slow` still tells the viewer.
+- Shaka has one network plugin for all players. `dash-loader.ts` registers it with the first policy, and a request
+  without a policy goes on to Shaka's own loader.
+- Shaka's text displayer adds `<track>` elements, which both players would take for the page's own subtitle files.
+  `dash-subtitles.ts` shows the cues in text tracks that the next stream of the element uses again. The element
+  notes such tracks when a stream leaves, with or without controls, so that they are no subtitles of the next video.
+- Shaka calls failures of a live stream recoverable and repeats them for ever. The session ends them after 20
+  seconds without a segment, with a timer because a server that does not answer causes no error for 40 seconds or more, and at once when the manifest is refused, so that a new address can be asked for.
+  A manifest that loads ends an outage of the manifest only. A segment that loads starts its 20 seconds again and does
+  not end it: streams with numbered segments play on without a manifest, and for others the limit has to remain. Under a policy, a `cors` failure of a stream that has
+  played is an outage too, because error pages of proxies often lack CORS headers.
+- After a reported failure, a request filter stops every request until the next address. Shaka's manifest timer goes
+  on, and `unload` would lose the picture and the place.
+- Shaka's `MediaSource` polyfill is installed once, for `SourceBuffer.abort()` in Safari 13 to 15. Not tested there.
+- Track ids are made from what the manifest says about a track, so they survive a new address. Subtitles that it
+  describes the same also get their number in the manifest.
+- The types of Shaka declare the fields of its errors as `any`. `readDashError` checks them.
+- Closing a stream resets the speed in several steps. `SourceRenewal.reopen` therefore lends the element its speed as
+  `defaultPlaybackRate` until it is done, and only the last of several addresses gives back what the first one found.
+- License requests are refused in a request filter. A manifest can name a license server, and then such a stream would
+  play in some browsers only.
+- Not included: DRM (#197), and anything but fragmented MP4 and WebVTT in the tests.
+- `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by
+  `scripts/dash-streams.cjs`, in both players. It runs in Chromium in CI. Safari and Firefox are untested.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
@@ -242,16 +285,19 @@ is internal. The media engine reads through it.
 a 200 is that download already, and a 206 without the header, a 416 or a request that the browser refused is
 followed by one GET without the range.
 
+- `createRemoteMkvPlayer` gets the class `MKVPlayer` instead of importing it. Importing it from a lazy file moves it
+  out of the entry into a chunk, which cost about 1 KB gzip.
 - `RemoteMkvPlayer` skips the native probe, so one reader, one request policy and one way to renew an
   address serve every browser. It downloads the file once when the incremental route cannot start, or for an
   audio track that only FFmpeg.wasm can convert. It does not when the server was at fault.
 - `HttpSource` grows its requests from 512 KiB to 4 MiB while reading goes on in order, reads one part ahead,
-  and aborts what nobody waits for. Six tries with pauses of 0.5 to 8 seconds, 15 seconds of silence at most.
+  and aborts what nobody waits for. It keeps about 16 MiB, by size and not by number: short parts after quick
+  jumps would otherwise push out a long one that has yet to be read. Six tries with pauses of 0.5 to 8 seconds, 15 seconds of silence at most.
 - Another size, `Last-Modified` or, without one, `ETag` means another file, and ends playback. Tags can differ
   between the machines of one service, so the date counts first.
 - The worker's `ByteCache` holds 64 MiB for such files, in place of 16.
-- On one machine with Edge, a 31 MB file at 50 Mbit/s showed its first frame after 0.6 to 0.9 s and 3.1 to
-  3.6 MB in 4 requests. The full download took 7.6 s. A comparison with Movi has not been made.
+- On one machine with Edge, a 31 MB file at 50 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1 to
+  4.6 MB in 4 requests. The full download took 7.6 s. A comparison with Movi has not been made.
 - `tests/media-fixtures/remote-mkv.cjs` checks all of this against a server that records its requests, as part
   of `pnpm test:media`.
 - Servers without ranges still need the full download. Playing those from the start is #148.
@@ -732,9 +778,9 @@ every other job succeeded, so a new job has to be added to its `needs`.
 
 The base `@lightbird/core` entry must stay FFmpeg-free and lean:
 
-- `scripts/check-core-bundle.js` audits the built `dist/index.js` / `dist/index.cjs`, with
-  every file they import statically, for static `@ffmpeg/*` imports and enforces a gzipped
-  size budget on all of them together. CI runs it
+- `scripts/check-core-bundle.js` audits the built `dist/index.js` / `dist/index.cjs`
+  for static `@ffmpeg/*` imports and enforces a gzipped size budget. It counts the chunks that
+  `index.js` imports statically: code that a lazy file shares moves there and still loads at startup. CI runs it
   after the build step (`.github/workflows/test.yml`).
 - `packages/lightbird/__tests__/bundle-budget.test.ts` asserts the same guarantee
   on the built artifacts as part of `pnpm turbo test` (turbo builds
@@ -772,7 +818,9 @@ folder in another place, and with missing and mismatched files
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry with its static imports is 21.8 KB gzip against a 23 KB budget**.
+exactly this reason. **The entry loads 20.73 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+`index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
+it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as
 written. The published JavaScript carries no source comments:
 `packages/lightbird/strip-comments.ts` removes them at build time, so writing one
@@ -802,7 +850,7 @@ the documentation from the `.d.ts` files, which are not changed.
 | MS | Media Session API | **DONE** |
 | PIP | Picture-in-Picture | **DONE** |
 | CH | Chapters & Cue Points | **DONE** |
-| HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending. Issue #133 (PR #210): `HLSPlayer` reports the requested level apart from the playing one, and the selected audio track, both read from hls.js. `useHlsQuality` exposes `requestedLevel` and `isAuto`. The React and Web Component menus re-sync on manifest, level and audio-track updates, and the Web Component has a quality picker. On native HLS the browser picks the rendition, so the quality menu stays hidden. The audio menu uses the browser's own `audioTracks` list, which Safari has, and `getCapabilities()` reports what the engine in use can select. Not checked on a real device |
+| HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending. DASH: issue #139, `DashPlayer` **DONE** for unencrypted streams. Issue #133 (PR #210): `HLSPlayer` reports the requested level apart from the playing one, and the selected audio track, both read from hls.js. `useHlsQuality` exposes `requestedLevel` and `isAuto`. The React and Web Component menus re-sync on manifest, level and audio-track updates, and the Web Component has a quality picker. On native HLS the browser picks the rendition, so the quality menu stays hidden. The audio menu uses the browser's own `audioTracks` list, which Safari has, and `getCapabilities()` reports what the engine in use can select. Not checked on a real device |
 | PG | Interactive Playground | **DONE** ([#55](https://github.com/punyamsingh/lightbird/issues/55)) |
 | 14 | Online Subtitle Download (VLSub-style) | **DONE** ([#79](https://github.com/punyamsingh/lightbird/issues/79)) |
 

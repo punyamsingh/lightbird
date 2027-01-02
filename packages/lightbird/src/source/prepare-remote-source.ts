@@ -1,4 +1,6 @@
 import { resolveMediaSourceType, type MediaSourceOptions, type MediaSourceType } from '../source';
+import type { createVideoPlayer, VideoPlayer } from '../video-processor';
+import type { MKVPlayer } from '../players/mkv-player';
 import type { RemoteMkv } from '../players/remote-mkv-player';
 import { FIRST_BYTES, readContentRange, readValidators } from './http-source';
 import { loadRequestPolicy } from './load-request-policy';
@@ -98,9 +100,12 @@ async function openRemoteSource(url: string, options: MediaSourceOptions): Promi
   };
 }
 
-export async function prepareRemotePlayer(url: string, options: MediaSourceOptions) {
+/** The entry gives what it has already loaded. */
+export async function prepareRemotePlayer(
+  url: string, options: MediaSourceOptions, Base: typeof MKVPlayer, createPlayer: typeof createVideoPlayer,
+): Promise<VideoPlayer> {
   const { source, type } = await prepareRemoteSource(url, options);
-  if (typeof source === 'string' || source instanceof File) return { source, type };
-  const { RemoteMkvPlayer } = await import('../players/remote-mkv-player');
-  return { player: new RemoteMkvPlayer(source) };
+  if (typeof source === 'string' || source instanceof File) return createPlayer(source, [], undefined, { ...options, type });
+  const { createRemoteMkvPlayer } = await import('../players/remote-mkv-player');
+  return createRemoteMkvPlayer(Base, source);
 }

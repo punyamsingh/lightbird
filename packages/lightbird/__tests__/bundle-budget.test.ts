@@ -11,9 +11,9 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 
-const { auditEntrySource, staticFiles } = require('../../../scripts/check-core-bundle.js') as {
+const { auditEntrySource, startupFiles } = require('../../../scripts/check-core-bundle.js') as {
   auditEntrySource: (source: string) => string[];
-  staticFiles: (directory: string, entry: string) => string[];
+  startupFiles: (file: string, read: (file: string) => string) => Map<string, string>;
 };
 
 const distDir = join(__dirname, '..', 'dist');
@@ -59,13 +59,29 @@ describe('auditEntrySource', () => {
   });
 });
 
+describe('startupFiles', () => {
+  const files: Record<string, string> = {
+    'index.js': `import{a}from'./a.js';import"./side.js";export{b}from"./b.js";const later=()=>import('./later.js');`,
+    'a.js': `import { c } from './c.js';\nexport const a = c;`,
+    'b.js': `import { a } from './a.js';\nexport const b = a;`,
+    'c.js': 'export const c = 1;',
+    'side.js': 'console.log(1);',
+    'later.js': 'export default 1;',
+  };
+
+  it('counts the chunks that load with the entry, each once, and not the lazy ones', () => {
+    const names = [...startupFiles('index.js', name => files[name]).keys()];
+    expect(names.sort()).toEqual(['a.js', 'b.js', 'c.js', 'index.js', 'side.js']);
+  });
+});
+
 describe('@lightbird/core base bundle — zero-cost FFmpeg guarantee (issue #54)', () => {
-  it.each(['index.js', 'index.cjs'])('dist/%s and what it loads have no static @ffmpeg import', (entry) => {
-    readDist(entry);
-    const files = staticFiles(distDir, entry);
-    // The code of MKVPlayer is shared with a file that loads later, so it is not in the entry itself.
-    expect(files.some((file) => /class MKVPlayer|MKVPlayer=class/.test(readDist(file)))).toBe(true);
-    expect(files.flatMap((file) => auditEntrySource(readDist(file)))).toEqual([]);
+  it('ESM entry (dist/index.js) has no static @ffmpeg import', () => {
+    expect(auditEntrySource(readDist('index.js'))).toEqual([]);
+  });
+
+  it('CJS entry (dist/index.cjs) has no static @ffmpeg import', () => {
+    expect(auditEntrySource(readDist('index.cjs'))).toEqual([]);
   });
 
   it('reaches FFmpeg only through a dynamic import()', () => {

@@ -1,7 +1,6 @@
 import { runInThisContext } from 'node:vm';
 import type { EmbeddedMedia, EmbeddedMediaOptions } from '../src/engine/embedded-media';
 import { MKVPlayer } from '../src/players/mkv-player';
-import { RemoteMkvPlayer } from '../src/players/remote-mkv-player';
 import type { ByteSource } from '../src/source/byte-source';
 import { HttpSource } from '../src/source/http-source';
 import { prepareVideoPlayer, type VideoPlayer } from '../src/video-processor';
@@ -96,7 +95,8 @@ const open = async (options = {}) => (player = await prepareVideoPlayer(URL_, op
 describe('a server that answers ranges', () => {
   it('sends only what playback reads, and is asked for nothing else', async () => {
     await open();
-    expect(player).toBeInstanceOf(RemoteMkvPlayer);
+    expect(player).toBeInstanceOf(MKVPlayer);
+    expect(player!.renew).toBeDefined();
     expect(ranges()).toEqual([FIRST]);
     const file = await player!.initialize(video);
     expect(media.source).toBeInstanceOf(HttpSource);
@@ -119,7 +119,7 @@ describe('a server that answers ranges', () => {
   it('gives the whole of a small file with the first answer', async () => {
     serve({ size: 1000 });
     await open();
-    expect(player).not.toBeInstanceOf(RemoteMkvPlayer);
+    expect(player!.renew).toBeUndefined();
     expect((await player!.initialize(video) as { file: File }).file).toMatchObject({ name: 'Film.mkv', size: 1000 });
     expect(ranges()).toEqual([FIRST]);
   });

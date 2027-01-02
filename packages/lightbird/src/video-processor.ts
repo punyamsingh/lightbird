@@ -4,8 +4,10 @@ import type { NativeSession } from './source/native-session';
 import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
-import { HLSPlayer, type LiveWindow } from './players/hls-player';
-import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, PlaybackPath, VideoMetadata } from "./types";
+import { HLSPlayer } from './players/hls-player';
+import type { LiveWindow } from './utils/live-window';
+import { DashPlayer } from './players/dash-player';
+import type { AudioTrack, Subtitle, Chapter, HLSPlayerFile, PlaybackPath, QualityLevel, VideoMetadata } from "./types";
 
 /** The media description returned by the selected playback engine. */
 export type ProcessedFile = SimplePlayerFile | MKVPlayerFile | HLSPlayerFile;
@@ -18,10 +20,20 @@ export interface VideoPlayer {
   getAudioTracks(): AudioTrack[];
   /** Return the subtitle tracks currently known to the player. */
   getSubtitles(): Subtitle[];
-  /** HLS-only: the selected stream subtitle ID, or '-1' when off. */
+  /** Streams only: the selected stream subtitle ID, or '-1' when off. */
   getActiveSubtitleTrackId?(): string;
+  /** Streams only: the part of a live stream that can be played, or `null` for a recording. */
   getLiveWindow?(): LiveWindow | null;
+  /** Streams only: seek within the live window, or to its live edge. */
   seekLive?(time?: number): void;
+  /** Streams only: the qualities to choose from. */
+  getQualityLevels?(): QualityLevel[];
+  /** Streams only: the index of the quality that plays, or -1 while that is not known. */
+  getCurrentLevel?(): number;
+  /** Streams only: the index of the quality that was asked for, or -1 when it adapts. */
+  getRequestedLevel?(): number;
+  /** Streams only: keep one quality. -1 lets it adapt to the connection. */
+  setQualityLevel?(levelIndex: number): void;
   /** Subtitle files that come with the video, one at a time as they arrive. */
   getSubtitleFiles?(): AsyncIterable<File>;
   /** Return chapter markers when the player supplies them. */
@@ -31,7 +43,7 @@ export interface VideoPlayer {
   /** Select an audio track by its ID. */
   switchAudioTrack(trackId: string): Promise<void>;
   /**
-   * Select a subtitle track by its ID. HLS-only: `-1` keeps showing the stream's
+   * Select a subtitle track by its ID. Streams only: `-1` keeps showing the stream's
    * forced subtitles, unless `forced` is false.
    */
   switchSubtitle(trackId: string, options?: { forced?: boolean }): Promise<void>;
@@ -58,7 +70,7 @@ export interface VideoPlayer {
   tracksReady?: Promise<void>;
   /** How the media is being played, or `null` while that is not decided. It can change during playback. */
   getPlaybackPath?(): PlaybackPath | null;
-  /** HLS-only: metadata derived from the active rendition (see HLSPlayer). */
+  /** Streams only: metadata derived from the active rendition. */
   getMetadata?(): Partial<VideoMetadata>;
   /** Subscribe to changes of the tracks or metadata during playback. Returns an unsubscribe fn. */
   onMetadataChange?(callback: () => void): () => void;
@@ -82,6 +94,7 @@ export function createVideoPlayer(
   const type = inferMediaSourceType(source, options.type);
   if (typeof source === 'string') {
     if (type === 'hls') return new HLSPlayer(source, options.requests, options);
+    if (type === 'dash') return new DashPlayer(source, options.requests, options);
     let url = source;
     let video: HTMLVideoElement | undefined;
     let session: NativeSession | undefined;
@@ -139,6 +152,5 @@ export async function prepareVideoPlayer(source: MediaSource, options: MediaSour
     return createVideoPlayer(source, [], undefined, options);
   }
   const { prepareRemotePlayer } = await import('./source/prepare-remote-source');
-  const prepared = await prepareRemotePlayer(source, options);
-  return prepared.player ?? createVideoPlayer(prepared.source, [], undefined, { ...options, type: prepared.type });
+  return prepareRemotePlayer(source, options, MKVPlayer, createVideoPlayer);
 }

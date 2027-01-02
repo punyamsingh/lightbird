@@ -10,7 +10,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | Entry point | API group | Public surface |
 | --- | --- | --- |
 | `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
-| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `MediaRequestPolicy`, `MediaRequestRule`, `MediaRequest`, `MediaRequestKind`, `MediaRenewalOptions`, `MediaRenewalRequest`, `RenewMediaSource`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `MediaRequestPolicy`, `MediaRequestRule`, `MediaRequest`, `MediaRequestKind`, `MediaRenewalOptions`, `MediaRenewalRequest`, `RenewMediaSource`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `DashPlayer`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
@@ -29,8 +29,8 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 Use `await prepareVideoPlayer(url, { type, signal })` to discover extensionless manifests or prepare a remote MKV.
 A host hint takes precedence over the filename, then the local MIME type. Ambiguous network URLs get a bounded,
 cancelable signature probe. Ordinary media URLs with known extensions go directly to the browser. If discovery
-is inconclusive, the browser gets the URL directly. DASH is classified for routing and remains native-only
-until a dedicated adapter is available.
+is inconclusive, the browser gets the URL directly. `DashPlayer` plays DASH through Shaka Player, which loads with
+the first such stream. See [MPEG-DASH](../packages/lightbird/README.md#mpeg-dash) for the supported streams.
 
 The `requests` option is a `MediaRequestPolicy`: headers and credentials by exact origin and request kind.
 `LightBirdPlayer` has it as a prop and `<lightbird-player>` as a property. `resolveMediaSourceType` resolves to
@@ -44,8 +44,9 @@ attribute. `VideoPlayer.renew` changes the address of a playing URL on the host'
 [Addresses that expire](../packages/lightbird/README.md#addresses-that-expire) for the contract.
 
 The `VideoPlayer` interface defines initialization, teardown, and track selection.
-Engine-specific capabilities, such as HLS quality selection and MKV cancellation,
-are exposed on the corresponding player classes. Subtitle search runtime exports
+The players of streams, `HLSPlayer` and `DashPlayer`, also have its optional methods for quality selection and
+the live window. Other engine-specific capabilities, such as MKV cancellation, are exposed on the
+corresponding player classes. Subtitle search runtime exports
 live in `@lightbird/core/search` to keep them outside the base bundle, and so does
 `@lightbird/core/diagnostics`.
 

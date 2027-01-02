@@ -1,6 +1,6 @@
 import { HttpSource, type HttpMedia, type HttpSourceOptions } from '../source/http-source';
 import type { PlaybackErrorDetail } from '../utils/playback-error';
-import { CancellationError, MKVPlayer, type MKVPlayerFile } from './mkv-player';
+import type { MKVPlayer, MKVPlayerFile } from './mkv-player';
 
 export interface RemoteMkv {
   name: string;
@@ -14,84 +14,90 @@ export interface RemoteMkv {
  * Plays an MKV on a server that answers byte ranges, reading only what playback needs. The video
  * element gets it piece by piece, also in browsers that can read MKV files themselves: so one
  * reader makes every request, under one policy, and a new address takes over during playback.
+ *
+ * It gets the class that it extends. The entry has that one, and importing it here would move it
+ * out of the entry into a file of its own, which compresses worse.
  */
-export class RemoteMkvPlayer extends MKVPlayer {
-  private source: HttpSource | undefined;
-  private url: string;
-  private whole: Promise<File> | undefined;
-  private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
+export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv): MKVPlayer {
+  class RemoteMkvPlayer extends Base {
+    private source: HttpSource | undefined;
+    private url: string;
+    private whole: Promise<File> | undefined;
+    private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
 
-  constructor(private readonly remote: RemoteMkv) {
-    super(new File([], remote.name));
-    this.url = remote.media.url;
-  }
+    constructor() {
+      super(new File([], remote.name));
+      this.url = remote.media.url;
+    }
 
-  onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
-    this.errorListeners.add(callback);
-    return () => this.errorListeners.delete(callback);
-  }
+    onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
+      this.errorListeners.add(callback);
+      return () => this.errorListeners.delete(callback);
+    }
 
-  async initialize(video: HTMLVideoElement): Promise<MKVPlayerFile> {
-    if (this.whole) return super.initialize(video);
-    const signal = this.begin(video);
-    const source = this.source = new HttpSource(this.remote.media, this.remote.options);
-    source.renew(this.url);
-    const opening = this.openMedia(video, source, signal);
-    // Also closes the source.
-    const discard = () => opening.then((media) => media.close(), () => source.close());
-    try {
-      if (await this.playStream(opening, signal)) {
-        this.reportReadErrors(video, source, signal);
-        return this.playerFile;
+    async initialize(video: HTMLVideoElement): Promise<MKVPlayerFile> {
+      if (this.whole) return super.initialize(video);
+      const signal = this.begin(video);
+      const source = this.source = new HttpSource(remote.media, remote.options);
+      source.renew(this.url);
+      const opening = this.openMedia(video, source, signal);
+      // Also closes the source.
+      const discard = () => opening.then((media) => media.close(), () => source.close());
+      try {
+        if (await this.playStream(opening, signal)) {
+          this.reportReadErrors(video, source, signal);
+          return this.playerFile;
+        }
+        // Without the file, downloading all of it would fail as well.
+        if (source.error) throw source.error;
+        void discard();
+        await this.downloadFile(signal);
+      } catch (error) {
+        void discard();
+        this.checkActive(signal);
+        this.cancel();
+        throw error;
       }
-      // Without the file, downloading all of it would fail as well.
-      if (source.error) throw source.error;
-      void discard();
+      return super.initialize(video);
+    }
+
+    async renew(url: string): Promise<void> {
+      this.url = url;
+      this.source?.renew(url);
+    }
+
+    /** FFmpeg can only convert a file that is here. */
+    protected async remux(track: number, signal: AbortSignal): Promise<string | undefined> {
       await this.downloadFile(signal);
-    } catch (error) {
-      void discard();
-      if (signal.aborted) throw new CancellationError();
-      this.cancel();
-      throw error;
+      return super.remux(track, signal);
     }
-    return super.initialize(video);
-  }
 
-  async renew(url: string): Promise<void> {
-    this.url = url;
-    this.source?.renew(url);
-  }
-
-  /** FFmpeg can only convert a file that is here. */
-  protected async remux(track: number, signal: AbortSignal): Promise<string | undefined> {
-    await this.downloadFile(signal);
-    return super.remux(track, signal);
-  }
-
-  private async downloadFile(signal: AbortSignal): Promise<void> {
-    const { lifetime } = this;
-    this.whole ??= this.remote.download(this.source?.address ?? this.url, lifetime!.signal);
-    try {
-      this.file = await this.whole;
-    } catch (error) {
-      this.whole = undefined;
-      throw error;
+    private async downloadFile(signal: AbortSignal): Promise<void> {
+      const { lifetime } = this;
+      this.whole ??= remote.download(this.source?.address ?? this.url, lifetime!.signal);
+      try {
+        this.file = await this.whole;
+      } catch (error) {
+        this.whole = undefined;
+        throw error;
+      }
+      this.checkActive(signal);
+      this.playerFile.file = this.file;
     }
-    if (signal.aborted) throw new CancellationError();
-    this.playerFile.file = this.file;
-  }
 
-  /** The element only knows that reading has failed. The source knows why. */
-  private reportReadErrors(video: HTMLVideoElement, source: HttpSource, signal: AbortSignal): void {
-    video.addEventListener('error', (event) => {
-      if (!video.error || !source.error || !this.isStreaming) return;
-      event.stopImmediatePropagation();
-      for (const report of this.errorListeners) report(source.error.detail);
-    }, { capture: true, signal });
-  }
+    /** The element only knows that reading has failed. The source knows why. */
+    private reportReadErrors(video: HTMLVideoElement, source: HttpSource, signal: AbortSignal): void {
+      video.addEventListener('error', (event) => {
+        if (!video.error || !source.error || !this.isStreaming) return;
+        event.stopImmediatePropagation();
+        for (const report of this.errorListeners) report(source.error.detail);
+      }, { capture: true, signal });
+    }
 
-  destroy(): void {
-    super.destroy();
-    this.source?.close();
+    destroy(): void {
+      super.destroy();
+      this.source?.close();
+    }
   }
+  return new RemoteMkvPlayer();
 }

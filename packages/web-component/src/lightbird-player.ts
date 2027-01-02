@@ -1,4 +1,4 @@
-import type { HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
+import type { DashPlayer, HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
 import {
   fetchMediaResource, inferMediaSourceType, resolveMediaSourceType,
   type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
@@ -6,6 +6,7 @@ import {
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
+  noteStreamTextTracks,
   parseControlFeatures,
   CONTROL_STYLES,
   type ControlBar,
@@ -145,7 +146,7 @@ const HTMLElementBase: typeof HTMLElement =
 
 /**
  * `<lightbird-player>` — a framework-agnostic custom element wrapping
- * `@lightbird/core`. Plays MP4/WebM natively; HLS and MKV sources lazy-load
+ * `@lightbird/core`. Plays MP4/WebM natively; HLS, DASH and MKV sources lazy-load
  * the core engine (and FFmpeg.wasm, for MKV) only when first encountered.
  */
 export class LightBirdPlayerElement extends HTMLElementBase {
@@ -187,8 +188,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private playlistIndex = 0;
 
   private corePlayer: VideoPlayer | null = null;
-  /** `corePlayer` when it is the HLS engine, which adds quality selection. */
-  private hlsPlayer: HLSPlayer | null = null;
+  /** `corePlayer` when it plays an HLS or DASH stream, which adds quality selection and live controls. */
+  private streamPlayer: HLSPlayer | DashPlayer | null = null;
   /** The chosen subtitle inside an MKV file, or '-1'. */
   private embeddedSubtitleId = '-1';
   /** The audio track picked for the current source, for engines that do not report one. */
@@ -250,8 +251,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.forwardEvent = (event: Event): void => {
       if (event.type === 'error' && this.video.error) {
         const error = this.video.error;
-        // The active HLS adapter reports its terminal error after recovery.
-        if (error.code === 1 || this.hlsPlayer) return;
+        // The player of a stream reports its terminal error after recovery.
+        if (error.code === 1 || this.streamPlayer) return;
         const generation = this.sourceGeneration;
         const backend = this.sourceType === 'mkv' ? 'mkv' : 'native';
         void import('@lightbird/core').then(core => {
@@ -425,7 +426,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   /**
    * Headers and credentials for the requests of this player, by origin and kind. Set it before
    * `src`: a source that is loading without one keeps the browser's defaults. A new policy
-   * applies to the requests that an HLS stream still makes, and to sources and subtitle files that
+   * applies to the requests that a stream still makes, and to sources and subtitle files that
    * are loaded after it. It is a property only, so no token shows in the page.
    */
   get requests(): MediaRequestPolicy | null {
@@ -630,7 +631,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     };
     // The core player gives the video element the access of the policy, and can change its address.
     const usesCore = !!(requests || id || options.renewSource);
-    if (!usesCore && (inferred === 'native' || inferred === 'dash')) {
+    if (!usesCore && inferred === 'native') {
       this.loadNative(src, autoplay);
       return;
     }
@@ -638,9 +639,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.sourceLoad = load;
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
-      const backend = type === 'hls' || type === 'mkv' ? type : 'native';
-      if (backend === 'native' && !usesCore) this.loadNative(src, autoplay);
-      else void this.loadViaCore(src, backend, load.signal, autoplay, options);
+      if (type === 'native' && !usesCore) this.loadNative(src, autoplay);
+      else void this.loadViaCore(src, type, load.signal, autoplay, options);
     };
     this.video.removeAttribute('src');
     this.video.load();
@@ -705,10 +705,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     );
   }
 
-  /** Lazy-loads `@lightbird/core` to handle HLS streams, MKV files, and any source with a request policy or an ID. */
+  /** Lazy-loads `@lightbird/core` to handle HLS and DASH streams, MKV files, and any source with a request policy or an ID. */
   private async loadViaCore(
     src: string,
-    backend: 'mkv' | 'hls' | 'native',
+    backend: MediaSourceType,
     signal: AbortSignal,
     autoplay: boolean,
     options: MediaSourceOptions,
@@ -727,7 +727,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         return;
       }
       this.corePlayer = player;
-      this.hlsPlayer = player instanceof core.HLSPlayer ? player : null;
+      this.streamPlayer = player instanceof core.HLSPlayer || player instanceof core.DashPlayer ? player : null;
       player.onPlaybackError?.(error => {
         if (!signal.aborted) this.emitPlaybackError(error);
       });
@@ -796,11 +796,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   /**
-   * Surface the core HLS player's quality renditions in the control bar.
+   * Surface the quality renditions of a stream in the control bar.
    * Re-synchronized on manifest updates so the menu never shows stale levels.
    */
   private syncQualityLevels(): void {
-    const player = this.hlsPlayer;
+    const player = this.streamPlayer;
     this.controlBar?.setLiveControls(player ? {
       read: () => player.getLiveWindow?.() ?? null,
       seek: (time) => player.seekLive?.(time),
@@ -815,8 +815,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private syncStreamSubtitles(): void {
-    if (this.corePlayer && !this.hlsPlayer) return this.syncEmbeddedSubtitles(this.corePlayer);
-    const player = this.hlsPlayer;
+    if (this.corePlayer && !this.streamPlayer) return this.syncEmbeddedSubtitles(this.corePlayer);
+    const player = this.streamPlayer;
     const signal = this.sourceLoad?.signal;
     this.controlBar?.setStreamSubtitles(player && signal ? {
       tracks: player.getSubtitles?.() ?? [],
@@ -896,7 +896,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     // The file that was showing is gone, so the subtitles are off. The stream's forced ones may show again.
     if (wasShowing && !replaced) {
-      void this.hlsPlayer?.switchSubtitle('-1').then(() => this.syncStreamSubtitles());
+      void this.streamPlayer?.switchSubtitle('-1').then(() => this.syncStreamSubtitles());
     }
   }
 
@@ -984,8 +984,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.sourceLoad?.abort();
     this.sourceLoad = null;
     const player = this.corePlayer;
+    if (this.streamPlayer) noteStreamTextTracks(this.video);
     this.corePlayer = null;
-    this.hlsPlayer = null;
+    this.streamPlayer = null;
     this.controlBar?.setLiveControls(null);
     this.controlBar?.setStreamSubtitles(null);
     this.selectedAudioTrackId = null;

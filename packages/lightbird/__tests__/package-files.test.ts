@@ -16,10 +16,6 @@ const { auditPackageFiles, findRelativeReferences } = require('../../../scripts/
   findRelativeReferences: (source: string) => string[];
 };
 
-const { staticFiles } = require('../../../scripts/check-core-bundle.js') as {
-  staticFiles: (directory: string, entry: string) => string[];
-};
-
 const packageDir = join(__dirname, '..');
 const readDist = (file: string) => readFileSync(join(packageDir, 'dist', file), 'utf8');
 
@@ -126,11 +122,8 @@ describe('built @lightbird/core', () => {
   });
 
   it('starts the FFmpeg worker from both formats', () => {
-    // The code that starts it can be in a file that the entry loads.
-    const references = (entry: string) =>
-      staticFiles(join(packageDir, 'dist'), entry).flatMap((file) => findRelativeReferences(readDist(file)));
-    expect(references('index.js')).toContain('./workers/ffmpeg-worker.js');
-    expect(references('index.cjs')).toContain('./workers/create-ffmpeg-worker.js');
+    expect(findRelativeReferences(readDist('index.js'))).toContain('./workers/ffmpeg-worker.js');
+    expect(findRelativeReferences(readDist('index.cjs'))).toContain('./workers/create-ffmpeg-worker.js');
     expect(readDist('workers/ffmpeg-worker.js')).toMatch(/from ['"]@ffmpeg\/ffmpeg['"]/);
   });
 });

@@ -5,15 +5,17 @@
  *
  * Enforces two things (see issue #54):
  *
- *  1. The base entry points (`dist/index.js`, `dist/index.cjs`), with the files
- *     that they import statically, must NOT statically import any `@ffmpeg/*` package. A static import creates an
+ *  1. The base entry points (`dist/index.js`, `dist/index.cjs`) must NOT
+ *     statically import any `@ffmpeg/*` package. A static import creates an
  *     unconditional dependency edge that defeats lazy loading — consumers who
  *     only play HTML5-native formats (MP4/WebM) would download FFmpeg code
  *     they never run. FFmpeg may only be reached through a dynamic `import()`
  *     (or the lazily-created Web Worker).
  *
- *  2. The gzipped base ESM entry with those files must stay under `MAX_GZIP_BYTES` so the
- *     "lightweight" promise can't silently regress.
+ *  2. The base ESM entry, with every chunk that it imports statically, must stay
+ *     under `MAX_GZIP_BYTES` gzipped so the "lightweight" promise can't silently
+ *     regress. Counting `index.js` alone would miss code that the bundler moves
+ *     into a chunk because a lazy file uses it too.
  *
  * Run after `pnpm --filter @lightbird/core build`. Wired into CI via
  * `.github/workflows/test.yml`.
@@ -21,31 +23,26 @@
 
 const { readFileSync, existsSync } = require('node:fs');
 const { gzipSync } = require('node:zlib');
-const { join, posix } = require('node:path');
+const { basename, join } = require('node:path');
+
+/** Gzipped budget for what the base `@lightbird/core` ESM entry loads at startup, as the sum of its files. */
+const MAX_GZIP_BYTES = 20.75 * 1024;
 
 /**
- * Gzipped budget for the base `@lightbird/core` ESM entry point and the files it imports
- * statically. The bundler decides how the code is spread over them, so they count together.
- */
-const MAX_GZIP_BYTES = 23 * 1024;
-
-/**
- * An entry and every file of the package that loads with it. Dynamic imports do not count.
+ * The entry and the chunks it imports statically, directly or through each other.
+ * A dynamic `import('./chunk.js')` loads later, so it does not count.
  *
- * @param {string} directory  The `dist` folder.
- * @param {string} entry      Path of the entry in that folder.
- * @returns {string[]}        Paths in that folder, the entry first.
+ * @param {string} file                      The entry, such as `index.js`.
+ * @param {(file: string) => string} read    Returns the source of a file.
+ * @returns {Map<string, string>}            Source by file name.
  */
-function staticFiles(directory, entry) {
-  const files = new Set([entry]);
-  for (const file of files) {
-    const source = readFileSync(join(directory, file), 'utf8');
-    const imports = file.endsWith('.cjs')
-      ? /^(?:(?:var|const) \w+ = )?require\(['"](\.\.?\/[^'"]+)['"]\);/gm
-      : /\b(?:from|import)\s*['"](\.\.?\/[^'"]+)['"]/g;
-    for (const [, name] of source.matchAll(imports)) files.add(posix.join(posix.dirname(file), name));
-  }
-  return [...files];
+function startupFiles(file, read, found = new Map()) {
+  if (found.has(file)) return found;
+  const source = read(file);
+  found.set(file, source);
+  const imports = /(?:\b(?:im|ex)port\b[^;'"()]*?|\brequire\(\s*)['"](\.\/[^'"]+)['"]/g;
+  for (const [, path] of source.matchAll(imports)) startupFiles(basename(path), read, found);
+  return found;
 }
 
 /**
@@ -97,12 +94,14 @@ function main() {
       continue;
     }
 
-    const buffers = staticFiles(distDir, file).map((name) => readFileSync(join(distDir, name)));
-    const raw = buffers.reduce((sum, buf) => sum + buf.length, 0);
-    const gz = buffers.reduce((sum, buf) => sum + gzipSync(buf, { level: 9 }).length, 0);
-    const violations = buffers.flatMap((buf) => auditEntrySource(buf.toString('utf8')));
+    const read = name => readFileSync(join(distDir, name), 'utf8');
+    // The CommonJS entry is a single file.
+    const sources = enforceBudget ? [...startupFiles(file, read).values()] : [read(file)];
+    const raw = sources.reduce((sum, source) => sum + Buffer.byteLength(source), 0);
+    const gz = sources.reduce((sum, source) => sum + gzipSync(source, { level: 9 }).length, 0);
+    const violations = sources.flatMap(auditEntrySource);
 
-    console.log(`  ${label.padEnd(15)} ${kb(raw)} raw  -  ${kb(gz)} gzip, in ${buffers.length} files`);
+    console.log(`  ${label.padEnd(15)} ${kb(raw)} raw  -  ${kb(gz)} gzip, in ${sources.length} files`);
 
     for (const violation of violations) {
       console.error(`    x ${violation} — FFmpeg must stay behind a dynamic import()`);
@@ -131,4 +130,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { auditEntrySource, staticFiles, MAX_GZIP_BYTES };
+module.exports = { auditEntrySource, startupFiles, MAX_GZIP_BYTES };

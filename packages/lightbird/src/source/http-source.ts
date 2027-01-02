@@ -8,8 +8,10 @@ export const FIRST_BYTES = 512 * 1024;
 const MOST_BYTES = 4 * 1024 * 1024;
 /** With less than this left of a request, the next one starts. */
 const READ_AHEAD = 1024 * 1024;
-/** Requests whose bytes are kept, including those that are open. */
-const MOST_PIECES = 4;
+/** Requests that are open at a time, unless more of them are being waited for. */
+const MOST_OPEN = 4;
+/** With this much kept, the bytes that were not used for longest make room. */
+const KEPT_BYTES = 16 * 1024 * 1024;
 const RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 /** A request that brings nothing for this long has failed. */
 const SILENCE_MS = 15_000;
@@ -183,12 +185,22 @@ export class HttpSource implements ByteSource {
     if (end < this.size && !this.find(end) && this.makeRoom(piece)) this.request(end);
   }
 
-  /** Forgets the piece that has not been used for longest. False when every one is being waited for. */
+  /**
+   * Forgets pieces that have not been used for longest. Size decides, not their number: a few short
+   * ones after quick jumps must not push out a long one that has yet to be read. False when every
+   * one that could go is being waited for.
+   */
   private makeRoom(keep?: Piece): boolean {
-    if (this.pieces.size < MOST_PIECES) return true;
-    const [oldest] = [...this.pieces].filter((piece) => piece !== keep && !piece.waiting.size).sort((a, b) => a.used - b.used);
-    if (oldest) this.drop(oldest);
-    return !!oldest;
+    for (;;) {
+      const pieces = [...this.pieces];
+      const open = pieces.filter((piece) => !piece.done);
+      const kept = pieces.reduce((sum, { data }) => sum + data.length, 0);
+      const crowd = open.length >= MOST_OPEN ? open : kept >= KEPT_BYTES ? pieces : undefined;
+      if (!crowd) return true;
+      const [oldest] = crowd.filter((piece) => piece !== keep && !piece.waiting.size).sort((a, b) => a.used - b.used);
+      if (!oldest) return false;
+      this.drop(oldest);
+    }
   }
 
   private drop(piece: Piece, reason: unknown = abortError()): void {

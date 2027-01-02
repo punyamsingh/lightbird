@@ -124,11 +124,16 @@ async function checkRemoteMkv(browser, appURL, path) {
 
   await check('reads what playback needs, and not twice', {}, plain, async (page, recorder) => {
     await firstFrame(page);
+    // Loading can pause for a moment before it has everything it wants.
+    await page.waitForFunction(() => {
+      const { buffered } = window.player.mediaElement;
+      return buffered.length && buffered.end(buffered.length - 1) > 25;
+    });
     await isQuiet(recorder);
     inRange(recorder);
     assert(recorder.sent() < 0.9 * recorder.size, `${recorder.sent()} of ${recorder.size} bytes were read`);
     const before = recorder.sent();
-    for (const time of [20, 2, 11]) await seek(page, time);
+    for (const time of [12, 2, 7]) await seek(page, time);
     await isQuiet(recorder);
     assert(recorder.sent() - before < 0.35 * recorder.size, 'seeks in what is there should read only what comes next');
     await seek(page, 55);

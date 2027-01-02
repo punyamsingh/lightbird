@@ -165,6 +165,29 @@ describe('jumps', () => {
     expect(server.requests).toHaveLength(1);
   });
 
+  it('keeps a long part that has yet to be read while short ones come in', async () => {
+    const source = open();
+    for (let at = 0; at < 4 * MB; at += 512 * KB) await source.read(at, 512 * KB);
+    const ahead = server.requests[server.requests.length - 1];
+    expect(ahead.end - ahead.start).toBe(4 * MB);
+    while (ahead.open) await turn();
+    for (let i = 0; i < 6; i++) {
+      await source.read((20 + 5 * i) * MB, 512 * KB);
+      await turn();
+    }
+    const { length } = server.requests;
+    expectBytes(await source.read(ahead.start + MB, 1000), ahead.start + MB, 1000);
+    expect(server.requests).toHaveLength(length);
+  });
+
+  it('does not keep more than it may', async () => {
+    const source = open();
+    for (let at = 0; at < 40 * MB; at += 512 * KB) await source.read(at, 512 * KB);
+    const { length } = server.requests;
+    await source.read(MB, 1000);
+    expect(server.requests).toHaveLength(length + 1);
+  });
+
   it('never has more requests open than the cache asks for and one ahead', async () => {
     const cache = new ByteCache(open());
     const reader = cache.openReader();

@@ -289,7 +289,7 @@ export class MKVPlayer {
           audioOnlyLogs = logs;
           return true;
         });
-        if (signal.aborted) throw new CancellationError();
+        this.checkActive(signal);
         if (nativeOk) {
           this.nativeUrl = probeUrl;
           keepProbeUrl = true;
@@ -316,13 +316,13 @@ export class MKVPlayer {
         type: 'REMUX',
         payload: { file: this.file, fileName: this.file.name, audioTrackIndex: 0 },
       });
-      if (signal.aborted) throw new CancellationError();
+      this.checkActive(signal);
       const blob = new Blob([result.data as BlobPart], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
       let keepRemuxUrl = false;
       try {
         const remuxOk = await MKVPlayer._canPlayNatively(url, undefined, signal);
-        if (signal.aborted) throw new CancellationError();
+        this.checkActive(signal);
         if (!remuxOk) throw new MKVVideoCodecError();
         await this._readMetadata(result.logs);
         this.remuxCache.set(0, url);
@@ -363,13 +363,17 @@ export class MKVPlayer {
   protected async playStream(opening: Promise<EmbeddedMedia>, signal: AbortSignal): Promise<boolean> {
     const media = await opening.catch(() => undefined);
     const track = await media?.stream();
-    if (signal.aborted) throw new CancellationError();
+    this.checkActive(signal);
     if (!media || track === undefined) return false;
     this._useMedia(media);
     if (track >= 0) this.playerFile.activeAudioTrack = String(track);
     this._watchStream(media);
     this.onProgress?.(1);
     return true;
+  }
+
+  protected checkActive(signal: AbortSignal): void {
+    if (signal.aborted) throw new CancellationError();
   }
 
   protected get isStreaming(): boolean {

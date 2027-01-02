@@ -7,7 +7,7 @@
 
 import type { Subtitle } from '../../lightbird/src/types';
 import { prepareRemoteSource } from '../../lightbird/src/source/prepare-remote-source';
-import type { MediaSourceOptions } from '../../lightbird/src/source';
+import { inferMediaSourceType, type MediaSourceOptions } from '../../lightbird/src/source';
 import type { PlaybackWarning } from '../../lightbird/src/utils/playback-warnings';
 
 /** Audio tracks the next-created mock player will report. Set in a test. */
@@ -107,8 +107,8 @@ export class MockVideoPlayer {
   }
 }
 
-/** Stands in for the hls.js engine. As there, a pinned level plays only once it is loaded. */
-export class HLSPlayer extends MockVideoPlayer {
+/** Stands in for a streaming engine. As there, a pinned level plays only once it is loaded. */
+class MockStreamPlayer extends MockVideoPlayer {
   levels = nextQualityLevels;
   requestedLevel = -1;
   playingLevel = -1;
@@ -151,6 +151,9 @@ export class HLSPlayer extends MockVideoPlayer {
   }
 }
 
+export class HLSPlayer extends MockStreamPlayer {}
+export class DashPlayer extends MockStreamPlayer {}
+
 interface CreatedPlayerRecord {
   source: File | string;
   options?: MediaSourceOptions;
@@ -175,7 +178,9 @@ export function createVideoPlayer(
   options?: MediaSourceOptions,
 ): MockVideoPlayer {
   // MKV sources arrive as a downloaded File. A native URL comes here only with a request policy or a media ID.
-  const player = typeof source === 'string' && options?.type !== 'native' ? new HLSPlayer(source) : new MockVideoPlayer(source);
+  const Player = typeof source !== 'string' || options?.type === 'native' ? MockVideoPlayer
+    : (options?.type ?? inferMediaSourceType(source)) === 'dash' ? DashPlayer : HLSPlayer;
+  const player = new Player(source);
   createdPlayers.push({ source, player, options });
   return player;
 }

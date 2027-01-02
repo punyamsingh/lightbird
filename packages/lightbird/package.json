@@ -1,6 +1,6 @@
 {
   "name": "@lightbird/core",
-  "version": "3.19.0",
+  "version": "3.20.0",
   "description": "Client-side video player engine. Plays MKV, MP4, WebM with full subtitle, audio track, and chapter support. No server required.",
   "license": "MIT",
   "author": "Punyam Singh",
@@ -95,6 +95,7 @@
     "@openfeature/web-sdk": "^1.6.0",
     "ass-compiler": "^0.1.16",
     "hls.js": "^1.6.16",
+    "shaka-player": "^5.4.0",
     "webtorrent": "^2.8.5"
   },
   "optionalDependencies": {

@@ -139,7 +139,8 @@ in the core README.
   the loading screen covers it.
 - A stream URL added while nothing is open starts at once. An HLS URL
   (`.m3u8`) plays through hls.js, whether it is typed into the URL field,
-  imported from an M3U playlist, or picked from the playlist later. A URL that
+  imported from an M3U playlist, or picked from the playlist later. A DASH URL
+  (`.mpd`) plays through Shaka Player with the same menus and live controls. A URL that
   does not name its format is probed first, unless `sourceType` gives it.
 - An MKV URL is read in parts while it plays, if its server supports that.
   Otherwise it is downloaded first. See

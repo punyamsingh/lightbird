@@ -11,6 +11,7 @@ const ENGINES = {
   "ffmpeg-remux": "Browser, converted by FFmpeg",
   "hls.js": "hls.js",
   "native-hls": "Browser (HLS)",
+  shaka: "Shaka Player",
 };
 
 const REASONS: Record<UnavailableReason, string> = {

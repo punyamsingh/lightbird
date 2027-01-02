@@ -217,6 +217,85 @@ describe('SourceRenewal', () => {
     expect(track.mode).toBe('disabled');
   });
 
+  describe('while a load takes a moment to empty the element', () => {
+    /** As the browser does, with a speed of its own and without an event for the pause. */
+    function playing(speed: number) {
+      const { renewal, video } = setup();
+      let paused = false;
+      Object.defineProperty(video, 'paused', { get: () => paused });
+      video.play = jest.fn(async () => { paused = false; });
+      video.pause = jest.fn(() => { paused = true; });
+      video.playbackRate = speed;
+      const load = () => {
+        const closing = deferred<void>();
+        const empty = () => {
+          paused = true;
+          video.playbackRate = video.defaultPlaybackRate;
+        };
+        return { empty, close: closing.resolve, start: () => renewal.reopen(() => closing.promise, 0) };
+      };
+      return { renewal, video, load, pick: (rate: number) => {
+        video.playbackRate = rate;
+        video.dispatchEvent(new Event('ratechange'));
+      } };
+    }
+
+    it('keeps a speed that is picked meanwhile', async () => {
+      const { video, load, pick } = playing(1.5);
+      const { start, empty, close } = load();
+      const reopened = start();
+      empty();
+      pick(2);
+      empty();
+      close();
+      await reopened;
+      expect([video.playbackRate, video.defaultPlaybackRate]).toEqual([2, 1]);
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('plays on at its speed when a second address comes meanwhile', async () => {
+      const { video, load } = playing(1.25);
+      const [first, second] = [load(), load()];
+      const one = first.start();
+      first.empty();
+      const two = second.start();
+      first.close();
+      await one;
+      expect(video.play).not.toHaveBeenCalled();
+      second.empty();
+      second.close();
+      await two;
+      expect([video.playbackRate, video.defaultPlaybackRate, video.paused]).toEqual([1.25, 1, false]);
+      expect(video.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays paused when the viewer pauses between two addresses', async () => {
+      const { video, load } = playing(1);
+      const [first, second] = [load(), load()];
+      void first.start();
+      first.empty();
+      video.dispatchEvent(new Event('pause'));
+      const two = second.start();
+      second.close();
+      await two;
+      expect(video.play).not.toHaveBeenCalled();
+      expect(video.paused).toBe(true);
+    });
+
+    it('leaves the default speed as it was after a failure, and after it was closed', async () => {
+      const { renewal, video, load } = playing(1.5);
+      const failed = renewal.reopen(() => Promise.reject(new Error('closed')), 0);
+      expect(video.defaultPlaybackRate).toBe(1.5);
+      await expect(failed).rejects.toThrow('closed');
+      expect(video.defaultPlaybackRate).toBe(1);
+      expect(() => renewal.reopen(() => { throw new Error('refused'); }, 0)).toThrow('refused');
+      expect(video.defaultPlaybackRate).toBe(1);
+      void load().start();
+      renewal.destroy();
+      expect(video.defaultPlaybackRate).toBe(1);
+    });
+  });
+
   it('reports why an address could not be opened', async () => {
     const { renewal, open, report } = setup(() => NEW);
     const refused = new PlaybackError('headers_unsupported', 'source', 'native');
