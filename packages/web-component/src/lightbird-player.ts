@@ -530,10 +530,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.syncControlBar();
     this.syncPlaylist(false);
     this.renderSubtitleTracks();
-    this.loadSource();
-
     // Auto-advance to the next playlist entry when the current one ends.
     this.video.addEventListener('ended', this.onEnded);
+    this.loadSource();
   }
 
   disconnectedCallback(): void {
@@ -793,7 +792,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   /** Opens the source again, as the Retry button does, and plays it. */
   retry(): void {
-    this.loadSource(true);
+    if (this.isSetUp) this.loadSource(true);
   }
 
   /** Stops a video that is still being opened, as the Cancel button does. `retry()` opens it again. */
@@ -950,16 +949,19 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private loadSource(autoplay = false): void {
-    this.sourceGeneration += 1;
+    const generation = ++this.sourceGeneration;
     this.loadStopped = false;
     const { src, id, type } = this.effectiveSource();
     this.opened = { id, src, type };
     this.nameCaptionMedia();
     this.sourceType = undefined;
     this.teardownCorePlayer();
+    // First, so that the focus does not move to a Retry button that is about to go.
+    this.hideError();
     if (src) this.loadTracker.start();
     else this.loadTracker.reset();
-    this.hideError();
+    // The page hears of it at once, and can cancel, open something else or take the player away.
+    if (generation !== this.sourceGeneration || !this.isSetUp) return;
     this.holdPoster();
 
     if (!src) {
@@ -1178,6 +1180,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       await player.initialize(this.video);
       if (signal.aborted) return;
       this.sourceAttached();
+      if (signal.aborted) return;
       void this.syncAudioTracks(signal);
       this.syncQualityLevels();
       this.syncStreamSubtitles();
@@ -1226,8 +1229,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       ) ?? tracks[0]?.id ?? '0';
     this.controlBar?.setAudioTracks(tracks, active, (id) => {
       if (signal.aborted) return;
-      this.loadTracker.start('switching');
       const request = ++this.audioSwitch;
+      this.loadTracker.start('switching');
+      if (signal.aborted || request !== this.audioSwitch) return;
       void player.switchAudioTrack(id).finally(() => {
         if (!signal.aborted && request === this.audioSwitch) this.loadTracker.attached();
       }).then(() => {

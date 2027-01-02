@@ -149,6 +149,25 @@ describe("useFullscreen", () => {
     expect(result.current.isFullscreen).toBe(false);
   });
 
+  it("finds a container that mounts later, and one that takes its place", () => {
+    const make = () => Object.assign(document.createElement("div"), { requestFullscreen: jest.fn().mockResolvedValue(undefined) });
+    const [first, second] = [make(), make()];
+    const ref: { current: HTMLDivElement | null } = { current: null };
+    const { result, rerender } = renderHook(() => useFullscreen(ref, { fullscreen: true }));
+    expect(result.current.isFullscreen).toBe(false);
+    ref.current = first;
+    rerender();
+    expect([result.current.isSupported, result.current.isFullscreen]).toEqual([true, true]);
+    ref.current = null;
+    rerender();
+    expect([result.current.isSupported, result.current.isFullscreen]).toEqual([false, false]);
+
+    const later = renderHook(() => useFullscreen(ref));
+    ref.current = second;
+    act(() => later.result.current.toggle());
+    expect(second.requestFullscreen).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the browser when the page only listens", () => {
     const div = document.createElement("div");
     div.requestFullscreen = jest.fn().mockResolvedValue(undefined);

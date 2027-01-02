@@ -88,7 +88,8 @@ export class FullscreenController {
 
   private async request(fullscreen: boolean): Promise<void> {
     const { options: { container, onRequest }, video } = this;
-    if (fullscreen) this.returnTo = focusIn(container);
+    const target = fullscreen ? focusIn(container) : null;
+    if (fullscreen) this.returnTo = target;
     if (onRequest?.(fullscreen)) return;
     try {
       if (!fullscreen) {
@@ -106,6 +107,8 @@ export class FullscreenController {
         video?.webkitEnterFullscreen?.();
       }
     } catch (error) {
+      // Another request can have set its own by now.
+      if (!this.current && this.returnTo === target) this.returnTo = null;
       console.error('Fullscreen unavailable', error);
     }
   }
@@ -117,7 +120,8 @@ export class FullscreenController {
     this.current = fullscreen;
     onChange?.(fullscreen);
     if (fullscreen) {
-      this.returnTo ??= focusIn(container);
+      // The page can take its time over a request, and the focus can have moved since.
+      this.returnTo = focusIn(container) ?? this.returnTo;
       return;
     }
     const { returnTo } = this;

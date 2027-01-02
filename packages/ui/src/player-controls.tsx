@@ -151,6 +151,8 @@ export const PlayerControls = React.memo(function PlayerControls({
 }: PlayerControlsProps) {
   const icon = (name: PlayerIconName, usual: React.ReactNode) => pickIcon(icons, name, usual);
   const behindLive = !!liveWindow && liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5;
+  const playedLive = liveWindow && liveWindow.edge > liveWindow.start
+    ? Math.max(0, Math.min(100, (progress - liveWindow.start) / (liveWindow.edge - liveWindow.start) * 100)) : 100;
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
   // A live stream, or a recording written without a length, has no duration.
   const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
@@ -528,6 +530,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               <input
                 type="range"
                 className="lb-timeline min-w-0 flex-1"
+                style={{ "--_played": `${playedLive}%` } as React.CSSProperties}
                 aria-label="Live seek position"
                 aria-valuetext={behindLive ? Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live" : "LIVE"}
                 min={liveWindow.start}

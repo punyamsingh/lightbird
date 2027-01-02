@@ -126,6 +126,7 @@ Put it in the slots `loading` and `error`. [`examples/custom-ui.html`](./example
 const player = document.querySelector('lightbird-player');
 player.addEventListener('loadstatechange', () => {
   const { error } = player.loadState;
+  player.querySelector('[slot=error] button').hidden = !error?.retryable;
   if (!error) return;
   player.querySelector('[slot=error] p').textContent = error.code === 'authorization' ? 'Please sign in again.' : error.message;
 });

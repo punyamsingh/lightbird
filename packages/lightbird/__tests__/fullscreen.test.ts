@@ -94,6 +94,31 @@ describe('fullscreen of the browser', () => {
   });
 });
 
+it('returns the focus to where it was last, not to where a refused or slow request began', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const other = container.appendChild(document.createElement('button'));
+  const leave = () => { (document.activeElement as HTMLElement).blur(); controller.report(false); };
+  jest.mocked(container.requestFullscreen).mockRejectedValueOnce(new TypeError('Permissions check failed'));
+  create();
+  button.focus();
+  controller.toggle();
+  await settle();
+  other.focus();
+  controller.report(true);
+  leave();
+  expect(document.activeElement).toBe(other);
+
+  // Nothing had the focus this time.
+  jest.mocked(container.requestFullscreen).mockRejectedValueOnce(new TypeError('Permissions check failed'));
+  button.focus();
+  controller.toggle();
+  await settle();
+  button.blur();
+  controller.report(true);
+  controller.report(false);
+  expect(document.activeElement).toBe(document.body);
+});
+
 describe('fullscreen of a video, as on an iPhone', () => {
   beforeEach(() => {
     Object.assign(container, { requestFullscreen: undefined });

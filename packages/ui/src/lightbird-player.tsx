@@ -1526,8 +1526,12 @@ const LightBirdPlayer = ({
     surfaceHadFocusRef.current = false;
     // The empty state takes the focus itself.
     if (showEmptyState) return;
-    (loadSurfaceRef.current?.querySelector("button")
-      ?? containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON))?.focus();
+    const play = containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON);
+    for (const next of [...(loadSurfaceRef.current?.querySelectorAll("button") ?? []), play]) {
+      // A disabled or hidden button of the page does not take it.
+      next?.focus();
+      if (next && document.activeElement === next) break;
+    }
   }, [showLoading, showBuffering, playerError, showEmptyState]);
   useEffect(() => {
     if (!showEmptyState || !focusOpenVideoRef.current) return;

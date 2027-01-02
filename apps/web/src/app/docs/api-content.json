@@ -757,7 +757,7 @@
       "<LightBirdPlayer icons={{ play: <MyPlayIcon />, pause: <MyPauseIcon /> }} />"
     ],
     "PlayerIconName": [
-      "The names of the icons. The icon slots of the custom element have the same ones."
+      "The names of the icons. Most are also icon slots of the custom element, which has no chapters or more, and has icon-live as well."
     ],
     "PlayerControls": [
       "Render transport, track selection, and playback controls for a custom player.",

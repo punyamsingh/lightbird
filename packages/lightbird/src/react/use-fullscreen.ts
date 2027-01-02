@@ -20,14 +20,23 @@ export interface UseFullscreenOptions {
 export function useFullscreen(containerRef: RefObject<HTMLDivElement | null>, { onRequest, fullscreen = false }: UseFullscreenOptions = {}) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSupported, setIsSupported] = useState(false);
-  const controllerRef = useRef<FullscreenController | null>(null);
+  const boundRef = useRef<{ container: HTMLElement; controller: FullscreenController } | null>(null);
   const onRequestRef = useRef(onRequest);
   useEffect(() => { onRequestRef.current = onRequest; }, [onRequest]);
+  const reportedRef = useRef(fullscreen);
 
-  useEffect(() => {
+  /** Follows the element that the ref holds now. It can mount later, or be another one. */
+  const bind = useCallback(() => {
     const container = containerRef.current;
-    if (!container) return;
-    const controller = controllerRef.current = new FullscreenController({
+    if (container === (boundRef.current?.container ?? null)) return;
+    boundRef.current?.controller.destroy();
+    boundRef.current = null;
+    if (!container) {
+      setIsFullscreen(false);
+      setIsSupported(false);
+      return;
+    }
+    const controller = new FullscreenController({
       container,
       video: container.querySelector("video"),
       onRequest: (wanted) => {
@@ -37,18 +46,28 @@ export function useFullscreen(containerRef: RefObject<HTMLDivElement | null>, { 
       },
       onChange: setIsFullscreen,
     });
+    boundRef.current = { container, controller };
+    controller.report(reportedRef.current);
     setIsFullscreen(controller.isFullscreen);
     setIsSupported(controller.isSupported);
-    return () => {
-      controllerRef.current = null;
-      controller.destroy();
-    };
   }, [containerRef]);
 
-  // After the effect above, which also starts over when React mounts a component twice.
-  useEffect(() => { controllerRef.current?.report(fullscreen); }, [containerRef, fullscreen]);
+  useEffect(() => {
+    reportedRef.current = fullscreen;
+    boundRef.current?.controller.report(fullscreen);
+  }, [fullscreen]);
+  // After every render: a ref does not tell when its element changes.
+  useEffect(bind);
+  useEffect(() => () => {
+    boundRef.current?.controller.destroy();
+    boundRef.current = null;
+  }, []);
 
-  const toggle = useCallback(() => controllerRef.current?.toggle(), []);
+  const toggle = useCallback(() => {
+    // The element can have mounted without a render of this component.
+    bind();
+    boundRef.current?.controller.toggle();
+  }, [bind]);
 
   return { isFullscreen, isSupported: isSupported || !!onRequest, toggle };
 }

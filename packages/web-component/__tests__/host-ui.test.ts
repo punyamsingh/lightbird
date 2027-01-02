@@ -137,6 +137,42 @@ describe('content for a wait', () => {
   });
 });
 
+describe('a page that acts while it hears of a new load', () => {
+  const mountWith = (act: () => void, src = MP4) => {
+    element = document.createElement('lightbird-player');
+    let acted = false;
+    element.addEventListener('loadstatechange', () => {
+      if (acted || element.loadState.stage !== 'opening') return;
+      acted = true;
+      act();
+    });
+    element.setAttribute('src', src);
+    document.body.append(element);
+  };
+
+  it('can cancel it', async () => {
+    mountWith(() => element.cancelLoad());
+    await settle();
+    expect(element.mediaElement).not.toHaveAttribute('src');
+    expect([element.loadState.stage, part('retry').hidden]).toEqual(['idle', false]);
+  });
+
+  it('can open something else', async () => {
+    mountWith(() => { element.src = 'https://example.com/other.mp4'; });
+    await settle();
+    expect(element.mediaElement).toHaveAttribute('src', 'https://example.com/other.mp4');
+  });
+
+  it('can take the player away, which creates no engine and ignores retry()', async () => {
+    mountWith(() => element.remove(), HLS);
+    await settle();
+    element.retry();
+    await settle();
+    expect(createdPlayers).toHaveLength(0);
+    expect(element.loadState.stage).toBe('idle');
+  });
+});
+
 describe('content for a failure', () => {
   it('takes the place of the message, which is still read out once', async () => {
     await fail('<div slot="error"><button>Again</button></div>');
@@ -153,7 +189,7 @@ describe('content for a failure', () => {
     again.focus();
     again.click();
     expect(slot('error').hidden).toBe(true);
-    expect(element.shadowRoot!.activeElement).not.toBeNull();
+    expect(element.shadowRoot!.activeElement).toBe(part('play-button'));
     await settle();
     showPicture();
     expect(element.loadState.stage).toBe('ready');

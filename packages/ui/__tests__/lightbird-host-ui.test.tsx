@@ -92,6 +92,21 @@ describe('error content of the page', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('takes the focus of a loading screen on a button that can have it, or else gives it to Play', async () => {
+    const openAndFail = async (props: LightBirdPlayerProps) => {
+      const view = await open({ renderLoading: Loading, ...props });
+      await wait(500);
+      button('Stop')!.focus();
+      failVideo();
+      return view;
+    };
+    const view = await openAndFail({ renderError: ({ dismiss }) => <><button disabled>Again</button><button onClick={dismiss}>Close it</button></> });
+    expect(button('Close it')).toHaveFocus();
+    view.unmount();
+    await openAndFail({ renderError: () => <button disabled>Again</button> });
+    expect(button('Play')).toHaveFocus();
+  });
+
   it('can be dismissed', async () => {
     await open({ renderError: Failure });
     failVideo();

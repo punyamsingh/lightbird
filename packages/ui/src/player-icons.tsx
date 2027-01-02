@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The icons of the control bar. The custom element names its icon slots in the same way. */
+/** The icons of the control bar. The custom element has most of them as slots, but no `chapters` or `more`, and `icon-live` as well. */
 export type PlayerIconName =
   | "play" | "pause" | "previous" | "next" | "volume" | "muted" | "audio" | "quality" | "subtitles"
   | "pip" | "settings" | "chapters" | "more" | "playlist" | "fullscreen" | "exit-fullscreen";

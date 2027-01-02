@@ -751,7 +751,7 @@
       "typeOnly": true
     },
     "useFullscreen": {
-      "signature": "declare function useFullscreen(containerRef: RefObject<HTMLDivElement | null>, { onRequest, fullscreen }?: UseFullscreenOptions): {\n    isFullscreen: boolean;\n    isSupported: boolean;\n    toggle: () => void | undefined;\n};",
+      "signature": "declare function useFullscreen(containerRef: RefObject<HTMLDivElement | null>, { onRequest, fullscreen }?: UseFullscreenOptions): {\n    isFullscreen: boolean;\n    isSupported: boolean;\n    toggle: () => void;\n};",
       "typeOnly": false
     },
     "UseFullscreenOptions": {

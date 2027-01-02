@@ -35,7 +35,7 @@ const CAPTION = 'rgb(255, 0, 255)';
 const REACT_PAGE = `
   import { createElement as h, useState } from 'react';
   import { createRoot } from 'react-dom/client';
-  import { FeatureFlagsProvider, LightBirdPlayer } from './dist/index.js';
+  import { FeatureFlagsProvider, LightBirdPlayer, PlayerControls } from './dist/index.js';
   const asked = new URLSearchParams(location.search);
   window.requests = [];
   const own = {
@@ -54,8 +54,13 @@ const REACT_PAGE = `
     return h('div', { id: 'stage', className: wide ? 'wide' : '' }, h(FeatureFlagsProvider, null,
       h(LightBirdPlayer, { ...(asked.has('own') && own), ...(asked.has('take') && take) })));
   }
+  /** The control bar alone, as it is for a live stream. */
+  const Live = () => h('div', { id: 'stage', className: 'lb-player', style: { position: 'relative', background: '#000' } }, h(PlayerControls, {
+    liveWindow: { start: 0, edge: 100, target: 100, canSeek: true }, progress: 50, duration: Infinity, volume: 1, playbackRate: 1, zoom: 1,
+    filters: { brightness: 100, contrast: 100, saturate: 100, hue: 0 }, subtitles: [], activeSubtitle: '-1', audioTracks: [], activeAudioTrack: '0',
+  }));
   const root = createRoot(document.querySelector('main'));
-  root.render(h(Page));
+  root.render(h(asked.has('live') ? Live : Page));
   window.removePlayer = () => root.unmount();`;
 const ELEMENT_PAGE = `
   const asked = new URLSearchParams(location.search);
@@ -96,7 +101,8 @@ function look() {
     usual: shows(root.querySelector(element ? '.lb-spinner' : '.animate-spin'))
       || all(element ? '.lb-loading p, [part=error]' : '[role=alert], .lb-buffering').some(node => node.textContent && shows(node)),
     said: all('[role=status], [role=alert], [aria-live]').filter(node => node.checkVisibility()).map(node => node.innerText.trim()).filter(Boolean),
-    focus: active?.getAttribute('aria-label') ?? active?.textContent.trim(),
+    // Only a control that shows counts.
+    focus: active?.matches('button, input') && active.checkVisibility() ? active.getAttribute('aria-label') ?? active.textContent.trim() : null,
     fullscreen: all('button[aria-label="Exit fullscreen"]').length === 1,
     browser: !!document.fullscreenElement,
   };
@@ -156,6 +162,9 @@ async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
+  }).catch(error => {
+    server.close();
+    throw error;
   });
 
   let gateCount = 0;
@@ -330,12 +339,14 @@ async function main() {
       const { said } = await page.evaluate(look);
       assert.equal(said.filter(text => /unavailable/.test(text)).length, 1, said.join());
       gate.open();
-      await button(page, 'Again').focus();
+      // With the keyboard: the React player leaves the focus alone after a click.
+      for (let i = 0; i < 40 && (await page.evaluate(look)).focus !== 'Again'; i++) await page.keyboard.press('Tab');
+      await sees(page, { focus: 'Again' });
       await page.keyboard.press('Enter');
       await hasPicture(page);
       await sees(page, { ownError: '', usual: false });
       const { focus } = await page.evaluate(look);
-      assert(focus && !/unavailable/.test(focus), `the focus is lost: ${focus}`);
+      assert(focus && focus !== 'Again', `the focus is lost: ${focus}`);
     });
 
     check('nothing is left after the player is removed during a wait', async context => {
@@ -425,11 +436,27 @@ async function main() {
     assert(await countCaption(page, await page.screenshot()) > 500);
   });
 
+  add('React player: the timeline of a live stream takes the properties of the page', async context => {
+    const page = await goto(context, '/react.html?live');
+    const slider = page.getByRole('slider', { name: 'Live seek position' });
+    const { width } = await slider.boundingBox();
+    assert.equal(await countCaption(page, await page.screenshot()), 0);
+    await page.evaluate(color => {
+      document.documentElement.style.cssText = `--lb-timeline-height: 9px; --lb-timeline-color: ${color}; --lb-timeline-track: rgb(1, 2, 3)`;
+    }, CAPTION);
+    const played = await countCaption(page, await page.screenshot());
+    // Half of it, less the handle.
+    assert(Math.abs(played - width / 2 * 9) < 120, `${played} pixels of ${width} x 9`);
+  });
+
   add('example custom-ui.html: its loading, error and fullscreen', async context => {
-    gates.set('example', { mode: 'wait', opened: new Promise(done => { setTimeout(() => { gates.get('example').mode = 'missing'; done(); }, 1500); }) });
+    const gate = { mode: 'wait' };
+    gate.opened = new Promise(done => { gate.fail = () => { gate.mode = 'missing'; done(); }; });
+    gates.set('example', gate);
     // The video holds up the load event of the page.
     const page = await goto(context, '/example.html', { waitUntil: 'domcontentloaded' });
     await page.getByText('Fetching your film').waitFor();
+    gate.fail();
     await page.getByText('This film does not play here.').waitFor();
     gates.set('example', { mode: 'open' });
     await page.evaluate(() => player.retry());
