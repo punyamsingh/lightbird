@@ -1,7 +1,7 @@
 import { abortError } from '../source/byte-source';
 import type { ByteCache, ByteReader, ReadPriority } from '../source/byte-cache';
 import { PlaybackError } from '../utils/playback-error';
-import type { CreateEngine, EngineModule } from './engine-module';
+import type { Addons, CreateEngine, Decoders, EngineModule } from './engine-module';
 import { parseMediaInfo } from './media-info';
 import { readPixelShapes } from './pixel-shape';
 import type { MediaInfo } from './protocol';
@@ -45,13 +45,15 @@ export class Demuxer {
   private atStart = false;
   private readFailed = false;
   private sliceStart = 0;
+  /** Kept for the next read, like the engine. */
+  private readonly added = new Map<number, Decoders>();
 
-  private constructor(private readonly cache: ByteCache) {
+  private constructor(private readonly cache: ByteCache, private readonly addons?: Addons) {
     this.readers = { playback: cache.openReader('playback'), background: cache.openReader('background') };
   }
 
   static async create(createEngine: CreateEngine, cache: ByteCache): Promise<Demuxer> {
-    const demuxer = new Demuxer(cache);
+    const demuxer = new Demuxer(cache, createEngine.addons);
     demuxer.module = await createEngine((_id, offset, length) => demuxer.readBytes(offset, length));
     return demuxer;
   }
@@ -61,6 +63,21 @@ export class Demuxer {
     this.signal = signal;
     this.reader = this.readers[priority];
     if (!this.engine) await this.open();
+  }
+
+  /** What decodes a stream: the engine itself, or an add-on, which the first call can have to download. */
+  async decodersOf(stream: number): Promise<Decoders> {
+    const codec = this.info.streams.find(({ index }) => index === stream)?.codec;
+    if (!codec || !this.addons?.has(codec)) return this;
+    let decoders = this.added.get(stream);
+    if (!decoders) {
+      const { module } = this;
+      const params = module._lb_params!(this.engine, stream);
+      if (!params) throw new Error('Out of memory.');
+      decoders = await this.addons.open(codec, module.HEAPU8.slice(params, params + module.HEAP32[params >> 2]));
+      this.added.set(stream, decoders);
+    }
+    return decoders;
   }
 
   /**
@@ -133,7 +150,7 @@ export class Demuxer {
       ? await readPixelShapes((offset, length) => this.reader.read(offset, length, this.signal)).catch(() => [])
       : [];
     if (this.signal.aborted) throw abortError();
-    this.info = parseMediaInfo(describe(), this.module.HEAPU8, shapes);
+    this.info = parseMediaInfo(describe(), this.module.HEAPU8, shapes, (codec) => !!this.addons?.has(codec));
     if (!this.module._lb_picture_order && this.info.format === 'avi') {
       // An older engine cannot tell when to show the frames.
       for (const stream of this.info.streams) if (stream.codec === 'h264') delete stream.mp4;

@@ -10,7 +10,7 @@ const [folder, map, output] = process.argv.slice(2);
 const symbols = (library) => readFileSync(`${folder}/${library}.names`, 'utf8').split('\n')
   .map((line) => / [tTwW] (\w+)$/.exec(line)?.[1]).filter(Boolean);
 
-const source = readFileSync(new URL('engine.c', import.meta.url), 'utf8');
+const source = ['engine.c', 'decoders.h'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n');
 const own = [...source.matchAll(/^(?:EMSCRIPTEN_KEEPALIVE |static )[\w *]*?\b(\w+)\(/gm)].map(([, name]) => name);
 const decodes = (name) => /^lb_(audio|video|subtitle)_|^(prepare_mixer|microseconds)$/.test(name);
 

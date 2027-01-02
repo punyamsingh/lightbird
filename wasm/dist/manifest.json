@@ -101,18 +101,48 @@
     "dvdsub",
     "dvbsub"
   ],
+  "addons": [
+    {
+      "name": "wmv",
+      "files": [
+        "wmv.mjs",
+        "wmv.wasm"
+      ],
+      "codecs": [
+        "wmv1",
+        "wmv2",
+        "wmv3",
+        "vc1",
+        "wmav1",
+        "wmav2",
+        "wmapro"
+      ]
+    }
+  ],
   "files": {
     "engine.mjs": {
-      "raw": 22931,
-      "gzip": 7241,
-      "brotli": 6559,
-      "sha256": "45c77770531e0be247978496d37970004f9c2010f37cbb245cdb04b447fbfcbf"
+      "raw": 22970,
+      "gzip": 7250,
+      "brotli": 6578,
+      "sha256": "3ea2be6f5c5d7ffae1493c06adfee7ec15952667418d808bcc171a4171a4f1af"
     },
     "engine.wasm": {
-      "raw": 3441834,
-      "gzip": 1437842,
-      "brotli": 1130766,
-      "sha256": "f7b821696af428d070e495544407289b1ff0bfe24c74d45d37f2aa1677faa3b4"
+      "raw": 3442353,
+      "gzip": 1438286,
+      "brotli": 1130076,
+      "sha256": "c73ef3563a6ae0831ae35c2cde39bac7bf42db7b2ba558c37099073e4100c2d2"
+    },
+    "wmv.mjs": {
+      "raw": 12875,
+      "gzip": 4557,
+      "brotli": 4137,
+      "sha256": "3b92460a6e292b2ad22850d1f3a4978a6f8aa94fc3a2ef25ca0c416c7f8e9230"
+    },
+    "wmv.wasm": {
+      "raw": 1328605,
+      "gzip": 467214,
+      "brotli": 356682,
+      "sha256": "d969e13c13c04aa72005f97f4ba080991d49859e3e489a590e5dea928204dcbc"
     }
   }
 }

@@ -1,5 +1,6 @@
 import { PlaybackError } from '../utils/playback-error';
 import type { Demuxer, Packet } from './demuxer';
+import type { Decoders } from './engine-module';
 import { concat, writeFragment, writeHeader, type Mp4Sample, type Mp4Track } from './mp4-writer';
 import type { Fragment } from './protocol';
 import { STEPS_BACK } from './read-fragments';
@@ -70,8 +71,9 @@ async function findKey(demuxer: Demuxer, stream: number, from: number): Promise<
 async function* decode(demuxer: Demuxer, stream: number, from: number): AsyncGenerator<Picture> {
   const info = demuxer.info.streams.find(({ index }) => index === stream);
   const usual = TIMESCALE / (info?.type === 'video' && info.frameRate || 25);
+  const decoders = await demuxer.decodersOf(stream);
   let first = await findKey(demuxer, stream, from);
-  const decoder = new VideoDecoder(demuxer, stream);
+  const decoder = new VideoDecoder(demuxer, decoders, stream);
   /** What AVI times are late by. They count packets, and a decoder that waits for later frames returns each one a packet late. */
   let late: number | undefined = demuxer.info.format === 'avi' ? undefined : 0;
   let last = NaN;
@@ -112,20 +114,20 @@ class VideoDecoder {
   failed = false;
   private readonly decoder: number;
 
-  constructor(private readonly demuxer: Demuxer, stream: number) {
-    this.decoder = demuxer.module._lb_video_open(demuxer.engine, stream);
+  constructor(private readonly demuxer: Demuxer, private readonly decoders: Decoders, stream: number) {
+    this.decoder = decoders.module._lb_video_open(decoders.engine, stream);
     if (!this.decoder) throw new PlaybackError('video_codec', 'decode', 'mkv');
   }
 
   /** Decodes a packet, or returns what the decoder still holds when there is none. The times are in seconds. */
   *decode(packet: Packet | undefined): Generator<Picture> {
-    const { decoder, demuxer: { module } } = this;
+    const { decoder, demuxer, decoders: { module } } = this;
     this.failed = false;
     if (packet) {
       const to = module._lb_video_buffer(decoder, packet.size);
       // An empty packet stands for a picture that is the same as the last one.
       if (!to) return;
-      module.HEAPU8.copyWithin(to, packet.data, packet.data + packet.size);
+      module.HEAPU8.set(demuxer.module.HEAPU8.subarray(packet.data, packet.data + packet.size), to);
       this.failed = module._lb_video_send(decoder, packet.time, packet.decodeTime, packet.key ? 1 : 0) < 0;
     } else {
       module._lb_video_end(decoder);
@@ -145,7 +147,7 @@ class VideoDecoder {
   }
 
   close(): void {
-    this.demuxer.module._lb_video_close(this.decoder);
+    this.decoders.module._lb_video_close(this.decoder);
   }
 }
 

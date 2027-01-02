@@ -122,6 +122,83 @@ it.each([['wmv3', /Windows Media Video 9/], ['flv1', /Sorenson Spark/]])('names 
   expect(players).toHaveLength(0);
 });
 
+it('says which file is missing when the picture cannot be decoded without it', async () => {
+  shows = false;
+  const media = await open({ ...picture, codec: 'wmv3', mp4: undefined, decoded: { ...mp4('avc1'), bytesPerSecond: 1 } }, sound(1));
+  const missing = new PlaybackError('worker_asset', 'worker', 'mkv', undefined, { file: 'wmv.wasm', problem: 'missing', message: 'No wmv.wasm.' });
+  const played = media.stream();
+  expect(players[0].options.onError!(missing)).toBe(false);
+  await expect(played).rejects.toBe(missing);
+  expect([media.isStreaming, media.isPlaying]).toEqual([false, false]);
+  // Any other error still leaves the file to FFmpeg.wasm.
+  const again = media.stream();
+  players[1].options.onError!(new PlaybackError('decode', 'decode', 'mkv'));
+  await expect(again).resolves.toBeUndefined();
+});
+
+it('does not leave Windows Media Audio to the browser, which cannot be asked for it', async () => {
+  const media = await open(picture, sound(1, undefined, { codec: 'wmav2' }), sound(2, undefined, { codec: 'wmapro' }));
+  await expect(media.browserSupport()).resolves.toEqual(['unsupported', 'unsupported']);
+});
+
+it.each([[true, 1, 1], [false, 1, 2]])('gives the element the picture alone when the sound is WMA, which can keep a file from starting (shown: %s)', async (shown, pieces, sounds) => {
+  shows = shown;
+  video.src = 'blob:film';
+  const media = await open(picture, sound(1, undefined, { codec: 'wmav2' }));
+  media.play(0);
+  expect(media.isPlaying).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(players.map(({ source }) => source)).toEqual(Array(pieces).fill('fragments 0 undefined'));
+  expect([media.isStreaming, media.isPlaying]).toEqual([shown, true]);
+  expect(AudioOutput).toHaveBeenCalledTimes(sounds);
+  expect(video.src).toBe('blob:film');
+  expect(onStream).toHaveBeenLastCalledWith(shown ? 'blob:0' : 'blob:film');
+});
+
+it.each([true, false])('changes from another sound of the file to WMA (pieces shown: %s)', async (shown) => {
+  shows = shown;
+  video.src = 'blob:film';
+  const media = await open(picture, sound(1), sound(2, undefined, { codec: 'wmav2' }));
+  media.play(0);
+  // The WMA keeps Firefox from starting the file, also while the other track plays.
+  expect(players).toHaveLength(1);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([media.isStreaming, media.isPlaying]).toEqual([shown, true]);
+  await expect(media.stream(1, 5)).resolves.toBe(1);
+  expect(players).toHaveLength(1);
+  expect([media.isStreaming, media.isPlaying]).toEqual([shown, true]);
+  expect(jest.mocked(AudioOutput).mock.instances.at(-1)!.setSource).toHaveBeenCalledWith('audio 2');
+});
+
+it('goes back to the file with the track that was chosen meanwhile', async () => {
+  shows = false;
+  video.src = 'blob:film';
+  const media = await open(picture, sound(1, undefined, { codec: 'wmav2' }), sound(2));
+  media.play(0);
+  await expect(media.stream(1, 0)).resolves.toBe(1);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([media.isStreaming, media.isPlaying]).toEqual([false, true]);
+  expect(jest.mocked(AudioOutput).mock.calls.map(([, source]) => source)).toEqual(['audio 1', 'audio 2']);
+});
+
+it('leaves the file to the element when its sound is not WMA', async () => {
+  const media = await open(picture, sound(1));
+  media.play(0);
+  expect([media.isStreaming, media.isPlaying]).toEqual([false, true]);
+});
+
+it('names a file that only the sound needs on the console', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const media = await open(picture, sound(1));
+  media.play(0);
+  const { onError } = jest.mocked(AudioOutput).mock.calls[0][2]!;
+  onError!(new PlaybackError('decode', 'decode', 'mkv'));
+  expect(warn).not.toHaveBeenCalled();
+  onError!(new PlaybackError('worker_asset', 'worker', 'mkv', undefined, { file: 'wmv.wasm', problem: 'missing', message: 'No wmv.wasm.' }));
+  expect(warn).toHaveBeenCalledWith('LightBird: No wmv.wasm.');
+  warn.mockRestore();
+});
+
 it.each([
   ['can play piece by piece', { codec: 'hevc', mp4: mp4('hvc1') }, true],
   ['cannot be decoded', { codec: 'hevc', mp4: mp4('unplayable') }, true],

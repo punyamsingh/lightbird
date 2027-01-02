@@ -36,7 +36,7 @@ export interface AudioStreamInfo extends StreamBase {
   /** FFmpeg's name, such as `5.1(side)`. */
   layout: string;
   sampleRate: number;
-  /** Whether the engine has a decoder for it. */
+  /** Whether the engine or an add-on has a decoder for it. */
   decodable: boolean;
 }
 

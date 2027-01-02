@@ -32,6 +32,9 @@ test('generated playback corpus', async t => {
         'web.flv': [['h264', 'Main'], ['aac', 'LC']],
         'disc.mpg': [['mpeg2video', 'Main'], ['mp2', undefined]],
         'media.wmv': [['wmv2', undefined], ['wmav2', undefined]],
+        'vc1.wmv': [['wmav2', undefined], ['vc1', 'Advanced']],
+        'wmv9.wmv': [['wmapro', undefined], ['wmv3', 'Main']],
+        'sorenson.flv': [['mp3', undefined], ['flv1', undefined]],
         'mpeg2.mkv': [['mpeg2video', 'Main'], ['ac3', undefined]],
         'mpeg2.avi': [['mpeg2video', 'Main'], ['ac3', undefined]],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
@@ -48,6 +51,8 @@ test('generated playback corpus', async t => {
         if (name === 'audio-only.m4a' || name === 'audio-only.mkv') continue;
         // Their encoders move key frames to where no frame depends on a later one.
         if (name === 'divx.avi' || name.startsWith('mpeg2.')) continue;
+        // Windows chose them.
+        if (name === 'vc1.wmv' || name === 'wmv9.wmv') continue;
         const keyInterval = name === 'languages.mkv' ? 10 : 2;
         const { packets } = inspect(file, '-select_streams', 'v:0',
           '-show_packets', '-show_entries', 'packet=pts_time,dts_time,flags');

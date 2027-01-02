@@ -1,5 +1,5 @@
 import { createHash, webcrypto } from 'node:crypto';
-import { ENGINE_INTERFACE, fetchEngine } from '../../src/engine/engine-module';
+import { ENGINE_INTERFACE, fetchEngine, fetchPair, findAddons } from '../../src/engine/engine-module';
 
 const BASE = 'https://cdn.example/player';
 const script = Buffer.from('script');
@@ -77,4 +77,83 @@ it.each([
 it('gets past a file that the browser kept from before an update', async () => {
   serve(complete(), { 'engine.wasm': Buffer.from('old') });
   await loads();
+});
+
+describe('add-ons', () => {
+  const files: ['wmv.mjs', 'wmv.wasm'] = ['wmv.mjs', 'wmv.wasm'];
+  const listed = {
+    interface: ENGINE_INTERFACE,
+    files: { 'wmv.mjs': { sha256: sha256(script) }, 'wmv.wasm': { sha256: sha256(binary) } },
+    addons: [{ files, codecs: ['wmv3', 'wmav2'] }],
+  };
+  const served = (): Files => ({ 'wmv.mjs': script, 'wmv.wasm': binary });
+  const get = () => fetchPair(BASE, files, async () => listed);
+
+  /** Has memory of its own, like each instance. */
+  const makeModule = (source = 64) => {
+    const module = { HEAPU8: new Uint8Array(256), _malloc: () => 100, _free: jest.fn(), _lb_source: jest.fn(() => source) };
+    return module as typeof module & Awaited<ReturnType<Awaited<ReturnType<Parameters<typeof findAddons>[1]>>>>;
+  };
+
+  it('come with files that match the manifest of the engine', async () => {
+    const request = serve(served());
+    expect(Buffer.from((await get()).binary)).toEqual(binary);
+    expect(request.mock.calls.map(([url]) => url)).toEqual([`${BASE}/wmv.mjs`, `${BASE}/wmv.wasm`]);
+  });
+
+  it('get past a file that the browser kept from before an update', async () => {
+    serve(served(), { 'wmv.wasm': Buffer.from('old') });
+    expect(Buffer.from((await get()).binary)).toEqual(binary);
+  });
+
+  it.each(files)('name %s when it was not copied, or is from another build', async (file) => {
+    serve({ ...served(), [file]: undefined });
+    await expect(get()).rejects.toMatchObject({ detail: { code: 'worker_asset', asset: { file, problem: 'missing' } } });
+    const request = serve({ ...served(), [file]: Buffer.from('old') });
+    await expect(get()).rejects.toMatchObject({ detail: { code: 'worker_asset', asset: { file, problem: 'mismatched' } } });
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([['an engine without any', {}], ['no manifest', undefined]])('are not there with %s', (_what, found) => {
+    expect(findAddons(found, jest.fn()).has('wmv3')).toBe(false);
+  });
+
+  it('are downloaded once, for an instance per stream', async () => {
+    const modules = [makeModule(), makeModule()];
+    let made = 0;
+    const load = jest.fn(async () => async () => modules[made++]);
+    const addons = findAddons(listed, load);
+    expect([addons.has('wmv3'), addons.has('wmav2'), addons.has('h264')]).toEqual([true, true, false]);
+    await addons.load('wmv3');
+    expect(made).toBe(0);
+    const params = Uint8Array.of(3, 1, 4);
+    await expect(addons.open('wmv3', params)).resolves.toEqual({ module: modules[0], engine: 64 });
+    await expect(addons.open('wmav2', params)).resolves.toEqual({ module: modules[1], engine: 64 });
+    expect(load.mock.calls).toEqual([[files]]);
+    expect([...modules[0].HEAPU8.subarray(100, 103)]).toEqual([3, 1, 4]);
+    expect(modules[0]._lb_source).toHaveBeenCalledWith(100);
+    expect(modules[0]._free).toHaveBeenCalledWith(100);
+  });
+
+  it('can be downloaded after a failure', async () => {
+    serve({});
+    const addons = findAddons(listed, async () => { await get(); return async () => makeModule(); });
+    await expect(addons.load('wmv3')).rejects.toMatchObject({ detail: { code: 'worker_asset' } });
+    serve(served());
+    await expect(addons.open('wmv3', new Uint8Array(4))).resolves.toMatchObject({ engine: 64 });
+  });
+
+  it('do not blame the file when the memory is full', async () => {
+    const full = new RangeError('could not allocate memory');
+    await expect(findAddons(listed, async () => async () => { throw full; }).open('wmv3', new Uint8Array(4))).rejects.toBe(full);
+  });
+
+  it.each([
+    ['that the browser does not compile', async () => { throw new WebAssembly.CompileError('no magic word'); }],
+    ['that does not fit its script', async () => async () => { throw new WebAssembly.LinkError('no such import'); }],
+    ['that does not know the FFmpeg of the engine', async () => async () => makeModule(0)],
+  ])('name a file %s', async (_what, load) => {
+    await expect(findAddons(listed, load).open('wmv3', new Uint8Array(4)))
+      .rejects.toMatchObject({ detail: { code: 'worker_asset', asset: { file: 'wmv.wasm', problem: 'mismatched' } } });
+  });
 });

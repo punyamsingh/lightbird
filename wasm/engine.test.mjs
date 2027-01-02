@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import createEngine from './dist/engine.mjs';
+import createWmv from './dist/wmv.mjs';
 
 const { bitmapCaption } = createRequire(import.meta.url)('../tests/media-fixtures/bitmap-caption.cjs');
 
@@ -63,6 +64,18 @@ async function open(name, { size, read, probe = 0 } = {}) {
       closeSync(file);
     },
   };
+}
+
+/** What decode() and pictures() need to decode a stream in the add-on. The engine goes on reading the packets. */
+async function withAddon(media, stream, change = (params) => params) {
+  const from = media.m._lb_params(media.engine, stream);
+  const params = change(media.m.HEAPU8.slice(from, from + media.m.HEAP32[from >> 2]));
+  const m = await createWmv();
+  const to = m._malloc(params.length);
+  m.HEAPU8.set(params, to);
+  const engine = m._lb_source(to);
+  m._free(to);
+  return { ...media, m, engine };
 }
 
 /** Decodes a stream from the current position and measures each channel. */
@@ -238,6 +251,10 @@ before(() => {
     ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-fix_sub_duration', '-itsoffset', '1', '-i', 'bitmap.sup', '-map', '0', '-map', '1', '-t', '6',
       ...(video.length ? video : h264), '-c:s', codec, name);
   }
+  // No program but the encoder of Windows makes the two later kinds. See encode.ps1 next to them.
+  for (const name of ['vc1.wmv', 'wmv9.wmv']) copyFileSync(new URL(`../tests/media-fixtures/windows/${name}`, import.meta.url), path(name));
+  ffmpeg('-i', 'vc1.wmv', '-c', 'copy', 'vc1.mkv');
+  for (const n of [1, 2]) ffmpeg(...picture, ...tone(440), '-t', '4', '-c:v', `wmv${n}`, '-q:v', '3', '-c:a', `wmav${n}`, `wmv${6 + n}.wmv`);
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4v2', '-q:v', '3', 'v2.avi');
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4', '-q:v', '3', 'v3.avi');
 });
@@ -246,6 +263,66 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 test('stays inside its download budget', () => {
   const { files } = JSON.parse(readFileSync(new URL('dist/manifest.json', import.meta.url), 'utf8'));
   assert.ok(files['engine.wasm'].gzip < 1.4 * 2 ** 20, `${files['engine.wasm'].gzip} bytes`);
+  assert.ok(files['wmv.wasm'].gzip < 480 * 2 ** 10, `${files['wmv.wasm'].gzip} bytes`);
+});
+
+const windowsMedia = [
+  ['wmv7.wmv', 'wmv1', 'wmav1'], ['wmv8.wmv', 'wmv2', 'wmav2'], ['wmv9.wmv', 'wmv3', 'wmapro'], ['vc1.wmv', 'vc1', 'wmav2'], ['vc1.mkv', 'vc1', 'wmav2'],
+];
+
+test('the files below cover every codec of the add-on', () => {
+  const [addon, ...others] = JSON.parse(readFileSync(new URL('dist/manifest.json', import.meta.url), 'utf8')).addons;
+  assert.deepEqual([addon.name, addon.files, others], ['wmv', ['wmv.mjs', 'wmv.wasm'], []]);
+  assert.deepEqual([...addon.codecs].sort(), [...new Set(windowsMedia.flatMap(([, ...codecs]) => codecs))].sort());
+});
+
+for (const [name, videoCodec, audioCodec] of windowsMedia) {
+  test(`gives the pictures and the sound of ${name} as the ffmpeg program does, in the add-on`, async () => {
+    const media = await open(name);
+    const video = media.media.streams.findIndex(({ type }) => type === 'video');
+    const audio = media.media.streams.findIndex(({ type }) => type === 'audio');
+    assert.deepEqual([video, audio].map((i) => [media.media.streams[i].codec, media.media.streams[i].decodable]), [[videoCodec, false], [audioCodec, false]]);
+    assert.equal(media.m._lb_video_open(media.engine, video), 0, 'the engine itself has no decoder');
+    const shown = await pictures(await withAddon(media, video), video);
+    media.close();
+    ffmpeg('-i', name, '-map', '0:v', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-f', 'rawvideo', 'reference.yuv');
+    const reference = readFileSync(path('reference.yuv'));
+    assert.equal(shown.length, 96);
+    assert.equal(reference.length, 96 * shown[0].data.length);
+    let worst = 0;
+    shown.forEach(({ time, data }, i) => {
+      // Times in these files are whole milliseconds, and the rates are 24 and 23.976.
+      if (i) assert.ok(Math.abs(time - shown[i - 1].time - 1 / 24) < 0.003, `picture ${i} at ${time}`);
+      const expected = reference.subarray(i * data.length, (i + 1) * data.length);
+      worst = Math.max(worst, data.reduce((sum, value, at) => sum + Math.abs(value - expected[at]), 0) / data.length);
+    });
+    assert.ok(worst < 1, `${videoCodec}: ${worst}`);
+
+    const again = await open(name);
+    const sound = await decode(await withAddon(again, audio), audio);
+    again.close();
+    assert.equal(sound.rate, 48000);
+    assert.ok(Math.abs(sound.seconds - 4) < 0.15, `${sound.seconds} s`);
+    for (const hz of sound.hz) assert.ok(Math.abs(hz - 440) <= 2, `${hz} Hz`);
+    ffmpeg('-i', name, '-map', '0:a', '-af', 'pan=mono|c0=c0', '-c:a', 'pcm_f32le', '-f', 'f32le', 'reference.raw');
+    const bytes = readFileSync(path('reference.raw'));
+    const samples = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+    const ours = sound.parts.flatMap((part) => Array.from(part));
+    const largest = ours.slice(0, samples.length).reduce((most, value, i) => Math.max(most, Math.abs(value - samples[i])), 0);
+    console.log(`# ${name}: picture ${worst.toFixed(3)} of 255, sound ${largest.toExponential(1)}, ${ours.length} samples of ${samples.length}`);
+    assert.equal(ours.length, samples.length);
+    assert.ok(largest < 1e-3, `${audioCodec}: ${largest}`);
+  });
+}
+
+test('an add-on takes nothing from an engine with another FFmpeg', async () => {
+  const media = await open('vc1.wmv');
+  assert.equal(media.m._lb_params(media.engine, 9), 0);
+  const change = (at) => (params) => { new DataView(params.buffer).setUint32(at, 77, true); return params; };
+  assert.notEqual((await withAddon(media, 0)).engine, 0);
+  assert.equal((await withAddon(media, 0, change(0))).engine, 0, 'another size');
+  assert.equal((await withAddon(media, 0, change(4))).engine, 0, 'another version');
+  media.close();
 });
 
 test('lists every track and chapter', async () => {

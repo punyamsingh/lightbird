@@ -1,7 +1,7 @@
 import { configureLightBird } from '../../src/config';
 import { serveEngine, type HostPort } from '../../src/engine/engine-host';
 import { MediaEngine } from '../../src/engine/media-engine';
-import type { EngineModule, ReadBytes } from '../../src/engine/engine-module';
+import type { CreateEngine, EngineModule, ReadBytes } from '../../src/engine/engine-module';
 import type { PcmChunk } from '../../src/engine/pcm';
 import type { EmbeddedCue, EngineResponse } from '../../src/engine/protocol';
 import { abortError } from '../../src/source/byte-source';
@@ -33,6 +33,8 @@ interface FakePacket {
   /** Channels of the decoded samples, before mixing. */
   channels?: number;
   damaged?: boolean;
+  /** What the decoder says instead of the time. */
+  says?: number;
   text?: string;
   /** Of a picture subtitle: when it ends, and the left edge of each picture. 0 pictures clear the screen. */
   screen?: { end?: number; pictures: number[] };
@@ -83,8 +85,30 @@ class FakeEngines {
   hold: Promise<void> | undefined;
   /** Makes the next call end like a crash of the instance. */
   crash = false;
+  /** What an add-on decodes, and what was asked of it. */
+  addon: string[] = [];
+  addonCalls: string[] = [];
+  addonError: Error | undefined;
 
   constructor(private readonly media: FakeMedia) {}
+
+  /** The add-on is another instance, so that nothing in the memory of the first one helps it. */
+  get load(): CreateEngine {
+    return Object.assign((onRead: ReadBytes) => this.create(onRead), {
+      addons: {
+        has: (codec: string) => this.addon.includes(codec),
+        load: async (codec: string) => { this.addonCalls.push(`load ${codec}`); },
+        open: async (codec: string, params: Uint8Array) => {
+          this.addonCalls.push(`open ${codec}`);
+          if (this.addonError) throw this.addonError;
+          const module = await this.create(async () => { throw new Error('An add-on does not read.'); });
+          const engine = module._lb_create(0);
+          module.HEAP32[(engine + 32) >> 2] = new Int32Array(params.buffer)[2];
+          return { module, engine };
+        },
+      },
+    });
+  }
 
   create = async (onRead: ReadBytes): Promise<EngineModule> => {
     this.created++;
@@ -192,6 +216,11 @@ class FakeEngines {
       },
       _lb_abort: (pointer: number) => { engineAt(pointer).aborted = true; },
       _lb_describe: () => 1,
+      _lb_params: (pointer: number, stream: number) => {
+        engineAt(pointer);
+        HEAP32.set([12, 62, stream], 32);
+        return 128;
+      },
       _lb_select: (pointer: number, stream: number, on: number) => {
         if (on) engineAt(pointer).on.add(stream);
         else engineAt(pointer).on.delete(stream);
@@ -229,7 +258,8 @@ class FakeEngines {
       },
       _lb_audio_open: (pointer: number, stream: number, max: number) => {
         engineAt(pointer);
-        if (!(media.description.streams[stream] as { decodable: boolean }).decodable) return 0;
+        const { codec, decodable } = media.description.streams[stream] as { codec: string; decodable: boolean };
+        if (!decodable && !this.addon.includes(codec)) return 0;
         const decoder = next;
         next += 64;
         decoders.set(decoder, { max, queue: [], ended: false });
@@ -243,6 +273,7 @@ class FakeEngines {
         const stream = HEAP32[([...engines.keys()][0] + 32) >> 2];
         const packet = packets.find((p) => p.stream === stream && (p.time === time || p.time - start === time))!;
         if (packet.damaged) return -1094995529;
+        if (HEAPU8[DECODER_DATA] !== 'x'.charCodeAt(0)) throw new Error('the packet was not copied');
         decoderAt(pointer).queue.push({ ...packet, time });
         return 0;
       },
@@ -252,7 +283,7 @@ class FakeEngines {
         if (!packet) return decoder.ended ? EOF_CODE : 0;
         this.audioDecoded++;
         const channels = Math.min(packet.channels!, decoder.max);
-        HEAPF64[pointer >> 3] = packet.time;
+        HEAPF64[pointer >> 3] = packet.says ?? packet.time;
         HEAP32.set([1000, channels, RATE], (pointer + 8) >> 2);
         for (let channel = 0; channel < channels; channel++) {
           const plane = PLANES + channel * 4000;
@@ -312,7 +343,7 @@ async function until(done: () => boolean): Promise<void> {
 function serve(media: FakeMedia, load?: () => Promise<never>) {
   engines = new FakeEngines(media);
   jest.mocked(createEngineWorker).mockImplementation(() => {
-    worker = new LocalWorker(load ?? (async (url) => { baseURL = url; return engines.create; }));
+    worker = new LocalWorker(load ?? (async (url) => { baseURL = url; return engines.load; }));
     return worker as unknown as Worker;
   });
   return mediaFile(media);
@@ -613,6 +644,78 @@ describe('audio', () => {
     const reading = (async () => { for await (const chunk of engine.audio(1).read(0, never())) chunks.push(chunk); })();
     await expect(reading).rejects.toMatchObject({ detail: { code: 'unavailable' } });
     expect(expectWhole(chunks)[1]).toBeGreaterThan(3);
+  });
+});
+
+describe('a stream that an add-on decodes', () => {
+  const windowsMedia = (video = {}) => {
+    const media = fakeMedia([audioStream(1, { codec: 'wmav2', decodable: false })], audioPackets(1));
+    Object.assign(media.description.streams[0], video);
+    return media;
+  };
+  const openWith = (media: FakeMedia) => {
+    const file = serve(media);
+    engines.addon = ['wmav2', 'wmv3'];
+    return MediaEngine.open(file).then((engine) => { opened.push(engine); return engine; });
+  };
+
+  it('asks for it at the first read, and keeps it for the next', async () => {
+    const engine = await openWith(windowsMedia());
+    expect(engine.info.streams[1]).toMatchObject({ codec: 'wmav2', decodable: true });
+    await pause();
+    expect(engines.addonCalls).toEqual([]);
+    const samples = (await collect(engine.audio(1).read(0, never()))).reduce((sum, { channels }) => sum + channels[0].length, 0);
+    expect(samples).toBe(10 * RATE);
+    const [{ time, channels }] = await collect(engine.audio(1).read(5, never()), 1);
+    expect(channels[0][0]).toBeCloseTo(time * RATE, 0);
+    expect(engines.addonCalls).toEqual(['open wmav2']);
+    await until(() => engines.liveDecoders === 0);
+    expect(engines.liveDecoders).toBe(0);
+  });
+
+  it('asks for it after opening when the picture needs it', async () => {
+    const engine = await openWith({ ...windowsMedia(), description: {
+      ...windowsMedia().description, format: 'asf', streams: [{ ...VIDEO, codec: 'wmv3' }, audioStream(1, { codec: 'wmav2', decodable: false })] } });
+    expect(engine.info.streams[0]).toHaveProperty('decoded');
+    await until(() => engines.addonCalls.length > 0);
+    expect(engines.addonCalls).toEqual(['load wmv3']);
+  });
+
+  it('says what kept the add-on from loading, and tries again', async () => {
+    const engine = await openWith(windowsMedia());
+    engines.addonError = fileError('wmv.wasm', 'missing');
+    await expect(collect(engine.audio(1).read(0, never())))
+      .rejects.toMatchObject({ message: expect.stringContaining('wmv.wasm'), detail: { code: 'worker_asset', asset: { file: 'wmv.wasm', problem: 'missing' } } });
+    engines.addonError = undefined;
+    expect(await collect(engine.audio(1).read(0, never()), 1)).toHaveLength(1);
+  });
+});
+
+describe('Windows Media Audio', () => {
+  /** Where the chunks follow each other, each with the time that its samples say. */
+  const expectExact = (chunks: PcmChunk[]) => {
+    for (const { time, channels } of chunks) expect(channels[0][0] / RATE).toBeCloseTo(time, 4);
+    chunks.slice(1).forEach(({ time }, i) => expect(time).toBeCloseTo(chunks[i].time + chunks[i].channels[0].length / RATE, 4));
+  };
+  const openSound = (codec: string, says: (time: number) => number) =>
+    open(fakeMedia([audioStream(1, { codec })], audioPackets(1, (time) => ({ says: says(time) }))));
+
+  it.each([
+    // The silence at the start, and after that the rest of a frame and what the encoder rounds.
+    ['counts silence, and then names later times', 'wmav2', (time: number) => time + (time ? 0.06 : 0.085)],
+    ['names no times', 'wmapro', () => NaN],
+  ])('that %s is on time', async (_what, codec, says) => {
+    const engine = await openSound(codec, says);
+    const all = await collect(engine.audio(1).read(0, never()));
+    expect(all[0].time).toBe(0);
+    expectExact(all);
+  });
+
+  it('that names no times is on time after a seek', async () => {
+    const engine = await openSound('wmapro', () => NaN);
+    const chunks = await collect(engine.audio(1).read(5, never()));
+    expect(chunks[0].time).toBeCloseTo(5, 1);
+    expectExact(chunks);
   });
 });
 

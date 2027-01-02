@@ -71,6 +71,9 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       await demuxer.use(new AbortController().signal, 'playback');
       idle = demuxer;
       post({ type: 'opened', info: demuxer.info });
+      // Nothing else can show this picture, so the add-on will be needed. An error shows when it is.
+      const picture = demuxer.info.streams.find((stream) => stream.type === 'video' && stream.decoded);
+      if (picture && createEngine.addons?.has(picture.codec)) createEngine.addons.load(picture.codec).catch(() => {});
     } catch (error) {
       post({ type: 'open-failed', failure: describe(error) });
     }

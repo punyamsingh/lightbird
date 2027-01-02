@@ -42,7 +42,7 @@ export function validateFile(file: File): { valid: boolean; reason?: string } {
     };
   }
 
-  if (!/\.(mp4|webm|m[ko4]v|ogv|vob|avi|wmv|flv|m?2?ts|mpe?g)$/i.test(file.name)) {
+  if (!/\.(mp4|webm|m[ko4]v|ogv|vob|avi|wmv|asf|flv|m?2?ts|mpe?g)$/i.test(file.name)) {
     return { valid: false, reason: `"${file.name.split('.').pop()!.toLowerCase()}" is not a supported video format.` };
   }
 

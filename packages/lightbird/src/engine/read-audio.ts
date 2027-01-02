@@ -1,5 +1,6 @@
 import { PlaybackError } from '../utils/playback-error';
 import type { Demuxer, Packet } from './demuxer';
+import type { Decoders } from './engine-module';
 import type { PcmChunk } from './pcm';
 
 /** Decoded before the wanted time and dropped, so that every codec has settled by then. */
@@ -8,6 +9,11 @@ const PREROLL = 0.3;
 const CHUNK_SAMPLES = 4608;
 /** Many containers round times to a millisecond. Smaller differences are not gaps. */
 const MAX_JITTER = 0.01;
+/**
+ * Windows Media Audio is less exact: a packet begins with the end of a frame from the one before, and has
+ * the time of the first frame after that. Encoders round that up as well. Only the first packet after a seek is exact.
+ */
+const MAX_WMA_JITTER = 0.1;
 /** Seconds of media that may fail to decode in a row. */
 const MAX_DAMAGE = 5;
 
@@ -23,7 +29,7 @@ interface Frame {
 }
 
 export async function* readAudio(demuxer: Demuxer, stream: number, from: number): AsyncGenerator<PcmChunk> {
-  const decoder = new AudioDecoder(demuxer, stream);
+  const decoder = new AudioDecoder(demuxer, await demuxer.decodersOf(stream), stream);
   const chunks = new ChunkBuilder();
   try {
     let started = false;
@@ -60,24 +66,31 @@ async function* readFrames(
   let skipped = NaN;
   let clock = NaN;
   let failing = NaN;
-  let packet = await findPacket(demuxer, stream, target);
+  const isWma = !!demuxer.info.streams.find(({ index }) => index === stream)?.codec.startsWith('wma');
+  const jitter = isWma ? MAX_WMA_JITTER : MAX_JITTER;
+  let { packet, isFirst } = await findPacket(demuxer, stream, target);
   for (;;) {
     if (packet && packet.time + (packet.duration || 0) < target) {
       skipped = packet.time;
       packet = await demuxer.next(stream);
+      isFirst = false;
       continue;
     }
     if (skipped < target && !(packet && packet.time <= from)) {
       // The stream pauses or ends here. The last audio before that is wanted too.
       target = skipped - PREROLL;
       skipped = NaN;
-      packet = await findPacket(demuxer, stream, target);
+      ({ packet, isFirst } = await findPacket(demuxer, stream, target));
       continue;
     }
     skipped = NaN;
     let decoded = false;
     for (const frame of decoder.decode(packet)) {
-      if (Number.isNaN(frame.time) || Math.abs(frame.time - clock) < MAX_JITTER) {
+      if (isWma && packet && !decoded) {
+        // WMA Pro names no times. The others count the silence that encoders put first, which the file does not.
+        if (Number.isNaN(frame.time) || isFirst) frame.time = packet.time;
+      }
+      if (Number.isNaN(frame.time) || Math.abs(frame.time - clock) < jitter) {
         frame.time = Number.isNaN(clock) ? Math.max(target, 0) : clock;
       }
       clock = endOf(frame);
@@ -92,18 +105,20 @@ async function* readFrames(
     }
     if (!packet) return;
     packet = await demuxer.next(stream);
+    isFirst = false;
   }
 }
 
 /** Audio can lie some way after the video it belongs to, so this goes further back until it fits. */
-async function findPacket(demuxer: Demuxer, stream: number, time: number): Promise<Packet | undefined> {
+async function findPacket(demuxer: Demuxer, stream: number, time: number) {
   let packet: Packet | undefined;
+  let isFirst = false;
   for (const back of [0, 1, 5, 30]) {
-    const atStart = await demuxer.moveTo(stream, time - back);
+    isFirst = await demuxer.moveTo(stream, time - back);
     packet = await demuxer.next(stream);
-    if (atStart || (packet && !(packet.time > time))) break;
+    if (isFirst || (packet && !(packet.time > time))) break;
   }
-  return packet;
+  return { packet, isFirst };
 }
 
 const endOf = ({ time, rate, planes }: Frame) => time + planes[0].length / rate;
@@ -115,7 +130,7 @@ class AudioDecoder {
   private maxChannels: number;
   private readonly quad: boolean;
 
-  constructor(private readonly demuxer: Demuxer, private readonly stream: number) {
+  constructor(private readonly demuxer: Demuxer, private readonly decoders: Decoders, private readonly stream: number) {
     const info = demuxer.info.streams.find(({ index }) => index === stream);
     if (info?.type !== 'audio') throw new RangeError(`No audio stream at index ${stream}`);
     this.quad = info.layout.startsWith('quad');
@@ -125,12 +140,12 @@ class AudioDecoder {
 
   /** Decodes a packet, or what the decoder still holds when there is none. */
   *decode(packet: Packet | undefined): Generator<Frame> {
-    const { module } = this.demuxer;
+    const { module } = this.decoders;
     this.failed = false;
     if (packet) {
       const to = module._lb_audio_buffer(this.decoder, packet.size);
       if (!to) return;
-      module.HEAPU8.copyWithin(to, packet.data, packet.data + packet.size);
+      module.HEAPU8.set(this.demuxer.module.HEAPU8.subarray(packet.data, packet.data + packet.size), to);
       this.failed = module._lb_audio_send(this.decoder, packet.time) < 0;
     } else {
       module._lb_audio_end(this.decoder);
@@ -163,12 +178,12 @@ class AudioDecoder {
   }
 
   close(): void {
-    this.demuxer.module._lb_audio_close(this.decoder);
+    this.decoders.module._lb_audio_close(this.decoder);
     this.decoder = 0;
   }
 
   private open(): void {
-    const { module, engine } = this.demuxer;
+    const { module, engine } = this.decoders;
     this.decoder = module._lb_audio_open(engine, this.stream, this.maxChannels, 0);
     if (!this.decoder) throw new PlaybackError('audio_codec', 'decode', 'mkv');
   }

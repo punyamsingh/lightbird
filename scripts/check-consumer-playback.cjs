@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Plays an MKV in the apps that check-consumer-builds.js has built, in Chromium. The page is not
+ * Plays an MKV and a WMV in the apps that check-consumer-builds.js has built, in Chromium. The page is not
  * cross-origin isolated and the files of the media engine lie in a folder of the app's choice,
  * once complete and once with each kind of mistake. The apps with the element also play an MP4.
  */
@@ -22,6 +22,9 @@ const TYPES = {
 /** VP8 picture, AC-3 sound, which Chromium has no decoder for, and text subtitles. 2 seconds. */
 const VIDEO = readFileSync(join(__dirname, 'fixtures', 'consumer-dolby.mkv')).toString('base64');
 
+/** VC-1 and WMA, which need an add-on of the engine. 4 seconds. */
+const WINDOWS_MEDIA = readFileSync(join(__dirname, '..', 'tests', 'media-fixtures', 'windows', 'vc1.wmv')).toString('base64');
+
 const clip = readRecording('renewal-video.mp4');
 /** For the element, which takes addresses rather than files. */
 const MEDIA = { '/film.mkv': Buffer.from(VIDEO, 'base64'), '/clip.mp4': Buffer.concat([clip.init, ...clip.segments]) };
@@ -29,6 +32,9 @@ const MEDIA = { '/film.mkv': Buffer.from(VIDEO, 'base64'), '/clip.mp4': Buffer.c
 /** What the asset folder of each app answers in place of a file: a status, a page or other bytes. */
 const SCENARIOS = {
   complete: {},
+  addon: {},
+  'no-addon': { 'wmv.mjs': 404, 'wmv.wasm': 404 },
+  'old-addon': { 'wmv.wasm': Buffer.from('\0asm of an earlier version') },
   'no-engine': { 'engine.mjs': 404, 'engine.wasm': 404, 'manifest.json': 404 },
   'old-engine': { 'engine.wasm': Buffer.from('\0asm of an earlier version') },
   'no-files': { 'engine.mjs': 'page', 'engine.wasm': 'page', 'manifest.json': 'page', 'ffmpeg-core.js': 'page', 'ffmpeg-core.wasm': 'page' },
@@ -65,7 +71,7 @@ async function serve(appDir, { engineDir, coreDir, otherCoreDir }) {
 }
 
 /** Opens a file with the package of the built app, and reports how that went. */
-async function open(browser, url, scenario, { playable = true } = {}) {
+async function open(browser, url, scenario, { playable = true, name = 'film.mkv', media = VIDEO } = {}) {
   const page = await browser.newPage();
   page.setDefaultTimeout(30000);
   const warnings = [];
@@ -73,11 +79,11 @@ async function open(browser, url, scenario, { playable = true } = {}) {
   try {
     await page.goto(url);
     await page.waitForFunction(() => globalThis.lightbird);
-    const result = await page.evaluate(async ({ base, data }) => {
+    const result = await page.evaluate(async ({ base, data, name }) => {
       const { core } = globalThis.lightbird;
       core.configureLightBird({ assetBase: base });
       const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
-      const player = core.createVideoPlayer(new File([bytes], 'film.mkv', { type: 'video/x-matroska' }));
+      const player = core.createVideoPlayer(new File([bytes], name, { type: name.endsWith('.mkv') ? 'video/x-matroska' : '' }));
       const video = document.body.appendChild(document.createElement('video'));
       const isolated = globalThis.crossOriginIsolated;
       try {
@@ -101,7 +107,7 @@ async function open(browser, url, scenario, { playable = true } = {}) {
       };
       player.destroy();
       return result;
-    }, { base: `/${scenario}/player-files/`, data: playable ? VIDEO : Buffer.from('not a video').toString('base64') });
+    }, { base: `/${scenario}/player-files/`, data: playable ? media : Buffer.from('not a video').toString('base64'), name });
     assert.equal(result.isolated, false, 'the page has to be without cross-origin isolation');
     return { ...result, warnings };
   } finally {
@@ -132,6 +138,22 @@ function checksFor(browser, { url, requests }) {
       assert.deepEqual(result.path, { engine: 'native', audioDecoder: 'media-engine' });
       assert.deepEqual(result.warnings, []);
       assert.deepEqual(requested('complete').sort(), ['engine.mjs', 'engine.wasm', 'manifest.json']);
+    }],
+    ['plays a WMV from a file with one add-on', async () => {
+      const result = await open(browser, url, 'addon', { name: 'film.wmv', media: WINDOWS_MEDIA });
+      assert.equal(result.error, undefined);
+      assert.equal(result.width, 320);
+      assert(result.time > 3.5, `stopped at ${result.time}`);
+      assert.deepEqual(result.path, { engine: 'incremental', audioDecoder: 'media-engine', softwareVideo: { codec: 'vc1', reason: 'unsupported_codec' } });
+      assert.deepEqual(result.warnings, []);
+      assert.deepEqual(requested('addon').sort(), ['engine.mjs', 'engine.wasm', 'manifest.json', 'wmv.mjs', 'wmv.wasm']);
+    }],
+    ['names a missing or older add-on file, and converts nothing', async () => {
+      const options = { name: 'film.wmv', media: WINDOWS_MEDIA };
+      const missing = await open(browser, url, 'no-addon', options);
+      failsWith(missing, missing.error?.asset?.file === 'wmv.wasm' ? 'wmv.wasm' : 'wmv.mjs', 'missing');
+      failsWith(await open(browser, url, 'old-addon', options), 'wmv.wasm', 'mismatched');
+      assert(!requested('no-addon').includes('ffmpeg-core.wasm'));
     }],
     ['names a missing engine file and lists the tracks with FFmpeg', async () => {
       const result = await open(browser, url, 'no-engine');

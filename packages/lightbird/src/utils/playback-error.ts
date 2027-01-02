@@ -24,7 +24,7 @@ export type PlaybackErrorCode = keyof typeof failures;
 
 /** A file of the asset folder that kept the media engine or FFmpeg from starting. */
 export interface PlaybackAsset {
-  file: 'engine.mjs' | 'engine.wasm' | 'ffmpeg-core.js' | 'ffmpeg-core.wasm';
+  file: 'engine.mjs' | 'engine.wasm' | 'wmv.mjs' | 'wmv.wasm' | 'ffmpeg-core.js' | 'ffmpeg-core.wasm';
   /**
    * `missing`: it could not be downloaded. `mismatched`: it does not fit the other files or
    * this version of the package.

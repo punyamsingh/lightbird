@@ -1,5 +1,7 @@
-Third-party notices for engine.mjs and engine.wasm
-===================================================
+Third-party notices for the media engine and its add-ons
+========================================================
+
+This is about engine.mjs and engine.wasm, and about the files of each add-on: wmv.mjs and wmv.wasm.
 
 FFmpeg (libavformat, libavcodec, libswresample, libavutil) is used under the GNU LGPL,
 version 2.1 or later. The text is in COPYING.LGPLv2.1. manifest.json names the exact
@@ -12,7 +14,7 @@ The build also links the parts below. Their notices follow in this order.
 - Emscripten runtime and emmalloc: MIT or University of Illinois/NCSA
 - musl libc: MIT, with the parts listed in its notice
 - LLVM compiler-rt: Apache-2.0 WITH LLVM-exception
-- zlib: Zlib
+- zlib: Zlib, in engine.wasm only
 
 
 #################### Emscripten ####################

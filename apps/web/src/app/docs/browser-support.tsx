@@ -134,8 +134,9 @@ export function BrowserSupport() {
           LightBird’s media engine takes AVI, FLV and MPEG transport stream files apart and feeds the
           browser H.264 video as it is, and DivX and Xvid video after decoding it. Nothing is
           converted. This needs Media Source Extensions. It was tested in Chrome, Edge and Firefox on
-          the desktop. MPEG-1 and MPEG-2 video, as in MPG files, is decoded too. WMV files do not play, and the error names
-          their codec.
+          the desktop. MPEG-1 and MPEG-2 video, as in MPG files, is decoded too, and so are
+          WMV files and VC-1 video, with two more files that are only downloaded for them. Copy-protected
+          WMV files do not play.
         </li>
       </ol>
       <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>

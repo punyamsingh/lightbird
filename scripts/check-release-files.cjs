@@ -29,7 +29,7 @@ const MAX_ENTRY_GZIP = 20 * 1000;
 const ENTRIES = ['lightbird-player.js', 'lightbird-player.global.js'];
 /** Documented names in `dist/embed`. The chunks next to them have names that change. */
 const EMBED_FILES = [...ENTRIES, 'core.js', 'captions.js', 'warnings.js', 'engine-worker.js', 'ffmpeg-worker.js', 'ffmpeg-class-worker.js', 'THIRD_PARTY_LICENSES.txt',
-  'engine/engine.mjs', 'engine/engine.wasm', 'engine/manifest.json', 'engine/COPYING.LGPLv2.1', 'engine/THIRD_PARTY_NOTICES.txt'];
+  'engine/engine.mjs', 'engine/engine.wasm', 'engine/wmv.mjs', 'engine/wmv.wasm', 'engine/manifest.json', 'engine/COPYING.LGPLv2.1', 'engine/THIRD_PARTY_NOTICES.txt'];
 
 /** Has to compile for a package that an app has installed. */
 const TYPE_TEST = `import { LightBirdPlayerElement, register, type LightBirdEventDetail, type MediaRequestPolicy } from '@lightbird/player';

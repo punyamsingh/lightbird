@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { copyFileSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { bitmapCaption } = require('./bitmap-caption.cjs');
 const { addClosedCaptions } = require('./closed-captions.cjs');
@@ -115,9 +115,14 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   // MPEG-2 in a container of its own, which does not list its key frames.
   encode([...video(), ...tone()], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'mp2'], 'disc.mpg');
-  // Nothing decodes this. The player has to say so.
-  encode([...video(), ...tone()], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+  // The sound begins later, or FFmpeg would delay the picture by the silence that its encoder puts first.
+  encode([...video(), '-itsoffset', '0.1', ...tone()], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'wmav2'], 'media.wmv');
+  // The same picture and sound from the encoder of Windows, see encode.ps1 there.
+  for (const name of ['vc1.wmv', 'wmv9.wmv']) copyFileSync(join(__dirname, 'windows', name), join(directory, name));
+  // Nothing decodes this. The player has to say so.
+  encode([...video(), ...tone()], ['-t', '4', '-c:v', 'flv', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+    '-threads:v', '1', '-c:a', 'libmp3lame', '-ar', '44100'], 'sorenson.flv');
   // As on a DVD, in other containers.
   for (const name of ['mpeg2.mkv', 'mpeg2.avi']) encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '3',
     '-threads:v', '1', '-g', '12', '-bf', '2', '-c:a', 'ac3', '-b:a', '192k'], name);
