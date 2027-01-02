@@ -234,6 +234,104 @@ describe('request policy', () => {
   });
 });
 
+describe('renewed addresses', () => {
+  const OLD = 'https://media.example.com/live.m3u8?signature=old';
+  const NEW = 'https://media.example.com/live.m3u8?signature=new';
+
+  async function open(attributes: Record<string, string>) {
+    const el = mount(attributes);
+    await flush();
+    return el;
+  }
+
+  it.each([OLD, 'https://media.example.com/clip.mp4?signature=old'])('goes on in place when %s gets a new address', async (src) => {
+    const el = await open({ 'media-id': 'film', src });
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].options).toMatchObject({ mediaId: 'film' });
+    el.src = NEW;
+    el.src = NEW;
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].player.renewedWith).toEqual([NEW]);
+    expect(createdPlayers[0].player.destroyed).toBe(false);
+  });
+
+  it.each([
+    ['no media ID', { src: OLD }, (el: LightBirdPlayerElement) => { el.src = NEW; }],
+    ['another ID before the address', { src: OLD, 'media-id': 'a' }, (el: LightBirdPlayerElement) => { el.mediaId = 'b'; el.src = NEW; }],
+    ['another ID after the address', { src: OLD, 'media-id': 'a' }, (el: LightBirdPlayerElement) => { el.src = NEW; el.mediaId = 'b'; }],
+    ['another source type', { src: OLD, 'media-id': 'a' }, (el: LightBirdPlayerElement) => { el.setAttribute('source-type', 'native'); }],
+  ] as Array<[string, Record<string, string>, (el: LightBirdPlayerElement) => void]>)('starts a new source with %s', async (_name, attributes, change) => {
+    const el = await open(attributes);
+    change(el);
+    await flush();
+    expect(createdPlayers).toHaveLength(2);
+    expect(createdPlayers[0].player.destroyed).toBe(true);
+    expect(createdPlayers[1].options!.mediaId).toBe(el.mediaId || undefined);
+  });
+
+  it('does not load again when the media gets its first ID', async () => {
+    const el = await open({ src: OLD });
+    el.mediaId = 'film';
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(el.getAttribute('media-id')).toBe('film');
+    el.mediaId = '';
+    expect(el).not.toHaveAttribute('media-id');
+  });
+
+  it('follows an entry of a playlist by its ID', async () => {
+    const entry = (id: string, src: string) => ({ id, src });
+    const el = await open({ sources: JSON.stringify([entry('a', OLD), entry('b', 'b.m3u8')]) });
+    el.setAttribute('sources', JSON.stringify([entry('b', 'b.m3u8'), entry('a', NEW)]));
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].player.renewedWith).toEqual([NEW]);
+    el.setAttribute('sources', JSON.stringify([entry('b', 'b.m3u8')]));
+    await flush();
+    expect(createdPlayers.map(({ source }) => source)).toEqual([OLD, 'b.m3u8']);
+  });
+
+  it('updates the poster of an entry without loading it again', async () => {
+    const el = await open({ poster: 'page.jpg', sources: JSON.stringify([{ id: 'a', src: OLD, poster: 'old.jpg' }]) });
+    const poster = () => el.mediaElement.getAttribute('poster');
+    expect(poster()).toBe('old.jpg');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW, poster: 'new.jpg' }]));
+    expect(poster()).toBe('new.jpg');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW }]));
+    expect(poster()).toBe('page.jpg');
+    el.removeAttribute('poster');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW, title: 'A' }]));
+    expect(poster()).toBeNull();
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].player.renewedWith).toEqual([NEW]);
+  });
+
+  it('asks the latest hook, also one from before the element was defined', async () => {
+    const tag = 'late-renewing-player';
+    const el = document.createElement(tag) as LightBirdPlayerElement;
+    const first = jest.fn();
+    el.renewSource = first;
+    el.mediaId = 'film';
+    el.setAttribute('src', 'https://media.example.com/clip.mp4');
+    document.body.append(el);
+    register(tag);
+    await flush();
+    expect(Object.keys(el)).not.toContain('renewSource');
+    expect(el.renewSource).toBe(first);
+    const { renewSource } = createdPlayers[0].options!;
+    const request = { mediaId: 'film' } as Parameters<NonNullable<typeof renewSource>>[0];
+    const second = jest.fn().mockReturnValue(NEW);
+    el.renewSource = second;
+    expect(renewSource!(request)).toBe(NEW);
+    expect(second).toHaveBeenCalledWith(request);
+    expect(first).not.toHaveBeenCalled();
+    el.renewSource = null;
+    expect(renewSource!(request)).toBeNull();
+  });
+});
+
 describe('registration', () => {
   it('defines the <lightbird-player> custom element', () => {
     expect(customElements.get('lightbird-player')).toBe(LightBirdPlayerElement);

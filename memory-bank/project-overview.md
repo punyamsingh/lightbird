@@ -198,6 +198,27 @@ passes a policy, so plain embeds keep the browser's defaults and the base bundle
   `fetchMedia`.
 - `pnpm test:media-requests` records in a real browser what two origins receive.
 
+### Renewed addresses (issue #138)
+
+A host can replace an address that expired, and playback goes on. Core has the options `mediaId` and
+`renewSource` and the method `VideoPlayer.renew`, React the prop `renewSource` (`mediaId` is the `id` of the
+playlist item), and the element `media-id` and `renewSource`.
+
+- `source/source-renewal.ts` owns the one request a session can have at a time, its limit of 15 seconds, and
+  the limit of two new addresses in a row. The count starts again only when an address has worked for 30
+  seconds. Loading something is no proof: one segment may be refused at every address.
+- `players/hls-renewal.ts` loads the address into the same hls.js instance with `loadSource`, so the player, its
+  listeners and the diagnostics session stay. hls.js then forgets every choice, and drops a pinned quality even
+  before it reports the error, so the module remembers them.
+- Live positions of hls.js mean nothing after a reload. The viewer goes back to the live edge, or to the same
+  moment by program date or by the distance to the edge.
+- `source/native-session.ts` plays a URL in the video element with a policy or with renewal. It takes `error` events
+  before the page does. The video element hides the HTTP status, so there "unsupported" also asks the host.
+- All of it is loaded on demand. Players without these options keep their old path.
+- An MKV can only expire during its download (`prepareRemoteSource`).
+- Resume positions still use the name of a file. Using the media ID for them is #181.
+- `pnpm test:source-renewal` checks expiry in a real browser with the two recordings in `scripts/fixtures`.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It

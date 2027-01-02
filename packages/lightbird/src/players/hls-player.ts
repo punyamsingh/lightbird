@@ -2,8 +2,10 @@ import { PlaybackError, type PlaybackErrorDetail } from '../utils/playback-error
 import { PlaybackWarnings, type PlaybackWarning } from '../utils/playback-warnings';
 import type Hls from 'hls.js';
 import { loadRequestPolicy } from '../source/load-request-policy';
+import type { MediaRenewalOptions } from '../source/media-kind';
 import type { MediaRequestPolicy } from '../source/request-policy';
 import type { HlsRecovery } from './hls-recovery';
+import type { HlsRenewal, HlsSession } from './hls-renewal';
 import type { HlsSubtitles } from './hls-subtitles';
 import type { VideoPlayer } from '../video-processor';
 import type { AudioTrack, HLSPlayerFile, PlaybackPath, QualityLevel, Subtitle, VideoMetadata } from '../types';
@@ -59,7 +61,7 @@ export function liveWindowPosition(window: LiveWindow, time: number): number {
 
 /** Plays HLS (`.m3u8`) streams via hls.js, falling back to native HLS (Safari). */
 export class HLSPlayer implements VideoPlayer {
-  private readonly url: string;
+  private url: string;
   private readonly playerFile: HLSPlayerFile;
   private hls: Hls | null = null;
   private hlsCtor: typeof Hls | null = null;
@@ -73,6 +75,8 @@ export class HLSPlayer implements VideoPlayer {
   private recovery: HlsRecovery | null = null;
   private subtitles: HlsSubtitles | null = null;
   private readonly warnings = new PlaybackWarnings();
+  private session: HlsSession | null = null;
+  private renewal: HlsRenewal | null = null;
   /** Undoes what the request policy changed on `nativeVideo`. */
   private restoreNative?: () => void;
 
@@ -90,17 +94,22 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   /** Without `requests`, hls.js and the browser load the stream with their defaults. */
-  constructor(url: string, private readonly requests?: MediaRequestPolicy) {
+  constructor(
+    url: string,
+    private readonly requests?: MediaRequestPolicy,
+    private readonly renewalOptions: MediaRenewalOptions = {},
+  ) {
     this.url = url;
     this.playerFile = { url, qualityLevels: [] };
   }
 
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
-    const { requests } = this;
-    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }, policy] = await Promise.all([
+    const { requests, renewalOptions } = this;
+    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }, policy, renewals] = await Promise.all([
       import('hls.js'), import('./hls-recovery'), import('./hls-subtitles'),
       requests && Promise.all([import('./hls-loader'), loadRequestPolicy()]),
+      renewalOptions.renewSource && import('./hls-renewal'),
     ]).catch(() => {
       throw new PlaybackError('unknown', 'manifest', 'hls');
     });
@@ -110,32 +119,59 @@ export class HLSPlayer implements VideoPlayer {
     this.hlsCtor = HlsCtor;
     this.warnings.watch(videoElement, { network: true });
 
-    if (!HlsCtor.isSupported()) {
-      // Safari and other native-HLS browsers — hand the URL straight to the element.
-      if (policy && requests) {
+    const hls = HlsCtor.isSupported() ? new HlsCtor({
+      ...hlsLoadPolicies(HlsCtor.DefaultConfig),
+      ...(policy && requests && { loader: policy[0].hlsPolicyLoader(requests) }),
+    }) : null;
+    const use = (url: string) => {
+      if (!hls && policy && requests) {
+        this.restoreNative?.();
+        this.restoreNative = undefined;
         this.restoreNative = policy[1].applyNativePolicy(
-          videoElement, requests, this.url, ['manifest', 'segment', 'key'], 'hls');
+          videoElement, requests, url, ['manifest', 'segment', 'key'], 'hls');
       }
+      this.url = url;
+    };
+    const watchErrors = () => {
+      this.recovery?.destroy();
+      this.recovery = new HlsRecovery(videoElement, hls, error => {
+        if (this.renewal) this.renewal.handle(error);
+        else this.reportError(error);
+      });
+    };
+    use(this.url);
+    watchErrors();
+    this.subtitles = new HlsSubtitles(this, videoElement, hls, this.nativeEvents.signal);
+    this.session = { player: this, video: videoElement, hls, subtitles: this.subtitles, options: renewalOptions,
+      url: () => this.url, use, watchErrors, report: error => this.reportError(error) };
+    if (renewals) this.renewal = new renewals.HlsRenewal(this.session);
+
+    if (!hls) {
+      // Safari and other native-HLS browsers — hand the URL straight to the element.
       this.nativeVideo = videoElement;
-      this.recovery = new HlsRecovery(videoElement, null, error => this.reportError(error));
-      this.subtitles = new HlsSubtitles(this, videoElement, null, this.nativeEvents.signal);
       this.nativeAudioTracks?.addEventListener?.('change', this.subtitles.updateForced, { signal: this.nativeEvents.signal });
       this.watchMetadata(videoElement);
       videoElement.src = this.url;
       return this.playerFile;
     }
 
-    const hls = new HlsCtor({
-      ...hlsLoadPolicies(HlsCtor.DefaultConfig),
-      ...(policy && requests && { loader: policy[0].hlsPolicyLoader(requests) }),
-    });
     this.hls = hls;
-    this.recovery = new HlsRecovery(videoElement, hls, error => this.reportError(error));
-    this.subtitles = new HlsSubtitles(this, videoElement, hls, this.nativeEvents.signal);
     this.watchMetadata(videoElement, hls);
     hls.loadSource(this.url);
     hls.attachMedia(videoElement);
     return this.playerFile;
+  }
+
+  /** Goes on with the same stream at another address. Keeps the place, and the chosen tracks and quality. */
+  async renew(url: string): Promise<void> {
+    if (!this.session) {
+      this.url = url;
+      return;
+    }
+    // Without waiting, so that it replaces a request whose answer is about to come.
+    if (this.renewal) return this.renewal.renew(url);
+    const { HlsRenewal } = await import('./hls-renewal');
+    if (this.session) await (this.renewal ??= new HlsRenewal(this.session)).renew(url);
   }
 
   private reportError(error: PlaybackErrorDetail): void {
@@ -231,6 +267,7 @@ export class HLSPlayer implements VideoPlayer {
 
   /** Pins a quality level; `-1` restores automatic (ABR) selection. */
   setQualityLevel(levelIndex: number): void {
+    this.renewal?.pickLevel(levelIndex);
     if (this.hls) this.hls.currentLevel = levelIndex;
   }
 
@@ -329,6 +366,8 @@ export class HLSPlayer implements VideoPlayer {
     this.errorListeners.clear();
     this.metadataListeners.clear();
     this.warnings.stop();
+    this.renewal?.destroy();
+    this.renewal = this.session = null;
     this.recovery?.destroy();
     this.recovery = null;
     this.nativeEvents.abort();

@@ -1,6 +1,7 @@
 import type { HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
 import {
-  fetchMediaResource, inferMediaSourceType, resolveMediaSourceType, type MediaRequestPolicy, type MediaSourceType,
+  fetchMediaResource, inferMediaSourceType, resolveMediaSourceType,
+  type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
 } from '@lightbird/core/source';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
@@ -154,6 +155,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return [
       'src',
       'source-type',
+      'media-id',
       'sources',
       'controls',
       'nativecontrols',
@@ -193,6 +195,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private selectedAudioTrackId: string | null = null;
   private subtitleSources: SubtitleSource[] = [];
   private requestPolicy: MediaRequestPolicy | null = null;
+  private renewHook: RenewMediaSource | null = null;
+  /** What `loadSource` opened last, to tell a new address from new media. */
+  private opened: { id?: string; src: string | null; type?: MediaSourceType } = { src: null };
   /** Downloads of subtitle files, which end when their track is removed. */
   private readonly subtitleLoads = new Map<HTMLTrackElement, AbortController>();
   private readonly subtitleObjectUrls = new Set<string>();
@@ -280,11 +285,12 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (this.isSetUp) return;
     this.isSetUp = true;
 
-    // Set before the element was defined, the property hides its setter.
-    if (Object.prototype.hasOwnProperty.call(this, 'requests')) {
-      const { requests } = this;
-      delete (this as { requests?: unknown }).requests;
-      this.requests = requests;
+    // Set before the element was defined, a property hides its setter.
+    for (const name of ['requests', 'renewSource', 'mediaId'] as const) {
+      if (!Object.prototype.hasOwnProperty.call(this, name)) continue;
+      const value = this[name];
+      delete (this as Partial<Record<typeof name, unknown>>)[name];
+      Object.assign(this, { [name]: value });
     }
 
     for (const type of FORWARDED_EVENTS) {
@@ -330,7 +336,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       case 'src':
       case 'source-type':
         // The playlist, when present, owns playback — ignore bare src changes.
-        if (this.playlist.length === 0) this.loadSource();
+        if (this.playlist.length === 0) this.openSource();
+        break;
+      case 'media-id':
+        // The address usually changes along with it, in either order.
+        queueMicrotask(() => {
+          if (this.isSetUp && this.playlist.length === 0 && this.opened.id
+            && this.opened.id !== this.effectiveSource().id) this.loadSource();
+        });
         break;
       case 'sources':
         this.syncPlaylist(true);
@@ -422,6 +435,29 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const added = !this.requestPolicy && !!value;
     this.requestPolicy = value ?? null;
     if (added) this.refetchSubtitles();
+  }
+
+  /**
+   * Names the media, whatever its address. A new `src` with the same ID goes on at the same
+   * place. Another ID is other media.
+   */
+  get mediaId(): string {
+    return this.getAttribute('media-id') ?? '';
+  }
+  set mediaId(value: string) {
+    if (value) this.setAttribute('media-id', value);
+    else this.removeAttribute('media-id');
+  }
+
+  /**
+   * Called when the address of the source may have expired. Playback goes on at the address it
+   * resolves to. `null` shows the error. Set it before `src`.
+   */
+  get renewSource(): RenewMediaSource | null {
+    return this.renewHook;
+  }
+  set renewSource(value: RenewMediaSource | null) {
+    this.renewHook = value ?? null;
   }
 
   /** Current playback position in seconds. Assign a value to seek. */
@@ -539,13 +575,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   /** The source to play now: the active playlist entry, or the `src` attribute. */
-  private effectiveSource(): { src: string | null; poster?: string; type?: MediaSourceType } {
+  private effectiveSource(): { src: string | null; id?: string; poster?: string; type?: MediaSourceType } {
     if (this.playlist.length > 0) {
       const item = this.playlist[this.playlistIndex];
-      return { src: item?.src ?? null, poster: item?.poster, type: item?.type };
+      return { src: item?.src ?? null, id: item?.id, poster: item?.poster, type: item?.type };
     }
     const type = this.getAttribute('source-type') as MediaSourceType | null;
-    return { src: this.getAttribute('src'), type: type ?? undefined };
+    return { src: this.getAttribute('src'), id: this.mediaId || undefined, type: type ?? undefined };
   }
 
   /** A view of the policy, so that a stream that is playing uses the latest one. */
@@ -555,18 +591,30 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return { get rules() { return current(); } };
   }
 
+  /** Loads the source, or goes on at its new address when it is the media that is open. */
+  private openSource(): void {
+    const { src, id, type } = this.effectiveSource();
+    const { opened, corePlayer } = this;
+    if (!src || !id || id !== opened.id || type !== opened.type || !corePlayer) {
+      this.loadSource();
+      return;
+    }
+    if (src === opened.src) return;
+    opened.src = src;
+    // A file that was downloaded as a whole does not need its address any more.
+    void corePlayer.renew?.(src);
+  }
+
   private loadSource(autoplay = false): void {
     this.sourceGeneration += 1;
     this.errorMessage.hidden = true;
     this.retryButton.hidden = true;
-    const { src, poster, type } = this.effectiveSource();
+    const { src, id, type } = this.effectiveSource();
+    this.opened = { id, src, type };
     this.sourceType = undefined;
     this.teardownCorePlayer();
 
-    // A per-entry poster overrides the attribute poster while it's playing.
-    if (poster) this.video.poster = poster;
-    else if (this.getAttribute('poster')) this.video.poster = this.getAttribute('poster') as string;
-    else this.video.removeAttribute('poster');
+    this.syncPoster();
 
     if (!src) {
       this.video.removeAttribute('src');
@@ -576,7 +624,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     const inferred = inferMediaSourceType(src, type);
     const requests = this.livePolicy();
-    if (!requests && (inferred === 'native' || inferred === 'dash')) {
+    const options: MediaSourceOptions = {
+      requests, mediaId: id,
+      renewSource: this.renewHook ? (request) => this.renewHook?.(request) ?? null : undefined,
+    };
+    // The core player gives the video element the access of the policy, and can change its address.
+    const usesCore = !!(requests || id || options.renewSource);
+    if (!usesCore && (inferred === 'native' || inferred === 'dash')) {
       this.loadNative(src, autoplay);
       return;
     }
@@ -585,9 +639,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
       const backend = type === 'hls' || type === 'mkv' ? type : 'native';
-      // The core player gives the video element the access that the policy allows.
-      if (backend === 'native' && !requests) this.loadNative(src, autoplay);
-      else void this.loadViaCore(src, backend, load.signal, autoplay, requests);
+      if (backend === 'native' && !usesCore) this.loadNative(src, autoplay);
+      else void this.loadViaCore(src, backend, load.signal, autoplay, options);
     };
     this.video.removeAttribute('src');
     this.video.load();
@@ -602,6 +655,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
   }
 
+  /** A per-entry poster overrides the attribute poster while it's playing. */
+  private syncPoster(): void {
+    const poster = this.effectiveSource().poster || this.getAttribute('poster');
+    if (poster) this.video.poster = poster;
+    else this.video.removeAttribute('poster');
+  }
+
   private loadNative(src: string, autoplay: boolean): void {
     this.video.src = src;
     if (autoplay) void this.video.play().catch(() => {});
@@ -612,9 +672,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const next = parseSourcesAttribute(this.getAttribute('sources'));
     const changed =
       next.length !== this.playlist.length ||
-      next.some((item, i) => item.src !== this.playlist[i]?.src || item.type !== this.playlist[i]?.type);
+      next.some((item, i) => (['src', 'type', 'id'] as const).some((key) => item[key] !== this.playlist[i]?.[key]));
+    const openId = this.playlist[this.playlistIndex]?.id;
     this.playlist = next;
-    if (changed) this.playlistIndex = 0;
+    // The entry that is open stays open, wherever it is in the new list.
+    if (changed) this.playlistIndex = Math.max(0, openId ? next.findIndex(({ id }) => id === openId) : 0);
 
     this.controlBar?.setPlaylist(
       this.playlist.map((item, i) => ({ title: item.title || `Track ${i + 1}` })),
@@ -622,7 +684,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       (index) => this.selectPlaylistItem(index),
     );
 
-    if (reload && changed) this.loadSource();
+    if (!reload) return;
+    this.syncPoster();
+    if (changed) this.openSource();
   }
 
   /** Jump to a playlist entry and start it. */
@@ -641,13 +705,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     );
   }
 
-  /** Lazy-loads `@lightbird/core` to handle HLS streams, MKV files, and any source with a request policy. */
+  /** Lazy-loads `@lightbird/core` to handle HLS streams, MKV files, and any source with a request policy or an ID. */
   private async loadViaCore(
     src: string,
     backend: 'mkv' | 'hls' | 'native',
     signal: AbortSignal,
     autoplay: boolean,
-    requests?: MediaRequestPolicy,
+    options: MediaSourceOptions,
   ): Promise<void> {
     let core: typeof import('@lightbird/core') | undefined;
     this.sourceType = backend;
@@ -656,8 +720,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       if (signal.aborted) return;
 
       const player = backend === 'mkv'
-        ? await core.prepareVideoPlayer(src, { type: backend, signal, requests })
-        : core.createVideoPlayer(src, [], undefined, { type: backend, requests });
+        ? await core.prepareVideoPlayer(src, { ...options, type: backend, signal })
+        : core.createVideoPlayer(src, [], undefined, { ...options, type: backend });
       if (signal.aborted) {
         player.destroy();
         return;

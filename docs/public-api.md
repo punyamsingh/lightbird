@@ -10,7 +10,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | Entry point | API group | Public surface |
 | --- | --- | --- |
 | `@lightbird/core` | Configuration | `configureLightBird`, `LightBirdConfig` |
-| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `MediaRequestPolicy`, `MediaRequestRule`, `MediaRequest`, `MediaRequestKind`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
+| `@lightbird/core` | Player lifecycle and track selection | `createVideoPlayer`, `prepareVideoPlayer`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType`, `MediaRequestPolicy`, `MediaRequestRule`, `MediaRequest`, `MediaRequestKind`, `MediaRenewalOptions`, `MediaRenewalRequest`, `RenewMediaSource`, `VideoPlayer`, `ProcessedFile`, `SimplePlayer`, `SimplePlayerFile`, `MKVPlayer`, `MKVPlayerFile`, `CancellationError`, `HLSPlayer`, `HLSPlayerFile`, `isHlsUrl`, `parseHlsCodec`, `QualityLevel`, `PlaybackPath`, `LiveWindow` |
 | `@lightbird/core` | Subtitle conversion, timing, and rendering | `UniversalSubtitleManager`, `SubtitleConverter`, `applyOffsetToVtt`, `createOffsetVttUrl`, `ASSRenderer`, `Subtitle`, `SubtitleCue`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core` | Chapters, playlists, and media metadata | `parseChaptersFromFFmpegLog`, `parseChaptersFromVtt`, `exportPlaylist`, `parseM3U8`, `extractNativeMetadata`, `getLanguageName`, `Chapter`, `PlaylistItem`, `AudioTrack`, `VideoFilters`, `VideoMetadata`, `AudioTrackMeta`, `SubtitleTrackMeta` |
 | `@lightbird/core` | Magnet playback and feature flags | `isMagnetUri`, `isVideoFile`, `getVideoFiles`, `hasAcceptedDisclaimer`, `acceptDisclaimer`, `getWebTorrentClient`, `destroyWebTorrentClient`, `VIDEO_EXTENSIONS`, `DEFAULT_TRACKERS`, `DISCLAIMER_KEY`, `FLAG_MAGNET_LINK`, `LIGHTBIRD_FEATURE_DOMAIN`, `initFeatureFlags`, `TorrentStatus` |
@@ -23,6 +23,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core/source` | Source discovery | `inferMediaSourceType`, `resolveMediaSourceType`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType` |
 | `@lightbird/core/source` | Request policy | `fetchMediaResource`, `MediaRequestPolicy`, `MediaRequestRule`, `MediaRequest`, `MediaRequestKind` |
+| `@lightbird/core/source` | Renewed addresses | `MediaRenewalOptions`, `MediaRenewalRequest`, `RenewMediaSource` |
 
 `createVideoPlayer` selects a player synchronously from a local File or Blob, a known URL, or a typed source option.
 Use `await prepareVideoPlayer(url, { type, signal })` to discover extensionless manifests or prepare a remote MKV.
@@ -36,6 +37,11 @@ The `requests` option is a `MediaRequestPolicy`: headers and credentials by exac
 `native` for a URL it cannot read, but rejects with a `PlaybackError` when a policy covers the URL and access
 fails. `fetchMediaResource` fetches a file that belongs to a video under the same policy. See
 [Headers and credentials](../packages/lightbird/README.md#headers-and-credentials) for the limits.
+
+The `mediaId` and `renewSource` options let a host replace an address that has expired while playback goes on.
+`LightBirdPlayer` has `renewSource` as a prop. `<lightbird-player>` has it as a property, and `media-id` as an
+attribute. `VideoPlayer.renew` changes the address of a playing URL on the host's own initiative. See
+[Addresses that expire](../packages/lightbird/README.md#addresses-that-expire) for the contract.
 
 The `VideoPlayer` interface defines initialization, teardown, and track selection.
 Engine-specific capabilities, such as HLS quality selection and MKV cancellation,
@@ -83,15 +89,15 @@ together with the Ctrl, Shift and Alt modifiers held with it.
 
 `@lightbird/player` exports `LightBirdPlayerElement`, `register`,
 `SubtitleSource`, `LightBirdEventDetail`, `PlaylistItem`, `MediaRequestPolicy`,
-`MediaRequestRule`, `MediaRequest`, and `MediaRequestKind`. Importing the package registers `<lightbird-player>` in a browser. `register(tagName?)` allows
-registration under another name.
+`MediaRequestRule`, `MediaRequest`, `MediaRequestKind`, `MediaRenewalRequest`, and `RenewMediaSource`.
+Importing the package registers `<lightbird-player>` in a browser. `register(tagName?)` allows registration under another name.
 
-- Attributes include `src`, `source-type`, `sources`, `controls`, `nativecontrols`, `autoplay`,
+- Attributes include `src`, `source-type`, `media-id`, `sources`, `controls`, `nativecontrols`, `autoplay`,
   `muted`, `poster`, and `subtitles`. The `sources` attribute accepts JSON playlist
   entries and `subtitles` accepts JSON subtitle tracks. Set `source-type="hls"` for a bare URL
   or `type: "hls"` on a playlist entry to skip discovery.
 - Read/write properties include `src`, `controls`, `nativeControls`, `autoplay`,
-  `muted`, `poster`, `subtitles`, `requests`, `currentTime`, `volume`, and `playbackRate`.
+  `muted`, `poster`, `subtitles`, `requests`, `mediaId`, `renewSource`, `currentTime`, `volume`, and `playbackRate`.
   `duration`, `paused`, `ended`, and `mediaElement` are read-only. `play()` returns
   a `Promise<void>` and `pause()` returns `void`.
 - Events include `loadedmetadata`, `loadeddata`, `canplay`, `play`, `playing`,

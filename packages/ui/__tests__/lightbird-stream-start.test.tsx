@@ -335,6 +335,72 @@ describe('LightBirdPlayer with a request policy', () => {
   });
 });
 
+describe('LightBirdPlayer with addresses that expire', () => {
+  const expired = playbackRequestError('source', 'hls', 403).detail;
+  const given = (call = 0) => jest.mocked(createVideoPlayer).mock.calls[call][3]!;
+
+  it('asks the latest hook, with the ID that the host knows the item by', async () => {
+    const onCurrentItemChange = jest.fn();
+    const first = jest.fn();
+    const { rerender } = render(<LightBirdPlayer renewSource={first} onCurrentItemChange={onCurrentItemChange} />);
+    await act(async () => { mockPanel.onAddStream(HLS, 'Live'); });
+    const { id } = onCurrentItemChange.mock.calls.at(-1)[0];
+    expect(given()).toEqual({ type: 'hls', requests: undefined, mediaId: id, renewSource: expect.any(Function) });
+
+    const second = jest.fn().mockReturnValue(WEBM);
+    rerender(<LightBirdPlayer renewSource={second} onCurrentItemChange={onCurrentItemChange} />);
+    const request = { mediaId: id, url: HLS, error: expired, signal: new AbortController().signal };
+    expect(given().renewSource!(request)).toBe(WEBM);
+    expect(second).toHaveBeenCalledWith(request);
+    expect(first).not.toHaveBeenCalled();
+    expect(createVideoPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each item of the playlist its own ID, also an imported one', async () => {
+    render(<LightBirdPlayer renewSource={() => null} />);
+    await act(async () => {
+      mockPanel.onImportM3U([
+        { name: 'One', url: HLS, type: 'stream' }, { name: 'Two', url: 'https://example.com/two.m3u8', type: 'stream' },
+      ]);
+    });
+    await act(async () => { mockPanel.onSelectVideo(1); });
+    expect([given(0).mediaId, given(1).mediaId]).toEqual(mockPanel.playlist.map(({ id }: { id: string }) => id));
+  });
+
+  it('shows the error of a progressive URL once the host has given up, and asks again on retry', async () => {
+    const engine = Object.assign(player, { onPlaybackError: jest.fn() });
+    render(<LightBirdPlayer renewSource={() => null} />);
+    await act(async () => { mockPanel.onAddStream(WEBM, 'Clip'); });
+    expect(given()).toMatchObject({ type: 'native' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => engine.onPlaybackError.mock.calls[0][0]({ ...expired, retryable: true, recoverable: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('403');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /try again|retry/i })); });
+    expect(createVideoPlayer).toHaveBeenCalledTimes(2);
+    expect(given(1).mediaId).toBe(given(0).mediaId);
+  });
+
+  it('does not reload a stalled video while the host is asked', async () => {
+    jest.useFakeTimers();
+    try {
+      render(<LightBirdPlayer renewSource={() => null} />);
+      await act(async () => { mockPanel.onAddStream(WEBM, 'Clip'); });
+      const state = { error: null as object | null };
+      Object.defineProperties(video(), { paused: { get: () => false }, error: { get: () => state.error } });
+      const loads = jest.mocked(HTMLMediaElement.prototype.load);
+      loads.mockClear();
+      state.error = { code: 4 };
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(loads).not.toHaveBeenCalled();
+      state.error = null;
+      await act(async () => { jest.advanceTimersByTime(60_000); });
+      expect(loads).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('LightBirdPlayer stream added while a video is open', () => {
   it('joins the playlist without starting', () => {
     render(<LightBirdPlayer />);

@@ -143,6 +143,58 @@ What to know:
   cross-origin isolated page, the code is `unreadable` and the server may also be down. Errors and
   the diagnostics export never contain addresses or header values.
 
+### Addresses that expire
+
+A signed address can expire while its video plays. `renewSource` lets your site give a new one.
+Playback goes on with the same position, speed, quality, audio track and subtitle.
+
+```ts
+const player = await prepareVideoPlayer(url, {
+  mediaId: 'film-42',
+  renewSource: async ({ mediaId, signal }) => {
+    const response = await fetch(`/api/media/${mediaId}/url`, { signal });
+    return response.ok ? (await response.json()).url : null;
+  },
+});
+await player.initialize(video);
+```
+
+`createVideoPlayer` takes both in its fourth argument, `LightBirdPlayer` has the `renewSource` prop, and
+`<lightbird-player>` has the `renewSource` property and the `media-id` attribute.
+
+When it is called:
+
+- After a request got HTTP 401, 403 or 410, and after one whose status the browser hides. That is often
+  the case for native playback, and when a server refuses without CORS headers. `error` says what is
+  known. An MKV is downloaded before it plays, so only its download can expire, and there only a 401
+  or 403 counts.
+- Once at a time for each video, whatever number of requests failed. Several players ask separately.
+- At most twice in a row. The count starts again when an address has worked for 30 seconds.
+
+What to return:
+
+- The new address of the same media, in the same format. A redirect is fine. It can be on another origin,
+  which then needs its own rule in a [request policy](#headers-and-credentials).
+- `null` when the viewer has no access any more. The player shows the original error.
+- An error, or no answer within 15 seconds, also shows the original error, but the viewer can retry.
+  A retry starts with the first address and asks you again.
+
+Give the format of addresses that do not show it, such as `/live/channel`: `type` in core, `sourceType` in React,
+`source-type` on the element. Otherwise the player has to read the address to find out, and cannot if it has
+expired before it is opened.
+
+An answer is ignored once the viewer has opened something else. `signal` is aborted then.
+
+To change the address before it expires, call `player.renew?.(newUrl)`. It replaces a request that is
+still waiting for an answer. Only players of a URL have it.
+
+A live stream goes on at the live edge when the viewer was there. Otherwise it goes back to the same
+moment, by `EXT-X-PROGRAM-DATE-TIME` or by the distance to the live edge, or to the start of the live
+window when that moment is gone.
+
+`mediaId` only names the media for your site. `renewSource` gets the address that stopped working. Errors
+and the diagnostics export never contain addresses.
+
 ### Full UI Component
 
 ```bash

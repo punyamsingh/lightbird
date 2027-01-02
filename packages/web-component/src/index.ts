@@ -8,6 +8,7 @@ export { LightBirdPlayerElement } from './lightbird-player';
 export type {
   SubtitleSource, LightBirdEventDetail, PlaylistItem,
   MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule,
+  MediaRenewalRequest, RenewMediaSource,
 } from './types';
 
 let mainConstructorRegistered = false;

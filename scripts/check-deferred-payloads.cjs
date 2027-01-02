@@ -27,7 +27,7 @@ const WEB_DIR = join(__dirname, '..', 'apps', 'web');
 const BUDGETS = [
   { name: 'hls.js', import: 'hls.js', raw: 528, gzip: 161 },
   { name: 'HLS recovery', import: './hls-recovery', raw: 4, gzip: 2 },
-  { name: 'HLS subtitles', import: './hls-subtitles', raw: 5, gzip: 2 },
+  { name: 'HLS subtitles', import: './hls-subtitles', raw: 6, gzip: 2 },
   { name: 'WebTorrent', import: 'webtorrent/dist/webtorrent.min.js', raw: 220, gzip: 65 },
   { name: 'WebTorrent service worker', file: 'webtorrent-sw.js', raw: 2, gzip: 2 },
   { name: 'LightBird FFmpeg worker', worker: 'EXTRACT_SUBTITLE_DONE', raw: 10, gzip: 5 },
@@ -39,6 +39,9 @@ const BUDGETS = [
   { name: 'Remote MKV', import: './source/prepare-remote-source', raw: 2, gzip: 1 },
   { name: 'Request policy', import: './request-policy', raw: 4, gzip: 2 },
   { name: 'Request policy for HLS', import: './hls-loader', raw: 7, gzip: 4 },
+  { name: 'Renewed addresses', import: './source-renewal', raw: 4, gzip: 2 },
+  { name: 'Renewed addresses for HLS', import: './hls-renewal', raw: 7, gzip: 3 },
+  { name: 'Native playback with access options', import: './source/native-session', raw: 5, gzip: 3 },
   { name: 'Playback warnings', import: '../support/watch-playback', raw: 10, gzip: 5 },
   { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
   { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },

@@ -14,6 +14,7 @@ export type { VideoPlayer, ProcessedFile } from './video-processor'
 
 export type {
   MediaSource, MediaSourceOptions, MediaSourceType,
+  MediaRenewalOptions, MediaRenewalRequest, RenewMediaSource,
   MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule,
 } from './source'
 
