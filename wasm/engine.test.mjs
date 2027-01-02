@@ -18,6 +18,9 @@ const tone = (hz) => ['-f', 'lavfi', '-i', `sine=${hz}:r=48000`];
 const picture = ['-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24000/1001'];
 const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '48'];
 
+/** One for each reader of files that hold only sound. */
+const soundFiles = ['a.ogg', 'a.wav', 'a.flac', 'a.mp3', 'a.aac', 'a.ac3', 'a.eac3', 'a.dts', 'a.thd'];
+
 /** One media file open in its own module instance. */
 async function open(name, { size, read, probe = 0 } = {}) {
   const file = openSync(path(name), 'r');
@@ -170,6 +173,8 @@ before(() => {
     ['a.avi', ['-c:v', 'mpeg4'], ['-c:a', 'ac3']], ['a.flv', h264, ['-c:a', 'aac']], ['a.wmv', ['-c:v', 'msmpeg4'], ['-c:a', 'ac3']]]) {
     ffmpeg(...picture, ...tone(440), '-t', '3', ...video, ...audio, '-ac', '2', name);
   }
+  ffmpeg(...picture, ...tone(440), '-t', '3', '-r', '25', '-c:v', 'mpeg2video', '-c:a', 'ac3', '-ac', '2', 'a.vob');
+  for (const name of soundFiles) ffmpeg(...tone(440), '-t', '3', '-strict', '-2', '-ac', '2', name);
   for (const name of ['b.avi', 'b.mkv']) {
     ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '2', '-q:v', '3', '-vf', 'setsar=16/11', '-vtag', 'XVID', name);
   }
@@ -297,7 +302,8 @@ test('reads media of unknown size', async () => {
   media.close();
 });
 
-for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
+// Every read waits, so a function that was left out of Asyncify by mistake shows here. See never-waits.mjs.
+for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv', 'a.vob', ...soundFiles]) {
   test(`opens and decodes ${name}`, async () => {
     const media = await open(name);
     assert.equal(media.code, 0, media.m.UTF8ToString(media.m._lb_error(media.code)));
@@ -305,6 +311,11 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
     const audio = await decode(media, index);
     assert.ok(Math.abs(audio.hz[0] - 440) <= 3, `${audio.hz}`);
     assert.ok(Math.abs(audio.seconds - 3) < 0.2, `${audio.seconds}`);
+    const start = media.media.start ?? 0;
+    assert.equal(await media.wait('lb_seek', media.engine, index, start + 2), 0);
+    let packet;
+    do packet = await media.packet(); while (packet.stream !== undefined && packet.stream !== index);
+    assert.ok(packet.pts > start && packet.pts < start + 2.1, `${packet.pts}`);
     media.close();
   });
 }
