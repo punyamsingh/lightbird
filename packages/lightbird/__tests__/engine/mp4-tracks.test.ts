@@ -250,6 +250,8 @@ describe('SimplePlayer', () => {
       player.onPlaybackWarning(jest.fn());
       await player.initialize(element);
       element.dispatchEvent(new Event('canplay'));
+      // Reading the file can take longer than settle() on a busy computer.
+      await waitFor(() => expect(open).toHaveBeenCalled());
       await settle();
       await progress();
       expect(watched.mock.calls.map(([, options]) => options)).toEqual([{ streams }]);
@@ -260,7 +262,7 @@ describe('SimplePlayer', () => {
       player.onPlaybackWarning(jest.fn());
       await player.initialize(element);
       element.dispatchEvent(new Event('canplay'));
-      await settle();
+      await waitFor(() => expect(media.play).toHaveBeenCalled());
       await progress();
       expect(watched.mock.calls.map(([, options]) => options)).toEqual([{}]);
       open.mock.calls[0][2].onAudioError(new Error('broken'));
