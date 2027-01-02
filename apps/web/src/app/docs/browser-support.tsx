@@ -103,7 +103,8 @@ export function BrowserSupport() {
         <li>
           MKV first tries native playback. If the browser does not read the file but can decode
           its video, LightBird’s media engine feeds it the original video in small pieces. Only when
-          that fails does FFmpeg.wasm convert the whole file, which needs memory for all of it.
+          that fails does FFmpeg.wasm convert the whole file, which needs memory for all of it. It
+          does not when the browser has no decoder for the video, as converting would not help.
           If processing fails, use a browser-compatible MP4 or WebM source.
         </li>
         <li>

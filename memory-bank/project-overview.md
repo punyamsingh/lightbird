@@ -395,6 +395,10 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
 
 - **MKV files that the browser does not read (issue #147), and all remote ones (#144):** once the
   native probe has failed, or without one for a remote file, `EmbeddedMedia.stream()` plays the original video and audio piece by piece.
+  The probe ends one second after the engine has opened a file that can play this way: Firefox needs seconds to open a
+  large MKV, and the probe used to wait for up to 18. It gets its full time again if the pieces show no picture.
+  A picture that the browser has no decoder for (`isUndecodable` in `EmbeddedMedia`) ends in `video_codec` at once,
+  without a conversion or the download of a remote file.
   `read-fragments.ts` makes fragmented MP4 in the worker (`mp4-writer.ts`, `mp4-codec.ts`), and
   `FragmentPlayer` appends it through Media Source Extensions: 30 s ahead, 10 s behind, one
   contiguous stretch, less when the browser reports a full buffer. Matroska has no decode
@@ -890,7 +894,7 @@ another name imported from it breaks every Next.js app. The web app only shows a
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry loads 20.73 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+exactly this reason. **The entry loads 20.71 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
 `index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
 it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as

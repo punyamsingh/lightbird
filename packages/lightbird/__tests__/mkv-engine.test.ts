@@ -1,6 +1,7 @@
 import { MKVPlayer } from '../src/players/mkv-player';
 import type { EmbeddedMedia, EmbeddedMediaOptions } from '../src/engine/embedded-media';
 import type { DecodeStatus } from '../src/support/decode-support';
+import { PlaybackError } from '../src/utils/playback-error';
 
 const mockWatch = jest.fn();
 jest.mock('../src/support/watch-playback', () => ({ watchPlayback: (...args: unknown[]) => mockWatch(...args) }));
@@ -28,6 +29,7 @@ function fakeMedia(audio: ReturnType<typeof stream>[], support: DecodeStatus[], 
     isStreaming: false,
     stream: jest.fn(async (): Promise<number | undefined> => undefined),
     stopStream: jest.fn(),
+    limitProbe: jest.fn(),
     close: jest.fn(() => { playing = false; }),
     ...extra,
   };
@@ -254,6 +256,8 @@ describe('closes the engine', () => {
   });
 });
 
+const undecodable = async () => { throw new PlaybackError('video_codec', 'decode', 'mkv'); };
+
 describe('a file that the browser does not read', () => {
   /** Plays piece by piece, except for the tracks in `broken`. */
   function streamable(audio: ReturnType<typeof stream>[], broken: number[] = []) {
@@ -308,6 +312,15 @@ describe('a file that the browser does not read', () => {
     expect(player.getPlaybackPath()).toEqual({ engine: 'ffmpeg-remux', audioDecoder: 'browser' });
   });
 
+  it('is not converted when the browser cannot decode the picture', async () => {
+    const media = fakeMedia([stream('aac')], [], { stream: undecodable });
+    serve(media);
+    await expect(player.initialize(video)).rejects.toMatchObject({ detail: { code: 'video_codec' } });
+    expect(media.close).toHaveBeenCalled();
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(video.hasAttribute('src')).toBe(false);
+  });
+
   it('frees everything when it is closed while it starts', async () => {
     const media = fakeMedia([stream('aac')], []);
     let giveUp!: (track: undefined) => void;
@@ -320,5 +333,53 @@ describe('a file that the browser does not read', () => {
     await expect(initializing).rejects.toMatchObject({ name: 'CancellationError' });
     expect(media.close).toHaveBeenCalled();
     expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a browser that takes long to open the file', () => {
+  /** Answers `later` when it is asked again. */
+  function slowBrowser(later = false) {
+    return jest.spyOn(MKVPlayer, '_canPlayNatively')
+      .mockImplementationOnce((_url, _timeout, signal) => new Promise((resolve) => {
+        signal!.addEventListener('abort', () => resolve(false));
+      }))
+      .mockResolvedValue(later);
+  }
+  const limitProbe = (probe: AbortController) => probe.abort();
+
+  it('is not waited for once the file could play piece by piece', async () => {
+    const check = slowBrowser();
+    const media = fakeMedia([stream('aac')], [], { limitProbe, stream: jest.fn(async () => 0) });
+    serve(media);
+    await player.initialize(video);
+    expect(media.stream).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('is asked again when the pieces show no picture after all', async () => {
+    const check = slowBrowser(true);
+    serve(fakeMedia([stream('aac')], ['supported'], { limitProbe }));
+    await player.initialize(video);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(player.getPlaybackPath()).toMatchObject({ engine: 'native' });
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not delay the error for a picture that it cannot decode', async () => {
+    slowBrowser();
+    serve(fakeMedia([stream('aac')], [], { limitProbe, stream: undecodable }));
+    await expect(player.initialize(video)).rejects.toMatchObject({ detail: { code: 'video_codec' } });
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('stops when the player is destroyed', async () => {
+    slowBrowser();
+    const media = fakeMedia([stream('aac')], []);
+    serve(media);
+    const failure = expect(player.initialize(video)).rejects.toMatchObject({ name: 'CancellationError' });
+    player.destroy();
+    await failure;
+    expect(media.stream).not.toHaveBeenCalled();
   });
 });

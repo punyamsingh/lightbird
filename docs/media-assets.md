@@ -37,10 +37,11 @@ The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.js
 
 ### An MKV that the browser does not read
 
-LightBird asks the browser to play the file first. When it refuses, the engine puts the original video and audio in small pieces of MP4, and Media Source Extensions play them. Nothing is encoded again. About 30 seconds are kept ahead and 10 behind, so memory does not grow with the length of the file, and the first frame does not wait for the rest of it. A seek outside that range reads on from the new position.
+LightBird asks the browser to play the file first. When it refuses, or shows no picture within a second after the engine has opened the file, the engine puts the original video and audio in small pieces of MP4, and Media Source Extensions play them. Nothing is encoded again. About 30 seconds are kept ahead and 10 behind, so memory does not grow with the length of the file, and the first frame does not wait for the rest of it. A seek outside that range reads on from the new position.
 
 - **Sound** goes to the browser when it accepts the codec in MP4: AAC, MP3, FLAC or Opus, depending on the browser. The engine decodes the others. It also takes over when the sound starts late, has a gap of more than half a second or ends well before the picture, where the browser would stop.
 - **The whole file is converted instead** when the browser has no Media Source Extensions, refuses the codec, or shows no picture, and when the engine is not served. That needs the FFmpeg.wasm files and memory for the whole file.
+- **Nothing is converted or downloaded in full** when the browser says that it has no decoder for HEVC, AV1 or VP9 video. Converting does not change the video codec, so the error `video_codec` comes at once.
 - **Files on a server** are read the same way. See below.
 - **Not passed on:** HDR metadata of the container (#162).
 - `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
