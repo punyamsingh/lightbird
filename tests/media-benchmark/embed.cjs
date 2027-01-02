@@ -113,7 +113,10 @@ function watchFirstFrame(tag) {
   observer.observe(document, { childList: true, subtree: true });
 }
 
-/** Thread time of the scripts, by kind. It leaves out the wait for the network. */
+/**
+ * Elapsed time of the scripts, by kind, or null when the trace has lost some. Not the thread time, which
+ * would leave out the wait for the network: Chromium often does not report it for the parser.
+ */
 async function readScriptTimes(cdp) {
   const events = [];
   const collect = ({ value }) => events.push(...value);
@@ -122,7 +125,10 @@ async function readScriptTimes(cdp) {
   await cdp.send('Tracing.end');
   await done;
   cdp.off('Tracing.dataCollected', collect);
-  const sum = pattern => events.filter(({ ph, name }) => ph === 'X' && pattern.test(name)).reduce((total, { tdur = 0 }) => total + tdur / 1000, 0);
+  const scripts = events.filter(({ ph, dur }) => ph === 'X' && dur > 0);
+  // Every entry is parsed while it loads, and then runs.
+  if (!['v8.parseOnBackground', SCRIPT_EVENTS.run].every(wanted => scripts.some(({ name }) => name.search(wanted) === 0))) return null;
+  const sum = pattern => scripts.filter(({ name }) => pattern.test(name)).reduce((total, { dur }) => total + dur / 1000, 0);
   return { compile: sum(SCRIPT_EVENTS.compile), run: sum(SCRIPT_EVENTS.run) };
 }
 
@@ -168,6 +174,15 @@ async function trial(browser, url, lane, { network, traced = false }) {
   }
 }
 
+async function measureScripts(browser, url, lane) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const times = await trial(browser, url, lane, { traced: true });
+    if (times) return times;
+    console.warn(`${lane.title}: incomplete trace, attempt ${attempt} of 3`);
+  }
+  throw new Error(`${lane.title}: no complete trace`);
+}
+
 const kb = bytes => bytes < 1e6 ? `${(bytes / 1000).toFixed(1)} KB` : `${(bytes / 1e6).toFixed(2)} MB`;
 const ms = value => `${Math.round(value)} ms`;
 const table = (head, rows) => [head, head.map(() => '---'), ...rows].map(row => `| ${row.join(' | ')} |`).join('\n');
@@ -203,8 +218,9 @@ ${table(['Entry', 'File', 'Raw', 'Gzip'], lanes.flatMap(({ title, files }) => fi
 
 ## Times
 
-Compile is the processor time to parse and compile scripts, on any thread, without WebAssembly. Run is that of executing
-them at the top level. Both are from separate runs, because tracing slows the page down.
+Compile is the time to parse and compile scripts, on any thread, without WebAssembly. Run is the time to execute them at
+the top level. Both are from separate runs over loopback, because tracing slows the page down. The parser works while the
+file arrives, so a little waiting is included.
 
 ${table(['Entry', 'Compile', 'Run', ...networks.map(network => `First frame, ${network}`)], lanes.map(lane => [
     lane.title, ...['compile', 'run'].map(key => `${median(scripts[lane.name].map(sample => sample[key])).toFixed(1)} ms`), ...networks.map(network => spread(lane, network)),
@@ -260,20 +276,27 @@ async function main() {
       + `<script ${module ? 'type="module" ' : ''}src="${entry}"></script>`
       + `<${tag} src="/clip.mp4" autoplay muted controls ${attributes} style="display:block;width:640px;height:360px"></${tag}>`]));
     server = await serve(files, pages, clip);
-    browser = await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
-      args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
-    });
-    await trial(browser, server.url, lanes[0], {});
+    const launch = async () => {
+      await browser?.close();
+      browser = await chromium.launch({
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+        args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+      });
+      await trial(browser, server.url, lanes[0], {});
+    };
+    /** Runs `measure` for each entry and sample, and starts every round with another entry. */
+    const inTurns = async measure => {
+      await launch();
+      for (let sample = 0; sample < Number(values.samples); sample++) {
+        for (let turn = 0; turn < lanes.length; turn++) await measure(lanes[(turn + sample) % lanes.length]);
+      }
+    };
     const results = Object.fromEntries(lanes.map(({ name }) => [name, Object.fromEntries(Object.keys(NETWORKS).map(network => [network, []]))]));
     const scripts = Object.fromEntries(lanes.map(({ name }) => [name, []]));
-    for (let sample = 0; sample < Number(values.samples); sample++) {
-      for (let turn = 0; turn < lanes.length; turn++) {
-        const lane = lanes[(turn + sample) % lanes.length];
-        for (const [name, network] of Object.entries(NETWORKS)) results[lane.name][name].push(await trial(browser, server.url, lane, { network }));
-        scripts[lane.name].push(await trial(browser, server.url, lane, { traced: true }));
-      }
-    }
+    await inTurns(async lane => {
+      for (const [name, network] of Object.entries(NETWORKS)) results[lane.name][name].push(await trial(browser, server.url, lane, { network }));
+    });
+    await inTurns(async lane => { scripts[lane.name].push(await measureScripts(browser, server.url, lane)); });
     for (const lane of lanes) {
       const requested = new Set(Object.values(results[lane.name]).flat().flatMap(({ requests }) => requests.map(({ path }) => path)));
       lane.files = [...requested].filter(path => files.has(path)).map(path => ({ path, raw: files.get(path).raw.length, packed: files.get(path).packed.length }));

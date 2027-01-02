@@ -285,7 +285,9 @@ script, 45 KB each, that load `core.js` and then the rest when a source needs it
 - `scripts/check-release-files.cjs` packs the three packages and checks their files, versions, README instructions and
   types, and the size of the entries. CI runs it, and `publish-packages.sh` before it publishes. Only then do the CDN
   addresses have to name the version of the package: on a branch they can be a release behind.
-- `tests/media-benchmark/embed.cjs` compares the start of an MP4 with Movi. Results: `tests/media-benchmark/results/embed.md`.
+- `tests/media-benchmark/embed.cjs` compares the start of an MP4 with Movi 0.4.1. At 10 Mbit/s the first frame came after
+  0.23 s with the classic script, 1.7 s with Movi slim when the browser plays first, and 3.8 to 4.3 s with its defaults.
+  Conditions and limits: `tests/media-benchmark/results/embed.md`.
 
 ### Smooth Streaming (issue #140)
 
