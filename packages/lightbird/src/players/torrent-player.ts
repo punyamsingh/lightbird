@@ -144,7 +144,6 @@ export class TorrentPlayer implements VideoPlayer {
     media?.hideSubtitle();
     const track = this.subtitleTracks.get(trackId);
     if (!media || track === undefined) return;
-    if (!media.subtitles[track].text) throw new PlaybackError('unsupported', 'decode', 'mkv');
     await media.showSubtitle(track, trackId);
   }
 

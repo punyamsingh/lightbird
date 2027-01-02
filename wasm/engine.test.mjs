@@ -233,7 +233,8 @@ before(() => {
   }
   writeFileSync(path('bitmap.sup'), bitmapCaption());
   for (const [name, codec, ...video] of pictureSubtitles) {
-    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-fix_sub_duration', '-i', 'bitmap.sup', '-map', '0', '-map', '1', '-t', '6',
+    // ffmpeg lets each file begin at 0, and the first screen is at one second.
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-fix_sub_duration', '-itsoffset', '1', '-i', 'bitmap.sup', '-map', '0', '-map', '1', '-t', '6',
       ...(video.length ? video : h264), '-c:s', codec, name);
   }
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4v2', '-q:v', '3', 'v2.avi');

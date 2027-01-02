@@ -14,6 +14,8 @@ export interface TrackInfo {
   default?: boolean;
   /** Whether the styles of an ASS or SSA track can be drawn. */
   styled?: boolean;
+  /** Whether the engine reads a subtitle that is pictures. */
+  decodable?: boolean;
 }
 
 const PICTURE_SUBTITLES = /^(hdmv_pgs|dvd|dvb|xsub)/;
@@ -39,6 +41,7 @@ export function toTrackInfo(streams: Array<AudioStreamInfo | SubtitleStreamInfo>
     return {
       index, type, codec, lang: language, title, forced, default: isDefault,
       styled: stream.type === 'subtitle' && stream.header !== undefined,
+      decodable: stream.decodable,
     };
   });
 }
@@ -70,7 +73,7 @@ export function buildSubtitleTracks(
       lang: t.lang ?? 'unknown',
       type: 'embedded' as const,
       ...(t.styled && { format: 'ass' as const }),
-      ...(PICTURE_SUBTITLES.test(t.codec) && { supported: false }),
+      ...(PICTURE_SUBTITLES.test(t.codec) && (t.decodable ? { picture: true } : { supported: false })),
     };
   });
 }

@@ -179,8 +179,9 @@ function createCaptionPage(settings: CaptionSettings, onBack: () => void): { ele
     settings.reset();
     say('Style and position reset');
   });
+  const pictureNote = make('p', '', 'This subtitle is stored as pictures. Only its timing can change.');
   const appearance = make('div', 'lb-caption-page');
-  appearance.append(make('div', 'lb-menu-divider'), restyleRow, style, resetPosition, resetAll);
+  appearance.append(make('div', 'lb-menu-divider'), restyleRow, pictureNote, style, resetPosition, resetAll);
   page.append(back, status, browserOnly, timing, appearance);
 
   const sync = (): void => {
@@ -194,8 +195,9 @@ function createCaptionPage(settings: CaptionSettings, onBack: () => void): { ele
       ? `${describeCaptionOffset(offset)}. Kept for this subtitle of this video.` : 'Turn on a subtitle to change its timing.';
     resetTiming.disabled = !offset;
 
-    // A subtitle with its own styles keeps them, unless the viewer says otherwise.
-    const ownStyle = !!track?.styled && !replaced;
+    // A subtitle with its own styles keeps them, unless the viewer says otherwise. Pictures cannot change.
+    const ownStyle = !!track?.picture || (!!track?.styled && !replaced);
+    pictureNote.hidden = !track?.picture;
     restyleRow.hidden = !track?.styled;
     restyle.checked = replaced;
     style.disabled = ownStyle;

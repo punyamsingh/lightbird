@@ -163,7 +163,7 @@ END=4000
   writeFileSync(join(directory, 'plain.srt'), plainCaption);
   // A black picture, so that only the subtitles have a colour.
   const black = ['-f', 'lavfi', '-i', 'color=black:size=320x180:rate=24'];
-  encode([...black, ...silence, '-i', 'plain.srt', '-i', 'sign.ass', '-i', 'bitmap.sup'], [
+  encode([...black, ...silence, '-i', 'plain.srt', '-i', 'sign.ass', '-itsoffset', '1', '-i', 'bitmap.sup'], [
     '-map', '0:v', '-map', '1:a', '-map', '2:s', '-map', '3:s', '-map', '4:s', '-t', '4', ...h264, '-g', '48', ...aac,
     '-c:s:0', 'srt', '-c:s:1', 'copy', '-c:s:2', 'copy',
     '-metadata:s:s:0', 'title=Plain', '-metadata:s:s:0', 'language=eng',

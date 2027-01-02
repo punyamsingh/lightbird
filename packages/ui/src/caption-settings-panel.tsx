@@ -53,8 +53,8 @@ export function CaptionSettingsPanel({ settings, onBack }: CaptionSettingsPanelP
     settings.setOffset(offset + seconds);
     setSaid(describeCaptionOffset(settings.getState().offset));
   };
-  // A subtitle with its own styles keeps them, unless the viewer says otherwise.
-  const ownStyle = Boolean(track?.styled) && !restyle;
+  // A subtitle with its own styles keeps them, unless the viewer says otherwise. Pictures cannot change.
+  const ownStyle = Boolean(track?.picture) || (Boolean(track?.styled) && !restyle);
   const place = position ?? { x: 50, y: 100 };
   const sliders = [
     ["Text size", `${size}%`, { value: [size], ...CAPTION_SIZE, onValueChange: ([value]) => settings.update({ size: value }) }],
@@ -98,6 +98,7 @@ export function CaptionSettingsPanel({ settings, onBack }: CaptionSettingsPanelP
               <span>Replace the style of this subtitle<span className="block text-xs text-muted-foreground">It has its own look and positions.</span></span>
             </label>
           )}
+          {track?.picture && <p className="px-2.5 pb-2 text-sm text-muted-foreground">This subtitle is stored as pictures. Only its timing can change.</p>}
           <fieldset disabled={ownStyle} className="min-w-0 disabled:opacity-50">
             <div aria-hidden="true" className="mx-2.5 mb-2 flex h-14 items-center justify-center overflow-hidden rounded-md bg-gradient-to-r from-neutral-800 to-neutral-400">
               <span style={{ ...Object.fromEntries(Object.entries(captionCss(look)).map(([name, value]) => [name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase()), value])), fontSize: `${size / 100}rem`, padding: "0 .25em" }}>Sample</span>

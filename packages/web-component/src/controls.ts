@@ -63,7 +63,7 @@ export interface ControlBar {
 }
 
 interface StreamSubtitleSelection {
-  tracks: Array<{ id: string; name: string; forced?: boolean; styled?: boolean }>;
+  tracks: Array<{ id: string; name: string; forced?: boolean; styled?: boolean; picture?: boolean }>;
   activeId: string;
   /** The browser draws them in a way that the caption settings cannot change. */
   browserOnly?: boolean;
@@ -716,6 +716,7 @@ export function createControlBar(
         key: track.id,
         name: track.name + (track.forced ? ' (forced)' : ''),
         styled: track.styled,
+        picture: track.picture,
         browserOnly: streamSubtitles?.browserOnly,
         select: () => { selectTrack(null); streamSubtitles?.onSelect(track.id); },
       })),
@@ -723,6 +724,7 @@ export function createControlBar(
         key: track,
         name: track.label || track.language || `Track ${index + 1}`,
         styled: false,
+        picture: false,
         browserOnly: false,
         select: () => { streamSubtitles?.onSelect('-1', { forced: false }); selectTrack(track); },
       })),
@@ -734,7 +736,7 @@ export function createControlBar(
     // Two subtitles can have the same name.
     const sameName = options.filter(({ name }) => name === chosen?.name);
     captions?.settings.setTrack(chosen ? {
-      name: `${chosen.name}\n${sameName.indexOf(chosen)}`, styled: chosen.styled, browserOnly: chosen.browserOnly,
+      name: `${chosen.name}\n${sameName.indexOf(chosen)}`, styled: chosen.styled, picture: chosen.picture, browserOnly: chosen.browserOnly,
     } : null);
     if (captionPage && options.length > 0) return;
 

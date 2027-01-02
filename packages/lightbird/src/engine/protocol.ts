@@ -42,8 +42,10 @@ export interface AudioStreamInfo extends StreamBase {
 
 export interface SubtitleStreamInfo extends StreamBase {
   type: 'subtitle';
-  /** `false` for subtitles stored as pictures, which have no cues to read. */
+  /** `false` for subtitles stored as pictures, whose cues have a screen and no text. */
   text: boolean;
+  /** Whether the engine reads the pictures. Engines of before 3.31 do not. */
+  decodable?: boolean;
   /** The script of an ASS or SSA track up to its events, with the styles. */
   header?: string;
 }
@@ -64,10 +66,32 @@ export interface MediaInfo {
   chapters: Chapter[];
 }
 
+/** A part of a screen of subtitles. */
+export interface SubtitlePicture {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** One byte for each, which counts into `colours`. */
+  pixels: Uint8Array;
+  /** 256 times red, green, blue and alpha. */
+  colours: Uint8Array;
+}
+
+/** What a picture subtitle shows at one time. */
+export interface SubtitleScreen {
+  /** The size that the positions are for. It can differ from that of the video. */
+  width: number;
+  height: number;
+  pictures: SubtitlePicture[];
+}
+
 /** A cue with its plain text, and how an ASS or SSA track stores it. */
 export interface EmbeddedCue extends SubtitleCue {
   /** ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text */
   event?: string;
+  /** Of a picture subtitle, which has no text. */
+  screen?: SubtitleScreen;
 }
 
 /** A piece of an MP4 file. The first of a read starts with the header. Times in seconds. */

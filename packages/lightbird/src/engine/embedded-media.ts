@@ -8,7 +8,7 @@ import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo, VideoStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
 import { isUnplayable, videoCodecError } from './undecodable';
-import type { StyledSubtitles } from '../subtitles/styled-subtitles';
+import type { CueCanvas } from '../subtitles/cue-canvas';
 import type { Chapter, SoftwareVideo } from '../types';
 
 /**
@@ -60,7 +60,7 @@ export class EmbeddedMedia {
   private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
   private activeSubtitle = -1;
   private canvas: HTMLCanvasElement | null = null;
-  private styled: StyledSubtitles | null = null;
+  private drawing: CueCanvas | null = null;
 
   static async open(video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
     const engine = await MediaEngine.open(file, { signal: options.signal }).catch((error: PlaybackError) => {
@@ -318,8 +318,8 @@ export class EmbeddedMedia {
    */
   async showSubtitle(track: number, id: string): Promise<void> {
     this.hideSubtitle();
-    const { index, text } = this.subtitles[track];
-    if (!text) throw new PlaybackError('unsupported', 'decode', 'mkv');
+    const { index, text, decodable } = this.subtitles[track];
+    if (!text && !decodable) throw new PlaybackError('unsupported', 'decode', 'mkv');
     let shown = this.shown.get(track);
     if (!shown) {
       const element = document.createElement('track');
@@ -340,7 +340,7 @@ export class EmbeddedMedia {
     await shown.loaded;
     if (this.activeSubtitle !== track) return;
     shown.feed.start();
-    await this.drawStyled();
+    await this.draw();
   }
 
   /** Stops reading cues. */
@@ -350,31 +350,36 @@ export class EmbeddedMedia {
     this.stopDrawing();
   }
 
-  /** Draws subtitles that have styles on a canvas that covers the video. */
+  /** Draws subtitles that have styles or are pictures on a canvas that covers the video. */
   setSubtitleCanvas(canvas: HTMLCanvasElement | null): void {
+    if (canvas === this.canvas) return;
     this.stopDrawing();
     this.canvas = canvas;
-    void this.drawStyled();
+    void this.draw();
   }
 
-  private async drawStyled(): Promise<void> {
-    const { canvas, activeSubtitle } = this;
-    const header = this.subtitles[activeSubtitle]?.header;
+  private async draw(): Promise<void> {
+    const { canvas, video, activeSubtitle } = this;
     const shown = this.shown.get(activeSubtitle);
-    if (!canvas || header === undefined || !shown) return;
-    const drawing = await import('../subtitles/styled-subtitles').catch((error) => {
-      console.error('Styled subtitles could not be loaded', error);
+    if (!canvas || !shown) return;
+    const { text, header } = this.subtitles[activeSubtitle];
+    if (text && header === undefined) return;
+    const { element: { track }, feed } = shown;
+    const create = await (header === undefined
+      ? import('../subtitles/picture-subtitles').then(({ PictureSubtitles }) => () => new PictureSubtitles(canvas, video, track, feed.screens))
+      : import('../subtitles/styled-subtitles').then(({ StyledSubtitles }) => () => new StyledSubtitles(canvas, video, track, header, feed.events))
+    ).catch((error) => {
+      console.error('The code that draws this subtitle could not be loaded', error);
     });
-    if (!drawing || this.canvas !== canvas || this.activeSubtitle !== activeSubtitle) return;
+    if (!create || this.canvas !== canvas || this.activeSubtitle !== activeSubtitle) return;
     this.stopDrawing();
-    const { element, feed } = shown;
-    this.styled = new drawing.StyledSubtitles(canvas, this.video, element.track, header, feed.events);
-    feed.onEvent = this.styled.refresh;
+    this.drawing = create();
+    feed.onEvent = this.drawing.refresh;
   }
 
   private stopDrawing(): void {
-    this.styled?.destroy();
-    this.styled = null;
+    this.drawing?.destroy();
+    this.drawing = null;
     for (const { feed } of this.shown.values()) feed.onEvent = undefined;
   }
 

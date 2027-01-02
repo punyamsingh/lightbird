@@ -27,6 +27,8 @@ export interface CaptionTrack {
   name: string;
   /** It has styles and positions of its own, as ASS subtitles do. */
   styled?: boolean;
+  /** It is stored as pictures, so only its timing can change. */
+  picture?: boolean;
   /** Only the browser can draw it, and nothing here applies. */
   browserOnly?: boolean;
 }
@@ -153,7 +155,8 @@ export class CaptionSettings {
   /** Names the subtitle that is turned on, and brings its timing back. */
   setTrack(track: CaptionTrack | null): void {
     const before = this.current.track;
-    if (track?.name === before?.name && !track?.styled === !before?.styled && !track?.browserOnly === !before?.browserOnly) return;
+    const same = (['styled', 'picture', 'browserOnly'] as const).every((kind) => !track?.[kind] === !before?.[kind]);
+    if (track?.name === before?.name && same) return;
     this.change({ track, offset: this.storedOffset(track) });
   }
 
