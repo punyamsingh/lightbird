@@ -307,7 +307,8 @@ entry of `sources` has its own `id` for this.
 Set `renewSource` and `media-id` before `src`. When you change both for another video, set `media-id`
 first. When the hook is called and how long it may take is described under
 [Addresses that expire](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#addresses-that-expire)
-in the core README.
+in the core README. The [example for private media](https://github.com/punyamsingh/lightbird/blob/release/examples/private-media/README.md)
+has both sides, the page and the server.
 
 ## Events
 

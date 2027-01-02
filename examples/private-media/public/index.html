@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private media with LightBird</title>
+    <style>
+      body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
+      lightbird-player { display: block; aspect-ratio: 16 / 9; margin: 1rem 0; }
+      [hidden] { display: none; }
+    </style>
+    <script type="module" src="/player/lightbird-player.js"></script>
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <h1>Private media</h1>
+    <p id="account"></p>
+    <p>
+      <button type="button" data-sign-in="ana">Sign in as Ana</button>
+      <button type="button" data-sign-in="ben">Sign in as Ben</button>
+      <button type="button" id="sign-out">Sign out</button>
+    </p>
+    <ul id="library"></ul>
+    <p id="message" role="status"></p>
+    <lightbird-player controls>
+      <!-- The message above says what is wrong. The player announces the error itself. -->
+      <p slot="error" id="player-error"></p>
+    </lightbird-player>
+  </body>
+</html>
