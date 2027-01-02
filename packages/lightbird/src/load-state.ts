@@ -58,6 +58,7 @@ export class LoadStateTracker {
   delay = DEFAULT_LOADING_DELAY;
   private current: LoadState = { stage: 'idle', progress: null, visible: false, error: null };
   private video: HTMLVideoElement | null = null;
+  private stopObserving: (() => void) | null = null;
   private isOpen = false;
   /** What the player does itself. Until it is done, the element may still hold the source before. */
   private work: 'opening' | 'switching' | null = null;
@@ -83,12 +84,13 @@ export class LoadStateTracker {
 
   /** Follows a video element instead of the one before. Returns a function that stops it. */
   observe(video: HTMLVideoElement): () => void {
+    this.stopObserving?.();
     this.video = video;
     const update = ({ type }: Event) => {
       if (type === 'suspend') this.suspended = video.networkState === NETWORK_IDLE;
-      if (type === 'loadstart' || type === 'play' || type === 'emptied') this.suspended = false;
-      // A failed video that was loaded again has a picture.
-      if (type === 'loadeddata' && this.error && video.readyState >= HAVE_CURRENT_DATA) {
+      if (type === 'loadstart' || type === 'play' || type === 'seeking' || type === 'emptied') this.suspended = false;
+      // A video that failed was loaded again and has a picture, maybe after its error was dismissed.
+      if (type === 'loadeddata' && (this.error || !this.isOpen) && video.readyState >= HAVE_CURRENT_DATA) {
         this.error = this.work = null;
         this.isOpen = true;
       }
@@ -96,10 +98,12 @@ export class LoadStateTracker {
       this.update(type === 'seeking' && this.current.stage === 'seeking');
     };
     for (const type of EVENTS) video.addEventListener(type, update);
-    return () => {
+    const stop = () => {
       for (const type of EVENTS) video.removeEventListener(type, update);
-      if (this.video === video) this.video = null;
+      if (this.stopObserving === stop) this.video = this.stopObserving = null;
     };
+    this.stopObserving = stop;
+    return stop;
   }
 
   /**
@@ -136,7 +140,7 @@ export class LoadStateTracker {
     this.update();
   }
 
-  /** Nothing is open any more. */
+  /** Nothing is open any more, or the viewer has dismissed the error. */
   reset(): void {
     this.isOpen = false;
     this.work = this.progress = this.error = null;

@@ -90,7 +90,8 @@ describe('opening', () => {
 
     retry().click();
     expect([status(), retry().hidden]).toEqual(['', true]);
-    expect(find('.lb-controls').contains(element.shadowRoot!.activeElement)).toBe(true);
+    // The first button of the bar, Previous, is hidden without a playlist.
+    expect(element.shadowRoot!.activeElement).toBe(find('.lb-play'));
     await wait(500);
     expect(createdPlayers).toHaveLength(2);
     expect(spins()).toBe(true);

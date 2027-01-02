@@ -860,9 +860,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.cancelButton.hidden = !show || (stage !== 'opening' && stage !== 'processing');
     // The button in use has gone. Focus stays in the player.
     if ((focused === this.cancelButton || focused === this.retryButton) && (focused as HTMLButtonElement).hidden) {
-      const next = [this.retryButton, this.cancelButton].find((button) => !button.hidden)
-        ?? this.controlBar?.element.querySelector('button') ?? this.status;
-      next.focus({ preventScroll: true });
+      const controls = this.controlBar?.element.querySelectorAll('button') ?? [];
+      for (const next of [this.retryButton, this.cancelButton, ...controls, this.status]) {
+        if (next.hidden) continue;
+        next.focus({ preventScroll: true });
+        // A button inside a closed menu does not take it.
+        if (this.shadow.activeElement === next) break;
+      }
     }
   }
 

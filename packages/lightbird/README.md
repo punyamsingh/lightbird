@@ -106,6 +106,7 @@ const { isPlaying, togglePlay, seek } = useVideoPlayback(videoRef)
 players use. Short waits stay hidden, so a loading screen does not flash:
 
 ```ts
+import { createVideoPlayer, describePlaybackError } from '@lightbird/core';
 import { LOAD_STAGE_TEXT, LoadStateTracker } from '@lightbird/core/load-state';
 
 const tracker = new LoadStateTracker();

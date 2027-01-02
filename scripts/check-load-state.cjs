@@ -98,6 +98,7 @@ const players = {
     }, src),
   },
   'React player': {
+    /** The site does not set `loadingDelay`, so this one has the usual delay. The unit tests cover others. */
     async open(context, src) {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
@@ -151,16 +152,17 @@ async function main() {
     };
 
     check('a fast MP4 and a short seek show nothing', async context => {
-      // A long delay, so that a busy computer cannot make the load a slow one. React has the usual delay here.
+      // With a long delay, a busy computer cannot make the load a slow one, and any wait on screen is a flash.
       const page = await player.open(context, address('a.mp4'), { 'loading-delay': '5000' });
+      const assertQuiet = trace => kind === 'web component' ? assert.deepEqual(waitsIn(trace), []) : assertPatient(trace);
       await play(page);
-      assertPatient(await readTrace(page));
-      await page.evaluate(() => window.startTrace());
+      assertQuiet(await readTrace(page));
       for (const time of [6, 2, 4]) {
+        await page.evaluate(() => window.startTrace());
         await inVideo(page, (element, to) => { element.currentTime = to; }, time);
         await hasPicture(page);
+        assertQuiet(await readTrace(page));
       }
-      assertPatient(await readTrace(page));
       const { wait, error } = await page.evaluate(() => window.look());
       assert.deepEqual([wait, error], ['', '']);
     });
@@ -270,7 +272,7 @@ async function main() {
     });
 
     for (const [what, src] of [['manifest', () => address('stream.m3u8', false)], ['file', () => address('broken.mp4')]]) {
-      check(`the error of a ${what} shows whatever the delay`, async context => {
+      check(`the error of a ${what} shows at once${kind === 'web component' ? ', with a delay without end' : ''}`, async context => {
         const page = await player.open(context, src(), { 'loading-delay': 'Infinity' });
         await until(page, (element, { error }) => error);
         await page.waitForTimeout(DELAY + 200);

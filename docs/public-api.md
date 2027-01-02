@@ -163,14 +163,15 @@ it waits for. `LightBirdPlayer` and `<lightbird-player>` draw their loading, buf
   is for another audio track. Everything else is read from the element given to `observe()`.
 - **`stage`** changes at once. **`visible`** becomes true when a wait has outlasted `delay`, which is
   `DEFAULT_LOADING_DELAY` (500 ms) unless you set another. A wait that goes on through several stages counts as one.
-  A new source starts the count again, and so does each seek that follows another.
+  Until the wait shows, a new source starts the count again, and so does each seek that follows another.
+  A wait that shows already stays.
 - **`progress`** is a number only while a conversion reports one. Otherwise it is `null`, and a page should
   show that something happens without saying how much.
 - **Seeking is not buffering.** `seeking` lasts until the new position has a picture. A seek before the first
-  picture, such as to where the viewer left off, belongs to `opening`. `buffering` is playback
+  picture, such as to where the viewer left off, belongs to `opening`, and one during `buffering` stays `buffering`. `buffering` is playback
   that has run dry. Neither is reported while the video is paused with a picture, or has ended.
-- **A failure** is visible at once, with any delay. It stays until something else is opened, or the same
-  video loads after all.
+- **A failure** is visible at once, with any delay. It stays until something else is opened, the same
+  video loads after all, or `reset()` returns to `idle`.
 
 The stages have no order that a page can rely on, and more can be added.
 

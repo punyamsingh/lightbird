@@ -198,6 +198,17 @@ describe('playback', () => {
     expect(seen.map(({ stage }) => stage)).toEqual(['seeking', 'ready']);
   });
 
+  it('notices a seek in a paused video that the browser had stopped loading', () => {
+    const { tracker, set, play } = setUp();
+    play();
+    set({ paused: true, networkState: 1 }, 'pause', 'suspend');
+    set({ seeking: true, readyState: 1 }, 'seeking');
+    jest.advanceTimersByTime(500);
+    expect(tracker.state).toMatchObject({ stage: 'seeking', visible: true });
+    set({ seeking: false, readyState: 4 }, 'seeked');
+    expect(tracker.state).toMatchObject({ stage: 'ready', visible: false });
+  });
+
   it('gives each position its own delay while the viewer drags along the timeline', () => {
     const { tracker, set, play } = setUp();
     play();
@@ -263,7 +274,42 @@ describe('playback', () => {
   });
 });
 
+describe('observing', () => {
+  it('follows only the last video element', () => {
+    const { tracker, set, stop } = setUp();
+    const second = fakeVideo();
+    const stopSecond = tracker.observe(second.video);
+    tracker.start();
+    tracker.fail(failure);
+    set({ readyState: 4 }, 'loadeddata');
+    expect(tracker.state.stage).toBe('failed');
+    // The first one was let go already, so this changes nothing.
+    stop();
+    second.set({ readyState: 4 }, 'loadeddata');
+    expect(tracker.state.stage).toBe('ready');
+    stopSecond();
+    second.set({ readyState: 1, paused: false }, 'waiting');
+    expect(tracker.state.stage).toBe('ready');
+  });
+});
+
 describe('failure', () => {
+  it('follows a video that loads after its error was dismissed', () => {
+    const { tracker, set, wasShown, seen } = setUp();
+    tracker.start();
+    tracker.fail(failure);
+    tracker.reset();
+    seen.length = 0;
+    set({ readyState: 0 }, 'emptied', 'loadstart');
+    jest.advanceTimersByTime(5000);
+    expect(tracker.state.stage).toBe('idle');
+    set({ readyState: 4, paused: false }, 'loadeddata', 'playing');
+    expect(wasShown()).toBe(false);
+    set({ readyState: 2 }, 'waiting');
+    jest.advanceTimersByTime(500);
+    expect(tracker.state).toMatchObject({ stage: 'buffering', visible: true });
+  });
+
   it('shows at once and stays, whatever the element reports', () => {
     const { tracker, set } = setUp(60_000);
     tracker.start();
