@@ -302,6 +302,20 @@ has no room for a code of its own.
 - The fixture, the evaluation and its results are in `tests/smooth-streaming`. They are not part of CI.
 - Look at it again when somebody has Smooth streams without an HLS or DASH address.
 
+### LCEVC enhancement (issue #141)
+
+Evaluated and not included. Streams with LCEVC play from their base layer, and LightBird asks for no decoder and no
+enhancement track. No code changed.
+
+- Tested: Shaka Player 5.4.0 with V-Nova's `lcevc_dec.js` 1.3.0, in Edge and Firefox.
+- The enhanced picture is sharper, but took five times the CPU of plain 1080p in Edge and twice in Firefox, lost frames,
+  and was off for seconds after a seek.
+- Its worker loads `mp4box` from a public CDN with no option for the address, and a missing WASM file stops playback.
+- The decoder needs the real video element, and `detachableVideo` gives Shaka a stand-in. Keep this in mind for anything
+  else in Shaka that draws from the video.
+- The BSD-3-Clause-Clear license of the decoder grants no patent rights, and V-Nova licenses services that distribute LCEVC.
+- The evaluation and its results are in `tests/lcevc`. They are not part of CI.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It

@@ -171,6 +171,8 @@ What does not:
 
 - Protected streams fail with `unsupported`. DRM is not available yet.
 - Browsers without Media Source Extensions, such as iOS before 17.1.
+- The LCEVC enhancement. Streams with it play in the resolution of their base layer. The
+  [evaluation](https://github.com/punyamsingh/lightbird/blob/release/tests/lcevc/README.md) says why.
 
 These streams are checked in Chromium (`pnpm test:dash`, in CI) and, by hand, in Edge: set
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its program for that run. Other browsers with Media Source Extensions
