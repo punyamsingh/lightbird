@@ -444,6 +444,9 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   report. `getPlaybackPath().engine` is `incremental`.
   `colour-box.ts` writes the colours of the picture (`colr`) from the engine's description. Without that box, Chromium
   takes all pieces for BT.709, but an H.264 file below 720 lines that states no colours for BT.601. Firefox ignores the box.
+- **MPEG-1 and MPEG-2 (issue #163):** the engine decodes them since 2027-01-02, which cost about 20 KB gzip. They take the
+  DivX route below, so they play in MKV and AVI. Still open: sending `.mpg` and `.vob` files to the engine, seeks there that
+  land after the wanted time, start times that are not zero, and deinterlacing.
 - **DivX and Xvid (issues #151, #152):** AVI files go to `MKVPlayer` too (`media-kind.ts`). For a picture that the engine
   decodes, `read-pictures.ts` takes the place of `read-fragments.ts`: it decodes in the worker and `raw-h264.ts` writes each
   picture as H.264 made of plain samples (I_PCM), so that the same `FragmentPlayer` and video element show it. A canvas of

@@ -145,8 +145,8 @@ export function BrowserSupport() {
         from the folder set with <code>configureLightBird({"{ assetBase }"})</code>. Copy them from <code>dist/umd</code> of
         the core package with webpack or Next.js, and from <code>dist/esm</code> with Vite.
         LightBird’s media engine plays audio that the browser cannot decode, such as Dolby
-        Digital, DTS, and TrueHD in MKV and MP4 files. It also decodes DivX and Xvid video in MKV and
-        AVI files, which no browser does. Copy its files from <code>dist/engine</code> of{" "}
+        Digital, DTS, and TrueHD in MKV and MP4 files. It also decodes DivX, Xvid,
+        MPEG-1, and MPEG-2 video in MKV and AVI files, which browsers do not. Copy its files from <code>dist/engine</code> of{" "}
         <code>@lightbird/core</code> to the same folder.
         Under COEP, cross-origin assets need an appropriate CORS or CORP response.
         If isolation is unavailable, use a single-threaded build.

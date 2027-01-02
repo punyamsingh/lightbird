@@ -2,7 +2,7 @@
 
 A small FFmpeg build that lists the tracks and chapters of a media file, returns
 its packets, seeks, and decodes audio that browsers cannot, such as AC-3, E-AC-3,
-DTS and TrueHD. It also decodes the video of DivX and Xvid files. It asks JavaScript
+DTS and TrueHD. It also decodes DivX, Xvid, MPEG-1 and MPEG-2 video. It asks JavaScript
 for the bytes it needs, so a file is never copied whole.
 
 - `engine.c`: the C functions. The comments describe the contract.
