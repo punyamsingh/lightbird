@@ -82,7 +82,7 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-const VIDEO_EXTENSIONS_RE = /\.(mp4|m[ko4]v|webm|vob|avi|wmv|flv|m?2?ts|mpe?g)$/i;
+const VIDEO_EXTENSIONS_RE = /\.(mp4|m[ko4]v|webm|vob|avi|wmv|flv|ts|mts|m2ts|mpe?g)$/i;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
