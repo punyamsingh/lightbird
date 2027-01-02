@@ -383,7 +383,7 @@ followed by one GET without the range.
 
 ### FFmpeg engine (issues #145, #146)
 
-`wasm/` holds LightBird's own FFmpeg build: 1.4 MB gzipped, against about 32 MB raw
+`wasm/` holds LightBird's own FFmpeg build: 1.6 MB gzipped, against about 32 MB raw
 for the general `@ffmpeg/core`. It lists tracks and chapters, returns packets,
 seeks, decodes audio to PCM and DivX/Xvid video to pictures, reading only the bytes it needs. No player uses it
 directly. `MediaEngine` below connects it.
