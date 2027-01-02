@@ -33,14 +33,33 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
 | H.264 video in AVI, FLV and MPEG transport streams (`.ts`, `.mts`, `.m2ts`) | yes, piece by piece while it plays | converts the whole file to MP4 first. Used when the piecewise route cannot start |
 | DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV, AVI and the files above | yes, decoded while it plays | no |
-| HEVC video in transport streams | no | converts the whole file to MP4 first |
+| HEVC video in transport streams | no | converts the whole file to MP4 first, where the browser says that it can decode HEVC |
 | Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-1, MPEG-2, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. The error names the codec | no |
 
 The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Another audio track of a file that the browser plays itself is the work in #159, and other containers that in #163.
 
 ### What plays where
 
-@@MATRIX@@
+Measured on 2 January 2027 on Windows 11 with one short local file of each kind: the Play button was pressed, and the frames and the sound were counted. Chromium stands for a build without Dolby and HEVC decoders. Safari and phones were not tested.
+
+| File | Chromium | Edge | Firefox |
+| --- | --- | --- | --- |
+| MP4 and MOV with H.264 and AAC, WebM with VP8 and Vorbis | browser | browser | browser |
+| MKV with H.264 and AAC or AC-3 | plays | plays | plays |
+| TS with H.264 and AAC or MP2 | in pieces | in pieces | in pieces |
+| M2TS with H.264 and AC-3 | in pieces | in pieces | in pieces |
+| FLV with H.264 and AAC | in pieces | in pieces | in pieces |
+| AVI with H.264 and MP3 | in pieces | in pieces | in pieces |
+| AVI with Xvid and MP3 | decoded here | decoded here | decoded here |
+| MKV with HEVC and AAC | error | plays | error after converting |
+| TS with HEVC and AAC | error | after converting | error after converting |
+| MPG with MPEG-1 or MPEG-2, also MPEG-2 in TS and MKV | error names the codec | error names the codec | error names the codec |
+| WMV with Windows Media Video 7 or 8 | error names the codec | error names the codec | error names the codec |
+| FLV with Sorenson Spark, AVI with Motion JPEG | error names the codec | error names the codec | error names the codec |
+| MOV with Motion JPEG | sound only | sound only | error |
+
+"Browser" means that the browser plays the file itself. "In pieces" is the original video from the engine without a conversion, and "decoded here" is video that the engine decodes. MKV files play in one of the first two ways, depending on the browser.
+
 
 ### An MKV that the browser does not read
 
@@ -62,7 +81,7 @@ No browser reads these files, so the engine takes them apart and gives the video
 - **Time:** a recording can begin at any time of day. LightBird counts from its start. AVI files only number their frames, so LightBird reads from the video itself in which order to show them.
 - **Seeking in a transport stream:** these files do not list their key frames. LightBird goes back 2, 10 and then 30 seconds until it finds one, and reads a megabyte or more for that on a server. FLV files without a list of key frames are read up to the chosen time at the first seek.
 - **Limits:** a transport stream with several programmes plays the first. Where a recording jumps back in time, as after joining two of them, playback is not reliable. A live channel without an end is refused with `unsupported`: use its HLS or DASH address.
-- **MPG and WMV** files need decoders that the engine does not have. The player says at once which codec it is, and downloads and converts nothing.
+- **MPG and WMV** files need decoders that the engine does not have. The player says at once which codec it is, without loading FFmpeg.wasm or converting the file.
 
 ### DivX and Xvid video
 

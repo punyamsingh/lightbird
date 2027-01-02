@@ -1012,7 +1012,7 @@ describe('control bar — audio tracks', () => {
   });
 
   it('keeps the MKV audio choice when the bar is rebuilt and drops it with the source', async () => {
-    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['mkv']) });
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), blob: async () => new Blob(['mkv']) });
     const originalFetch = global.fetch;
     global.fetch = fetchMock as unknown as typeof fetch;
     try {
@@ -1250,7 +1250,7 @@ describe('subtitles', () => {
 
   it('lists the subtitles inside an MKV file, and leaves styled ones to the core player', async () => {
     (global as unknown as { fetch: jest.Mock }).fetch = jest.fn()
-      .mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['mkv']) });
+      .mockResolvedValue({ ok: true, status: 200, headers: new Headers(), blob: async () => new Blob(['mkv']) });
     const textTracks = new WeakMap<object, { mode: string; kind: string }>();
     /** The first modes that an added file gets. */
     const configured: string[] = [];
@@ -1366,6 +1366,7 @@ describe('core-routed sources', () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
+      headers: new Headers(),
       blob: async () => new Blob(['mkv-bytes'], { type: 'video/x-matroska' }),
     });
     (global as unknown as { fetch: jest.Mock }).fetch = fetchMock;
@@ -1390,6 +1391,7 @@ describe('core-routed sources', () => {
       Promise.resolve({
         ok: true,
         status: 200,
+        headers: new Headers(),
         blob: () => new Promise<Blob>((resolve) => {
           finishReads.push(() => resolve(new Blob(['mkv-bytes'])));
         }),

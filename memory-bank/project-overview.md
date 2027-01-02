@@ -458,7 +458,9 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   decoding times: `lb_picture_order` in `engine.c` gives FFmpeg's picture order, and `display-order.ts` hands out the
   times by it. An older engine has no such function, and H.264 in AVI is then converted as before. `Demuxer.zero` moves
   the times of files that the browser never plays itself to zero. FFmpeg finds a place in a transport stream by time, not
-  by key frame, so `readFragments` steps back until it has one. The `mpegvideo` demuxer is in the engine only to name the
+  by key frame, so `readFragments` steps back until it has one. HEVC in a transport stream is
+  converted, or refused at once where the browser has no HEVC decoder. `streamHeader` did not know the track IDs in
+  FFmpeg's list of such a file, so every conversion of one failed. The `mpegvideo` demuxer is in the engine only to name the
   video of MPG files: without it they looked like sound. The picture for media controls is taken in passing for every
   file that plays piece by piece. The seek for it lost clicks on Play in Firefox.
 - **Seek previews of such files:** a `MediaSource` address works for one element only, so the
@@ -1010,7 +1012,7 @@ another name imported from it breaks every Next.js app. The web app only shows a
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry loads 20.71 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+exactly this reason. **The entry loads 20.76 KB gzip at startup against a 20.8 KB budget** (20.75 until #163, which tells more kinds of files apart before anything else is loaded). Until #139 the check counted
 `index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
 it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as

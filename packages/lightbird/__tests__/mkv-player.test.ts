@@ -103,6 +103,15 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('parseStreamInfo', () => {
+  it('reads the tracks of a transport stream, which have an ID', () => {
+    const { audioTracks } = parseStreamInfo([
+      '  Stream #0:0[0x100]: Video: h264 (High), yuv420p, 1920x1080',
+      '  Stream #0:1[0x101](eng): Audio: aac (LC), 48000 Hz, stereo',
+      '  Stream #0:2[0x102]: Audio: ac3, 48000 Hz, 5.1',
+    ].join('\n'));
+    expect(audioTracks.map(({ lang }) => lang)).toEqual(['eng', undefined]);
+  });
+
   it('returns empty arrays for empty log', () => {
     const result = parseStreamInfo('');
     expect(result.videoTracks).toEqual([]);

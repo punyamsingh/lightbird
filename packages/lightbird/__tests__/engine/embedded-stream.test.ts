@@ -101,6 +101,8 @@ it.each([
   ['a codec that it accepts', 'hevc', 'hvc1', '', false],
   ['H.264, which can name a wrong level', 'h264', 'unplayable', '', false],
   ['a codec that has no place in MP4', 'mpeg4', undefined, '', false],
+  ['HEVC of a transport stream', 'hevc', undefined, '', true],
+  ['HEVC of a transport stream that the browser may play once converted', 'hevc', undefined, 'probably', false],
 ])('gives up only on a picture that the browser cannot decode: %s', async (_what, codec, name, answer, undecodable) => {
   const canPlayType = jest.spyOn(video, 'canPlayType').mockImplementation((type) => (type === 'video/mp4' ? 'maybe' : answer as CanPlayTypeResult));
   const media = await open({ ...picture, codec, mp4: name && mp4(name) });

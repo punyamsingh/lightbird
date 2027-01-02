@@ -1005,9 +1005,7 @@ const LightBirdPlayer = ({
     const onEvent = ({ type }: Event) => {
       // A seek would make a torrent download that part first. In a file that plays piece by piece it can
       // take long enough to get in the way of the viewer. So their picture is taken in passing.
-      // `null` is for a player that is still finding out, which it only does in such a file.
-      const path = playerRef.current?.getPlaybackPath?.();
-      const inPassing = isTorrent || path === null || path?.engine === "incremental";
+      const inPassing = isTorrent || playerRef.current?.getPlaybackPath?.()?.engine === "incremental";
       if (inPassing ? el.currentTime < ARTWORK_SECONDS || el.seeking : type !== "loadeddata") return;
       // Once. A file can load again while it plays, and the seek would disturb it.
       stop.abort();

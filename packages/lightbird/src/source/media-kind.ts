@@ -37,10 +37,10 @@ export type MediaSource = string | Blob;
 
 export function mimeType(value: string): MediaSourceType | undefined {
   const mime = value.split(';', 1)[0].trim().toLowerCase();
-  if (/^(application|audio)\/(x-mpegurl|vnd\.apple\.mpegurl|mpegurl)$/.test(mime)) return 'hls';
+  if (/^(application|audio)\/(x-|vnd\.apple\.)?mpegurl$/.test(mime)) return 'hls';
   if (mime === 'application/dash+xml') return 'dash';
-  if (/^(video|audio)\/(x-)?matroska$|^video\/(avi|(x-)?msvideo|x-flv|mp2t|mpeg)$/.test(mime)) return 'mkv';
-  if (mime.startsWith('video/') || mime.startsWith('audio/')) return 'native';
+  if (/^(video|audio)\/(x-)?matroska$|^video\/(x-)?(avi|msvideo|flv|mp2t|mpeg)$/.test(mime)) return 'mkv';
+  if (/^(video|audio)\//.test(mime)) return 'native';
 }
 
 /** For a file name, in which `?` and `#` are ordinary characters. */

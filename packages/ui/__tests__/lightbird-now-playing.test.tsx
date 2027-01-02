@@ -605,7 +605,6 @@ describe('LightBirdPlayer artwork', () => {
   it.each([
     ['seeks for it in a file that the browser plays', { engine: 'native' }, 5, 1],
     ['takes it in passing from a file that plays piece by piece, because a seek there takes long', { engine: 'incremental' }, 5.2, 0],
-    ['takes it in passing while the player does not know yet how the file plays', null, 5.2, 0],
   ])('%s', async (_what, path, takenAt, seeks) => {
     const drawImage = jest.fn();
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);

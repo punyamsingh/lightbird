@@ -1,4 +1,5 @@
-export const streamHeader = /^\s*Stream #\d+:\d+(?:\((\w+)\))?: (Video|Audio|Subtitle): (.+)$/i;
+// A transport stream has the ID of the track after its number: `#0:1[0x101](eng)`.
+export const streamHeader = /^\s*Stream #\d+:\d+[^(:]*(?:\((\w+)\))?: (Video|Audio|Subtitle): (.+)$/i;
 
 /**
  * Cuts an FFmpeg log down to the input description of its first run.

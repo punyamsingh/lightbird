@@ -290,10 +290,19 @@ describe('a file that the browser does not read', () => {
     const progress = jest.fn();
     player = new MKVPlayer(new File(['mkv'], 'film.mkv'), progress);
     const media = streamable([stream('aac'), stream('aac')]);
+    let early: unknown;
+    const { stream: start } = media as unknown as { stream: jest.Mock };
+    Object.assign(media, { stream: jest.fn(async () => {
+      const track = await start();
+      early = player.getPlaybackPath();
+      return track;
+    }) });
     serve(media);
     const file = await player.initialize(video);
     expect(file.videoUrl).toBe('blob:stream-1');
     expect(player.getPlaybackPath()).toEqual({ engine: 'incremental', audioDecoder: 'browser' });
+    // Also in the moment before the first picture, when the video element already has events.
+    expect(early).toMatchObject({ engine: 'incremental' });
     expect([player.getAudioTracks().length, player.getSubtitles().length, player.getChapters().length]).toEqual([2, 1, 1]);
     expect(progress).toHaveBeenLastCalledWith(1);
     expect(worker.postMessage).not.toHaveBeenCalled();

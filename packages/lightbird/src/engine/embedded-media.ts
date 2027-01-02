@@ -144,9 +144,11 @@ export class EmbeddedMedia {
    */
   private get isUndecodable(): boolean {
     if (this.picture && !this.form && isUnplayable(this.picture.codec)) return true;
-    return !!this.picture?.mp4 && this.picture.codec !== 'h264' && !this.canStream &&
+    // A transport stream does not say which HEVC it has, so this asks for the most common one.
+    const type = this.picture?.mp4 ? this.streamType() : this.picture?.codec === 'hevc' && 'video/mp4; codecs="hvc1.1.6.L93.B0"';
+    return !!type && this.picture!.codec !== 'h264' && !this.canStream &&
       // An empty answer is about the codec only if the container alone is accepted.
-      !this.video.canPlayType(this.streamType()) && !!this.video.canPlayType('video/mp4');
+      !this.video.canPlayType(type) && !!this.video.canPlayType('video/mp4');
   }
 
   /** Ends a check whether the browser plays the file itself, when its answer is no longer worth a wait. */

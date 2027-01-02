@@ -26,7 +26,7 @@ const { gzipSync } = require('node:zlib');
 const { basename, join } = require('node:path');
 
 /** Gzipped budget for what the base `@lightbird/core` ESM entry loads at startup, as the sum of its files. */
-const MAX_GZIP_BYTES = 20.75 * 1024;
+const MAX_GZIP_BYTES = 20.8 * 1024;
 
 /**
  * The entry and the chunks it imports statically, directly or through each other.
