@@ -3,7 +3,7 @@ import { PlaybackError } from '../utils/playback-error';
 import type { AudioTrack, Subtitle, Chapter, PlaybackPath } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
-import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
+import { firstInputDescription } from "../parsers/ffmpeg-log";
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo, type TrackInfo } from "../utils/track-lists";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
@@ -121,79 +121,6 @@ export interface MKVPlayerFile {
   subtitleTracks: Subtitle[];
   activeAudioTrack: string;
   activeSubtitleTrack: string;
-}
-
-/**
- * Lists the streams of the input file. A track's `index` is the N in FFmpeg's
- * `0:a:N` / `0:s:N` stream specifiers.
- */
-export function parseStreamInfo(logs: string): {
-  videoTracks: TrackInfo[];
-  audioTracks: TrackInfo[];
-  subtitleTracks: TrackInfo[];
-} {
-  const videoTracks: TrackInfo[] = [];
-  const audioTracks: TrackInfo[] = [];
-  const subtitleTracks: TrackInfo[] = [];
-
-  // FFmpeg prints a stream's title on an indented `title : …` line *below* the
-  // `Stream #…` line (inside its `Metadata:` block), so we track the current
-  // stream across lines and attach metadata to it as we go — mirroring how VLC
-  // reads the Matroska track Name element.
-  let current: TrackInfo | null = null;
-
-  const lines = firstInputDescription(logs).split('\n');
-  for (const line of lines) {
-    // Any new stream header ends the previous stream's metadata block — including
-    // non-media streams we don't track (e.g. Attachment/font streams), so their
-    // `title :` lines can't leak onto the last untitled media track.
-    if (/^\s*Stream #\d+:\d+/.test(line)) {
-      current = null;
-    }
-
-    const streamMatch = streamHeader.exec(line);
-
-    if (streamMatch) {
-      const [, lang, type, rest] = streamMatch;
-      // Codec is the first token after the type; the remainder may carry
-      // dispositions like "(default) (forced)".
-      const codec = rest.trim().split(/[\s,]/)[0];
-      const forced = /\(forced\)/i.test(rest);
-      const isDefault = /\(default\)/i.test(rest);
-      const t = type.toLowerCase();
-      const bucket =
-        t === 'video' ? videoTracks : t === 'audio' ? audioTracks : subtitleTracks;
-
-      current = {
-        index: bucket.length,
-        type: t as TrackInfo['type'],
-        codec,
-        lang,
-        forced,
-        default: isDefault,
-      };
-      bucket.push(current);
-      continue;
-    }
-
-    // Chapter/program metadata blocks follow the streams — stop attaching their
-    // titles to the last stream we saw.
-    if (/^\s*(Chapter #|Program )/i.test(line)) {
-      current = null;
-      continue;
-    }
-
-    // Attach the first `title : …` line of the current stream's metadata block.
-    // Keep the full value (VLC shows the whole track name; commas are allowed).
-    if (current && current.title === undefined) {
-      const titleMatch = line.match(/^\s*title\s*:\s*(.+)$/i);
-      if (titleMatch) {
-        current.title = titleMatch[1].trim();
-      }
-    }
-  }
-
-  return { videoTracks, audioTracks, subtitleTracks };
 }
 
 export class MKVPlayer {
@@ -344,6 +271,7 @@ export class MKVPlayer {
     const opening = MKVPlayer._openMedia(videoElement, this.file, {
       signal,
       onAudioError: () => this._stopEmbeddedAudio(),
+      onStream: url => { this.playerFile.videoUrl = url; },
     });
     const discardMedia = () => { void opening.then(media => media.close(), () => {}); };
 
@@ -359,6 +287,7 @@ export class MKVPlayer {
           if (media) return !media.hasVideo && media.audio.length > 0;
           probeLogs ??= this._requestTrackLogs();
           const logs = await probeLogs;
+          const { parseStreamInfo } = await import('../parsers/stream-info');
           const { audioTracks, videoTracks } = parseStreamInfo(logs);
           const hasVideoHeader = /^[ \t]*Stream #\d+:\d+[^\r\n]*?:[ \t]*Video:/im.test(firstInputDescription(logs));
           if (videoTracks.length || hasVideoHeader || !audioTracks.length) return false;
@@ -373,7 +302,7 @@ export class MKVPlayer {
           this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
           videoElement.src = probeUrl;
           if (audioOnlyLogs !== undefined) {
-            this._readMetadata(audioOnlyLogs);
+            await this._readMetadata(audioOnlyLogs);
             this.tracksReady = Promise.resolve();
           } else {
             this.tracksReady = this._readTracks(videoElement, opening, probeLogs, signal);
@@ -383,6 +312,16 @@ export class MKVPlayer {
         }
       } finally {
         if (!keepProbeUrl) URL.revokeObjectURL(probeUrl);
+      }
+      const media = await opening.catch(() => undefined);
+      const track = await media?.stream();
+      if (signal.aborted) throw new CancellationError();
+      if (media && track !== undefined) {
+        this._useMedia(media);
+        if (track >= 0) this.playerFile.activeAudioTrack = String(track);
+        this._watchStream(media);
+        this.onProgress?.(1);
+        return this.playerFile;
       }
       discardMedia();
 
@@ -399,7 +338,7 @@ export class MKVPlayer {
         const remuxOk = await MKVPlayer._canPlayNatively(url, undefined, signal);
         if (signal.aborted) throw new CancellationError();
         if (!remuxOk) throw new MKVVideoCodecError();
-        this._readMetadata(result.logs);
+        await this._readMetadata(result.logs);
         this.remuxCache.set(0, url);
         keepRemuxUrl = true;
         this.playerFile.videoUrl = url;
@@ -435,14 +374,11 @@ export class MKVPlayer {
       const trackLogs = probeLogs ?? this._requestTrackLogs();
       void this._watchNative(video, trackLogs, signal);
       return trackLogs.then(logs => {
-        if (!signal.aborted) this._readMetadata(logs);
+        if (!signal.aborted) return this._readMetadata(logs);
       }).catch(() => {});
     }
     if (signal.aborted) return media.close();
-    this.media = media;
-    media.setSubtitleCanvas(this.subtitleCanvas);
-    this.chapters = media.chapters;
-    this._setTracks(toTrackInfo(media.audio), toTrackInfo(media.subtitles));
+    this._useMedia(media);
 
     const support = await media.browserSupport();
     // A track switch replaces the source with converted audio.
@@ -465,6 +401,17 @@ export class MKVPlayer {
         },
       }),
     });
+  }
+
+  private _useMedia(media: EmbeddedMedia): void {
+    this.media = media;
+    media.setSubtitleCanvas(this.subtitleCanvas);
+    this.chapters = media.chapters;
+    this._setTracks(toTrackInfo(media.audio), toTrackInfo(media.subtitles));
+  }
+
+  private _watchStream(media: EmbeddedMedia): void {
+    this.warnings.watch(this.videoElement!, media.isPlaying ? {} : { streams: media.descriptions });
   }
 
   private _playEmbeddedAudio(track: number): void {
@@ -502,7 +449,8 @@ export class MKVPlayer {
   }
 
   /** Fills the tracks and chapters from an FFmpeg log that describes the file. */
-  private _readMetadata(logs: string): void {
+  private async _readMetadata(logs: string): Promise<void> {
+    const { parseStreamInfo } = await import('../parsers/stream-info');
     const { audioTracks, subtitleTracks } = parseStreamInfo(logs);
 
     // No duration is passed, so the last chapter keeps the end FFmpeg lists.
@@ -592,6 +540,13 @@ export class MKVPlayer {
     const currentTime = video.currentTime;
     const wasPlaying = !video.paused;
 
+    if (this.media?.isStreaming && await this.media.stream(trackIndex, currentTime) !== undefined) {
+      if (signal.aborted) return;
+      this.playerFile.activeAudioTrack = trackId;
+      this._watchStream(this.media);
+      return;
+    }
+
     let url: string | undefined;
     try {
       url = await this._remux(trackIndex, signal);
@@ -602,6 +557,7 @@ export class MKVPlayer {
     if (signal.aborted || !url) return;
     // The converted copy has sound of its own.
     this.media?.stop();
+    this.media?.stopStream();
     this.playerFile.activeAudioTrack = trackId;
     this.playerFile.videoUrl = url;
 
@@ -674,7 +630,7 @@ export class MKVPlayer {
   getPlaybackPath(): PlaybackPath | null {
     const { videoUrl } = this.playerFile;
     return videoUrl ? {
-      engine: videoUrl === this.nativeUrl ? 'native' : 'ffmpeg-remux',
+      engine: videoUrl === this.nativeUrl ? 'native' : this.media?.isStreaming ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
     } : null;
   }

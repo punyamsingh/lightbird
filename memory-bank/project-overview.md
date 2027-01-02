@@ -284,7 +284,21 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   it. The audio menu does not list the tracks of these files. The web component plays MP4
   natively and does not list their subtitles.
 
-Still on FFmpeg.wasm: MKV files whose picture the browser cannot play, with their subtitles.
+- **MKV files that the browser does not read (issue #147, local files):** after the native
+  probe fails, `EmbeddedMedia.stream()` plays the original video and audio piece by piece.
+  `read-fragments.ts` makes fragmented MP4 in the worker (`mp4-writer.ts`, `mp4-codec.ts`), and
+  `FragmentPlayer` appends it through Media Source Extensions: 30 s ahead, 10 s behind, one
+  contiguous stretch, less when the browser reports a full buffer. Matroska has no decode
+  times, so they are the presentation times sorted, with a lookahead of 16 frames. A new audio
+  track restarts the stream at the same time. Sound that the browser refuses, or that has gaps,
+  goes through `AudioOutput`. `pixel-shape.ts` reads the display size that the engine does not
+  report. `getPlaybackPath().engine` is `incremental`.
+- **Seek previews of such files:** a `MediaSource` address works for one element only, so the
+  main element carries a function under `PREVIEW` (`utils/preview-source.ts`) that attaches a
+  second, small stream to the offscreen video.
+
+Still on FFmpeg.wasm: MKV files for which that route cannot start, and another audio track of
+an MKV that the browser plays itself. Remote MKV files are still downloaded in full (#144).
 
 `MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
 `audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and

@@ -250,7 +250,7 @@ describe("useChapters with an MKV that has two chapters", () => {
     const { video, player, titles, reply } = openMkv(false);
     await act(async () => {
       const ready = player.initialize(video);
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve));
       reply({ type: "REMUX_DONE", data: new Uint8Array(), logs: log });
       await ready;
     });

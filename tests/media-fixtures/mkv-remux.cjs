@@ -3,11 +3,15 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
-async function withForcedRemux(browser, appURL, fixtureURL, check) {
+/** Opens a page where the browser does not read MKV files, and the fixture in the React player if there is one. */
+async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, watch }, check) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(30000);
+  watch?.(page);
   try {
-    await page.addInitScript(() => {
+    await page.addInitScript(convert => {
+      // Without these, LightBird cannot play the file piece by piece and converts it.
+      if (convert) window.MediaSource = window.ManagedMediaSource = undefined;
       const mkvUrls = new Set();
       const createObjectURL = URL.createObjectURL;
       URL.createObjectURL = blob => {
@@ -23,9 +27,10 @@ async function withForcedRemux(browser, appURL, fixtureURL, check) {
         if (!this.isConnected && mkvUrls.has(this.src)) this.dispatchEvent(new Event('error'));
         else load.call(this);
       };
-    });
+    }, convert);
 
     await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+    if (!fixtureURL) return await check(page);
     await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
     const response = await fetch(fixtureURL);
     assert(response.ok, `Fixture fetch failed: ${fixtureURL}`);
@@ -41,6 +46,9 @@ async function withForcedRemux(browser, appURL, fixtureURL, check) {
     await page.close();
   }
 }
+
+const withForcedRemux = (browser, appURL, fixtureURL, check) =>
+  withRefusedMkv(browser, appURL, fixtureURL, { convert: true }, check);
 
 async function readMp4Streams(video) {
   const { type, bytes } = await video.evaluate(async element => {
@@ -98,4 +106,4 @@ async function checkMkvRemux(browser, appURL, url) {
   });
 }
 
-module.exports = { checkMkvRemux };
+module.exports = { checkMkvRemux, withRefusedMkv };

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
+const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
 const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
 const { checkDiagnostics } = require('./diagnostics.cjs');
@@ -517,6 +518,7 @@ withFixtures(async url => {
       // The slowest go first, so that none of them runs on its own at the end.
       checks.push(
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
+        ['MKV piece by piece', () => checkMkvIncremental(browser, appURL, url)],
         ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
         ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
           failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
