@@ -106,16 +106,16 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg4', '-vtag', 'XVID', '-q:v', '3',
     '-threads:v', '1', '-g', '48', '-bf', '2', '-c:a', 'libmp3lame', '-b:a', '128k'], 'divx.avi');
   // H.264 in containers that browsers do not read, with frames that depend on later ones.
-  const tone = ['-f', 'lavfi', '-i', 'sine=440:r=48000'];
+  const tone = (frequency = 440) => ['-f', 'lavfi', '-i', `sine=${frequency}:r=48000`];
   const reordered = ['-t', '4', ...h264, '-bf', '2', '-g', '48'];
-  encode([...video(), ...tone], [...reordered, '-c:a', 'libmp3lame', '-b:a', '128k'], 'h264.avi');
-  encode([...video(), ...tone], [...reordered, ...aac], 'broadcast.ts');
-  encode([...video(), ...tone], [...reordered, '-c:a', 'ac3', '-mpegts_m2ts_mode', '1'], 'camera.m2ts');
-  encode([...video(), ...tone], [...reordered, ...aac, '-ar', '44100'], 'web.flv');
+  encode([...video(), ...tone()], [...reordered, '-c:a', 'libmp3lame', '-b:a', '128k'], 'h264.avi');
+  encode([...video(), ...tone()], [...reordered, ...aac], 'broadcast.ts');
+  encode([...video(), ...tone()], [...reordered, '-c:a', 'ac3', '-mpegts_m2ts_mode', '1'], 'camera.m2ts');
+  encode([...video(), ...tone()], [...reordered, ...aac, '-ar', '44100'], 'web.flv');
   // Nothing decodes these. The player has to say so.
-  encode([...video(), ...tone], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+  encode([...video(), ...tone()], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'mp2'], 'disc.mpg');
-  encode([...video(), ...tone], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+  encode([...video(), ...tone()], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'wmav2'], 'media.wmv');
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
@@ -140,10 +140,18 @@ END=4000
     '-disposition:s:1', 'forced',
   ], 'tracks.mkv');
 
+  // A tone for each track, so that a check can hear which one plays, and one key frame in ten seconds.
+  encode([...video(), ...tone(440), ...tone(880), ...tone(1320)], [
+    '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a', '-t', '12', ...h264, '-g', '240',
+    '-c:a', 'aac', '-b:a', '64k', '-c:a:2', 'libopus',
+    ...[['Main', 'eng'], ['Alternate', 'spa'], ['Third', 'fre']].flatMap(([title, language], i) =>
+      [`-metadata:s:a:${i}`, `title=${title}`, `-metadata:s:a:${i}`, `language=${language}`]),
+  ], 'languages.mkv');
+
   if (remote) {
     // A minute at 4 Mbit/s. The noise keeps the size near that, so a player that reads too much shows.
     encode(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24,noise=alls=40:allf=t', ...silence], [
-      '-t', '60', ...h264, '-g', '48', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M', '-bufsize', '4M', ...aac,
+      '-t', '60', ...h264, '-preset', 'ultrafast', '-g', '48', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M', '-bufsize', '4M', ...aac,
     ], 'remote.mkv');
   }
 

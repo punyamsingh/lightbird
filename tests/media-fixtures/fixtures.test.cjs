@@ -34,6 +34,7 @@ test('generated playback corpus', async t => {
         'media.wmv': [['wmv2', undefined], ['wmav2', undefined]],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
           ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
+        'languages.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'], ['opus', undefined]],
         'subtitles.mkv': [['h264', 'Main'], ['aac', 'LC'],
           ['subrip', undefined], ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
         'subtitles.mp4': [['h264', 'Main'], ['aac', 'LC'], ['mov_text', undefined]],
@@ -44,6 +45,7 @@ test('generated playback corpus', async t => {
         if (name === 'audio-only.m4a' || name === 'audio-only.mkv') continue;
         // Its encoder moves key frames to where no frame depends on a later one.
         if (name === 'divx.avi') continue;
+        const keyInterval = name === 'languages.mkv' ? 10 : 2;
         const { packets } = inspect(file, '-select_streams', 'v:0',
           '-show_packets', '-show_entries', 'packet=pts_time,dts_time,flags');
         const times = packets.filter(packet => packet.flags.includes('K'))
@@ -51,7 +53,7 @@ test('generated playback corpus', async t => {
         assert.equal(times.length, 2, name);
         // MPEG streams do not count from zero.
         assert(times[0] >= 0 && (times[0] < 0.1 || /\.(ts|m2ts|mpg)$/.test(name)), name);
-        assert(Math.abs(times[1] - times[0] - 2) < 0.05, name);
+        assert(Math.abs(times[1] - times[0] - keyInterval) < 0.05, name);
       }
       const { streams, chapters } = inspect(join(directory, 'tracks.mkv'), '-show_streams', '-show_chapters');
       assert.deepEqual(streams.slice(1, 3).map(s => [s.tags.title, s.tags.language]),

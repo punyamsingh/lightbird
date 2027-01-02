@@ -19,7 +19,10 @@
     "test:dash": "node scripts/check-dash.cjs",
     "test:playback-warnings": "node scripts/check-playback-warnings.cjs",
     "test:load-state": "node scripts/check-load-state.cjs",
-    "test:media": "node --test tests/media-fixtures/fixtures.test.cjs && node tests/media-fixtures/browser.cjs",
+    "test:media": "pnpm test:media:fixtures && node tests/media-fixtures/browser.cjs",
+    "test:media:fixtures": "node --test tests/media-fixtures/fixtures.test.cjs",
+    "test:media:streams": "node tests/media-fixtures/browser.cjs --streams",
+    "test:media:files": "node tests/media-fixtures/browser.cjs --files",
     "test:responsive": "node scripts/check-responsive-ui.cjs",
     "test:seo": "node scripts/check-seo.cjs",
     "test:accessibility": "node scripts/check-accessibility.cjs"

@@ -7,6 +7,8 @@ const AHEAD = 30;
 const BEHIND = 10;
 /** A jump this far past what has been read waits for the reading to get there. */
 const CATCH_UP = 3;
+/** Seconds of a new source to have after the current time before it takes over, so that it plays on from there. */
+const TAKE_OVER = 0.5;
 /** Seconds that the browser may take for the first picture, once it has data, before it is taken not to play this. */
 const READY_SECONDS = 15;
 
@@ -53,12 +55,19 @@ export class FragmentPlayer {
   private wake: (() => void) | undefined;
   private destroyed = false;
   private readonly remotePlayback: boolean;
+  /** What the buffer was told to expect. */
+  private type: string;
+  /** Ends the wait of `replace`. */
+  private replaced: ((done: boolean) => void) | undefined;
+  /** Whether the buffer still has media of the source before. */
+  private outdated = false;
 
   constructor(
     private readonly video: HTMLVideoElement,
-    private readonly source: FragmentSource,
+    private source: FragmentSource,
     private readonly options: FragmentPlayerOptions,
   ) {
+    this.type = options.type;
     const Media = mediaSourceClass()!;
     this.media = new Media();
     this.ahead = options.ahead ?? AHEAD;
@@ -100,9 +109,43 @@ export class FragmentPlayer {
     return shown && !signal.aborted;
   }
 
+  /**
+   * Goes on with another source of the same picture, such as one with other sound. The element keeps
+   * its address, time and picture. The old source plays until enough of the new one has been read.
+   *
+   * Resolves to whether the new one plays. It does not after a later call, or when the browser
+   * cannot change to `type`. Errors are not for the viewer, as the caller can start anew.
+   */
+  async replace(source: FragmentSource, type: string, signal: AbortSignal): Promise<boolean> {
+    this.replaced?.(false);
+    const { video, buffer, options } = this;
+    if (this.destroyed || video.error || (type !== options.type && buffer && !buffer.changeType)) return false;
+    this.source = source;
+    options.type = type;
+    // Nothing has been read yet.
+    if (!buffer) return this.ready(signal);
+    const done = new AbortController();
+    const plays = await new Promise<boolean>((resolve) => {
+      this.replaced = resolve;
+      this.outdated = true;
+      // The second comes instead when there was no picture to move yet.
+      for (const event of ['seeked', 'loadeddata']) {
+        video.addEventListener(event, () => { if (!this.outdated) resolve(true); }, { signal: done.signal });
+      }
+      video.addEventListener('error', (event) => {
+        event.stopImmediatePropagation();
+        resolve(false);
+      }, { capture: true, signal: done.signal });
+      this.read(video.currentTime, true);
+    });
+    done.abort();
+    return plays;
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.replaced?.(false);
     this.reading?.abort();
     this.wake?.();
     const { video } = this;
@@ -118,6 +161,7 @@ export class FragmentPlayer {
     try {
       this.media.duration = duration ?? Infinity;
       this.buffer = this.media.addSourceBuffer(type);
+      this.type = type;
     } catch (error) {
       this.fail(error);
       return;
@@ -138,26 +182,23 @@ export class FragmentPlayer {
     this.crossGap();
   };
 
-  /** Replaces what is there by the media around `time`. */
-  private read(time: number): void {
+  /** Replaces what is there by the media around `time`, at once or when that has reached the current time. */
+  private read(time: number, later = false): void {
     this.reading?.abort();
     this.wake?.();
     const { signal } = this.reading = new AbortController();
     this.start = this.end = time;
     this.keys = [];
-    this.idle = this.idle.then(() => this.run(time, signal)).catch((error) => {
+    this.idle = this.idle.then(() => this.run(time, signal, later)).catch((error) => {
       if (!signal.aborted && !this.destroyed) this.fail(error);
     });
   }
 
-  private async run(time: number, signal: AbortSignal): Promise<void> {
-    const buffer = this.buffer!;
+  private async run(time: number, signal: AbortSignal, later: boolean): Promise<void> {
     if (signal.aborted) return;
-    // Ends the fragment that the last read may have left unfinished.
-    if (this.media.readyState === 'open') buffer.abort();
-    if (buffer.buffered.length) await this.change(() => buffer.remove(0, Infinity));
+    if (!later) await this.clear();
     let first = true;
-    for await (const fragment of this.source.read(time, signal)) {
+    const add = async (fragment: Fragment) => {
       if (signal.aborted) return;
       await this.append(fragment, signal);
       if (signal.aborted) return;
@@ -165,13 +206,47 @@ export class FragmentPlayer {
       first = false;
       this.end = Math.max(this.end, fragment.end);
       this.keys.push(...fragment.keys);
+    };
+    let held: Fragment[] | undefined = later ? [] : undefined;
+    const takeOver = async () => {
+      const fragments = held!;
+      held = undefined;
+      await this.clear();
+      for (const fragment of fragments) await add(fragment);
+      // Browsers only go on in the middle of a group of frames after a seek. It also drops decoded sound.
+      if (!signal.aborted) this.video.currentTime = this.video.currentTime;
+    };
+    for await (const fragment of this.source.read(time, signal)) {
+      if (signal.aborted) return;
+      if (held) {
+        held.push(fragment);
+        if (fragment.end < this.video.currentTime + TAKE_OVER) continue;
+        await takeOver();
+      } else {
+        await add(fragment);
+      }
+      if (signal.aborted) return;
       this.crossGap();
       while (!signal.aborted && this.end - this.video.currentTime > this.ahead) await this.progress();
       if (signal.aborted) return;
     }
     if (signal.aborted) return;
+    if (held) await takeOver();
+    if (signal.aborted) return;
     this.end = Infinity;
     if (this.media.readyState === 'open') this.media.endOfStream();
+  }
+
+  private async clear(): Promise<void> {
+    const buffer = this.buffer!;
+    // Ends the fragment that the last read may have left unfinished.
+    if (this.media.readyState === 'open') buffer.abort();
+    if (buffer.buffered.length) await this.change(() => buffer.remove(0, Infinity));
+    this.outdated = false;
+    const { type } = this.options;
+    if (type === this.type || this.destroyed) return;
+    buffer.changeType(type);
+    this.type = type;
   }
 
   private async append({ data }: Fragment, signal: AbortSignal): Promise<void> {

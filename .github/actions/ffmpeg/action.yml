@@ -1,0 +1,17 @@
+name: Packages of FFmpeg
+description: Brings back the Ubuntu packages of FFmpeg from an earlier run, for install.sh
+
+# The packages have 66 MB, and the Ubuntu mirror has taken five minutes for them. The version of the
+# runner image decides which packages fit.
+runs:
+  using: composite
+  steps:
+    - id: image
+      run: |
+        mkdir -p ~/ffmpeg-packages
+        echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - uses: actions/cache@v4
+      with:
+        path: ~/ffmpeg-packages
+        key: ffmpeg-packages-${{ steps.image.outputs.version }}

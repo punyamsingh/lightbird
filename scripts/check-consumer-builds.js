@@ -10,7 +10,7 @@
  * packages, installs them in a temporary app and builds that app with every supported bundler,
  * each on its default configuration.
  *
- * Run after building the packages. Needs access to the npm registry and Playwright's Chromium. Wired into CI via
+ * Run after building the packages. Arguments pick some of the bundlers, as in `webpack vite8 next`. Needs access to the npm registry and Playwright's Chromium. Wired into CI via
  * `.github/workflows/test.yml`. Set KEEP_CONSUMER_APP=1 to keep the app for a closer look.
  */
 
@@ -29,7 +29,11 @@ const BUNDLERS = {
   vite5: 'npm:vite@^5.0.0',
   vite7: 'npm:vite@^7.0.0',
   vite8: 'npm:vite@^8.0.0',
+  next: '^15.0.0',
 };
+const picked = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(BUNDLERS);
+const unknown = picked.filter((name) => !BUNDLERS[name]);
+if (unknown.length) throw new Error(`Unknown bundler: ${unknown.join(', ')}`);
 
 // Both entries that reach the magnet client and the FFmpeg worker. The values are used, so that
 // tree shaking cannot drop the code under test.
@@ -127,7 +131,7 @@ async function createApp(app) {
       private: true,
       dependencies: {
         '@lightbird/core': core, '@lightbird/player': `file:./packed/${tarballs['@lightbird/player']}`,
-        react: '^18.0.0', 'react-dom': '^18.0.0', next: '^15.0.0', ...BUNDLERS,
+        react: '^18.0.0', 'react-dom': '^18.0.0', ...Object.fromEntries(picked.map((name) => [name, BUNDLERS[name]])),
       },
       // The player depends on the version of the core that is not on npm yet.
       pnpm: { overrides: { '@lightbird/core': core } },
@@ -151,8 +155,8 @@ async function main() {
     await createApp(app);
     const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' };
     const runs = [
-      ...BUILDS.map((args) => [args.join(' '), ['build.mjs', ...args]]),
-      ['next build', ['node_modules/next/dist/bin/next', 'build', 'next']],
+      ...BUILDS.filter(([bundler]) => picked.includes(bundler)).map((args) => [args.join(' '), ['build.mjs', ...args]]),
+      ...(picked.includes('next') ? [['next build', ['node_modules/next/dist/bin/next', 'build', 'next']]] : []),
       ['player in Node', ['server.mjs']],
     ];
     const results = await Promise.allSettled(runs.map(([, args]) => run(process.execPath, args, { cwd: app, env })));
@@ -166,12 +170,12 @@ async function main() {
     });
     if (process.exitCode) return;
 
-    for (const folder of ['webpack-import.js', 'webpack-player-import.js']) {
+    for (const folder of picked.includes('webpack') ? ['webpack-import.js', 'webpack-player-import.js'] : []) {
       writeFileSync(join(app, 'out', folder, 'index.html'), '<!doctype html><body><script src="main.js"></script>\n');
     }
     await checkPlayback(app, [
-      ...PLAYED.map(({ bundler, format }) => ({ name: bundler, dir: join(app, 'out', `${bundler}-import.js`), format })),
-      ...PLAYED_ELEMENTS.map(({ name, dir }) => ({ name: `${name} player`, dir: join(app, dir), format: 'esm', element: true })),
+      ...PLAYED.filter(({ bundler }) => picked.includes(bundler)).map(({ bundler, format }) => ({ name: bundler, dir: join(app, 'out', `${bundler}-import.js`), format })),
+      ...PLAYED_ELEMENTS.filter(({ name }) => picked.includes(name)).map(({ name, dir }) => ({ name: `${name} player`, dir: join(app, dir), format: 'esm', element: true })),
     ]);
   } finally {
     if (process.env.KEEP_CONSUMER_APP) console.log(`  app kept in ${app}`);

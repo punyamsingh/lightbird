@@ -10,10 +10,10 @@ Bytes, measured on 2027-01-02.
 
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
-| Core entry with its static imports | 66,014 | 21,217 | 18,981 | every page with a player |
-| Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI, FLV and transport stream files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,935,699 | 1,582,577 | 1,215,666 | the same |
-| FFmpeg worker | 9,295 | 3,037 | 2,658 | see [Coverage](#coverage) |
+| Core entry with its static imports | 66,032 | 21,237 | 19,006 | every page with a player |
+| Media engine worker | 67,948 | 18,792 | 16,654 | tracks inside a file, sound the browser cannot decode, AVI, FLV and transport stream files, and MKV files it does not read |
+| `engine.mjs`, `engine.wasm` | 3,937,997 | 1,582,633 | 1,216,051 | the same |
+| FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
 Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 88% smaller raw and 83% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
@@ -29,14 +29,14 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Picture subtitles | listed, not shown | listed, not shown |
 | AC-3, E-AC-3, DTS and TrueHD sound in a file whose picture plays | yes | only after choosing a track, by converting the file |
 | An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
-| Another audio track, when the browser plays the MKV itself and decodes at least one of them | no | converts the file |
+| Another audio track, when the browser plays the MKV itself and decodes at least one of them | yes, by playing the file piece by piece from then on | converts the file |
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
 | H.264 video in AVI, FLV and MPEG transport streams (`.ts`, `.mts`, `.m2ts`) | yes, piece by piece while it plays | converts the whole file to MP4 first. Used when the piecewise route cannot start |
 | DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV, AVI and the files above | yes, decoded while it plays | no |
 | HEVC video in transport streams | no | converts the whole file to MP4 first, where the browser says that it can decode HEVC |
-| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-1, MPEG-2, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. The error names the codec | no |
+| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-1, MPEG-2, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. Except for the first three, the error names the codec | no |
 
-The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Another audio track of a file that the browser plays itself is the work in #159, and other containers that in #163.
+The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Other containers are the work in #163.
 
 ### What plays where
 

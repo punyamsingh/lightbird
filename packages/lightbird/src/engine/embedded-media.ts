@@ -22,6 +22,8 @@ const NATIVE_HEAD_START_MS = 1000;
  */
 const DECODED_AHEAD_BYTES = 64 * 1024 * 1024;
 const DECODED_BEHIND = 1;
+/** Pixels across the picture that stands in while the element has none. */
+const STILL_WIDTH = 1280;
 
 export interface EmbeddedMediaOptions {
   signal: AbortSignal;
@@ -42,6 +44,17 @@ export class EmbeddedMedia {
   /** Not set for music, also when it has a cover image. */
   private readonly picture: VideoStreamInfo | undefined;
   private fragments: FragmentPlayer | null = null;
+  /** The audio track of `fragments`, and whether the browser plays it. */
+  private track = -1;
+  /** Counts the calls of `stream` that start something. */
+  private request = 0;
+  private browserSound = false;
+  /** What the element played before `fragments`, if that was a whole file. */
+  private original: string | undefined;
+  /** Whether it had to go back to that. */
+  private refused = false;
+  /** Takes the still picture away. */
+  private endStill: (() => void) | undefined;
   private preview: FragmentPlayer | null = null;
   private output: AudioOutput | null = null;
   private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
@@ -164,10 +177,19 @@ export class EmbeddedMedia {
    * Resolves to the audio track that plays, or -1 when none can. `undefined` means that the
    * browser shows no picture this way, or that `track` cannot be played. Without `track`, it throws
    * when the browser cannot decode the picture, as converting the file copies that as it is.
+   *
+   * With `from`, the element goes on from there as it did before: at the same speed, and paused or not.
+   * Where the browser plays both the old track and the new one, the picture goes on without a break.
+   * A file that the element played itself comes back when it shows no picture this way.
    */
   async stream(track?: number, from?: number): Promise<number | undefined> {
     if (track === undefined && this.isUndecodable) throw videoCodecError(this.picture!.codec);
-    if (!this.canStream) return undefined;
+    // The picture needs no change when the sound comes from here already.
+    if (track !== undefined && this.isPlaying && this.audio[track]?.decodable) {
+      this.play(track);
+      return track;
+    }
+    if (!this.canStream || this.refused) return undefined;
     // Sound that is decoded here as well can be of any kind.
     const fits = (index: number) => !this.picture!.decoded && !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));
     const plays = (stream: AudioStreamInfo, index: number) => stream.decodable || fits(index);
@@ -177,12 +199,37 @@ export class EmbeddedMedia {
     } else if (!this.audio[track] || !plays(this.audio[track], track)) {
       return undefined;
     }
-    const player = this.startStream(track, fits(track), from);
+    const native = fits(track);
+    const { fragments } = this;
+    const request = ++this.request;
+    if (!fragments) this.original = from === undefined ? undefined : this.video.src;
+    if (fragments && native && this.browserSound) {
+      this.track = track;
+      const source = this.engine.fragments(this.picture!.index, this.audio[track].index);
+      if (await fragments.replace(source, this.streamType(track), this.options.signal)) return track;
+      // A later call, or the end of playback, has taken over.
+      if (this.request !== request || !this.fragments) return undefined;
+      // Unless the sound had gaps, and already plays from here.
+      if (this.fragments === fragments) this.startStream(track, native, this.video.currentTime);
+    } else {
+      this.startStream(track, native, from);
+    }
+    const player = this.fragments!;
     if (await player.ready(this.options.signal)) return track;
     // Another call, or the end of playback, has replaced it.
     if (this.fragments === player) {
       this.stopStream();
       this.stop();
+      const { original, video } = this;
+      if (original && !this.options.signal.aborted) {
+        this.refused = true;
+        const goOn = this.holdState();
+        const { currentTime } = video;
+        video.src = original;
+        video.currentTime = currentTime;
+        this.options.onStream?.(original);
+        goOn();
+      }
     }
     return undefined;
   }
@@ -202,11 +249,11 @@ export class EmbeddedMedia {
 
   private startStream(track: number, native: boolean, from?: number): FragmentPlayer {
     const { video, engine, picture } = this;
-    const { paused, playbackRate } = video;
-    const resume = this.fragments !== null && !paused;
-    const again = this.fragments !== null;
+    const goOn = from === undefined ? undefined : this.holdState();
     this.stopStream();
     this.stop();
+    this.track = track;
+    this.browserSound = native;
     const { duration } = engine.info;
     const { decoded } = picture!;
     const sound = native ? track : undefined;
@@ -218,8 +265,8 @@ export class EmbeddedMedia {
       onError: (error) => {
         // Sound with gaps would stop the browser. Played from here, it does not.
         const code = (error as PlaybackError).detail?.code;
-        if (!native || code !== 'audio_codec' || !this.audio[track].decodable || this.fragments !== player) return false;
-        this.startStream(track, false, video.currentTime);
+        if (!native || code !== 'audio_codec' || !this.audio[this.track].decodable || this.fragments !== player) return false;
+        this.startStream(this.track, false, video.currentTime);
         return true;
       },
     });
@@ -230,9 +277,39 @@ export class EmbeddedMedia {
     };
     this.options.onStream?.(player.url);
     if (!native && track >= 0) this.play(track);
-    if (again) video.playbackRate = playbackRate;
-    if (resume) void video.play().catch(() => {});
+    goOn?.();
     return player;
+  }
+
+  /** Before the element gets a new address, which resets its speed and pauses it. The result undoes both. */
+  private holdState(): () => void {
+    const { video } = this;
+    const { paused, playbackRate } = video;
+    this.showStill();
+    return () => {
+      video.playbackRate = playbackRate;
+      if (!paused) void video.play().catch(() => {});
+    };
+  }
+
+  /** Keeps the current picture on the element, which shows none from a new address up to its first frame. */
+  private showStill(): void {
+    const { video } = this;
+    const { videoWidth, videoHeight, readyState } = video;
+    if (this.endStill || !videoWidth || readyState < 2) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(videoWidth, STILL_WIDTH);
+    canvas.height = Math.round(canvas.width * videoHeight / videoWidth);
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const poster = video.getAttribute('poster');
+    video.poster = canvas.toDataURL('image/jpeg');
+    const end = this.endStill = () => {
+      this.endStill = undefined;
+      video.removeEventListener('loadeddata', end);
+      if (poster === null) video.removeAttribute('poster');
+      else video.poster = poster;
+    };
+    video.addEventListener('loadeddata', end);
   }
 
   /**
@@ -302,6 +379,7 @@ export class EmbeddedMedia {
   }
 
   close(): void {
+    this.endStill?.();
     this.stopStream();
     this.stop();
     this.hideSubtitle();
