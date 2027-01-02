@@ -146,6 +146,12 @@ const HTMLElementBase: typeof HTMLElement =
     : (class {} as unknown as typeof HTMLElement);
 
 /**
+ * The last `asset-base` of an opened video that the core has not been told about. An MP4 does not load
+ * the core, but its setting counts for the other players of the page too.
+ */
+let pendingAssetBase = '';
+
+/**
  * `<lightbird-player>` — a framework-agnostic custom element wrapping
  * `@lightbird/core`. Plays MP4/WebM natively; HLS, DASH and MKV sources lazy-load
  * the core engine (and FFmpeg.wasm, for MKV) only when first encountered.
@@ -669,6 +675,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       return;
     }
 
+    pendingAssetBase = this.assetBase || pendingAssetBase;
     const inferred = inferMediaSourceType(src, type);
     const requests = this.livePolicy();
     const options: MediaSourceOptions = {
@@ -764,7 +771,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     try {
       core = await loadCore();
       if (signal.aborted) return;
-      if (this.assetBase) core.configureLightBird({ assetBase: this.assetBase });
+      const assetBase = this.assetBase || pendingAssetBase;
+      pendingAssetBase = '';
+      if (assetBase) core.configureLightBird({ assetBase });
 
       const player = backend === 'mkv'
         ? await core.prepareVideoPlayer(src, { ...options, type: backend, signal })

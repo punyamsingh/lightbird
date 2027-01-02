@@ -119,7 +119,8 @@ The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayer
 
 **FFmpeg.** The folder does not include the core of FFmpeg.wasm, which is 32 MB and under the GPL. To convert files
 that the browser cannot play, put `ffmpeg-core.js` and `ffmpeg-core.wasm` from `@ffmpeg/core/dist/esm` next to the
-files in `engine/`, or copy both to another folder and name it in `asset-base`.
+files in `engine/`. For another folder, copy everything in `engine/` there as well and name it in `asset-base`: the player
+then takes all these files from it.
 
 **Content security policy.** With the files and the media on other origins, a page needs:
 

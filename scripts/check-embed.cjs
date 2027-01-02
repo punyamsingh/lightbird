@@ -105,9 +105,13 @@ async function main() {
       headers: mode === 'open' ? {} : { 'Content-Security-Policy': mode === 'strict' ? rules : rules.replace(/worker-src [^;]*/, "worker-src 'none'") },
     };
   });
+  const closeServers = () => Promise.all([media, files, site].map(server => server.close()));
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
+  }).catch(async error => {
+    await closeServers();
+    throw error;
   });
 
   /** What a page asked the servers of the player's files for. */
@@ -243,10 +247,11 @@ async function main() {
   });
 
   try {
+    assert(checks.length, `no check has "${process.argv[2]}" in its name`);
     await runChecks(checks, 3);
   } finally {
     await browser.close();
-    await Promise.all([media, files, site].map(server => server.close()));
+    await closeServers();
   }
 }
 

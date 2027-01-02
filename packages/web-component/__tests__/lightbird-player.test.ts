@@ -1592,6 +1592,13 @@ describe('asset-base', () => {
     expect(el.hasAttribute('asset-base')).toBe(false);
   });
 
+  it('counts for the next player that needs the engine when it was set on an MP4', async () => {
+    expect((await open({ src: 'https://cdn.example.com/a.mp4', 'asset-base': '/player/engine' })).calls).toEqual([]);
+    expect((await open({})).calls).toEqual([[{ assetBase: '/player/engine' }]]);
+    // Only once: what the page sets itself afterwards has to stay.
+    expect((await open({})).calls).toEqual([]);
+  });
+
   it('leaves the setting of the page alone without it', async () => {
     expect((await open({})).calls).toEqual([]);
   });
