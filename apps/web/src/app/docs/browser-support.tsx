@@ -124,7 +124,8 @@ export function BrowserSupport() {
           DASH plays through Shaka Player and needs Media Source Extensions. Unencrypted streams in
           fragmented MP4 play, recorded or live, with the codecs of the browser. Protected streams do
           not. The automated checks run in Chromium and Edge. The other browsers are targets that
-          have not been tested.
+          have not been tested. Smooth Streaming plays in no browser. Use the HLS or DASH address of
+          the same video.
         </li>
       </ol>
       <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>

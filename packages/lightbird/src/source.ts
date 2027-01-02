@@ -41,6 +41,15 @@ export async function fetchMediaResource(
 
 const PROBE_BYTES = 1024;
 
+/** The usual address of a Smooth Streaming manifest. With `(format=…)` after it, the same server sends HLS or DASH. */
+const SMOOTH_PATH = /\.isml?\/manifest$/i;
+const SMOOTH_MIME = /^\s*application\/vnd\.ms-sstr\+xml\b/i;
+const SMOOTH_MANIFEST = /^[^\w<]*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<SmoothStreamingMedia[\s>]/;
+
+const isSmoothPath = (url: string): boolean => SMOOTH_PATH.test(url.split(/[?#]/, 1)[0]);
+
+const smoothError = async (): Promise<Error> => (await import('./source/smooth-streaming')).smoothStreamingError();
+
 async function probePrefix(response: Response, signal: AbortSignal): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return '';
@@ -66,6 +75,7 @@ async function probePrefix(response: Response, signal: AbortSignal): Promise<str
 /**
  * Resolve an ambiguous network URL without buffering the response or requiring metadata access.
  * With a request policy that covers the URL, it rejects when the server refuses access.
+ * It also rejects for Smooth Streaming, which no engine here plays.
  */
 export async function resolveMediaSourceType(
   source: MediaSource,
@@ -80,6 +90,7 @@ export async function resolveMediaSourceType(
   signal?.addEventListener('abort', abort, { once: true });
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let metadata: MediaSourceType | undefined;
+  let smooth = isSmoothPath(source);
   try {
     const response = await fetchResource(
       { url: source, kind: 'probe', signal: probe.signal }, requests, { headers: { Range: 'bytes=0-1023' } },
@@ -88,21 +99,28 @@ export async function resolveMediaSourceType(
     );
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
+      if (smooth) throw await smoothError();
       return 'native';
     }
-    metadata = pathType(response.url) ?? mimeType(response.headers.get('Content-Type') ?? '');
+    const mime = response.headers.get('Content-Type') ?? '';
+    metadata = pathType(response.url) ?? mimeType(mime);
+    smooth ||= isSmoothPath(response.url) || SMOOTH_MIME.test(mime);
     const prefix = await probePrefix(response, probe.signal);
     // The signature takes precedence over an advertised MIME or redirected URL.
     if (/^#EXTM3U(?:\s|$)/.test(prefix)) return 'hls';
     if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<MPD(?:\s|>)/.test(prefix)) return 'dash';
     // An EBML header names its document type: "matroska" here, "webm" for a WebM file.
     if (prefix.startsWith('\x1aE') && prefix.slice(0, 64).includes('matroska')) return 'mkv';
+    // These manifests are often UTF-16, which leaves a zero next to each letter.
+    if (prefix ? SMOOTH_MANIFEST.test(prefix.replace(/\0/g, '')) : smooth) throw await smoothError();
     if (prefix) return 'native';
     return metadata ?? 'native';
   } catch (error) {
     signal?.throwIfAborted();
     // The video element would be refused as well, and could not say why.
     if ((error as Error | null)?.name === 'PlaybackError') throw error;
+    // Without CORS headers the manifest cannot be read, but its address says enough.
+    if (smooth) throw await smoothError();
     return metadata ?? 'native';
   } finally {
     clearTimeout(timeout);

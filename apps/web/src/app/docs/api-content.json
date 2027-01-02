@@ -351,7 +351,7 @@
       "const type = inferMediaSourceType('/movie.mkv'); // 'mkv'"
     ],
     "resolveMediaSourceType": [
-      "Classifies a source and reads up to 1 KB of a URL that does not name its format. Resolves to native when the URL cannot be read.",
+      "Classifies a source and reads up to 1 KB of a URL that does not name its format. Resolves to native when the URL cannot be read. Rejects for Smooth Streaming.",
       "const type = await resolveMediaSourceType('/live/channel', { signal });"
     ],
     "fetchMediaResource": [

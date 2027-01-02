@@ -31,11 +31,12 @@ A host hint takes precedence over the filename, then the local MIME type. Ambigu
 cancelable signature probe. Ordinary media URLs with known extensions go directly to the browser. If discovery
 is inconclusive, the browser gets the URL directly. `DashPlayer` plays DASH through Shaka Player, which loads with
 the first such stream. See [MPEG-DASH](../packages/lightbird/README.md#mpeg-dash) for the supported streams.
+Smooth Streaming is recognized and rejected as `unsupported`. See [Smooth Streaming](../packages/lightbird/README.md#smooth-streaming).
 
 The `requests` option is a `MediaRequestPolicy`: headers and credentials by exact origin and request kind.
 `LightBirdPlayer` has it as a prop and `<lightbird-player>` as a property. `resolveMediaSourceType` resolves to
 `native` for a URL it cannot read, but rejects with a `PlaybackError` when a policy covers the URL and access
-fails. `fetchMediaResource` fetches a file that belongs to a video under the same policy. See
+fails, and for Smooth Streaming. `fetchMediaResource` fetches a file that belongs to a video under the same policy. See
 [Headers and credentials](../packages/lightbird/README.md#headers-and-credentials) for the limits.
 
 The `mediaId` and `renewSource` options let a host replace an address that has expired while playback goes on.

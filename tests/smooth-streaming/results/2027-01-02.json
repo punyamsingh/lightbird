@@ -1,0 +1,567 @@
+{
+  "dashjs": "5.3.0",
+  "msedge": {
+    "version": "159.0.4402.78",
+    "redirect": {
+      "plays": true,
+      "headerFollowsRedirect": true
+    },
+    "live-outage": {
+      "plays": true,
+      "firstFrameMs": 1299,
+      "start": 52.000897,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "after": {
+        "behindLive": 24.76,
+        "window": 20,
+        "moves": false
+      },
+      "errors": [
+        "27 http://127.0.0.1:51864/msedge-live-outage/live.ism/QualityLevels(200000)/Fragments(video=5"
+      ]
+    },
+    "live-outage-retries": {
+      "plays": true,
+      "firstFrameMs": 1356,
+      "start": 52.02,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "after": {
+        "behindLive": 15.52,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "live-epoch": {
+      "plays": true,
+      "firstFrameMs": 1023,
+      "start": 1798866696.019567,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 12.48,
+        "window": 20
+      },
+      "after12s": {
+        "behindLive": 12.48,
+        "window": 20,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 61,
+        "off": 0.02,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 16.67,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "live-no-dvr": {
+      "plays": true,
+      "firstFrameMs": 1208,
+      "start": 52.007058,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 12.7,
+        "window": 22
+      },
+      "after12s": {
+        "behindLive": 12.68,
+        "window": 32,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 66,
+        "off": 0.02,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 17.03,
+        "window": 34,
+        "moves": true
+      },
+      "errors": []
+    },
+    "broken": {
+      "plays": false,
+      "errors": [
+        "10 parsing failed for http://127.0.0.1:51864/msedge-broken/broken.ism/Manifest"
+      ],
+      "readyState": 0,
+      "width": 0
+    },
+    "live": {
+      "plays": true,
+      "firstFrameMs": 360,
+      "start": 52.004297,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 13.98,
+        "window": 20
+      },
+      "after12s": {
+        "behindLive": 13.98,
+        "window": 20,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 62,
+        "off": 0.02,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 18.32,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "no-codec-data": {
+      "plays": false,
+      "errors": [
+        "10 parsing failed for http://127.0.0.1:51864/msedge-no-codec-data/no-codec-data.ism/Manifest"
+      ],
+      "readyState": 0,
+      "width": 0
+    },
+    "protected": {
+      "plays": false,
+      "errors": [
+        "113 DRM: unable to create session! --Error generating key request -- NotSupportedError"
+      ],
+      "readyState": 1,
+      "width": 320
+    },
+    "later": {
+      "plays": true,
+      "firstFrameMs": 292,
+      "start": 0.016631,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "seekForward": {
+        "ms": 320,
+        "off": 0.02,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 113,
+        "off": 0.01,
+        "ready": true
+      },
+      "runsOn": true
+    },
+    "avc1": {
+      "plays": true,
+      "firstFrameMs": 175,
+      "start": 0.002156,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en",
+        "de"
+      ],
+      "text": [
+        "eng"
+      ],
+      "seekForward": {
+        "ms": 61,
+        "off": 0.02,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 61,
+        "off": 0.02,
+        "ready": true
+      },
+      "runsOn": true
+    },
+    "vc-1": {
+      "plays": false,
+      "errors": [],
+      "readyState": 0,
+      "width": 0
+    },
+    "hevc": {
+      "plays": false,
+      "errors": [],
+      "readyState": 4,
+      "width": 0
+    },
+    "lowercase": {
+      "plays": false,
+      "errors": [],
+      "readyState": 0,
+      "width": 0
+    },
+    "vod": {
+      "plays": true,
+      "firstFrameMs": 164,
+      "start": 0.014854,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en",
+        "de"
+      ],
+      "text": [
+        "eng"
+      ],
+      "seekForward": {
+        "ms": 61,
+        "off": 0.02,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 61,
+        "off": 0.01,
+        "ready": true
+      },
+      "runsOn": true,
+      "lowQuality": true,
+      "highQuality": true,
+      "otherAudio": true,
+      "subtitle": true,
+      "ends": true
+    }
+  },
+  "firefox": {
+    "version": "153.0",
+    "redirect": {
+      "plays": true,
+      "headerFollowsRedirect": true
+    },
+    "live-outage-retries": {
+      "plays": true,
+      "firstFrameMs": 2530,
+      "start": 58,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "after": {
+        "behindLive": 21.08,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "live-outage": {
+      "plays": true,
+      "firstFrameMs": 1898,
+      "start": 58,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "after": {
+        "behindLive": 32.48,
+        "window": 20,
+        "moves": false
+      },
+      "errors": [
+        "27 http://127.0.0.1:51864/firefox-live-outage/live.ism/QualityLevels(32000)/Fragments(audio_e"
+      ]
+    },
+    "broken": {
+      "plays": false,
+      "errors": [
+        "10 parsing failed for http://127.0.0.1:51864/firefox-broken/broken.ism/Manifest"
+      ],
+      "readyState": 0,
+      "width": 0
+    },
+    "live-no-dvr": {
+      "plays": true,
+      "firstFrameMs": 1780,
+      "start": 64,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 9.69,
+        "window": 22
+      },
+      "after12s": {
+        "behindLive": 9.65,
+        "window": 32,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 84,
+        "off": 0,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 13.96,
+        "window": 34,
+        "moves": true
+      },
+      "errors": []
+    },
+    "live-epoch": {
+      "plays": true,
+      "firstFrameMs": 1314,
+      "start": 1798866708,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 9.86,
+        "window": 20
+      },
+      "after12s": {
+        "behindLive": 9.83,
+        "window": 20,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 61,
+        "off": 0,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 14.19,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "protected": {
+      "plays": false,
+      "errors": [
+        "3 MEDIA_ERR_DECODE (Result<already_AddRefed<MediaRawData>, MediaResult> __cdecl mozilla::Sam"
+      ],
+      "readyState": 0,
+      "width": 0
+    },
+    "live": {
+      "plays": true,
+      "firstFrameMs": 311,
+      "start": 64,
+      "duration": null,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "atStart": {
+        "behindLive": 10.54,
+        "window": 20
+      },
+      "after12s": {
+        "behindLive": 10.51,
+        "window": 20,
+        "moves": true
+      },
+      "seekBack": {
+        "ms": 62,
+        "off": 0,
+        "ready": true,
+        "moves": true
+      },
+      "backToLive": {
+        "behindLive": 15.03,
+        "window": 20,
+        "moves": true
+      },
+      "errors": []
+    },
+    "no-codec-data": {
+      "plays": false,
+      "errors": [
+        "10 parsing failed for http://127.0.0.1:51864/firefox-no-codec-data/no-codec-data.ism/Manifest"
+      ],
+      "readyState": 0,
+      "width": 0
+    },
+    "later": {
+      "plays": true,
+      "firstFrameMs": 540,
+      "start": 0.000224,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en"
+      ],
+      "text": [],
+      "seekForward": {
+        "ms": 111,
+        "off": 0,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 60,
+        "off": 0,
+        "ready": true
+      },
+      "runsOn": true
+    },
+    "avc1": {
+      "plays": true,
+      "firstFrameMs": 118,
+      "start": 0.000619,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en",
+        "de"
+      ],
+      "text": [
+        "eng"
+      ],
+      "seekForward": {
+        "ms": 61,
+        "off": 0,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 61,
+        "off": 0,
+        "ready": true
+      },
+      "runsOn": true
+    },
+    "vc-1": {
+      "plays": false,
+      "errors": [],
+      "readyState": 0,
+      "width": 0
+    },
+    "hevc": {
+      "plays": false,
+      "errors": [],
+      "readyState": 4,
+      "width": 0
+    },
+    "lowercase": {
+      "plays": false,
+      "errors": [],
+      "readyState": 0,
+      "width": 0
+    },
+    "vod": {
+      "plays": true,
+      "firstFrameMs": 146,
+      "start": 0.000177,
+      "duration": 12,
+      "qualities": [
+        "90 avc1.42C00C",
+        "180 avc1.42C015"
+      ],
+      "audio": [
+        "en",
+        "de"
+      ],
+      "text": [
+        "eng"
+      ],
+      "seekForward": {
+        "ms": 60,
+        "off": 0,
+        "ready": true
+      },
+      "seekBack": {
+        "ms": 66,
+        "off": 0,
+        "ready": true
+      },
+      "runsOn": true,
+      "lowQuality": true,
+      "highQuality": true,
+      "otherAudio": true,
+      "subtitle": true,
+      "ends": true
+    }
+  }
+}

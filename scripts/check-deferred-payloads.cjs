@@ -45,6 +45,7 @@ const BUDGETS = [
   { name: 'Remote MKV in pieces', import: 'remote-mkv-player', raw: 2, gzip: 1 },
   { name: 'Request policy', import: 'request-policy', raw: 4, gzip: 2 },
   { name: 'Request policy for HLS', import: 'hls-loader', raw: 7, gzip: 4 },
+  { name: 'Smooth Streaming error', import: 'smooth-streaming', raw: 1, gzip: 1 },
   { name: 'Renewed addresses', import: 'source-renewal', raw: 4, gzip: 2 },
   { name: 'Renewed addresses for HLS', import: 'hls-renewal', raw: 7, gzip: 3 },
   { name: 'Native playback with access options', import: 'native-session', raw: 5, gzip: 3 },

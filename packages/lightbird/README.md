@@ -150,6 +150,23 @@ These streams are checked in Chromium (`pnpm test:dash`, in CI) and, by hand, in
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its program for that run. Other browsers with Media Source Extensions
 should play them, but have not been tested.
 
+### Smooth Streaming
+
+Microsoft Smooth Streaming does not play. Its manifests are recognized by their content, their MIME type
+(`application/vnd.ms-sstr+xml`) or an address that ends in `.ism/Manifest` or `.isml/Manifest`. The players and
+`prepareVideoPlayer` then fail with the code `unsupported`, and a message that names Smooth Streaming and asks for the
+HLS or DASH address. `createVideoPlayer` asks no server, so there the browser reports an error of its own.
+
+Servers of Smooth Streaming usually send the same video as HLS or DASH too. Use that address:
+
+| Server | HLS | DASH |
+| --- | --- | --- |
+| Address forms of Azure Media Services | `film.ism/manifest(format=m3u8-cmaf)` | `film.ism/manifest(format=mpd-time-cmaf)` |
+| Unified Streaming | `film.ism/.m3u8` | `film.ism/.mpd` |
+
+The [evaluation](https://github.com/punyamsingh/lightbird/blob/release/tests/smooth-streaming/README.md) says what
+was tested and why no engine for it is included.
+
 ### Headers and credentials
 
 Media that needs a token or cookies gets them from a request policy. It says which origins may
