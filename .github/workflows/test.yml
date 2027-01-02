@@ -138,7 +138,8 @@ jobs:
           - name: requests
             checks: test:native-requests test:media-requests test:load-state
           - name: source renewal
-            checks: test:source-renewal
+            checks: test:source-renewal test:media:fixtures
+            ffmpeg: true
           - name: dash
             checks: test:dash
           - name: playback warnings

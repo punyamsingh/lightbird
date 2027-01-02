@@ -935,11 +935,14 @@ Shared setup: `jest.setup.ts` (root)
 
 ### The Test workflow
 
-`.github/workflows/test.yml` runs its checks in parallel jobs: `packages` (build, package
-checks, typecheck), `unit` (all Jest suites) and three `browser` jobs (production site).
+`.github/workflows/test.yml` runs its checks in parallel jobs: `packages` (complete build, package
+checks, typecheck), `consumers` (the built packages in Chromium and in plain webpack, Vite and Next.js
+apps), `unit` (all Jest suites) and the `browser` jobs (production site).
 The branch rules require the check named `test`. That job runs last and passes only when
 every other job succeeded, so a new job has to be added to its `needs`.
 
+- The workflow takes as long as its slowest job. A job needs most of a minute before its checks start, so none
+  should have more than about 40 seconds of checks. New checks go into the shortest job, or into a new one.
 - `.github/actions/setup` installs the dependencies and restores the package and site
   builds of identical sources. Only builds are kept between runs. Test results are not,
   because some tests read files of other packages that Turbo does not track. The release
@@ -947,9 +950,11 @@ every other job succeeded, so a new job has to be added to its `needs`.
 - A build input outside its package must be in `turbo.json` and in the cache key of the
   setup action.
 - The browser jobs build the site without file traces (`SKIP_BUILD_TRACES`), which only a
-  deployment reads. Only the `responsive` job checks types while it builds, and only its build
-  is kept (`SKIP_BUILD_TYPES` in the others). The compiler cache of Next.js is kept once for
+  deployment reads. Only `packages` checks types and writes declarations, and only its build is kept:
+  `SKIP_BUILD_TYPES` leaves both out of the site and the packages. Turbo does not see that variable, so
+  do not set it where a build is kept or published. The compiler cache of Next.js is kept once for
   each lockfile and `next.config.ts`.
+- `.github/actions/ffmpeg` keeps the Ubuntu packages of FFmpeg. The mirror once took five minutes for them.
 - The browser scripts run independent checks side by side with `scripts/run-checks.cjs`.
 
 ### Bundle-size guarantee (issue #54)
