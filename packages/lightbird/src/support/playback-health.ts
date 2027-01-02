@@ -30,6 +30,8 @@ export interface HealthOptions {
   audio?: DecodeStatus;
   /** True for media that is still being downloaded while it plays. */
   network?: boolean;
+  /** True for a picture that LightBird decodes, and not the browser. */
+  software?: boolean;
   /** True for a video that has played before, so that its first wait is not taken for the start. */
   started?: boolean;
 }
@@ -98,8 +100,9 @@ export class PlaybackHealth {
     // is slower than the video, so drops only count when too few are left.
     const dropping = droppedFrames > frames / 5 && (frames - droppedFrames) / elapsed < LOW_FRAME_RATE;
     let cause: PlaybackWarningCode | null = null;
-    if (stalled && bufferedAhead < 1) cause = this.options.network ? 'network_slow' : null;
-    else if (stalled || dropping) cause = 'decoder_slow';
+    const starved = stalled && bufferedAhead < 1;
+    if (starved && this.options.network) cause = 'network_slow';
+    else if (starved ? this.options.software : stalled || dropping) cause = 'decoder_slow';
 
     this.recent = [...this.recent, cause].slice(-WINDOW);
     if (cause && this.recent.filter(entry => entry === cause).length >= SLOW_LIMIT) this.slow = cause;

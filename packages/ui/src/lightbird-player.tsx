@@ -1000,20 +1000,24 @@ const LightBirdPlayer = ({
         if (!cancelled) setMediaThumbnail(dataUrl);
       });
     };
-    // A seek would make a torrent download that part first, so its picture is taken in passing.
     const isTorrent = playlist.currentItem.source === "torrent";
-    const event = isTorrent ? "timeupdate" : "loadeddata";
-    const onEvent = () => {
-      if (isTorrent && (el.currentTime < ARTWORK_SECONDS || el.seeking)) return;
+    const stop = new AbortController();
+    const onEvent = ({ type }: Event) => {
+      // A seek would make a torrent download that part first, and LightBird's own decoder start over
+      // twice, so their picture is taken in passing.
+      const inPassing = isTorrent || !!playerRef.current?.getPlaybackPath?.()?.softwareVideo;
+      if (inPassing ? el.currentTime < ARTWORK_SECONDS || el.seeking : type !== "loadeddata") return;
       // Once. A file can load again while it plays, and the seek would disturb it.
-      el.removeEventListener(event, onEvent, true);
-      capture(isTorrent ? null : undefined);
+      stop.abort();
+      capture(inPassing ? null : undefined);
     };
     // Before the other listeners, so that the load state counts the seek as part of opening the video.
-    el.addEventListener(event, onEvent, true);
+    for (const event of ["loadeddata", "timeupdate"]) {
+      el.addEventListener(event, onEvent, { capture: true, signal: stop.signal });
+    }
     return () => {
       cancelled = true;
-      el.removeEventListener(event, onEvent, true);
+      stop.abort();
     };
   }, [playlist.currentItem]);
 

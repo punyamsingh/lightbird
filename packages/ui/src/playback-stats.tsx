@@ -45,6 +45,7 @@ export function PlaybackStats({ diagnostics }: { diagnostics: PlaybackDiagnostic
 
   const rows: [string, string][] = [
     ["Engine", path ? ENGINES[path.engine] : why("not_observed")],
+    ["Video Decoder", path ? path.softwareVideo ? `LightBird (${path.softwareVideo.codec})` : "Browser" : why("not_observed")],
     ["Audio Decoder", path?.audioDecoder
       ? path.audioDecoder === "browser" ? "Browser" : "LightBird"
       : why(unavailable.audioDecoder)],

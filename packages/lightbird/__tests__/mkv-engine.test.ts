@@ -181,7 +181,7 @@ describe('when the sound fails or is missing', () => {
     expect(media.stop).toHaveBeenCalled();
     await startPlaying();
     const [, given, , report] = mockWatch.mock.calls.at(-1)!;
-    expect(given).toEqual({ streams: media.descriptions });
+    expect(given).toEqual({ streams: media.descriptions, software: false });
     report(silent);
     expect(warned).toHaveBeenLastCalledWith(silent);
   });
@@ -274,6 +274,17 @@ describe('a file that the browser does not read', () => {
   }
 
   beforeEach(() => { jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false); });
+
+  it('can be too slow for a picture that it decodes itself', async () => {
+    const softwareVideo = { codec: 'mpeg4', reason: 'unsupported_codec' };
+    serve(Object.assign(streamable([stream('aac')]), { softwareVideo }));
+    player.onPlaybackWarning(jest.fn());
+    await player.initialize(video);
+    video.dispatchEvent(new Event('timeupdate'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(mockWatch.mock.calls.at(-1)![1]).toMatchObject({ software: true });
+    expect(player.getPlaybackPath()).toMatchObject({ engine: 'incremental', softwareVideo });
+  });
 
   it('plays piece by piece, without FFmpeg', async () => {
     const progress = jest.fn();

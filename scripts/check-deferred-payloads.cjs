@@ -54,9 +54,9 @@ const BUDGETS = [
   { name: 'FFmpeg stream list', import: 'stream-info', raw: 2, gzip: 1 },
   { name: 'MP4 tracks', import: 'mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: 'styled-subtitles', raw: 20, gzip: 9 },
-  { name: 'Media engine worker', worker: 'open-failed', raw: 32, gzip: 12 },
+  { name: 'Media engine worker', worker: 'open-failed', raw: 38, gzip: 14 },
   { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
-  { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3520, gzip: 1484 },
+  { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3900, gzip: 1570 },
 ];
 
 /** A module has the same name for every file that imports it, from whichever folder. */

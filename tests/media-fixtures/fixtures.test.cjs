@@ -25,6 +25,7 @@ test('generated playback corpus', async t => {
         'hevc.mkv': [['hevc', 'Main'], ['aac', 'LC']],
         'colours.mkv': [['h264', 'Constrained Baseline']],
         'legacy.avi': [['mpeg4', 'Simple Profile']],
+        'divx.avi': [['mpeg4', 'Advanced Simple Profile'], ['mp3', undefined]],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
           ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
         'subtitles.mkv': [['h264', 'Main'], ['aac', 'LC'],

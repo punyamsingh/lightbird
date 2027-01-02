@@ -433,7 +433,9 @@ export class MKVPlayer {
   }
 
   protected watchStream(media: EmbeddedMedia, network?: boolean): void {
-    this.warnings.watch(this.videoElement!, { network, streams: media.isPlaying ? undefined : media.descriptions });
+    this.warnings.watch(this.videoElement!, {
+      network, software: !!media.softwareVideo, streams: media.isPlaying ? undefined : media.descriptions,
+    });
   }
 
   private _playEmbeddedAudio(track: number): void {

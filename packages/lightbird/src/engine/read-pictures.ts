@@ -59,6 +59,8 @@ async function* decode(demuxer: Demuxer, stream: number, from: number): AsyncGen
   await demuxer.moveTo(stream, from);
   const decoder = new VideoDecoder(demuxer, stream);
   let started = false;
+  /** What AVI times are late by. They count packets, and a decoder that waits for later frames returns each one a packet late. */
+  let late: number | undefined = demuxer.info.format === 'avi' ? undefined : 0;
   let last = NaN;
   /** Where the packets since the last picture begin. */
   let failing = NaN;
@@ -67,16 +69,19 @@ async function* decode(demuxer: Demuxer, stream: number, from: number): AsyncGen
       const packet = await demuxer.next(stream);
       ended = !packet;
       if (packet && !(started ||= packet.key)) continue;
-      const decoded = decoder.decode(packet);
-      for (const picture of decoded) {
+      let waits = true;
+      for (const picture of decoder.decode(packet)) {
+        waits = false;
+        late ??= 0;
         // The last one of an AVI file has none.
-        const time = Number.isNaN(picture.time) ? (Number.isNaN(last) ? from * TIMESCALE : last + usual) : picture.time * TIMESCALE;
+        const time = Number.isNaN(picture.time) ? (Number.isNaN(last) ? from * TIMESCALE : last + usual) : picture.time * TIMESCALE - late;
         picture.time = Math.max(0, Math.round(time));
         failing = NaN;
         if (picture.time <= last) continue;
         last = picture.time;
         yield picture;
       }
+      if (waits && !decoder.failed) late ??= usual;
       if (packet && decoder.failed) {
         const at = Number.isNaN(packet.time) ? packet.decodeTime : packet.time;
         if (Number.isNaN(failing)) failing = at;

@@ -139,7 +139,7 @@ describe('a server that answers ranges', () => {
       await turn();
       return watched.mock.lastCall![1];
     };
-    expect(await options()).toEqual({ network: true, streams: [] });
+    expect(await options()).toEqual({ network: true, software: false, streams: [] });
     serve({ size: 1000 });
     expect((await options()).network).toBeFalsy();
   });

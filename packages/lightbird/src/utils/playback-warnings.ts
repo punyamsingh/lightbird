@@ -23,6 +23,8 @@ export interface WatchOptions {
   streams?: StreamDescription[];
   /** True for media that is downloaded while it plays. */
   network?: boolean;
+  /** True for a picture that LightBird decodes. The browser then runs dry when that is too slow. */
+  software?: boolean;
   /** True for a video that has played before, and may be waiting for data now. Its checks start at once. */
   started?: boolean;
   /** Called when the browser plays no sound. Returns whether another decoder took over. */

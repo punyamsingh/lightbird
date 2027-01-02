@@ -139,8 +139,8 @@ not delete `dist`.
 
 | Player | Handles | Implementation |
 |---|---|---|
-| `SimplePlayer` | MP4, WebM, AVI, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
-| `MKVPlayer` | MKV | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
+| `SimplePlayer` | MP4, WebM, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
+| `MKVPlayer` | MKV, AVI | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 | `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
@@ -366,7 +366,7 @@ followed by one GET without the range.
 
 `wasm/` holds LightBird's own FFmpeg build: 1.4 MB gzipped, against about 32 MB raw
 for the general `@ffmpeg/core`. It lists tracks and chapters, returns packets,
-seeks, and decodes audio to PCM, reading only the bytes it needs. No player uses it
+seeks, decodes audio to PCM and DivX/Xvid video to pictures, reading only the bytes it needs. No player uses it
 directly. `MediaEngine` below connects it.
 
 A pilot for #145 compared it with `mediabunny`, a TypeScript reader. That one is
@@ -425,6 +425,14 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   report. `getPlaybackPath().engine` is `incremental`.
   `colour-box.ts` writes the colours of the picture (`colr`) from the engine's description. Without that box, Chromium
   takes all pieces for BT.709, but an H.264 file below 720 lines that states no colours for BT.601. Firefox ignores the box.
+- **DivX and Xvid (issues #151, #152):** AVI files go to `MKVPlayer` too (`media-kind.ts`). For a picture that the engine
+  decodes, `read-pictures.ts` takes the place of `read-fragments.ts`: it decodes in the worker and `raw-h264.ts` writes each
+  picture as H.264 made of plain samples (I_PCM), so that the same `FragmentPlayer` and video element show it. A canvas of
+  our own was the first idea. It would have taken the picture out of the video element, and with it picture-in-picture,
+  zoom, frame export, previews and the clock. Uncompressed 720p at 24 fps is 267 Mbit/s, which Chromium, Edge and Firefox
+  played without lost frames. WebCodecs was left out: measured on 2027-01-02 it decodes no format that these
+  browsers do not also take piece by piece, and less in Firefox, which has HEVC only in the element.
+  `getPlaybackPath().softwareVideo` says why this route was used.
 - **Seek previews of such files:** a `MediaSource` address works for one element only, so the
   main element carries a function under `PREVIEW` (`utils/preview-source.ts`) that attaches a
   second, small stream to the offscreen video.
@@ -457,7 +465,7 @@ core from one folder: `/ffmpeg`, or `configureLightBird({ assetBase })`. See
 - The site serves `/ffmpeg/<hash>/` as immutable (`apps/web/scripts/asset-version.js`).
 - `packages/lightbird/asset-manifest.mjs` writes `dist/assets.json` with the sizes of the core
   entry, the workers and the engine.
-- The 32 MB `@ffmpeg/core` stays for what the engine does not cover (#147, #152, #159).
+- The 32 MB `@ffmpeg/core` stays for what the engine does not cover (#147, #159).
 
 ### Performance gates (issue #131)
 

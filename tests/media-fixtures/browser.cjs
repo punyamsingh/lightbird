@@ -5,6 +5,7 @@ const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { openApp } = require('../../scripts/open-app.cjs');
 const { runChecks } = require('../../scripts/run-checks.cjs');
+const { checkSoftwareVideo, softwareVideos } = require('./software-video.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
@@ -523,9 +524,13 @@ withFixtures(async (url, directory) => {
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
         ['MKV piece by piece', () => checkMkvIncremental(browser, appURL, url)],
         ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
-        ['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, null, {
-          failure: 'This MKV could not display video. Try a version encoded as H.264 MP4.',
-        })],
+        ...softwareVideos.map(([name, stream]) => [`${name} ${stream ? 'from a URL' : 'from a file'}`, () => {
+          const requests = [];
+          return inPlayer(browser, `${url}/range/${name}`, stream, async (page, video) => {
+            await checkSoftwareVideo(page, video, `${url}/range/native.mp4`);
+            assert.deepEqual(requests.filter(address => /ffmpeg-core/.test(address)), [], 'nothing should be converted');
+          }, { setup: page => page.on('request', request => requests.push(request.url())) });
+        }]),
         ['manifest 503', () => checkManifestError(browser, 503, 'Media is unavailable')],
         ['manifest 403', () => checkManifestError(browser, 403, 'Open a fresh authorized link')],
         ['manifest 404', () => checkManifestError(browser, 404, 'Media is unavailable')],

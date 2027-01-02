@@ -101,10 +101,10 @@
       "sha256": "fa4b7bcd50eadc2e6d33ae7688f96a2e6e9aea3a9877e9a8d8447237b75e4ce4"
     },
     "engine.wasm": {
-      "raw": 3912293,
-      "gzip": 1574950,
-      "brotli": 1209339,
-      "sha256": "391e316225e4724f62af0459b365506f2a6c5f434cdf5ab7d4f419ee20dacd0e"
+      "raw": 3913050,
+      "gzip": 1575388,
+      "brotli": 1209156,
+      "sha256": "43c24cf2375bd6d83280342ea8affd528fbe33de5191bf425678d928b95924c1"
     }
   }
 }
