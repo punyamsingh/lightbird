@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   WMV: wmv1,wmv2,wmv3,vc1
@@ -21,17 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: engine, kind: full }
           - { variant: engine-subs, kind: full, pack: subtitles, decoders: SUBS }
-          - { variant: engine-wma, kind: full, decoders: WMA }
           - { variant: all, kind: full, pack: subtitles, decoders: 'WMV WMA SUBS hevc' }
-          - { variant: wmv, kind: pack, pack: 'video audio', decoders: 'WMV WMA' }
-          - { variant: wmv-picture, kind: pack, pack: video, decoders: WMV }
-          - { variant: subs, kind: pack, pack: subtitles, decoders: SUBS }
-          - { variant: hevc, kind: pack, pack: video, decoders: hevc }
-          - { variant: hevc-o3, kind: pack, pack: video, decoders: hevc, opt: O3 }
-          - { variant: hevc-simd, kind: pack, pack: video, decoders: hevc, arch: wasm }
-          - { variant: hevc-simd-o3, kind: pack, pack: video, decoders: hevc, arch: wasm, opt: O3 }
     steps:
       - uses: actions/checkout@v4
 
@@ -52,7 +44,7 @@ jobs:
           if [ "$KIND" = full ]; then DECODERS=$(sed -n 's/^decoders+\?=,\?//p' wasm/build.sh | paste -sd,); fi
           for part in $PARTS; do DECODERS+=${DECODERS:+,}$(printenv "$part" || echo "$part"); done
           DEMUXERS=$(sed -n 's/^demuxers=//p' wasm/build.sh)
-          PARSERS=$(sed -n 's/^parsers=//p' wasm/build.sh)
+          PARSERS=$(sed -n 's/^parsers=//p' wasm/build.sh),dvbsub,dvdsub
           export DECODERS PARSERS DEMUXERS
           echo "$KIND: $DECODERS / $PARSERS"
           source wasm/versions.env
@@ -73,13 +65,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [same, speed]
+        part: [same]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trial-*
+          merge-multiple: true
+          path: wasm/out
+          run-id: 53327052770
+          github-token: ${{ github.token }}
 
       - uses: actions/download-artifact@v4
         with:

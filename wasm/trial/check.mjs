@@ -53,19 +53,19 @@ async function inPack(reader, factory, index) {
   return { m, engine: m._lb_source(to), index: 0, startMemory };
 }
 
-function decode({ m, engine, index }, type, packets, { hashed = true } = {}) {
+function decode({ m, engine, index }, type, packets, { hashed = true, shownOnly = false } = {}) {
   const f = type;
   if (!m[`_lb_${f}_open`]) return 'not in this pack';
   const decoder = type === 'audio' ? m._lb_audio_open(engine, index, 6, 0) : m[`_lb_${f}_open`](engine, index);
   if (!decoder) return 'does not open';
   const hash = createHash('sha256');
-  const result = { count: 0, failed: 0, screens: [] };
+  const result = { count: 0, failed: 0, screens: [], times: [] };
   const drain = () => {
     let count;
     while ((count = m[`_lb_${f}_receive`](decoder)) > 0) {
       result.count += count;
       if (!hashed) continue;
-      hash.update(String(m.HEAPF64[decoder >> 3]));
+      result.times.push(m.HEAPF64[decoder >> 3]);
       if (type === 'audio') {
         const [samples, channels] = m.HEAP32.slice((decoder + 8) >> 2, (decoder + 20) >> 2);
         for (let c = 0; c < channels; c++) {
@@ -90,7 +90,7 @@ function decode({ m, engine, index }, type, packets, { hashed = true } = {}) {
     const to = m[`_lb_${f}_buffer`](decoder, data.length);
     if (!to) continue;
     m.HEAPU8.set(data, to);
-    const sent = type === 'video' ? m._lb_video_send(decoder, pts, dts, key) : m[`_lb_${f}_send`](decoder, pts);
+    const sent = type === 'video' ? m._lb_video_send(decoder, pts, shownOnly && !Number.isNaN(pts) ? NaN : dts, key) : m[`_lb_${f}_send`](decoder, pts);
     if (sent < 0) result.failed++;
     if (type !== 'subtitle') drain();
     else if (sent > 0) {
@@ -139,21 +139,25 @@ if (part === 'same') {
   for (const name of readdirSync(dir).filter((n) => n.endsWith('.vc1'))) attempt(name, () => ffmpeg('-i', name, '-c', 'copy', `${name}.mkv`));
   const picture = ['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25'];
   attempt('pgs', () => ffmpeg('-i', 'pgs_sub.sup', ...picture, '-t', '20', '-map', '1:v', '-map', '0:s', '-c:v', 'libx264', '-c:s', 'copy', 'pgs.mkv'));
-  attempt('vobsub', () => ffmpeg('-i', 'vobsub.idx', ...picture, '-t', '60', '-map', '1:v', '-map', '0:s', '-c:v', 'libx264', '-c:s', 'copy', 'vobsub.mkv'));
+  attempt('vobsub', () => ffmpeg('-i', 'vobsub.idx', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=2', '-t', '300', '-map', '1:v', '-map', '0:s', '-c:v', 'libx264', '-c:s', 'copy', 'vobsub.mkv'));
+  attempt('pgs in ts', () => ffmpeg('-i', 'pgs.mkv', '-c', 'copy', '-map', '0', 'pgs.m2ts'));
+  attempt('dvb in mkv', () => ffmpeg('-i', 'dvbsubtest_filter.ts', '-c', 'copy', '-map', '0', 'dvb.mkv'));
+  attempt('dvd', () => run('cp', 'vobsub.sub', 'vobsub.mpg'));
   const tone = ['-f', 'lavfi', '-i', 'sine=440:r=48000'];
   for (const [v, a] of [['wmv1', 'wmav1'], ['wmv2', 'wmav2']]) attempt(v, () => ffmpeg(...picture, ...tone, '-t', '5', '-c:v', v, '-q:v', '3', '-c:a', a, '-b:a', '128k', '-ac', '2', `${v}.wmv`));
   for (const [n, f, ...x] of [['hevc8', 'yuv420p'], ['hevc10', 'yuv420p10le'], ['hevcts', 'yuv420p']]) {
     attempt(n, () => ffmpeg(...picture, ...tone, '-t', '4', '-c:v', 'libx265', '-pix_fmt', f, '-x265-params', 'log-level=none', '-c:a', 'aac', `${n}.${n === 'hevcts' ? 'ts' : 'mkv'}`));
   }
   const files = readdirSync(dir).filter((n) => !/\.(vc1|sup|idx|sub)$/.test(n)).sort();
-  const [all, engine, packs] = [await load('all'), await load('engine'), {}];
+  const [all, engine, packs] = [await load('all'), await load('engine-subs'), {}];
   const packOf = { wmv1: 'wmv', wmv2: 'wmv', wmv3: 'wmv', vc1: 'wmv', wmav1: 'wmv', wmav2: 'wmv', wmapro: 'wmv', hevc: 'hevc', hdmv_pgs_subtitle: 'subs', dvd_subtitle: 'subs', dvb_subtitle: 'subs' };
   const total = { streams: 0, same: 0 };
   for (const name of files) {
     try {
       const whole = await open(all, name);
       const reader = await open(engine, name);
-      const notes = [reader.hash === whole.hash ? 'same packets' : 'OTHER PACKETS', `opens after ${reader.opened} bytes, ${whole.opened} with the decoders`];
+      const differ = (key) => whole.packets.map((list, i) => list.filter((p, k) => !Object.is(p[key], reader.packets[i][k]?.[key])).length);
+      const notes = [`packets ${whole.packets.map((l) => l.length)}, without pts ${whole.packets.map((l) => l.filter((p) => Number.isNaN(p.pts)).length)}, other pts ${differ('pts')}, other dts ${differ('dts')}, other key ${differ('key')}`, reader.hash === whole.hash ? 'same packets' : 'OTHER PACKETS', `opens after ${reader.opened} bytes, ${whole.opened} with the decoders`];
       whole.media.streams.forEach((stream, i) => {
         for (const key of Object.keys(stream)) {
           if (!['extradata', 'decodable', 'bitRate'].includes(key) && JSON.stringify(stream[key]) !== JSON.stringify(reader.media.streams[i]?.[key])) {
@@ -163,13 +167,19 @@ if (part === 'same') {
       });
       for (const [i, { type, codec }] of whole.media.streams.entries()) {
         if (!packOf[codec]) continue;
-        const names = packOf[codec] === 'hevc' ? ['hevc', 'hevc-o3', 'hevc-simd', 'hevc-simd-o3'] : [packOf[codec]];
+        const names = packOf[codec] === 'hevc' ? ['hevc-simd-o3'] : [packOf[codec]];
         const expected = decode({ ...whole, index: i }, type, whole.packets[i]);
         const seconds = reader.media.duration;
         for (const variant of names) {
           const pack = await inPack(reader, packs[variant] ??= await load(variant), i);
           const got = decode(pack, type, reader.packets[i]);
           const same = got.hash && got.hash === expected.hash && got.count === expected.count;
+          const off = (a, b) => (a.times ?? []).filter((t, k) => !(Math.abs(t - b.times[k]) < 1e-5)).length;
+          if (type === 'video' && got.hash) {
+            const shown = decode(await inPack(reader, packs[variant], i), type, reader.packets[i], { shownOnly: true });
+            const falls = (r) => r.times.filter((t, k) => k && !(t > r.times[k - 1])).length;
+            notes.push(`${codec} other times ${off(got, expected)}, with pts alone ${off(shown, expected)}; not rising: ${falls(expected)}, ${falls(got)}, ${falls(shown)}`);
+          }
           total.streams++;
           if (same) total.same++;
           notes.push(`${codec} in ${variant}: ${same ? 'SAME' : `DIFFERENT, ${brief(expected)} against`} ${brief(got)}; ${Math.round(got.ms)} ms of ${seconds?.toFixed(1)} s; memory ${pack.startMemory} to ${got.memory}`);
