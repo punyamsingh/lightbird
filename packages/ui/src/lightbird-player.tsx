@@ -18,7 +18,10 @@ import { TorrentBuffering } from "./torrent-buffering";
 import { TorrentLoading } from "./torrent-loading";
 import { TorrentStats } from "./torrent-stats";
 import { createVideoPlayer, prepareVideoPlayer, type VideoPlayer } from "@lightbird/core";
-import { inferMediaSourceType, resolveMediaSourceType, type MediaRequestPolicy, type MediaSourceType } from "@lightbird/core/source";
+import {
+  inferMediaSourceType, resolveMediaSourceType,
+  type MediaRenewalOptions, type MediaRequestPolicy, type MediaSourceType, type RenewMediaSource,
+} from "@lightbird/core/source";
 import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import {
   useVideoPlayback,
@@ -121,6 +124,12 @@ export interface LightBirdPlayerProps {
    */
   requests?: MediaRequestPolicy;
   /**
+   * Called when the address of an opened URL may have expired. Playback goes on at the address it
+   * resolves to. `null` shows the error. `mediaId` is the `id` of the playlist item, which
+   * `onCurrentItemChange` also gives.
+   */
+  renewSource?: RenewMediaSource;
+  /**
    * Called when the current playlist item changes: a video starts loading,
    * another one is selected, or the video is closed (`null`). Removing the
    * current item from the playlist closes it too. Not called on mount.
@@ -143,6 +152,7 @@ const LightBirdPlayer = ({
   hideEmptyPlaylist = false,
   sourceType: defaultSourceType,
   requests: requestPolicy,
+  renewSource,
   onCurrentItemChange,
   diagnostics,
 }: LightBirdPlayerProps = {}) => {
@@ -151,6 +161,7 @@ const LightBirdPlayer = ({
   const diagnosticsRef = useRef(diagnostics);
   useEffect(() => { diagnosticsRef.current = diagnostics; }, [diagnostics]);
   const requestPolicyRef = useLatestRef(requestPolicy);
+  const renewSourceRef = useLatestRef(renewSource);
   const containerRef = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout(containerRef);
   const phone = useCompactLayout(containerRef, 640);
@@ -417,6 +428,8 @@ const LightBirdPlayer = ({
     streamStallDetectorRef.current = setInterval(() => {
       const el = videoRef.current;
       if (!el) return;
+      // The host is being asked for a new address, which the same one would get in the way of.
+      if (el.error && renewSourceRef.current) return;
       const current = el.currentTime;
       if (!el.paused && current === lastTime) {
         // Stream appears stalled — attempt reload from current position
@@ -609,7 +622,7 @@ const LightBirdPlayer = ({
    * Plays a stream URL in the video element. Every stream starts here: one
    * picked from the playlist, and one that is added while nothing is open.
    */
-  const startStream = useCallback(function loadStream(url: string, sourceType = defaultSourceType) {
+  const startStream = useCallback(function loadStream(url: string, sourceType = defaultSourceType, mediaId?: string) {
     // An error of the video that was open, and its pending retry, end with it.
     setPlayerError(null);
     clearRetryTimer();
@@ -662,7 +675,7 @@ const LightBirdPlayer = ({
       diagnosticsRef.current?.recordError(error);
       diagnosticsRef.current?.end("failed");
       releasePlayer();
-      retrySourceRef.current = () => loadStream(url, sourceType);
+      retrySourceRef.current = () => loadStream(url, sourceType, mediaId);
       if (error.recoverable) setPlayerError(error);
       else showUnrecoverableError(error);
     };
@@ -670,6 +683,12 @@ const LightBirdPlayer = ({
     const requests = requestPolicyRef.current && {
       get rules() { return requestPolicyRef.current?.rules ?? []; },
     };
+    const renewal: MediaRenewalOptions | undefined = renewSourceRef.current && {
+      mediaId,
+      renewSource: (request) => renewSourceRef.current?.(request) ?? null,
+    };
+    /** What the host set up for the requests of this URL. Without it, the browser's defaults apply. */
+    const access = (requests || renewal) && { requests, ...renewal };
     /** Ends the video that was open, which would play on until the new one is ready. */
     const clearVideo = () => {
       if (!el.hasAttribute("src")) return;
@@ -678,15 +697,18 @@ const LightBirdPlayer = ({
     };
     const startNative = () => {
       // The policy is read first, and can refuse the video.
-      if (requests) clearVideo();
+      if (access) clearVideo();
       startStallDetection();
       diagnosticsRef.current?.start(el, { network: true });
-      if (!requests) {
+      if (!access) {
         el.src = url;
         return;
       }
-      const player = createVideoPlayer(url, [], undefined, { type: "native", requests });
+      const player = createVideoPlayer(url, [], undefined, { type: "native", ...access });
       playerRef.current = player;
+      player.onPlaybackError?.((error) => {
+        if (playerRef.current === player) fail(error);
+      });
       player.initialize(el).catch((error) => {
         if (playerRef.current === player) fail(describePlaybackError(error, "source", "native"));
       });
@@ -698,7 +720,7 @@ const LightBirdPlayer = ({
       }
       playerRef.current = player;
       playbackBackendRef.current = type;
-      retrySourceRef.current = () => loadStream(url, sourceType);
+      retrySourceRef.current = () => loadStream(url, sourceType, mediaId);
       const reportError = (error: PlaybackErrorDetail) => {
         if (playerRef.current === player) fail(error);
       };
@@ -746,15 +768,15 @@ const LightBirdPlayer = ({
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
       if (type === "hls") {
-        const player = inferMediaSourceType(url) === type && !requests
-          ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type, requests });
+        const player = inferMediaSourceType(url) === type && !access
+          ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type, ...access });
         startEngine(player, type);
       } else if (type === "mkv") {
         // The engine reads a file, so the whole video is downloaded first.
         clearVideo();
         setIsLoading(true);
         setLoadingMessage("Downloading video...");
-        void prepareVideoPlayer(url, { type, signal: load.signal, requests })
+        void prepareVideoPlayer(url, { type, signal: load.signal, ...access })
           .then(player => startEngine(player, type))
           .catch(error => {
             if (load.signal.aborted) return;
@@ -784,7 +806,7 @@ const LightBirdPlayer = ({
         fail(describePlaybackError(error, "source", "native"));
       });
     }
-  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType, requestPolicyRef]);
+  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType, requestPolicyRef, renewSourceRef]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
@@ -798,7 +820,7 @@ const LightBirdPlayer = ({
     clearRetryTimer();
     retryCountRef.current = 0;
     if (item.type === "stream") {
-      startStream(item.url, item.sourceType);
+      startStream(item.url, item.sourceType, item.id);
     } else if (item.file) {
       isStreamRef.current = false;
       stopStallDetection();
@@ -1073,15 +1095,14 @@ const LightBirdPlayer = ({
 
   const handleImportM3U = useCallback(
     (items: Omit<PlaylistItem, "id">[]) => {
-      items.forEach((item) => {
-        playlist.appendItem({ ...item, id: crypto.randomUUID() });
-      });
+      const added = items.map((item) => ({ ...item, id: crypto.randomUUID() }));
+      added.forEach((item) => playlist.appendItem(item));
       // With nothing open, the first imported stream starts. The imported
       // items follow the ones that were already in the playlist.
       const firstStream = items.findIndex((i) => i.type === "stream");
       if (playlist.currentIndex === null && firstStream !== -1) {
         playlist.selectItem(playlist.playlist.length + firstStream);
-        startStream(items[firstStream].url, items[firstStream].sourceType);
+        startStream(added[firstStream].url, added[firstStream].sourceType, added[firstStream].id);
       }
     },
     [playlist, startStream]
@@ -1098,7 +1119,7 @@ const LightBirdPlayer = ({
     playlist.appendItem(newItem);
     if (playlist.currentIndex === null) {
       playlist.selectItem(newIndex);
-      startStream(url);
+      startStream(url, undefined, newItem.id);
     }
   }, [playlist, startStream]);
 

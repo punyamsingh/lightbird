@@ -1,6 +1,6 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
 import { inferMediaSourceType, type MediaSource, type MediaSourceOptions } from './source/media-kind';
-import { loadRequestPolicy } from './source/load-request-policy';
+import type { NativeSession } from './source/native-session';
 import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
@@ -41,6 +41,11 @@ export interface VideoPlayer {
    * show the cues of such a track as well. `null` stops it.
    */
   setSubtitleCanvas?(canvas: HTMLCanvasElement | null): void;
+  /**
+   * Go on with the same media at another address, for example before the old one expires. Keeps the
+   * position, playback, and the chosen tracks and quality. Only players of a URL have it.
+   */
+  renew?(url: string): Promise<void>;
   /** Release resources owned by this player. */
   destroy(): void;
   /** Cancel loading or processing when the playback engine supports it. */
@@ -72,25 +77,36 @@ export function createVideoPlayer(
   source: MediaSource,
   externalSubtitles: File[] = [],
   onProgress?: (progress: number) => void,
-  options: Pick<MediaSourceOptions, 'type' | 'requests'> = {},
+  options: Omit<MediaSourceOptions, 'signal'> = {},
 ): VideoPlayer {
   const type = inferMediaSourceType(source, options.type);
   if (typeof source === 'string') {
-    const { requests } = options;
-    if (type === 'hls') return new HLSPlayer(source, requests);
+    if (type === 'hls') return new HLSPlayer(source, options.requests, options);
     let video: HTMLVideoElement | undefined;
-    let restore: (() => void) | undefined;
+    let session: NativeSession | undefined;
+    const errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
+    const startSession = async () => {
+      const element = video;
+      const { NativeSession } = await import('./source/native-session');
+      // Not when the player was destroyed while the code was loading.
+      if (element && video === element) {
+        session ??= new NativeSession(element, source, options, error => errorListeners.forEach(report => report(error)));
+      }
+      return session;
+    };
     return {
       async initialize(element) {
         video = element;
-        if (requests) {
-          const { applyNativePolicy } = await loadRequestPolicy();
-          // Destroyed while the policy was loading.
-          if (video !== element) return { url: source, qualityLevels: [] };
-          restore = applyNativePolicy(element, requests, source, ['media'], 'native');
-        }
-        element.src = source;
+        if (options.requests || options.renewSource) await (await startSession())?.open();
+        else element.src = source;
         return { url: source, qualityLevels: [] };
+      },
+      onPlaybackError(callback) {
+        errorListeners.add(callback);
+        return () => errorListeners.delete(callback);
+      },
+      async renew(url) {
+        await (await startSession())?.renew(url);
       },
       getAudioTracks: () => [],
       getSubtitles: () => [],
@@ -98,12 +114,13 @@ export function createVideoPlayer(
       async switchAudioTrack() {},
       async switchSubtitle() {},
       destroy() {
-        if (video?.getAttribute('src') === source) {
+        errorListeners.clear();
+        if (session) session.destroy();
+        else if (video?.getAttribute('src') === source) {
           video.removeAttribute('src');
           video.load();
         }
-        restore?.();
-        video = undefined;
+        video = session = undefined;
       },
     };
   }
@@ -120,5 +137,5 @@ export async function prepareVideoPlayer(source: MediaSource, options: MediaSour
   }
   const { prepareRemoteSource } = await import('./source/prepare-remote-source');
   const prepared = await prepareRemoteSource(source, options);
-  return createVideoPlayer(prepared.source, [], undefined, { type: prepared.type, requests: options.requests });
+  return createVideoPlayer(prepared.source, [], undefined, { ...options, type: prepared.type });
 }

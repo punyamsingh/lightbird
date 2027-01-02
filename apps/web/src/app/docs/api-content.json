@@ -19,7 +19,7 @@
       "A media URL, File, or Blob."
     ],
     "MediaSourceOptions": [
-      "A routing hint, an abort signal, and a request policy for source preparation."
+      "A routing hint, an abort signal, a request policy, and address renewal for source preparation."
     ],
     "MediaSourceType": [
       "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
@@ -35,6 +35,16 @@
     ],
     "MediaRequestKind": [
       "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
+    ],
+    "MediaRenewalOptions": [
+      "A stable name for the media, and the function that gives it a new address."
+    ],
+    "MediaRenewalRequest": [
+      "What the host learns when an address has stopped working: the media ID, the address, the error, and an abort signal."
+    ],
+    "RenewMediaSource": [
+      "Returns the new address of the same media, or null when there is none.",
+      "const renewSource: RenewMediaSource = ({ mediaId, signal }) => getSignedUrl(mediaId, signal);"
     ],
     "VideoPlayer": [
       "Shared contract for initializing a player, selecting tracks, and cleaning up."
@@ -345,7 +355,7 @@
       "A media URL, File, or Blob."
     ],
     "MediaSourceOptions": [
-      "A routing hint, an abort signal, and a request policy for source preparation."
+      "A routing hint, an abort signal, a request policy, and address renewal for source preparation."
     ],
     "MediaSourceType": [
       "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
@@ -361,6 +371,16 @@
     ],
     "MediaRequestKind": [
       "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
+    ],
+    "MediaRenewalOptions": [
+      "A stable name for the media, and the function that gives it a new address."
+    ],
+    "MediaRenewalRequest": [
+      "What the host learns when an address has stopped working: the media ID, the address, the error, and an abort signal."
+    ],
+    "RenewMediaSource": [
+      "Returns the new address of the same media, or null when there is none.",
+      "const renewSource: RenewMediaSource = ({ mediaId, signal }) => getSignedUrl(mediaId, signal);"
     ]
   },
   "@lightbird/core/diagnostics": {
@@ -689,6 +709,13 @@
     ],
     "MediaRequestKind": [
       "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
+    ],
+    "MediaRenewalRequest": [
+      "What the host learns when an address has stopped working: the media ID, the address, the error, and an abort signal."
+    ],
+    "RenewMediaSource": [
+      "Returns the new address of the same media, or null when there is none.",
+      "const renewSource: RenewMediaSource = ({ mediaId, signal }) => getSignedUrl(mediaId, signal);"
     ]
   }
 }

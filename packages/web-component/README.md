@@ -44,7 +44,8 @@ an extensionless URL. Set `source-type="hls"` to specify the format without a pr
 |---|---|---|
 | `src` | `string` | Media URL. Known progressive URLs go directly to the browser. |
 | `source-type` | `MediaSourceType` | Optional routing hint for `src`. Accepts `native`, `hls`, `mkv`, or `dash`. DASH depends on native browser support. |
-| `sources` | `PlaylistItem[]` | Playlist of videos as a JSON array of `{ src, type?, title?, poster? }`. When set with 2+ entries it drives playback (overriding `src`) and the bar shows prev/next + a playlist menu; the player auto-advances on `ended`. |
+| `sources` | `PlaylistItem[]` | Playlist of videos as a JSON array of `{ src, id?, type?, title?, poster? }`. When set with 2+ entries it drives playback (overriding `src`) and the bar shows prev/next + a playlist menu; the player auto-advances on `ended`. |
+| `media-id` (`mediaId`) | `string` | Names the media, whatever its address. A new `src` with the same ID goes on at the same place. See [Addresses that expire](#addresses-that-expire). |
 | `controls` | `boolean` \| allow-list | Show LightBird's styled control bar — play/pause, scrubber, volume, time, an audio-track picker (multi-track MKV/HLS), a quality picker (multi-level HLS), a subtitle (CC) track picker, picture-in-picture, a settings menu (playback-speed presets + brightness/contrast/saturation/hue), and fullscreen. A bare `controls` enables every feature; pass a space-separated allow-list to choose, e.g. `controls="play seek volume fullscreen"`. Features: `play seek volume time audio quality subtitles pip settings fullscreen playlist`. |
 | `nativecontrols` | `boolean` | With `controls`, use the browser's built-in `<video>` controls instead of the styled bar. |
 | `autoplay` | `boolean` | Autoplay once ready (pair with `muted`). |
@@ -52,6 +53,7 @@ an extensionless URL. Set `source-type="hls"` to specify the format without a pr
 | `poster` | `string` | Poster image shown before playback. |
 | `subtitles` | `SubtitleSource[]` | Subtitle tracks. As an attribute, pass a JSON array. |
 | `requests` (property only) | `MediaRequestPolicy` | Headers and credentials for the player's requests, by origin and kind. See [Headers and credentials](#headers-and-credentials). |
+| `renewSource` (property only) | `RenewMediaSource` | Returns a new address when the old one has expired. See [Addresses that expire](#addresses-that-expire). |
 
 `SubtitleSource` is `{ src, label?, srclang?, default? }`. `.vtt` files are
 used directly; `.srt` files are converted to VTT automatically.
@@ -92,6 +94,30 @@ opened with a policy uses the new one for the requests that follow. Any other so
 that the browser loads itself, gets it when `src` is set again. With a policy, subtitle files are
 fetched under it too, as the kind `text`. Those that were added before it are fetched again. The limits of browsers are listed under
 [Headers and credentials](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#headers-and-credentials)
+in the core README.
+
+## Addresses that expire
+
+```js
+const player = document.querySelector('lightbird-player');
+player.mediaId = 'film-42';
+player.renewSource = async ({ mediaId, signal }) => {
+  const response = await fetch(`/api/media/${mediaId}/url`, { signal });
+  return response.ok ? (await response.json()).url : null;
+};
+player.src = signedUrl;
+```
+
+`renewSource` is called when the address may have expired. Playback goes on at the address it returns, with the
+same position, speed, quality, audio track and subtitle. `null` shows the error.
+
+You can also set a new `src` yourself, before the old one expires or from within `renewSource`. With the
+same media ID, playback goes on at the same place. With another ID, or without one, it is a new video. An
+entry of `sources` has its own `id` for this.
+
+Set `renewSource` and `media-id` before `src`. When you change both for another video, set `media-id`
+first. When the hook is called and how long it may take is described under
+[Addresses that expire](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#addresses-that-expire)
 in the core README.
 
 ## Events

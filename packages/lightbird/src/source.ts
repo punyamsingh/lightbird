@@ -7,7 +7,9 @@ import { loadRequestPolicy } from './source/load-request-policy';
 import { inferMediaSourceType, mimeType, pathType, type MediaSource, type MediaSourceOptions, type MediaSourceType } from './source/media-kind';
 
 export { inferMediaSourceType } from './source/media-kind';
-export type { MediaSource, MediaSourceOptions, MediaSourceType } from './source/media-kind';
+export type {
+  MediaRenewalOptions, MediaRenewalRequest, MediaSource, MediaSourceOptions, MediaSourceType, RenewMediaSource,
+} from './source/media-kind';
 export type { MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule } from './source/request-policy';
 
 /** `onSend` runs once the policy is loaded and the headers are ready, right before the request. */

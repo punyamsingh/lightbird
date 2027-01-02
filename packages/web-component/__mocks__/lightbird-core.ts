@@ -50,6 +50,8 @@ export class MockVideoPlayer {
   /** Reports a warning, or that it is gone, to the element. */
   emitWarning: (warning: PlaybackWarning | null) => void = () => {};
   readonly switchAudioTrackCalls: string[] = [];
+  /** Addresses that the element moved this player to. */
+  readonly renewedWith: string[] = [];
   audioTracks: { id: string; name: string; lang: string }[];
 
   readonly subtitles = nextSubtitles;
@@ -94,6 +96,10 @@ export class MockVideoPlayer {
     const track = document.createElement('track');
     track.dataset.mkvId = id;
     this.initializedWith?.append(track);
+  }
+
+  async renew(url: string): Promise<void> {
+    this.renewedWith.push(url);
   }
 
   destroy(): void {
@@ -168,7 +174,7 @@ export function createVideoPlayer(
   _onProgress?: unknown,
   options?: MediaSourceOptions,
 ): MockVideoPlayer {
-  // MKV sources arrive as a downloaded File. A native URL comes here only with a request policy.
+  // MKV sources arrive as a downloaded File. A native URL comes here only with a request policy or a media ID.
   const player = typeof source === 'string' && options?.type !== 'native' ? new HLSPlayer(source) : new MockVideoPlayer(source);
   createdPlayers.push({ source, player, options });
   return player;

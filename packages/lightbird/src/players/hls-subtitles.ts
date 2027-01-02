@@ -176,6 +176,22 @@ export class HlsSubtitles {
     if (forced !== (shown?.id ?? '-1')) this.show(forced);
   };
 
+  /**
+   * Remembers the selection while the stream changes its address. The result selects it again, and
+   * returns false as long as it is not listed.
+   */
+  holdSelection(): () => boolean {
+    const before = this.list().find(({ id }) => id === this.activeId);
+    return () => {
+      const tracks = this.list();
+      const same = before && tracks.find(({ name, lang, forced }) =>
+        name === before.name && lang === before.lang && !forced === !before.forced);
+      if (!tracks.length || (before && !same)) return false;
+      if ((same?.id ?? '-1') !== this.activeId) this.select(same?.id ?? '-1', this.allowForced);
+      return true;
+    };
+  }
+
   select(id: string | undefined, forced: boolean): void {
     if (id === undefined || (id !== '-1' && !this.list().some((track) => track.id === id))) return;
     this.subtitleChoice = id;

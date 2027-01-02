@@ -6,6 +6,7 @@ import { ReferenceCode, ReferenceLink } from "./api-reference";
 const attributes = [
   ["src", "string", "Video URL. HLS and MKV load their corresponding engines.", 'src="/movie.mp4"'],
   ["source-type", "MediaSourceType", "Override source discovery for a URL.", 'source-type="hls"'],
+  ["media-id", "string", "Name the media. A new src with the same ID goes on at the same place.", 'media-id="film-42"'],
   ["sources", "JSON PlaylistItem[]", "Playlist entries override src, advance automatically, and accept an optional type hint.", `sources='[{"src":"/part-1.mp4"},{"src":"/part-2.mp4"}]'`],
   ["controls", "boolean or feature list", "A bare attribute enables all controls. Supply space-separated names to limit the control bar.", 'controls="play seek volume fullscreen"'],
   ["nativecontrols", "boolean", "Use the browser's built-in controls when controls is present.", "controls nativecontrols"],
@@ -24,6 +25,8 @@ const propertiesAndMethods = [
   ["poster", "string", "Read or set the poster URL.", 'player.poster = "/cover.jpg";'],
   ["subtitles", "SubtitleSource[]", "Read or replace the list of subtitle sources.", 'player.subtitles = [{ src: "/captions.vtt" }];'],
   ["requests", "MediaRequestPolicy | null", "Headers and credentials by origin and request kind. Set it before src.", 'player.requests = { rules: [{ origins: ["https://media.example.com"], credentials: "include" }] };'],
+  ["mediaId", "string", "Read or set the name of the media. Set it before src.", 'player.mediaId = "film-42";'],
+  ["renewSource", "RenewMediaSource | null", "Returns a new address when the old one has expired. Set it before src.", "player.renewSource = ({ mediaId }) => getSignedUrl(mediaId);"],
   ["currentTime", "number", "Read or seek to a playback position in seconds.", "player.currentTime = 15;"],
   ["volume", "number", "Read or set volume on a scale from 0 to 1.", "player.volume = 0.5;"],
   ["playbackRate", "number", "Read or set playback speed.", "player.playbackRate = 1.25;"],

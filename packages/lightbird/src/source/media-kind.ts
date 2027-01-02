@@ -1,9 +1,32 @@
+import type { PlaybackErrorDetail } from '../utils/playback-error';
 import type { MediaRequestPolicy } from './request-policy';
 
 /** Override the source type when a filename or MIME type is unreliable. */
 export type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';
 
-export interface MediaSourceOptions {
+/** Asks for a new address of the same media. */
+export interface MediaRenewalRequest {
+  /** The `mediaId` of the source. */
+  mediaId?: string;
+  /** The address that stopped working. */
+  url: string;
+  /** What went wrong. The video element does not tell an expired address from a broken one. */
+  error: PlaybackErrorDetail;
+  /** Aborted when the viewer moves on, or when the answer takes more than 15 seconds. */
+  signal: AbortSignal;
+}
+
+/** Resolves to the new address, or to `null` when there is none and the error is final. */
+export type RenewMediaSource = (request: MediaRenewalRequest) => string | null | Promise<string | null>;
+
+export interface MediaRenewalOptions {
+  /** Names the media for the host, whatever address it has. */
+  mediaId?: string;
+  /** Called when the address may have expired. Playback goes on at the address it returns. */
+  renewSource?: RenewMediaSource;
+}
+
+export interface MediaSourceOptions extends MediaRenewalOptions {
   type?: MediaSourceType;
   signal?: AbortSignal;
   /** Headers and credentials for the requests of this source. */
