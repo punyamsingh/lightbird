@@ -1,9 +1,13 @@
 import type { SubtitlePicture, SubtitleScreen } from '../engine/protocol';
-import type { Picture } from './ass-drawing';
 import { CueCanvas } from './cue-canvas';
 
 /** Screens up to this width belong to DVD and television, whose pixels are as wide as those of the video. */
 const STANDARD_WIDTH = 720;
+
+interface Size {
+  width: number;
+  height: number;
+}
 
 /** Draws the subtitles of Blu-ray, DVD and television, which are pictures. The track has their times. */
 export class PictureSubtitles extends CueCanvas {
@@ -19,14 +23,14 @@ export class PictureSubtitles extends CueCanvas {
     super(canvas, video, track);
   }
 
-  protected drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], picture: Picture): string {
+  protected drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], { videoWidth, videoHeight }: HTMLVideoElement): string {
     const before = this.ready;
     this.ready = new Map();
     ctx.imageSmoothingQuality = 'high';
     for (const cue of cues) {
       const screen = this.screens.get(cue);
       if (!screen) continue;
-      const places = place(screen, picture, ctx.canvas);
+      const places = place(screen, { width: videoWidth || screen.width, height: videoHeight || screen.height }, this.canvas);
       screen.pictures.forEach((part, i) => {
         const drawn = before.get(part) ?? paint(part);
         this.ready.set(part, drawn);
@@ -38,13 +42,15 @@ export class PictureSubtitles extends CueCanvas {
   }
 }
 
-/** Where the parts of a screen go on a canvas with the video at `video`. */
-export function place({ width, height, pictures }: SubtitleScreen, video: Picture, canvas: { width: number; height: number }): Picture[] {
-  let [scaleX, scaleY] = [video.width / width, video.height / height];
+/** Where the parts of a screen go on a canvas that has a video of this size in its middle. */
+export function place({ width, height, pictures }: SubtitleScreen, video: Size, canvas: Size): Array<Size & { x: number; y: number }> {
+  const scale = Math.min(canvas.width / video.width, canvas.height / video.height);
+  let scaleX = video.width * scale / width;
+  let scaleY = video.height * scale / height;
   // The black bars of a Blu-ray are often cut off the video, and its subtitles can lie on them.
   if (width > STANDARD_WIDTH) scaleX = scaleY = Math.max(scaleX, scaleY);
-  const left = video.x + (video.width - width * scaleX) / 2;
-  const top = video.y + (video.height - height * scaleY) / 2;
+  const left = (canvas.width - width * scaleX) / 2;
+  const top = (canvas.height - height * scaleY) / 2;
   const places = pictures.map((part) => ({
     x: left + part.x * scaleX, y: top + part.y * scaleY, width: part.width * scaleX, height: part.height * scaleY,
   }));

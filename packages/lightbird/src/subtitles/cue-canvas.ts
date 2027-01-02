@@ -1,4 +1,3 @@
-import { pictureIn, type Picture } from './ass-drawing';
 import { watchCues } from './caption-clock';
 
 /** Draws the cues of a text track on a canvas that covers the video, while they are active. */
@@ -9,7 +8,7 @@ export abstract class CueCanvas {
   private cues: TextTrackCue[] = [];
   private frame = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly video: HTMLVideoElement, track: TextTrack) {
+  constructor(protected readonly canvas: HTMLCanvasElement, private readonly video: HTMLVideoElement, track: TextTrack) {
     this.ctx = canvas.getContext('2d')!;
     this.unwatch = watchCues(video, track, (cues) => {
       this.cues = cues;
@@ -23,8 +22,8 @@ export abstract class CueCanvas {
     this.refresh();
   }
 
-  /** Draws the cues, and returns a text for whoever cannot see them. `picture` is where the video is on the canvas. */
-  protected abstract drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], picture: Picture): string;
+  /** Draws the cues, and returns a text for whoever cannot see them. The video is in the middle of the canvas. */
+  protected abstract drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], video: HTMLVideoElement): string;
 
   /** Draws again with the next frame. */
   readonly refresh = (): void => {
@@ -50,7 +49,7 @@ export abstract class CueCanvas {
     const height = Math.round(video.clientHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     ctx.clearRect(0, 0, width, height);
-    this.describe(this.drawCues(ctx, cues, pictureIn(video, width, height)));
+    this.describe(this.drawCues(ctx, cues, video));
   }
 
   private describe(text: string): void {

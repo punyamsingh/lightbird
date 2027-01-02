@@ -44,7 +44,7 @@ export interface SubtitleStreamInfo extends StreamBase {
   type: 'subtitle';
   /** `false` for subtitles stored as pictures, whose cues have a screen and no text. */
   text: boolean;
-  /** Whether the engine reads the pictures. Engines of before 3.31 do not. */
+  /** Whether the engine reads the pictures. Older engines do not. */
   decodable?: boolean;
   /** The script of an ASS or SSA track up to its events, with the styles. */
   header?: string;

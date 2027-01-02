@@ -40,7 +40,7 @@ export interface EngineModule {
   _lb_video_receive(decoder: number): number;
   _lb_video_end(decoder: number): number;
   _lb_video_close(decoder: number): void;
-  /** These five are missing in engines of before 3.31. */
+  /** These five are missing in older engines. */
   _lb_subtitle_open?(engine: number, stream: number): number;
   _lb_subtitle_buffer?(decoder: number, size: number): number;
   _lb_subtitle_send?(decoder: number, pts: number): number;

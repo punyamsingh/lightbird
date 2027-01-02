@@ -1,5 +1,5 @@
 import type { CompiledASS, Dialogue } from 'ass-compiler';
-import { compileScript, drawDialogues, type Picture } from './ass-drawing';
+import { compileScript, drawDialogues, pictureIn } from './ass-drawing';
 import { CueCanvas } from './cue-canvas';
 
 interface StyledEvent {
@@ -36,9 +36,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     this.styles = compileScript(this.script);
   }
 
-  protected drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], picture: Picture): string {
+  protected drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], video: HTMLVideoElement): string {
     const active = this.compile(cues.flatMap((cue) => [...this.events.get(cue) ?? []]));
-    drawDialogues(ctx, this.styles, active.map(({ dialogue }) => dialogue), picture);
+    drawDialogues(ctx, this.styles, active.map(({ dialogue }) => dialogue), pictureIn(video, this.canvas.width, this.canvas.height));
     return cues.map((cue) => (cue as VTTCue).text.replace(/<[^>]+>/g, '')).join('\n');
   }
 

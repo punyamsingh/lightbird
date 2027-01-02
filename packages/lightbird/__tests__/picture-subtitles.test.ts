@@ -6,7 +6,7 @@ const part = (x: number, y: number, width: number, height: number) =>
 const screen = (width: number, height: number, ...pictures: ReturnType<typeof part>[]): SubtitleScreen => ({ width, height, pictures });
 
 describe('place', () => {
-  const whole = { x: 0, y: 0, width: 960, height: 540 };
+  const whole = { width: 1920, height: 1080 };
   const canvas = { width: 960, height: 540 };
 
   it('scales with the video', () => {
@@ -14,13 +14,13 @@ describe('place', () => {
   });
 
   it('puts subtitles of a Blu-ray on the black bars that were cut off the video', () => {
-    const video = { x: 0, y: 70, width: 960, height: 400 };
+    const video = { width: 1920, height: 800 };
     expect(place(screen(1920, 1080, part(400, 1000, 200, 40)), video, canvas)).toEqual([{ x: 200, y: 500, width: 100, height: 20 }]);
   });
 
   it('moves everything by the same way where there are no bars', () => {
-    const video = { width: 960, height: 400, x: 0, y: 0 };
-    expect(place(screen(1920, 1080, part(400, 900, 200, 40), part(400, 1000, 200, 40)), video, video).map(({ y }) => y)).toEqual([330, 380]);
+    const video = { width: 1920, height: 800 };
+    expect(place(screen(1920, 1080, part(400, 900, 200, 40), part(400, 1000, 200, 40)), video, { width: 960, height: 400 }).map(({ y }) => y)).toEqual([330, 380]);
   });
 
   it('stretches those of a DVD, whose pixels are not square', () => {

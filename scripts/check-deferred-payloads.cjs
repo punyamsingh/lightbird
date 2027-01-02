@@ -54,7 +54,8 @@ const BUDGETS = [
   { name: 'FFmpeg stream list', import: 'stream-info', raw: 2, gzip: 1 },
   { name: 'MP4 tracks', import: 'mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: 'styled-subtitles', raw: 20, gzip: 9 },
-  { name: 'Media engine worker', worker: 'open-failed', raw: 41, gzip: 15 },
+  { name: 'Picture subtitles', import: 'picture-subtitles', raw: 4, gzip: 2 },
+  { name: 'Media engine worker', worker: 'open-failed', raw: 44, gzip: 16 },
   { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3463, gzip: 1446 },
 ];
