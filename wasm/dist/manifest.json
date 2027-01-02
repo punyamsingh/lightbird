@@ -75,7 +75,10 @@
     "msmpeg4v2",
     "msmpeg4v3",
     "mpeg1video",
-    "mpeg2video"
+    "mpeg2video",
+    "pgssub",
+    "dvdsub",
+    "dvbsub"
   ],
   "parsers": [
     "h264",
@@ -94,20 +97,22 @@
     "mpegaudio",
     "opus",
     "vorbis",
-    "flac"
+    "flac",
+    "dvdsub",
+    "dvbsub"
   ],
   "files": {
     "engine.mjs": {
-      "raw": 22695,
-      "gzip": 7203,
-      "brotli": 6526,
-      "sha256": "7a0995c6d98534a7ce58dd5df6430b70ccb52ea563f16431c1f891e99fecb572"
+      "raw": 22931,
+      "gzip": 7241,
+      "brotli": 6559,
+      "sha256": "45c77770531e0be247978496d37970004f9c2010f37cbb245cdb04b447fbfcbf"
     },
     "engine.wasm": {
-      "raw": 3412581,
-      "gzip": 1424742,
-      "brotli": 1120803,
-      "sha256": "76d9cd288369074775e151357dfb9c321da1d0435ec10ef858e38ca2484b1717"
+      "raw": 3441834,
+      "gzip": 1437842,
+      "brotli": 1130766,
+      "sha256": "f7b821696af428d070e495544407289b1ff0bfe24c74d45d37f2aa1677faa3b4"
     }
   }
 }

@@ -2,7 +2,8 @@
 
 A small FFmpeg build that lists the tracks and chapters of a media file, returns
 its packets, seeks, and decodes audio that browsers cannot, such as AC-3, E-AC-3,
-DTS and TrueHD. It also decodes DivX, Xvid, MPEG-1 and MPEG-2 video. It asks JavaScript
+DTS and TrueHD. It also decodes DivX, Xvid, MPEG-1 and MPEG-2 video, and the picture
+subtitles of Blu-ray, DVD and television. It asks JavaScript
 for the bytes it needs, so a file is never copied whole.
 
 - `engine.c`: the C functions. The comments describe the contract.
@@ -30,7 +31,7 @@ again for every change here and fails unless the result matches `dist/` exactly.
 
 ## Data layout
 
-JavaScript reads three structs by byte offset. Pointers and counts are 32-bit. When a change here or
+JavaScript reads these structs by byte offset. Pointers and counts are 32-bit. When a change here or
 to a function breaks callers, raise `ENGINE_INTERFACE` in `versions.env` and in
 `packages/lightbird/src/engine/engine-module.ts`. The package then refuses older engine files
 that an app still serves, with an error that names them.
@@ -46,6 +47,12 @@ that an app still serves, with an error that names them.
 | `pts`: double, seconds | 0 |
 | `width`, `height` | 8, 12 |
 | `strides`: 3 integers, then `planes`: 3 pointers | 16, 28 |
+
+| `SubtitleDecoder` (screen) | Offset | `SubtitlePicture` | Offset |
+| --- | --- | --- | --- |
+| `start`, `end`: double, seconds. `end` is NaN when only the next screen ends it | 0, 8 | `x`, `y`, `width`, `height` | 0, 4, 8, 12 |
+| `width`, `height` of the screen, 0 when unknown | 16, 20 | `stride` | 16 |
+| `pictures`: how many | 24 | `pixels`, `colours`: pointers. 256 colours of blue, green, red and alpha | 20, 24 |
 
 ## License
 

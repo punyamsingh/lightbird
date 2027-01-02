@@ -1,4 +1,4 @@
-// Reads media packets and decodes audio and some video with FFmpeg. JavaScript supplies the bytes
+// Reads media packets and decodes audio, some video and picture subtitles with FFmpeg. JavaScript supplies the bytes
 // through onRead, so a file is never copied whole.
 //
 // Functions marked ASYNC can wait for onRead. Asyncify allows one of them at a time
@@ -73,6 +73,28 @@ typedef struct VideoDecoder {
   AVPacket *packet;
   AVFrame *frame;
 } VideoDecoder;
+
+// Read by offset, like PacketInfo.
+typedef struct SubtitleInfo {
+  double start, end;  // seconds, end is NaN when only the next screen ends it
+  int32_t width, height;  // of the screen that the pictures lie on, 0 when unknown
+  int32_t pictures;
+} SubtitleInfo;
+
+// Read by offset, like PacketInfo.
+typedef struct SubtitlePicture {
+  int32_t x, y, width, height, stride;
+  uint8_t *pixels;  // one byte each, an index into the colours
+  uint8_t *colours;  // 256 times blue, green, red and alpha
+} SubtitlePicture;
+
+typedef struct SubtitleDecoder {
+  SubtitleInfo info;
+  SubtitlePicture picture;
+  AVCodecContext *codec;
+  AVPacket *packet;
+  AVSubtitle screen;
+} SubtitleDecoder;
 
 // Resolves to the number of bytes written, 0 at the end, or a negative number on failure.
 EM_ASYNC_JS(int, js_read, (int id, uint8_t *to, double offset, int size), {
@@ -255,6 +277,8 @@ EMSCRIPTEN_KEEPALIVE const char *lb_describe(Engine *engine) {
                  codec->ch_layout.nb_channels, codec->sample_rate,
                  avcodec_find_decoder(codec->codec_id) ? "true" : "false");
       write_field(out, "layout", layout);
+    } else if (codec->codec_type == AVMEDIA_TYPE_SUBTITLE) {
+      av_bprintf(out, ",\"decodable\":%s", avcodec_find_decoder(codec->codec_id) ? "true" : "false");
     }
     av_bprint_chars(out, '}', 1);
   }
@@ -556,6 +580,81 @@ EMSCRIPTEN_KEEPALIVE int lb_video_receive(VideoDecoder *decoder) {
     info->planes[i] = frame->data[i];
   }
   return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE void lb_subtitle_close(SubtitleDecoder *decoder) {
+  if (!decoder) return;
+  avsubtitle_free(&decoder->screen);
+  avcodec_free_context(&decoder->codec);
+  av_packet_free(&decoder->packet);
+  av_free(decoder);
+}
+
+// For subtitles that are pictures. NULL when the codec is not in this build or its parameters
+// are broken. The decoder can outlive the engine.
+EMSCRIPTEN_KEEPALIVE SubtitleDecoder *lb_subtitle_open(Engine *engine, int index) {
+  if (!engine->format || index < 0 || index >= (int)engine->format->nb_streams) return NULL;
+  AVStream *stream = engine->format->streams[index];
+  if (stream->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) return NULL;
+  const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
+  SubtitleDecoder *decoder = codec ? av_mallocz(sizeof *decoder) : NULL;
+  if (!decoder) return NULL;
+  decoder->codec = avcodec_alloc_context3(codec);
+  decoder->packet = av_packet_alloc();
+  if (decoder->codec && decoder->packet &&
+      avcodec_parameters_to_context(decoder->codec, stream->codecpar) >= 0) {
+    // Input and output times are in microseconds, see lb_subtitle_send.
+    decoder->codec->pkt_timebase = AV_TIME_BASE_Q;
+    if (avcodec_open2(decoder->codec, codec, NULL) >= 0) return decoder;
+  }
+  lb_subtitle_close(decoder);
+  return NULL;
+}
+
+// Returns where to copy a packet of this size before lb_subtitle_send.
+EMSCRIPTEN_KEEPALIVE uint8_t *lb_subtitle_buffer(SubtitleDecoder *decoder, int size) {
+  av_packet_unref(decoder->packet);
+  return size > 0 && av_new_packet(decoder->packet, size) >= 0 ? decoder->packet->data : NULL;
+}
+
+// Decodes the packet in lb_subtitle_buffer. 1 for a screen, described by the decoder's
+// SubtitleInfo until the next call. It replaces the one before, and can be empty. 0 means
+// that the packet was only a part of one.
+EMSCRIPTEN_KEEPALIVE int lb_subtitle_send(SubtitleDecoder *decoder, double pts) {
+  if (!decoder->packet->size) return AVERROR(EINVAL);
+  AVSubtitle *screen = &decoder->screen;
+  avsubtitle_free(screen);
+  decoder->packet->pts = microseconds(pts);
+  int found = 0;
+  int error = avcodec_decode_subtitle2(decoder->codec, screen, &found, decoder->packet);
+  av_packet_unref(decoder->packet);
+  if (error < 0) return error;
+  if (!found) return 0;
+  double time = seconds(screen->pts, AV_TIME_BASE_Q);
+  decoder->info = (SubtitleInfo){
+    .start = time + screen->start_display_time / 1000.0,
+    .end = screen->end_display_time && screen->end_display_time != UINT32_MAX
+      ? time + screen->end_display_time / 1000.0 : NAN,
+    .width = decoder->codec->width,
+    .height = decoder->codec->height,
+    .pictures = screen->num_rects,
+  };
+  return 1;
+}
+
+// One picture of the last screen, until the next call. Its size is 0 where it is damaged.
+EMSCRIPTEN_KEEPALIVE SubtitlePicture *lb_subtitle_picture(SubtitleDecoder *decoder, int index) {
+  if (index < 0 || index >= (int)decoder->screen.num_rects) return NULL;
+  const AVSubtitleRect *rect = decoder->screen.rects[index];
+  int drawn = rect->type == SUBTITLE_BITMAP && rect->data[0] && rect->data[1];
+  decoder->picture = (SubtitlePicture){
+    .x = rect->x, .y = rect->y,
+    .width = drawn ? rect->w : 0, .height = drawn ? rect->h : 0,
+    .stride = rect->linesize[0],
+    .pixels = rect->data[0],
+    .colours = rect->data[1],
+  };
+  return &decoder->picture;
 }
 
 // The message stays valid until the next call.

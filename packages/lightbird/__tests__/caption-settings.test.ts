@@ -151,6 +151,14 @@ it('tells about changes, with a new state only then', () => {
   expect(listener).toHaveBeenCalledTimes(2);
 });
 
+it('tells pictures from text of the same name, and keeps their timing', () => {
+  const settings = open(film());
+  settings.setTrack({ name: 'English', picture: true });
+  expect(settings.getState().track).toMatchObject({ picture: true });
+  settings.setOffset(1.5);
+  expect(settings.getState().offset).toBe(1.5);
+});
+
 it('names a timing in words', () => {
   expect([0, 1, -0.5, 2.5].map(describeCaptionOffset)).toEqual(['In time', '1 second later', '0.5 seconds earlier', '2.5 seconds later']);
 });

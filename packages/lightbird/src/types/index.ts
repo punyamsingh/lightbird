@@ -52,7 +52,12 @@ export interface Subtitle {
    * is 'ass' has styles, which a player draws on the canvas given to `setSubtitleCanvas`.
    */
   format?: 'vtt' | 'srt' | 'ass' | 'ssa';
-  /** `false` for an embedded track stored as pictures, which cannot be shown yet. */
+  /**
+   * Set for an embedded track stored as pictures, as on Blu-ray, DVD and television. It has no text. A
+   * player draws it on the canvas given to `setSubtitleCanvas`.
+   */
+  picture?: boolean;
+  /** `false` for an embedded track stored as pictures that cannot be shown. */
   supported?: boolean;
 }
 

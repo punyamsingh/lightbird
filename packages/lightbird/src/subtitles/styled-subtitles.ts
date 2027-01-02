@@ -1,6 +1,6 @@
 import type { CompiledASS, Dialogue } from 'ass-compiler';
 import { compileScript, drawDialogues, pictureIn } from './ass-drawing';
-import { watchCues } from './caption-clock';
+import { CueCanvas } from './cue-canvas';
 
 interface StyledEvent {
   dialogue: Dialogue;
@@ -12,73 +12,34 @@ interface StyledEvent {
  * Draws the styled cues of a text track while they are active. The track has the plain text
  * and the times, so what is drawn and what is read out change together.
  */
-export class StyledSubtitles {
+export class StyledSubtitles extends CueCanvas {
   private readonly script: string;
   private styles: CompiledASS;
   private readonly compiled = new Map<string, StyledEvent>();
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly resized: ResizeObserver | undefined;
-  private readonly unwatch: () => void;
-  private cues: TextTrackCue[] = [];
-  private frame = 0;
 
   /**
    * `header` is the script without its events, and `events` has those of each cue, as a
    * Matroska file stores them. The canvas covers the video.
    */
   constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly video: HTMLVideoElement,
+    canvas: HTMLCanvasElement,
+    video: HTMLVideoElement,
     track: TextTrack,
     header: string,
     private readonly events: ReadonlyMap<TextTrackCue, ReadonlySet<string>>,
   ) {
-    this.ctx = canvas.getContext('2d')!;
+    super(canvas, video, track);
     this.script = `${header.replace(/^\[Events\][^]*/im, '')}
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
     this.styles = compileScript(this.script);
-    this.unwatch = watchCues(video, track, (cues) => {
-      this.cues = cues;
-      this.refresh();
-    });
-    video.addEventListener('resize', this.refresh);
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resized = new ResizeObserver(this.refresh);
-      this.resized.observe(video);
-    }
-    this.refresh();
   }
 
-  /** Draws again with the next frame. */
-  readonly refresh = (): void => {
-    this.frame ||= requestAnimationFrame(() => {
-      this.frame = 0;
-      this.draw();
-    });
-  };
-
-  destroy(): void {
-    cancelAnimationFrame(this.frame);
-    this.unwatch();
-    this.video.removeEventListener('resize', this.refresh);
-    this.resized?.disconnect();
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.describe('');
-  }
-
-  private draw(): void {
-    const { canvas, ctx, video, cues } = this;
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(video.clientWidth * ratio);
-    const height = Math.round(video.clientHeight * ratio);
-    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-    ctx.clearRect(0, 0, width, height);
-
+  protected drawCues(ctx: CanvasRenderingContext2D, cues: TextTrackCue[], video: HTMLVideoElement): string {
     const active = this.compile(cues.flatMap((cue) => [...this.events.get(cue) ?? []]));
-    drawDialogues(ctx, this.styles, active.map(({ dialogue }) => dialogue), pictureIn(video, width, height));
-    this.describe(cues.map((cue) => (cue as VTTCue).text.replace(/<[^>]+>/g, '')).join('\n'));
+    drawDialogues(ctx, this.styles, active.map(({ dialogue }) => dialogue), pictureIn(video, this.canvas.width, this.canvas.height));
+    return cues.map((cue) => (cue as VTTCue).text.replace(/<[^>]+>/g, '')).join('\n');
   }
 
   /** The events in the order to draw them in. */
@@ -97,16 +58,5 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     }
     return events.map((event) => this.compiled.get(event)!)
       .sort((a, b) => a.dialogue.layer - b.dialogue.layer || a.order - b.order);
-  }
-
-  /** Gives the picture of the text its text, for whoever cannot see it. */
-  private describe(text: string): void {
-    if (text) {
-      this.canvas.setAttribute('role', 'img');
-      this.canvas.setAttribute('aria-label', text);
-    } else {
-      this.canvas.removeAttribute('role');
-      this.canvas.removeAttribute('aria-label');
-    }
   }
 }

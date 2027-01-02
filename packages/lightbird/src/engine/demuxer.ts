@@ -91,7 +91,7 @@ export class Demuxer {
    * then show at no cost how far the search is. Other files have an index for each stream.
    */
   get guide(): number | undefined {
-    return this.info.format.includes('matroska') ? this.video : undefined;
+    return /matroska|mpeg/.test(this.info.format) ? this.video : undefined;
   }
 
   /** The next packet of `stream`, or of the `guide` that moveTo was given, or `undefined` at the end. */

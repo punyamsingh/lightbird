@@ -3,7 +3,7 @@ import { serveEngine, type HostPort } from '../../src/engine/engine-host';
 import { MediaEngine } from '../../src/engine/media-engine';
 import type { EngineModule, ReadBytes } from '../../src/engine/engine-module';
 import type { PcmChunk } from '../../src/engine/pcm';
-import type { EngineResponse } from '../../src/engine/protocol';
+import type { EmbeddedCue, EngineResponse } from '../../src/engine/protocol';
 import { abortError } from '../../src/source/byte-source';
 import { BlobSource } from '../../src/source/blob-source';
 import type { ByteSource } from '../../src/source/byte-source';
@@ -34,6 +34,8 @@ interface FakePacket {
   channels?: number;
   damaged?: boolean;
   text?: string;
+  /** Of a picture subtitle: when it ends, and the left edge of each picture. 0 pictures clear the screen. */
+  screen?: { end?: number; pictures: number[] };
 }
 
 interface FakeMedia {
@@ -41,6 +43,8 @@ interface FakeMedia {
   /** What the memory of the engine has at address 2048. */
   header?: string;
   packets: FakePacket[];
+  /** What picture subtitles are made for. 0 when the file does not say. */
+  screenSize?: [number, number];
   corrupt?: boolean;
 }
 
@@ -192,6 +196,36 @@ class FakeEngines {
         if (on) engineAt(pointer).on.add(stream);
         else engineAt(pointer).on.delete(stream);
         return 0;
+      },
+      _lb_subtitle_open: (pointer: number, stream: number) => {
+        engineAt(pointer);
+        if (!(media.description.streams[stream] as { decodable?: boolean }).decodable) return 0;
+        const decoder = next;
+        next += 64;
+        decoders.set(decoder, { max: 0, queue: [], ended: false });
+        this.liveDecoders++;
+        return decoder;
+      },
+      _lb_subtitle_buffer: () => DECODER_DATA,
+      _lb_subtitle_send: (pointer: number, time: number) => {
+        const packet = packets.find((p) => p.screen && p.time === time)!;
+        if (packet.damaged) return -1094995529;
+        decoderAt(pointer).pending = packet;
+        HEAPF64.set([time, packet.screen!.end ?? NaN], pointer >> 3);
+        HEAP32.set([...(media.screenSize ?? [1920, 1080]), packet.screen!.pictures.length], (pointer + 16) >> 2);
+        return 1;
+      },
+      // Two lines of three pixels, with one more byte after each. Colour 1 is a half clear orange.
+      _lb_subtitle_picture: (pointer: number, index: number) => {
+        HEAPU8.set([1, 0, 1, 9, 0, 1, 0, 9], PLANES);
+        HEAPU8.set([0, 128, 255, 127], PLANES + 16 + 4);
+        HEAP32.set([decoderAt(pointer).pending!.screen!.pictures[index], 20, 3, 2, 4, PLANES, PLANES + 16], (pointer + 32) >> 2);
+        return pointer + 32;
+      },
+      _lb_subtitle_close: (pointer: number) => {
+        decoderAt(pointer);
+        decoders.delete(pointer);
+        this.liveDecoders--;
       },
       _lb_audio_open: (pointer: number, stream: number, max: number) => {
         engineAt(pointer);
@@ -742,9 +776,70 @@ describe('subtitles', () => {
     expect(await collect(engine.subtitles(1).read(0, never()), 1)).toEqual([{ startTime: 1, endTime: 2, text: 'Exit', event }]);
   });
 
-  it('refuses subtitles stored as pictures', async () => {
+  it('refuses pictures that the engine cannot read', async () => {
     const engine = await open(subtitle('hdmv_pgs_subtitle', []));
     await expect(collect(engine.subtitles(1).read(0, never()))).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+  });
+
+  describe('that are pictures', () => {
+    const pictures = (packets: Array<Omit<FakePacket, 'stream'>>) => {
+      const media = subtitle('hdmv_pgs_subtitle', packets);
+      Object.assign(media.description.streams[1], { decodable: true });
+      return media;
+    };
+    /** When each screen shows, and the left edges of its pictures. */
+    const shown = (cues: EmbeddedCue[]) => cues.filter(({ screen }) => screen)
+      .map(({ startTime, endTime, screen }) => [startTime, endTime, screen!.pictures.map(({ x }) => x)]);
+
+    it('returns what is on each screen', async () => {
+      const engine = await open(pictures([{ time: 1, screen: { end: 2, pictures: [10] } }]));
+      expect(engine.info.streams[1]).toMatchObject({ text: false, decodable: true });
+      const [cue] = (await collect(engine.subtitles(1).read(0, never()))).filter(({ screen }) => screen);
+      expect(cue).toMatchObject({ startTime: 1, endTime: 2, text: '', screen: { width: 1920, height: 1080 } });
+      const [{ pixels, colours, ...place }] = cue.screen!.pictures;
+      expect(place).toEqual({ x: 10, y: 20, width: 3, height: 2 });
+      expect([...pixels]).toEqual([1, 0, 1, 0, 1, 0]);
+      expect([...colours.slice(4, 8)]).toEqual([255, 128, 0, 127]);
+      await until(() => engines.liveDecoders === 0);
+      expect(engines.liveDecoders).toBe(0);
+    });
+
+    it('shows a screen without an end until the next one', async () => {
+      const engine = await open(pictures([
+        { time: 1, screen: { pictures: [10, 20] } }, { time: 2, screen: { pictures: [30] } },
+        { time: 3, screen: { pictures: [] } }, { time: 7, screen: { end: 30, pictures: [40] } }, { time: 7.5, screen: { end: 8, pictures: [50] } },
+      ]));
+      expect(shown(await collect(engine.subtitles(1).read(0, never())))).toEqual([
+        [1, 2, [10, 20]], [2, 3, [30]], [7, 7.5, [40]], [7.5, 8, [50]],
+      ]);
+    });
+
+    it('begins with the screen that is already there', async () => {
+      const engine = await open(pictures([
+        { time: 1, screen: { pictures: [10] } }, { time: 2, screen: { pictures: [20] } }, { time: 9, screen: { pictures: [] } },
+      ]));
+      const [first] = shown(await collect(engine.subtitles(1).read(5, never())));
+      expect(first).toEqual([2, expect.any(Number), [20]]);
+    });
+
+    it('does not wait for the end of one that stays', async () => {
+      const engine = await open(pictures([{ time: 1, screen: { pictures: [10] } }]));
+      const cues = shown(await collect(engine.subtitles(1).read(0, never())));
+      // In parts that follow each other, to the end of the film.
+      expect(cues.length).toBeGreaterThan(1);
+      expect(cues[0][0]).toBe(1);
+      cues.slice(1).forEach(([start], i) => expect(start).toBe(cues[i][1]));
+      expect(cues[cues.length - 1][1]).toBeGreaterThanOrEqual(10);
+    });
+
+    it('leaves out a damaged packet, and takes the size of the video when there is none', async () => {
+      const media = pictures([{ time: 1, damaged: true, screen: { pictures: [10] } }, { time: 2, screen: { end: 3, pictures: [20] } }]);
+      media.screenSize = [0, 0];
+      const engine = await open(media);
+      const cues = await collect(engine.subtitles(1).read(0, never()));
+      expect(shown(cues)).toEqual([[2, 3, [20]]]);
+      expect(cues.find(({ screen }) => screen)!.screen).toMatchObject({ width: 160, height: 90 });
+    });
   });
 
   describe('of a long file', () => {

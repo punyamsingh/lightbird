@@ -10,7 +10,7 @@ const { withFixtures } = require('./server.cjs');
 const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
 const { checkAudioSwitch, checkElementAudioSwitch } = require('./audio-switch.cjs');
-const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
+const { checkElementMkv, checkReactMkv, checkReactMp4, checkReactTs } = require('./embedded-subtitles.cjs');
 const { checkDiagnostics } = require('./diagnostics.cjs');
 const { checkRemoteMkv } = require('./remote-mkv.cjs');
 
@@ -576,6 +576,10 @@ withFixtures(async (url, directory) => {
         ['embedded MP4 subtitles', () => inPlayer(browser, url + '/range/subtitles.mp4', false, async (page, video) => {
           const { choose } = await openTrackMenus(page, video);
           await checkReactMp4(page, video, name => choose('Subtitles', name));
+        })],
+        ['embedded TS subtitles', () => inPlayer(browser, url + '/range/subtitles.ts', false, async (page, video) => {
+          const { choose } = await openTrackMenus(page, video);
+          await checkReactTs(page, video, name => choose('Subtitles', name));
         })],
         ['embedded MKV subtitles in the custom element', () => checkElementMkv(browser, appURL, url + '/range/subtitles.mkv')],
         ['HLS subtitles across sources', () => checkSubtitlesAcrossSources(browser, url)],

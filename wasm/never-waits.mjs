@@ -12,7 +12,7 @@ const symbols = (library) => readFileSync(`${folder}/${library}.names`, 'utf8').
 
 const source = readFileSync(new URL('engine.c', import.meta.url), 'utf8');
 const own = [...source.matchAll(/^(?:EMSCRIPTEN_KEEPALIVE |static )[\w *]*?\b(\w+)\(/gm)].map(([, name]) => name);
-const decodes = (name) => /^lb_(audio|video)_|^(prepare_mixer|microseconds)$/.test(name);
+const decodes = (name) => /^lb_(audio|video|subtitle)_|^(prepare_mixer|microseconds)$/.test(name);
 
 const mayWait = new Set([...symbols('libavformat'), ...own.filter((name) => !decodes(name))]);
 const neverWaits = new Set([

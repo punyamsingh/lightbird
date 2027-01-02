@@ -14,6 +14,8 @@ export interface TrackInfo {
   default?: boolean;
   /** Whether the styles of an ASS or SSA track can be drawn. */
   styled?: boolean;
+  /** Whether the engine reads a subtitle that is pictures. */
+  decodable?: boolean;
 }
 
 const PICTURE_SUBTITLES = /^(hdmv_pgs|dvd|dvb|xsub)/;
@@ -34,13 +36,9 @@ function formatTrackName(index: number, t: TrackInfo): string {
 
 /** The engine's streams of one type, in the shape that the FFmpeg log is parsed into. */
 export function toTrackInfo(streams: Array<AudioStreamInfo | SubtitleStreamInfo>): TrackInfo[] {
-  return streams.map((stream, index) => {
-    const { type, codec, language, title, forced, default: isDefault } = stream;
-    return {
-      index, type, codec, lang: language, title, forced, default: isDefault,
-      styled: stream.type === 'subtitle' && stream.header !== undefined,
-    };
-  });
+  return streams.map((stream, index) => ({
+    ...stream, index, lang: stream.language, styled: stream.type === 'subtitle' && stream.header !== undefined,
+  }));
 }
 
 /** Map parsed audio streams to AudioTrack metadata (VLC-style names). */
@@ -70,7 +68,7 @@ export function buildSubtitleTracks(
       lang: t.lang ?? 'unknown',
       type: 'embedded' as const,
       ...(t.styled && { format: 'ass' as const }),
-      ...(PICTURE_SUBTITLES.test(t.codec) && { supported: false }),
+      ...(PICTURE_SUBTITLES.test(t.codec) && { [t.decodable ? 'picture' : 'supported']: !!t.decodable }),
     };
   });
 }

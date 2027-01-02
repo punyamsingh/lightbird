@@ -199,7 +199,7 @@ How a subtitle's own style and the viewer's compose:
 | ASS and SSA inside a file | Applies | Only after the viewer chooses "Replace the style of this subtitle". It then shows as plain text. |
 | HLS and DASH subtitles | Applies | Apply |
 | HLS that the browser plays itself, as on an iPhone | Not available | Not available. The menu points to the caption settings of the device. |
-| Pictures (PGS, VobSub) | The player cannot show these yet. Timing and position are meant to apply, look and size cannot. | |
+| Pictures (PGS, VobSub, DVB) | Applies | Do not apply. The subtitle stays as the file has it. |
 
 The browser draws captions itself in picture-in-picture and in the fullscreen video of an iPhone. There
 they have its look and their own times. After a seek in a stream with a later timing, a cue from before

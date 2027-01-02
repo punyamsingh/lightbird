@@ -151,7 +151,8 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
 }
 
 function buffersOf(item: ReadItems[ReadKind]): ArrayBuffer[] {
-  const arrays = 'channels' in item ? item.channels : 'data' in item ? [item.data] : [];
+  const arrays = 'channels' in item ? item.channels : 'data' in item ? [item.data]
+    : item.screen?.pictures.flatMap(({ pixels, colours }) => [pixels, colours]) ?? [];
   return arrays.map(({ buffer }) => buffer as ArrayBuffer);
 }
 

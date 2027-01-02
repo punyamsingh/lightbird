@@ -40,6 +40,12 @@ export interface EngineModule {
   _lb_video_receive(decoder: number): number;
   _lb_video_end(decoder: number): number;
   _lb_video_close(decoder: number): void;
+  /** These five are missing in older engines. */
+  _lb_subtitle_open?(engine: number, stream: number): number;
+  _lb_subtitle_buffer?(decoder: number, size: number): number;
+  _lb_subtitle_send?(decoder: number, pts: number): number;
+  _lb_subtitle_picture?(decoder: number, index: number): number;
+  _lb_subtitle_close?(decoder: number): void;
 }
 
 export type CreateEngine = (onRead: ReadBytes) => Promise<EngineModule>;

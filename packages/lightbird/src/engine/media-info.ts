@@ -107,6 +107,7 @@ function toStream(stream: Description['streams'][number], pixelShape: PixelShape
         ...base,
         type: 'subtitle',
         text: TEXT_SUBTITLES.has(stream.codec),
+        ...(stream.decodable && { decodable: true }),
         ...(isStyled(stream.codec) && {
           header: new TextDecoder().decode(setup),
         }),
