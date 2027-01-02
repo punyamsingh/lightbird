@@ -34,7 +34,7 @@ test('generated playback corpus', async t => {
         'media.wmv': [['wmv2', undefined], ['wmav2', undefined]],
         'vc1.wmv': [['wmav2', undefined], ['vc1', 'Advanced']],
         'wmv9.wmv': [['wmapro', undefined], ['wmv3', 'Main']],
-        'sorenson.flv': [['flv1', undefined], ['mp3', undefined]],
+        'sorenson.flv': [['mp3', undefined], ['flv1', undefined]],
         'mpeg2.mkv': [['mpeg2video', 'Main'], ['ac3', undefined]],
         'mpeg2.avi': [['mpeg2video', 'Main'], ['ac3', undefined]],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
