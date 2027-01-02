@@ -84,10 +84,12 @@ async function checkMkvIncremental(browser, appURL, url) {
     const before = await state();
     await page.getByRole('button', { name: 'Audio track', exact: true }).click();
     await page.getByRole('radio', { name: 'Alternate Spanish', exact: true }).click();
-    await page.waitForFunction(source => {
+    await page.getByRole('radio', { name: 'Alternate Spanish', exact: true, checked: true }).waitFor();
+    await page.waitForFunction(() => {
       const video = document.querySelector('video');
-      return video.src !== source && video.readyState >= 3 && !video.paused;
-    }, before.src);
+      return video.readyState >= 3 && !video.paused;
+    });
+    assert.equal((await state()).src, before.src, 'a new audio track should not start the picture anew');
     assert((await state()).time >= before.time - 0.1, 'a new audio track should go on at the same time');
     assert.equal(await video.evaluate(element => element.playbackRate), 0.1, 'a new audio track should keep the speed');
     await page.keyboard.press('Escape');

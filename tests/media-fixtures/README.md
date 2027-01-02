@@ -25,6 +25,7 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
 | `divx.avi` | MPEG-4 Part 2 Advanced Simple Profile with B-frames, MP3 | `mpeg4 -vtag XVID -g 48 -bf 2`, `libmp3lame` |
 | `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap, two chapters | `libx264 -g 48`, two `anullsrc` inputs, `aac`, generated chapter metadata, and `-c:s copy` from the generated subtitle files |
+| `languages.mkv` | H.264 Main level 3.0, AAC LC Main (English, 440 Hz) and Alternate (Spanish, 880 Hz), Opus Third (French, 1320 Hz), 12 seconds with key frames at 0 and 10 | `libx264 -g 240`, three `sine` inputs, `aac`, `libopus` |
 | `subtitles.mkv` | H.264 black picture, AAC LC, plain SRT (English), ASS with a positioned sign and its own resolution (Japanese), PGS bitmap | `libx264`, `aac`, and `-c:s copy` from the generated subtitle files |
 | `subtitles.mp4` | H.264 black picture, AAC LC, mov_text (English) | `libx264`, `aac`, `mov_text` from the same SRT |
 | `styled.ass`, `bitmap.sup` | Styled text and bitmap source cues from 1 to 3 seconds, no video keyframes | Inline ASS style and authored PGS display sets from [bitmap-caption.cjs](bitmap-caption.cjs) |

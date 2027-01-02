@@ -32,6 +32,7 @@ class FakeBuffer extends EventTarget {
     queueMicrotask(() => this.dispatchEvent(new Event('updateend')));
   }
   abort() { this.aborts++; }
+  changeType?: (type: string) => void = jest.fn();
 }
 
 class FakeMediaSource extends EventTarget {
@@ -45,7 +46,7 @@ class FakeMediaSource extends EventTarget {
     super();
     FakeMediaSource.last = this;
   }
-  addSourceBuffer() { return this.buffer; }
+  addSourceBuffer(_type?: string) { return this.buffer; }
   open() {
     this.readyState = 'open';
     this.dispatchEvent(new Event('sourceopen'));
@@ -245,6 +246,125 @@ it('uses the kind of source that iPhones have', async () => {
   } finally {
     delete (globalThis as { ManagedMediaSource?: unknown }).ManagedMediaSource;
   }
+});
+
+describe('another source of the same picture', () => {
+  const signal = new AbortController().signal;
+  const OTHER = 'video/mp4; codecs="avc1.64001f,opus"';
+
+  /** Gives out its pieces one at a time. */
+  function slow(length: number) {
+    const source = media(length);
+    const read = source.read.bind(source);
+    let release!: () => void;
+    return Object.assign(source, {
+      next: async () => { release(); await tick(); },
+      async *read(from: number, aborted: AbortSignal) {
+        for await (const fragment of read(from, aborted)) {
+          await new Promise<void>((resolve) => { release = resolve; });
+          yield fragment;
+        }
+      },
+    });
+  }
+
+  it('takes over once it has reached the current time', async () => {
+    const { player, buffer } = await start(media(100));
+    await moveTo(5);
+    const source = slow(100);
+    let done: boolean | undefined;
+    void player.replace(source, OTHER, signal).then((result) => { done = result; });
+    await tick();
+    expect(source.reads).toEqual([5]);
+    // What is there plays on until then: the piece from 4 to 5 does not reach it.
+    await source.next();
+    expect(buffer.ranges).toEqual([[0, 36]]);
+    expect(buffer.changeType).not.toHaveBeenCalled();
+    at = 5.2;
+    await source.next();
+    expect(buffer.changeType).toHaveBeenCalledWith(OTHER);
+    expect(buffer.ranges).toEqual([[4, 6]]);
+    expect(at).toBe(5.2);
+    expect(done).toBeUndefined();
+    video.dispatchEvent(new Event('seeked'));
+    await tick();
+    expect(done).toBe(true);
+    expect(video.src).toBe('blob:fragments');
+  });
+
+  it('is read after a jump as well, and the end of a jump within the old one does not count', async () => {
+    const { player, buffer } = await start(media(100));
+    const source = slow(100);
+    let done: boolean | undefined;
+    void player.replace(source, TYPE, signal).then((result) => { done = result; });
+    await seek(2);
+    video.dispatchEvent(new Event('seeked'));
+    await tick();
+    expect(done).toBeUndefined();
+    await seek(60);
+    await source.next();
+    await source.next();
+    expect(source.reads).toEqual([0, 60]);
+    expect(buffer.ranges[0][0]).toBe(60);
+    video.dispatchEvent(new Event('seeked'));
+    await tick();
+    expect(done).toBe(true);
+  });
+
+  it('takes over near the end, where there is less to read', async () => {
+    const { player, buffer, mediaSource } = await start(media(8));
+    await moveTo(7.8);
+    void player.replace(media(8), TYPE, signal);
+    await tick();
+    expect(buffer.ranges).toEqual([[6, 8]]);
+    expect(mediaSource.ended).toEqual([undefined, undefined]);
+  });
+
+  it('gives way to a later one', async () => {
+    const { player, buffer } = await start(media(100));
+    const first = player.replace(slow(100), OTHER, signal);
+    const last = player.replace(media(100), TYPE, signal);
+    await expect(first).resolves.toBe(false);
+    await tick();
+    video.dispatchEvent(new Event('seeked'));
+    await expect(last).resolves.toBe(true);
+    expect(buffer.changeType).not.toHaveBeenCalled();
+  });
+
+  it('is used from the start when nothing has been read', async () => {
+    const old = media(100);
+    const player = new FragmentPlayer(video, old, { type: TYPE, duration: 100 });
+    const source = media(100);
+    const replacing = player.replace(source, OTHER, signal);
+    const add = jest.spyOn(FakeMediaSource.last, 'addSourceBuffer');
+    FakeMediaSource.last.open();
+    await tick();
+    expect(add).toHaveBeenCalledWith(OTHER);
+    expect([old.reads, source.reads]).toEqual([[], [0]]);
+    Object.defineProperty(video, 'videoWidth', { value: 320 });
+    video.dispatchEvent(new Event('loadeddata'));
+    await expect(replacing).resolves.toBe(true);
+  });
+
+  it('is refused by a browser that cannot change the type', async () => {
+    const { player, source, buffer } = await start(media(100));
+    buffer.changeType = undefined;
+    await expect(player.replace(media(100), OTHER, signal)).resolves.toBe(false);
+    expect(source.reads).toEqual([0]);
+  });
+
+  it('fails without an error for the viewer, and ends with the player', async () => {
+    const heard = jest.fn();
+    video.addEventListener('error', heard);
+    const { player } = await start(media(100));
+    const failing = player.replace(slow(100), TYPE, signal);
+    video.dispatchEvent(new Event('error'));
+    await expect(failing).resolves.toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    const ending = player.replace(slow(100), TYPE, signal);
+    player.destroy();
+    await expect(ending).resolves.toBe(false);
+  });
 });
 
 it('stops reading and frees its address when it is destroyed', async () => {

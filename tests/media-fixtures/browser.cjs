@@ -9,6 +9,7 @@ const { checkSoftwareVideo, softwareVideos } = require('./software-video.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
+const { checkAudioSwitch, checkElementAudioSwitch } = require('./audio-switch.cjs');
 const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
 const { checkDiagnostics } = require('./diagnostics.cjs');
 const { checkRemoteMkv } = require('./remote-mkv.cjs');
@@ -90,6 +91,7 @@ async function openTrackMenus(page, video) {
     await dialog.waitFor({ state: 'hidden' });
   };
   return {
+    withMenu,
     choose: (menu, name) => withMenu(menu, async dialog => {
       await dialog.getByRole('radio', { name }).click();
       await dialog.getByRole('radio', { name, checked: true }).waitFor();
@@ -523,6 +525,15 @@ withFixtures(async (url, directory) => {
         ['remote MKV', () => checkRemoteMkv(browser, appURL, join(directory, 'remote.mkv'))],
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
         ['MKV piece by piece', () => checkMkvIncremental(browser, appURL, url)],
+        ['another audio track', () => {
+          const requests = [];
+          return inPlayer(browser, `${url}/range/languages.mkv`, false, async (page, video) => {
+            const { choose, withMenu } = await openTrackMenus(page, video);
+            await checkAudioSwitch(page, video, choose, withMenu);
+            assert.deepEqual(requests.filter(address => /ffmpeg-core/.test(address)), [], 'nothing should be converted');
+          }, { setup: page => page.on('request', request => requests.push(request.url())) });
+        }],
+        ['another audio track in the custom element', () => checkElementAudioSwitch(browser, appURL, `${url}/range/languages.mkv`)],
         ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
         ...softwareVideos.map(([name, stream]) => [`${name} ${stream ? 'from a URL' : 'from a file'}`, () => {
           const requests = [];
