@@ -1,5 +1,7 @@
 import type { PlaybackErrorDetail, MediaSourceType } from '@lightbird/core';
 
+export type { MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule } from '@lightbird/core';
+
 /** A subtitle track to attach to a `<lightbird-player>`. */
 export interface SubtitleSource {
   /**

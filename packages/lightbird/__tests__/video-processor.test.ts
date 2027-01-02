@@ -155,6 +155,47 @@ describe('tracksReady', () => {
   });
 });
 
+describe('createVideoPlayer — native playback with a request policy', () => {
+  const URL = 'https://example.com/clip.mp4';
+  const rule = { origins: ['https://example.com'] };
+
+  it.each([
+    ['include', 'use-credentials'],
+    ['omit', 'anonymous'],
+  ] as const)('maps the credentials %s to the element, and restores it', async (credentials, expected) => {
+    const video = document.createElement('video');
+    video.load = jest.fn();
+    video.setAttribute('crossorigin', 'anonymous');
+    const player = createVideoPlayer(URL, [], undefined, { requests: { rules: [{ ...rule, credentials }] } });
+    await player.initialize(video);
+    expect(video).toHaveAttribute('crossorigin', expected);
+    expect(video).toHaveAttribute('src', URL);
+    player.destroy();
+    expect(video).toHaveAttribute('crossorigin', 'anonymous');
+  });
+
+  it('refuses a rule with headers, and leaves other origins to the browser', async () => {
+    const video = document.createElement('video');
+    const requests = { rules: [{ ...rule, headers: { Authorization: 'x' } }] };
+    await expect(createVideoPlayer(URL, [], undefined, { requests }).initialize(video))
+      .rejects.toMatchObject({ detail: { code: 'headers_unsupported' } });
+    expect(video).not.toHaveAttribute('src');
+    await createVideoPlayer('https://cdn.example.net/clip.mp4', [], undefined, { requests }).initialize(video);
+    expect(video).toHaveAttribute('src', 'https://cdn.example.net/clip.mp4');
+    expect(video).not.toHaveAttribute('crossorigin');
+  });
+
+  it('leaves the element alone when it is closed before the policy has loaded', async () => {
+    const video = document.createElement('video');
+    const player = createVideoPlayer(URL, [], undefined, { requests: { rules: [{ ...rule, credentials: 'include' }] } });
+    const loading = player.initialize(video);
+    player.destroy();
+    await loading;
+    expect(video).not.toHaveAttribute('src');
+    expect(video).not.toHaveAttribute('crossorigin');
+  });
+});
+
 describe('createVideoPlayer — HLS URL routing', () => {
   it('routes .m3u8 URL strings to HLSPlayer', () => {
     const player = createVideoPlayer('https://example.com/stream.m3u8');

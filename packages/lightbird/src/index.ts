@@ -12,7 +12,10 @@ export type { LightBirdConfig } from './config'
 export { createVideoPlayer, prepareVideoPlayer } from './video-processor'
 export type { VideoPlayer, ProcessedFile } from './video-processor'
 
-export type { MediaSource, MediaSourceOptions, MediaSourceType } from './source'
+export type {
+  MediaSource, MediaSourceOptions, MediaSourceType,
+  MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule,
+} from './source'
 
 // Individual players
 export { SimplePlayer } from './players/simple-player'

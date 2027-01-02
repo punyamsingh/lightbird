@@ -1,9 +1,13 @@
+import type { MediaRequestPolicy } from './request-policy';
+
 /** Override the source type when a filename or MIME type is unreliable. */
 export type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';
 
 export interface MediaSourceOptions {
   type?: MediaSourceType;
   signal?: AbortSignal;
+  /** Headers and credentials for the requests of this source. */
+  requests?: MediaRequestPolicy;
 }
 
 export type MediaSource = string | Blob;

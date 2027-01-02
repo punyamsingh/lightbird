@@ -1,5 +1,7 @@
 import type { HLSPlayer, PlaybackErrorDetail, PlaybackWarning, VideoPlayer } from '@lightbird/core';
-import { inferMediaSourceType, resolveMediaSourceType, type MediaSourceType } from '@lightbird/core/source';
+import {
+  fetchMediaResource, inferMediaSourceType, resolveMediaSourceType, type MediaRequestPolicy, type MediaSourceType,
+} from '@lightbird/core/source';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
@@ -190,6 +192,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   /** The audio track picked for the current source, for engines that do not report one. */
   private selectedAudioTrackId: string | null = null;
   private subtitleSources: SubtitleSource[] = [];
+  private requestPolicy: MediaRequestPolicy | null = null;
+  /** Downloads of subtitle files, which end when their track is removed. */
+  private readonly subtitleLoads = new Map<HTMLTrackElement, AbortController>();
   private readonly subtitleObjectUrls = new Set<string>();
   /** Bumped on every (re)load so stale async work can detect it was superseded. */
   private sourceLoad: AbortController | null = null;
@@ -274,6 +279,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   connectedCallback(): void {
     if (this.isSetUp) return;
     this.isSetUp = true;
+
+    // Set before the element was defined, the property hides its setter.
+    if (Object.prototype.hasOwnProperty.call(this, 'requests')) {
+      const { requests } = this;
+      delete (this as { requests?: unknown }).requests;
+      this.requests = requests;
+    }
 
     for (const type of FORWARDED_EVENTS) {
       this.video.addEventListener(type, this.forwardEvent);
@@ -395,6 +407,18 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   set subtitles(value: SubtitleSource[]) {
     this.subtitleSources = Array.isArray(value) ? value.map((entry) => ({ ...entry })) : [];
     if (this.isSetUp) this.renderSubtitleTracks();
+  }
+
+  /**
+   * Headers and credentials for the requests of this player, by origin and kind. Set it before
+   * `src`: a source that is loading without one keeps the browser's defaults. A new policy
+   * applies to the requests that follow. It is a property only, so no token shows in the page.
+   */
+  get requests(): MediaRequestPolicy | null {
+    return this.requestPolicy;
+  }
+  set requests(value: MediaRequestPolicy | null) {
+    this.requestPolicy = value ?? null;
   }
 
   /** Current playback position in seconds. Assign a value to seek. */
@@ -521,6 +545,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return { src: this.getAttribute('src'), type: type ?? undefined };
   }
 
+  /** A view of the policy, so that a stream that is playing uses the latest one. */
+  private livePolicy(): MediaRequestPolicy | undefined {
+    if (!this.requestPolicy) return undefined;
+    const current = () => this.requestPolicy?.rules ?? [];
+    return { get rules() { return current(); } };
+  }
+
   private loadSource(autoplay = false): void {
     this.sourceGeneration += 1;
     this.errorMessage.hidden = true;
@@ -541,21 +572,29 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
 
     const inferred = inferMediaSourceType(src, type);
-    if (inferred === 'native' || inferred === 'dash') {
+    const requests = this.livePolicy();
+    if (!requests && (inferred === 'native' || inferred === 'dash')) {
       this.loadNative(src, autoplay);
       return;
     }
     const load = new AbortController();
     this.sourceLoad = load;
+    const route = (type: MediaSourceType) => {
+      if (load.signal.aborted) return;
+      const backend = type === 'hls' || type === 'mkv' ? type : 'native';
+      // The core player gives the video element the access that the policy allows.
+      if (backend === 'native' && !requests) this.loadNative(src, autoplay);
+      else void this.loadViaCore(src, backend, load.signal, autoplay, requests);
+    };
     this.video.removeAttribute('src');
     this.video.load();
-    if (inferred) void this.loadViaCore(src, inferred, load.signal, autoplay);
+    if (inferred) route(inferred);
     else {
-      void resolveMediaSourceType(src, { signal: load.signal }).then(resolved => {
+      void resolveMediaSourceType(src, { signal: load.signal, requests }).then(route, async (error) => {
         if (load.signal.aborted) return;
-        if (resolved === 'hls' || resolved === 'mkv') void this.loadViaCore(src, resolved, load.signal, autoplay);
-        else this.loadNative(src, autoplay);
-      }, () => {});
+        const core = await import('@lightbird/core');
+        if (!load.signal.aborted) this.emitPlaybackError(core.describePlaybackError(error, 'source', 'native'));
+      });
     }
   }
 
@@ -598,8 +637,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     );
   }
 
-  /** Lazy-loads `@lightbird/core` to handle HLS streams and MKV files. */
-  private async loadViaCore(src: string, backend: 'mkv' | 'hls', signal: AbortSignal, autoplay: boolean): Promise<void> {
+  /** Lazy-loads `@lightbird/core` to handle HLS streams, MKV files, and any source with a request policy. */
+  private async loadViaCore(
+    src: string,
+    backend: 'mkv' | 'hls' | 'native',
+    signal: AbortSignal,
+    autoplay: boolean,
+    requests?: MediaRequestPolicy,
+  ): Promise<void> {
     let core: typeof import('@lightbird/core') | undefined;
     this.sourceType = backend;
     try {
@@ -607,8 +652,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       if (signal.aborted) return;
 
       const player = backend === 'mkv'
-        ? await core.prepareVideoPlayer(src, { type: backend, signal })
-        : core.createVideoPlayer(src, [], undefined, { type: backend });
+        ? await core.prepareVideoPlayer(src, { type: backend, signal, requests })
+        : core.createVideoPlayer(src, [], undefined, { type: backend, requests });
       if (signal.aborted) {
         player.destroy();
         return;
@@ -775,7 +820,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }, null);
     for (const { element, subtitle } of added) {
       if (isShowing || (wasShowing && !replaced)) keepTrackOff(element.track);
-      if (isSrtSource(subtitle.src)) void this.attachConvertedSubtitle(element, subtitle.src);
+      if (this.requestPolicy || isSrtSource(subtitle.src)) void this.attachFetchedSubtitle(element, subtitle.src);
     }
 
     // Let the styled bar show/hide its CC toggle for the new track set.
@@ -794,17 +839,20 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (subtitle.label) track.label = subtitle.label;
     if (subtitle.srclang) track.srclang = subtitle.srclang;
     if (subtitle.default) track.default = true;
-    // An SRT file gets its address once it is converted.
-    if (!isSrtSource(subtitle.src)) track.src = subtitle.src;
+    // An SRT file, and one with a request policy, gets its address once it is fetched.
+    if (!this.requestPolicy && !isSrtSource(subtitle.src)) track.src = subtitle.src;
     return track;
   }
 
-  /** Fetches an SRT file, converts it to VTT via core, attaches a blob URL. */
-  private async attachConvertedSubtitle(track: HTMLTrackElement, src: string): Promise<void> {
+  /** Fetches a subtitle file, converts SRT to VTT via core, attaches a blob URL. */
+  private async attachFetchedSubtitle(track: HTMLTrackElement, src: string): Promise<void> {
+    const load = new AbortController();
+    this.subtitleLoads.set(track, load);
     try {
+      const requests = this.livePolicy();
       const [core, response] = await Promise.all([
-        import('@lightbird/core'),
-        fetch(src),
+        isSrtSource(src) ? import('@lightbird/core') : null,
+        requests ? fetchMediaResource({ url: src, kind: 'text', signal: load.signal }, requests) : fetch(src),
       ]);
       if (!response.ok) {
         throw new Error(
@@ -813,15 +861,17 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       }
       // The track may have been removed (subtitles changed) while we waited.
       if (!track.isConnected) return;
-      const srt = await response.text();
+      const text = await response.text();
       if (!track.isConnected) return;
-      const vtt = await core.SubtitleConverter.convertSrtToVtt(srt);
+      const vtt = core ? await core.SubtitleConverter.convertSrtToVtt(text) : text;
       if (!track.isConnected) return;
       const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
       this.subtitleObjectUrls.add(url);
       track.src = url;
     } catch (error) {
-      this.emitError(error);
+      if (!load.signal.aborted) this.emitError(error);
+    } finally {
+      this.subtitleLoads.delete(track);
     }
   }
 
@@ -873,6 +923,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private removeSubtitleTracks(entries: Array<{ element: HTMLTrackElement }>): void {
     for (const { element } of entries) {
+      this.subtitleLoads.get(element)?.abort();
       element.remove();
       if (this.subtitleObjectUrls.delete(element.src)) URL.revokeObjectURL(element.src);
     }

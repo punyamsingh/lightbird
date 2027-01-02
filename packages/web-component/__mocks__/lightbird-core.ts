@@ -147,6 +147,7 @@ export class HLSPlayer extends MockVideoPlayer {
 
 interface CreatedPlayerRecord {
   source: File | string;
+  options?: MediaSourceOptions;
   player: MockVideoPlayer;
 }
 
@@ -161,10 +162,15 @@ export function __resetCoreMock(): void {
   nextSubtitles = [];
 }
 
-export function createVideoPlayer(source: File | string): MockVideoPlayer {
-  // String sources are HLS streams. MKV sources arrive as a downloaded File.
-  const player = typeof source === 'string' ? new HLSPlayer(source) : new MockVideoPlayer(source);
-  createdPlayers.push({ source, player });
+export function createVideoPlayer(
+  source: File | string,
+  _subtitles?: File[],
+  _onProgress?: unknown,
+  options?: MediaSourceOptions,
+): MockVideoPlayer {
+  // MKV sources arrive as a downloaded File. A native URL comes here only with a request policy.
+  const player = typeof source === 'string' && options?.type !== 'native' ? new HLSPlayer(source) : new MockVideoPlayer(source);
+  createdPlayers.push({ source, player, options });
   return player;
 }
 

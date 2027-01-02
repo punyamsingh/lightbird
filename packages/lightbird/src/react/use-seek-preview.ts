@@ -53,7 +53,6 @@ export function useSeekPreview(
       const v = document.createElement("video");
       v.muted = true;
       v.preload = "metadata";
-      v.crossOrigin = "anonymous";
       v.setAttribute("playsinline", "");
       offscreenRef.current = v;
     }
@@ -62,6 +61,8 @@ export function useSeekPreview(
     if (loadedSrcRef.current !== src) {
       loadedSrcRef.current = src;
       cacheRef.current.clear();
+      // The preview reads the same file as the video, so it needs the same access.
+      offscreen.crossOrigin = main?.crossOrigin === "use-credentials" ? "use-credentials" : "anonymous";
       offscreen.src = src;
     }
     return offscreen;

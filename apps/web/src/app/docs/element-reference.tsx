@@ -23,6 +23,7 @@ const propertiesAndMethods = [
   ["muted", "boolean", "Read or set whether audio is muted.", "player.muted = true;"],
   ["poster", "string", "Read or set the poster URL.", 'player.poster = "/cover.jpg";'],
   ["subtitles", "SubtitleSource[]", "Read or replace the list of subtitle sources.", 'player.subtitles = [{ src: "/captions.vtt" }];'],
+  ["requests", "MediaRequestPolicy | null", "Headers and credentials by origin and request kind. Set it before src.", 'player.requests = { rules: [{ origins: ["https://media.example.com"], credentials: "include" }] };'],
   ["currentTime", "number", "Read or seek to a playback position in seconds.", "player.currentTime = 15;"],
   ["volume", "number", "Read or set volume on a scale from 0 to 1.", "player.volume = 0.5;"],
   ["playbackRate", "number", "Read or set playback speed.", "player.playbackRate = 1.25;"],

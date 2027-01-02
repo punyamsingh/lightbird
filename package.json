@@ -13,6 +13,7 @@
     "test:media-benchmark": "node --test tests/media-benchmark/benchmark.test.cjs tests/media-benchmark/compare.test.cjs",
     "test:payloads": "node --test scripts/check-deferred-payloads.test.cjs && node scripts/check-deferred-payloads.cjs",
     "test:native-requests": "node scripts/check-native-requests.cjs",
+    "test:media-requests": "node scripts/check-media-requests.cjs",
     "test:media": "node --test tests/media-fixtures/fixtures.test.cjs && node tests/media-fixtures/browser.cjs",
     "test:responsive": "node scripts/check-responsive-ui.cjs",
     "test:seo": "node scripts/check-seo.cjs",

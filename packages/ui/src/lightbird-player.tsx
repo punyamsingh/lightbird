@@ -18,7 +18,7 @@ import { TorrentBuffering } from "./torrent-buffering";
 import { TorrentLoading } from "./torrent-loading";
 import { TorrentStats } from "./torrent-stats";
 import { createVideoPlayer, prepareVideoPlayer, type VideoPlayer } from "@lightbird/core";
-import { inferMediaSourceType, resolveMediaSourceType, type MediaSourceType } from "@lightbird/core/source";
+import { inferMediaSourceType, resolveMediaSourceType, type MediaRequestPolicy, type MediaSourceType } from "@lightbird/core/source";
 import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import {
   useVideoPlayback,
@@ -115,6 +115,12 @@ export interface LightBirdPlayerProps {
   /** Default routing hint for opened URLs. Playlist entries can override it. */
   sourceType?: MediaSourceType;
   /**
+   * Headers and credentials for the requests of opened URLs, by origin and kind. Requests that
+   * no rule matches keep the browser's defaults. Give it from the start: a later value applies
+   * to the requests that follow, and a function in `headers` can return a fresh token each time.
+   */
+  requests?: MediaRequestPolicy;
+  /**
    * Called when the current playlist item changes: a video starts loading,
    * another one is selected, or the video is closed (`null`). Removing the
    * current item from the playlist closes it too. Not called on mount.
@@ -136,6 +142,7 @@ const LightBirdPlayer = ({
   emptyStateHint = "You can also drop video and subtitle files here.",
   hideEmptyPlaylist = false,
   sourceType: defaultSourceType,
+  requests: requestPolicy,
   onCurrentItemChange,
   diagnostics,
 }: LightBirdPlayerProps = {}) => {
@@ -143,6 +150,7 @@ const LightBirdPlayer = ({
   const subtitleCanvasRef = useRef<HTMLCanvasElement>(null);
   const diagnosticsRef = useRef(diagnostics);
   useEffect(() => { diagnosticsRef.current = diagnostics; }, [diagnostics]);
+  const requestPolicyRef = useLatestRef(requestPolicy);
   const containerRef = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout(containerRef);
   const phone = useCompactLayout(containerRef, 640);
@@ -648,11 +656,6 @@ const LightBirdPlayer = ({
     }
     const load = new AbortController();
     sourceDiscoveryRef.current = load;
-    const startNative = () => {
-      startStallDetection();
-      diagnosticsRef.current?.start(el, { network: true });
-      el.src = url;
-    };
     const fail = (error: PlaybackErrorDetail) => {
       if (error.code === "aborted") return;
       stopStallDetection();
@@ -662,6 +665,23 @@ const LightBirdPlayer = ({
       retrySourceRef.current = () => loadStream(url, sourceType);
       if (error.recoverable) setPlayerError(error);
       else showUnrecoverableError(error);
+    };
+    // A view of the prop, so that a stream that is playing uses the latest value.
+    const requests = requestPolicyRef.current && {
+      get rules() { return requestPolicyRef.current?.rules ?? []; },
+    };
+    const startNative = () => {
+      startStallDetection();
+      diagnosticsRef.current?.start(el, { network: true });
+      if (!requests) {
+        el.src = url;
+        return;
+      }
+      const player = createVideoPlayer(url, [], undefined, { type: "native", requests });
+      playerRef.current = player;
+      player.initialize(el).catch((error) => {
+        if (playerRef.current === player) fail(describePlaybackError(error, "source", "native"));
+      });
     };
     const startEngine = (player: VideoPlayer, type: "hls" | "mkv") => {
       if (load.signal.aborted) {
@@ -724,15 +744,15 @@ const LightBirdPlayer = ({
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
       if (type === "hls") {
-        const player = inferMediaSourceType(url) === type
-          ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type });
+        const player = inferMediaSourceType(url) === type && !requests
+          ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type, requests });
         startEngine(player, type);
       } else if (type === "mkv") {
         // The engine reads a file, so the whole video is downloaded first.
         clearVideo();
         setIsLoading(true);
         setLoadingMessage("Downloading video...");
-        void prepareVideoPlayer(url, { type, signal: load.signal })
+        void prepareVideoPlayer(url, { type, signal: load.signal, requests })
           .then(player => startEngine(player, type))
           .catch(error => {
             if (load.signal.aborted) return;
@@ -756,9 +776,13 @@ const LightBirdPlayer = ({
     if (inferred) route(inferred);
     else {
       clearVideo();
-      void resolveMediaSourceType(url, { signal: load.signal }).then(route, () => {});
+      void resolveMediaSourceType(url, { signal: load.signal, requests }).then(route, (error) => {
+        if (load.signal.aborted) return;
+        diagnosticsRef.current?.start(el, { network: true });
+        fail(describePlaybackError(error, "source", "native"));
+      });
     }
-  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType]);
+  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType, requestPolicyRef]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];

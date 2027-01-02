@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createVideoPlayer, hasAcceptedDisclaimer, playbackRequestError, prepareVideoPlayer } from '@lightbird/core';
+import { createVideoPlayer, hasAcceptedDisclaimer, PlaybackError, playbackRequestError, prepareVideoPlayer } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 let mockPanel: any;
@@ -276,6 +276,49 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(mockPanel.currentVideoIndex).toBe(0);
     expect(video()).toHaveAttribute('src', 'blob:torrent-1');
     expect(createVideoPlayer).not.toHaveBeenCalled();
+  });
+});
+
+describe('LightBirdPlayer with a request policy', () => {
+  const requests = (token: string) => ({
+    rules: [{ origins: ['https://example.com'], headers: { Authorization: token } }],
+  });
+  const passed = () => jest.mocked(createVideoPlayer).mock.calls[0][3]!.requests!;
+
+  it('gives every kind of stream the policy, and the latest token to one that is playing', async () => {
+    const { rerender } = render(<LightBirdPlayer requests={requests('first')} />);
+    await act(async () => { mockPanel.onAddStream(HLS, 'Live'); });
+    expect(createVideoPlayer).toHaveBeenCalledWith(HLS, [], undefined, { type: 'hls', requests: expect.anything() });
+    expect(passed().rules[0].headers).toEqual({ Authorization: 'first' });
+
+    rerender(<LightBirdPlayer requests={requests('second')} />);
+    expect(passed().rules[0].headers).toEqual({ Authorization: 'second' });
+    expect(createVideoPlayer).toHaveBeenCalledTimes(1);
+    expect(player.destroy).not.toHaveBeenCalled();
+  });
+
+  it('downloads an MKV with the policy', async () => {
+    jest.mocked(prepareVideoPlayer).mockResolvedValue(player as any);
+    render(<LightBirdPlayer requests={requests('first')} />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    expect(jest.mocked(prepareVideoPlayer).mock.calls[0][1]!.requests!.rules[0].headers).toEqual({ Authorization: 'first' });
+  });
+
+  it('says why a progressive URL cannot be opened with headers', async () => {
+    player.initialize.mockRejectedValue(new PlaybackError('headers_unsupported', 'source', 'native'));
+    render(<LightBirdPlayer requests={requests('first')} />);
+    await act(async () => { mockPanel.onAddStream(WEBM, 'Clip'); });
+    expect(createVideoPlayer).toHaveBeenCalledWith(WEBM, [], undefined, { type: 'native', requests: expect.anything() });
+    expect(screen.getByRole('alert')).toHaveTextContent('cannot send custom headers');
+    expect(player.destroy).toHaveBeenCalled();
+  });
+
+  it('does not hide a blocked MKV behind native playback', async () => {
+    jest.mocked(prepareVideoPlayer).mockRejectedValue(new PlaybackError('cors', 'source', 'mkv'));
+    render(<LightBirdPlayer requests={requests('first')} />);
+    await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('CORS settings');
+    expect(video()).not.toHaveAttribute('src');
   });
 });
 

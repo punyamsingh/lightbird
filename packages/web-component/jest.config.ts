@@ -18,6 +18,8 @@ const config: Config = {
   moduleNameMapper: {
     // The element lazy-imports core; tests run against an isolated mock.
     '^@lightbird/core$': '<rootDir>/__mocks__/lightbird-core.ts',
+    // From source: Jest cannot run the chunks that the built file loads on demand.
+    '^@lightbird/core/source$': '<rootDir>/../lightbird/src/source.ts',
   },
   setupFilesAfterEnv: ['../../jest.setup.ts'],
 };

@@ -270,6 +270,38 @@ async function checkSubtitlesAcrossSources(browser, url) {
   }
 }
 
+/** A request policy replaces the loader of hls.js. The stream must still play, seek and show its subtitles. */
+async function checkHlsWithPolicy(browser, url) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const loaders = new Set();
+  page.on('request', request => { if (request.url().startsWith(url)) loaders.add(request.resourceType()); });
+  try {
+    await page.goto(appURL + '/playground', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => customElements.get('lightbird-player'));
+    await page.evaluate(origin => {
+      const player = document.createElement('lightbird-player');
+      player.id = 'with-policy';
+      player.requests = { rules: [{ origins: [origin], credentials: 'omit' }] };
+      player.muted = true;
+      player.src = origin + '/range/hls/subtitles.m3u8';
+      document.body.prepend(player);
+    }, url);
+    const at = (seconds, cue) => page.waitForFunction(([time, text]) => {
+      const video = document.querySelector('#with-policy').mediaElement;
+      if (video.readyState < 2 || video.seeking) return false;
+      if (Math.abs(video.currentTime - time) > 0.1) video.currentTime = time;
+      return video.videoWidth > 0 && Array.from(video.textTracks).some(track => track.mode === 'showing'
+        && Array.from(track.activeCues ?? []).some(active => active.text === text));
+    }, [seconds, cue]);
+    await at(1.25, 'Fixture English');
+    await at(6.25, 'Fixture English');
+    assert.deepEqual([...loaders], ['fetch'], 'every request goes through the policy');
+  } finally {
+    await page.close();
+  }
+}
+
 /** The files that a page adds to a stream must not show together with another subtitle. */
 async function checkFilesAddedToStream(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -511,6 +543,7 @@ withFixtures(async url => {
         })],
         ['embedded MKV subtitles in the custom element', () => checkElementMkv(browser, appURL, url + '/range/subtitles.mkv')],
         ['HLS subtitles across sources', () => checkSubtitlesAcrossSources(browser, url)],
+        ['HLS with a request policy', () => checkHlsWithPolicy(browser, url)],
         ['files added to an HLS stream', () => checkFilesAddedToStream(browser, url)],
       );
     }

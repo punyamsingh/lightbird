@@ -7,6 +7,10 @@ const failures = {
   aborted: ['aborted', 'Playback was aborted.', false],
   unavailable: ['network', 'Media is unavailable. Check the source and try again.', true],
   authorization: ['network', 'Media access expired or was denied. Open a fresh authorized link.', false],
+  cors: ['network', 'The media server refused this page. Its CORS settings must allow the site, its headers and its credentials.', false],
+  unreadable: ['network', 'The media could not be read. The server may be down, or its CORS settings may refuse this page.', true],
+  redirect_blocked: ['network', 'The media address redirects, which the request policy does not allow. Use the final address.', false],
+  headers_unsupported: ['unsupported', 'The browser cannot send custom headers for this media. Use cookies or a signed address.', false],
   corrupt: ['decode', 'The media could not be read. Try a different copy.', false],
   unsupported: ['unsupported', 'This format is not supported by your browser.', false],
   video_codec: ['decode', 'This MKV could not display video. Try a version encoded as H.264 MP4.', false],
@@ -45,7 +49,10 @@ export function playbackRequestError(stage: 'source' | 'manifest', backend: Play
 }
 
 export function describePlaybackError(error: unknown, stage: PlaybackStage, backend: PlaybackBackend): PlaybackErrorDetail {
-  if (error instanceof PlaybackError) return error.detail;
+  // By name as well: each entry point of the package has its own copy of the class.
+  if (error instanceof PlaybackError || (error as Error | null)?.name === 'PlaybackError') {
+    return (error as PlaybackError).detail;
+  }
   if (error instanceof Error && (error.name === 'AbortError' || error.name === 'CancellationError')) {
     return new PlaybackError('aborted', stage, backend).detail;
   }

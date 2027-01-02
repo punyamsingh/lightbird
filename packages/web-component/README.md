@@ -51,6 +51,7 @@ an extensionless URL. Set `source-type="hls"` to specify the format without a pr
 | `muted` | `boolean` | Start muted. |
 | `poster` | `string` | Poster image shown before playback. |
 | `subtitles` | `SubtitleSource[]` | Subtitle tracks. As an attribute, pass a JSON array. |
+| `requests` (property only) | `MediaRequestPolicy` | Headers and credentials for the player's requests, by origin and kind. See [Headers and credentials](#headers-and-credentials). |
 
 `SubtitleSource` is `{ src, label?, srclang?, default? }`. `.vtt` files are
 used directly; `.srt` files are converted to VTT automatically.
@@ -71,6 +72,26 @@ lightbird-player::part(controls) { padding-bottom: 16px; }
 Read-only / live properties: `duration`, `paused`, `ended`. Read-write:
 `currentTime`, `volume`, `playbackRate`. `mediaElement` exposes the underlying
 `<video>`. Methods: `play()`, `pause()`.
+
+## Headers and credentials
+
+```js
+const player = document.querySelector('lightbird-player');
+player.requests = {
+  rules: [{
+    origins: ['https://media.example.com'],
+    kinds: ['manifest', 'key'],
+    headers: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+  }],
+};
+player.src = 'https://media.example.com/live.m3u8';
+```
+
+Set `requests` before `src`. A later value does not reload the source: it applies to the requests
+that follow. With a policy, subtitle files are fetched under it too, as the kind `text`. The
+limits of browsers are listed under
+[Headers and credentials](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#headers-and-credentials)
+in the core README.
 
 ## Events
 

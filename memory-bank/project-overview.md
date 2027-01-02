@@ -170,6 +170,32 @@ route a URL without loading the engines.
   let the page read it, and the element reports an error.
 - DASH is recognized but plays only where the browser supports it.
 
+### Request policy (issue #137)
+
+`MediaRequestPolicy` gives media requests headers and credentials by exact origin and
+request kind. It is the `requests` option in core, the `requests` prop in React and the
+`requests` property of the element. `source/request-policy.ts` is loaded only when a host
+passes a policy, so plain embeds keep the browser's defaults and the base bundle stays small.
+
+- The first matching rule applies. Each HLS segment, key and playlist is a request of its
+  own, so a second origin gets nothing unless a rule names it.
+- HLS under a policy uses `players/hls-loader.ts`, which is built on `fetch`.
+  XMLHttpRequest, the default of hls.js, sends added headers on to wherever a server
+  redirects, and a page cannot stop that. hls.js leaves the retries of manifests and keys to
+  its loader, so ours applies the same retry policy.
+- Requests with headers or `include` do not follow redirects unless the rule allows it.
+- The video element can send cookies but no headers. A rule with headers fails there with
+  `headers_unsupported` before anything is requested. Seek previews copy its `crossorigin`.
+- Browsers do not tell a CORS refusal from a network failure. After a failed request, one
+  `no-cors` HEAD without headers or cookies tells them apart (`cors`). A cross-origin isolated
+  page, such as lightbird.app, often cannot see that answer. The code is then `unreadable`.
+- React and the element pass a live view of the policy, so a renewed token reaches a stream
+  that is playing (#138 builds on this).
+- License requests have no kind yet. Protected playback (#197) has to add one, and a rule
+  without `kinds` must not cover it. DASH (#139) and ranged reads (#144) should go through
+  `fetchMedia`.
+- `pnpm test:media-requests` records in a real browser what two origins receive.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
