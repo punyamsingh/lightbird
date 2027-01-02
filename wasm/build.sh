@@ -14,11 +14,11 @@ if [ ! -f "$work/ffmpeg/configure" ]; then
 fi
 test "$(git -C "$work/ffmpeg" rev-parse HEAD)" = "$FFMPEG_COMMIT"
 
-demuxers=matroska,mov,mpegts,mpegps,avi,asf,flv,ogg,wav,flac,mp3,aac,ac3,eac3,dts,dtshd,truehd
+demuxers=matroska,mov,mpegts,mpegps,mpegvideo,avi,asf,flv,ogg,wav,flac,mp3,aac,ac3,eac3,dts,dtshd,truehd
 decoders=ac3,eac3,dca,truehd,mlp,aac,aac_latm,mp3,mp2,opus,vorbis,flac,alac
 decoders+=,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_bluray
-# Video that no browser decodes: DivX, Xvid and the older Microsoft variants.
-decoders+=,mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3
+# Video that no browser decodes: DivX, Xvid, the older Microsoft variants, and that of DVDs and TV recordings.
+decoders+=,mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3,mpeg1video,mpeg2video
 parsers=h264,hevc,av1,vp8,vp9,mpeg4video,mpegvideo,vc1,aac,aac_latm,ac3,dca,mlp,mpegaudio,opus,vorbis,flac
 
 # The paths keep build machine names out of the binary.

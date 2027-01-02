@@ -59,6 +59,12 @@ async function openRemoteSource(url: string, options: MediaSourceOptions): Promi
   };
   const name = url.split(/[?#]/, 1)[0].split('/').pop() || 'video.mkv';
   const toFile = async (response: Response, stop?: AbortSignal) => {
+    const { headers } = response;
+    // A live channel never ends, and would fill the memory.
+    if (!headers.get('Content-Length') && (/\.m?ts$/i.test(name) || /mp2t/i.test(headers.get('Content-Type') ?? ''))) {
+      void response.body?.cancel().catch(() => {});
+      throw new PlaybackError('unsupported', 'source', 'mkv');
+    }
     const blob = await response.blob();
     stop?.throwIfAborted();
     return new File([blob], name, { type: blob.type });

@@ -34,7 +34,6 @@ export function parseMediaError(error: MediaError | null): ParsedMediaError {
 
 export function validateFile(file: File): { valid: boolean; reason?: string } {
   const MAX_SIZE_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
-  const SUPPORTED = ['mp4', 'webm', 'mkv', 'mov', 'avi', 'wmv', 'flv', 'm4v', 'ogv'];
 
   if (file.size > MAX_SIZE_BYTES) {
     return {
@@ -43,9 +42,8 @@ export function validateFile(file: File): { valid: boolean; reason?: string } {
     };
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase();
-  if (!ext || !SUPPORTED.includes(ext)) {
-    return { valid: false, reason: `"${ext}" is not a supported video format.` };
+  if (!/\.(mp4|webm|m[ko4]v|ogv|vob|avi|wmv|flv|m?2?ts|mpe?g)$/i.test(file.name)) {
+    return { valid: false, reason: `"${file.name.split('.').pop()!.toLowerCase()}" is not a supported video format.` };
   }
 
   return { valid: true };

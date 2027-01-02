@@ -195,6 +195,15 @@ describe('the whole file is downloaded', () => {
     expect(ranges()).toEqual([FIRST, null]);
   });
 
+  it('but not a live channel, which has no end', async () => {
+    const cancel = jest.fn();
+    const endless = () => new Response(new ReadableStream({ cancel }), { headers: { 'Content-Type': 'video/mp2t' } });
+    serve({ change: endless });
+    await expect(prepareVideoPlayer('https://media.test/live/7.ts')).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+    await expect(prepareVideoPlayer('https://media.test/live/7', { type: 'mkv' })).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
   it('when it cannot be played in pieces', async () => {
     engine(async () => undefined);
     await open();

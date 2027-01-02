@@ -231,6 +231,35 @@ describe('fragments', () => {
     expect(only.start).toBe(2);
   });
 
+  it('look further back for the key frame, in files that do not list them', async () => {
+    const items = pictures(20);
+    const { demuxer, moves } = open(items);
+    const { moveTo } = demuxer;
+    // Lands on the nearest frame of any kind.
+    demuxer.moveTo = async (stream, time, guide) => {
+      const atStart = await moveTo.call(demuxer, stream, time, guide);
+      if (!atStart) while ((await demuxer.next(stream))!.time < time - 0.1);
+      return atStart;
+    };
+    const [first] = await collect(readFragments(demuxer, 0, 11.5));
+    expect(moves).toEqual([11.5, 9.5]);
+    expect(first.keys[0]).toBe(10);
+    moves.length = 0;
+    const [start] = await collect(readFragments(demuxer, 0, 1));
+    expect(moves).toEqual([1, -1]);
+    expect(start.keys[0]).toBe(0);
+  });
+
+  it('show the frames of a file without times in the order that they state', async () => {
+    const items = pictures(4);
+    const { demuxer } = open(items.map(({ time, ...item }, i) => ({
+      ...item, time: NaN, decodeTime: i / 25, order: Math.round(time % 2 * 25) * 2,
+    })));
+    const frames = (await collect(readFragments(demuxer, 0, 0))).flatMap((fragment) => samples(fragment)[1]);
+    expect(frames.map(({ byte }) => byte)).toEqual(items.map((_, i) => i));
+    frames.forEach(({ show }, i) => expect(show / 90000).toBeCloseTo(items[i].time, 3));
+  });
+
   it('look further back for sound that lies before the picture in the file', async () => {
     // Each piece of sound comes two seconds before the frame it belongs to.
     const late = mix(pictures(20), sounds(2, 20).map((item) => ({ ...item, time: item.time - 2 })))

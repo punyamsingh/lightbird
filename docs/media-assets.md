@@ -10,10 +10,10 @@ Bytes, measured on 2027-01-02.
 
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
-| Core entry with its static imports | 66,014 | 21,217 | 18,981 | every page with a player |
-| Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,399,432 | 1,417,103 | 1,115,089 | the same |
-| FFmpeg worker | 9,295 | 3,037 | 2,658 | see [Coverage](#coverage) |
+| Core entry with its static imports | 66,029 | 21,229 | 18,999 | every page with a player |
+| Media engine worker | 68,352 | 18,858 | 16,712 | tracks inside a file, sound the browser cannot decode, AVI, FLV, MPG and transport stream files, and MKV files it does not read |
+| `engine.mjs`, `engine.wasm` | 3,435,276 | 1,431,945 | 1,127,329 | the same |
+| FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
 Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 85% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
@@ -31,11 +31,35 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
 | Another audio track, when the browser plays the MKV itself and decodes at least one of them | yes, by playing the file piece by piece from then on | converts the file |
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
-| DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV and AVI | yes, decoded while it plays | no |
-| H.264 video in AVI | no | converts the whole file to MP4 first |
-| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-2, VC-1, Theora | no | no |
+| H.264 video in AVI, FLV and MPEG transport streams (`.ts`, `.mts`, `.m2ts`) | yes, piece by piece while it plays | converts the whole file to MP4 first. Used when the piecewise route cannot start |
+| DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3), MPEG-1 and MPEG-2 video, in MKV, AVI, `.mpg`, `.vob` and the files above | yes, decoded while it plays | no |
+| HEVC video in transport streams | no | converts the whole file to MP4 first, where the browser says that it can decode HEVC |
+| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. Except for the first three, the error names the codec | no |
 
 The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Other containers are the work in #163.
+
+### What plays where
+
+Measured on 2 January 2027 on Windows 11 with one short local file of each kind: the Play button was pressed, and the frames and the sound were counted. Chromium stands for a build without Dolby and HEVC decoders. Safari and phones were not tested.
+
+| File | Chromium | Edge | Firefox |
+| --- | --- | --- | --- |
+| MP4 and MOV with H.264 and AAC, WebM with VP8 and Vorbis | browser | browser | browser |
+| MKV with H.264 and AAC or AC-3 | plays | plays | plays |
+| TS with H.264 and AAC or MP2 | in pieces | in pieces | in pieces |
+| M2TS with H.264 and AC-3 | in pieces | in pieces | in pieces |
+| FLV with H.264 and AAC | in pieces | in pieces | in pieces |
+| AVI with H.264 and MP3 | in pieces | in pieces | in pieces |
+| AVI with Xvid and MP3 | decoded here | decoded here | decoded here |
+| MPG with MPEG-1 or MPEG-2 and MP2, MPEG-2 in VOB, TS, MKV and AVI | decoded here | decoded here | decoded here |
+| MKV with HEVC and AAC | error | plays | error after converting |
+| TS with HEVC and AAC | error | after converting | error after converting |
+| WMV with Windows Media Video 7 or 8 | error names the codec | error names the codec | error names the codec |
+| FLV with Sorenson Spark, AVI with Motion JPEG | error names the codec | error names the codec | error names the codec |
+| MOV with Motion JPEG | sound only | sound only | error |
+
+"Browser" means that the browser plays the file itself. "In pieces" is the original video from the engine without a conversion, and "decoded here" is video that the engine decodes. MKV files play in one of the first two ways, depending on the browser.
+
 
 ### An MKV that the browser does not read
 
@@ -49,16 +73,27 @@ LightBird asks the browser to play the file first. When it refuses, or shows no 
 - **Not passed on:** HDR metadata of the container (#162).
 - `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
 
-### DivX and Xvid video
+### AVI, FLV and transport streams
 
-No browser has a decoder for this video, so the engine decodes it in its worker. It starts by itself, once the browser has refused the file. There is no option to set, and a file that the browser plays never gets there.
+No browser reads these files, so the engine takes them apart and gives the video element the original video in pieces, as above. Nothing is encoded again. Files on a server are read in parts in the same way.
+
+- **Form:** transport streams and AVI files hold H.264 and AAC in another form than MP4. LightBird rewrites the packaging of each frame in the worker, and leaves the video data as it is.
+- **Time:** a recording can begin at any time of day. LightBird counts from its start. AVI files only number their frames, so LightBird reads from the video itself in which order to show them.
+- **Seeking in a transport stream or MPG file:** these files do not list their key frames. LightBird goes back 2, 10 and then 30 seconds until it finds one, and reads a megabyte or more for that on a server. FLV files without a list of key frames are read up to the chosen time at the first seek.
+- **Limits:** a transport stream with several programmes plays the first. Where a recording jumps back in time, as after joining two of them, playback is not reliable. A live channel without an end is refused with `unsupported`: use its HLS or DASH address.
+- **MPG and VOB** files take the same route, and their video is decoded as below. Encrypted ones do not play. This was tested with files that FFmpeg made, not with a real DVD.
+- **WMV** files need decoders that the engine does not have. The player says at once which codec it is, without loading FFmpeg.wasm or converting the file.
+
+### DivX, Xvid, MPEG-1 and MPEG-2 video
+
+Browsers have no decoder for this video, so the engine decodes it in its worker. It starts by itself, once the browser has refused the file. There is no option to set, and a file that the browser plays never gets there.
 
 The decoded pictures go to the video element as H.264 that is not compressed, in the same small pieces as above. H.264 allows plain samples, and every browser with H.264 reads them. So the picture stays in the video element: timing, seeking, zoom, picture-in-picture, saving a frame and seek previews need nothing special, and the colours are not changed by a second encoder. The engine decodes the sound as well, and plays it in step with the picture.
 
 - **Memory:** pictures that are not compressed are large, 1.4 MB each at 1280×720. Up to 64 MB are kept ahead of the current time, and one second behind it: about four seconds ahead at 720×576 and two at 1280×720. A browser that takes less gets less.
 - **Seeking:** decoding starts at the key frame before the chosen time, which in these files can lie ten seconds back. At 1280×720 that took up to a second in Chromium and Edge on a laptop, and three to five in Firefox, which runs the engine more slowly.
 - **Slow devices:** playback waits for pictures that are late, and the viewer gets the `decoder_slow` warning. For a file on a server it is `network_slow`, because the player cannot tell the two apart. No frames are left out to keep up.
-- **Limits:** pictures with 8 bits and 4:2:0 colour, which is all that DivX and Xvid make. The size cannot change within a file. Interlaced video is shown as it is.
+- **Limits:** pictures with 8 bits and 4:2:0 colour, which is all that DivX and Xvid make. MPEG-2 for studios can have 4:2:2, which does not play. The size cannot change within a file. Interlaced video, which is common in MPEG-2, is shown as it is: moving edges look like combs.
 - **Why it was used:** `getPlaybackPath().softwareVideo` has the codec and the reason, and is not set for other files. `engine` is `incremental`.
 - **AVI files** take the same route as MKV, also from a server. They need Media Source Extensions.
 - **License:** the decoders are part of the same FFmpeg build, under the same LGPL. Patent rules for video codecs differ between countries. Check them for where you distribute the files.

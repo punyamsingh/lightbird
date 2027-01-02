@@ -155,7 +155,7 @@ describe('a stream that no browser decodes', () => {
 interface FakePacket { time: number; decodeTime?: number; key?: boolean; damaged?: boolean }
 
 /** A decoder that returns each picture with the packet after it. The samples of a picture are its number. */
-function makeDemuxer(packets: FakePacket[], { width = 32, avi = false, waits = true } = {}) {
+function makeDemuxer(packets: FakePacket[], { width = 32, avi = false, waits = true, unlisted = false } = {}) {
   const memory = new ArrayBuffer(65536);
   const HEAPU8 = new Uint8Array(memory);
   const HEAP32 = new Int32Array(memory);
@@ -196,7 +196,8 @@ function makeDemuxer(packets: FakePacket[], { width = 32, avi = false, waits = t
     async moveTo(_stream: number, time: number) {
       moves.push(time);
       next = 0;
-      packets.forEach(({ key, time: at }, i) => { if (key && at <= time) next = i; });
+      // Without a list of the key frames, it only looks at the time.
+      packets.forEach(({ key, time: at }, i) => { if ((key || unlisted) && at <= time) next = i; });
       return next === 0;
     },
     async next(): Promise<Packet | undefined> {
@@ -252,6 +253,14 @@ describe('decoded pictures', () => {
       const [first] = shownIn(await collect(readPictures(demuxer, 0, from)));
       expect(first).toEqual([index, time, 40]);
       expect(moves).toEqual([from]);
+    });
+
+  it.each([[2.5, [2.5, 0.5], 62], [7.96, [7.96, 5.96], 199], [1, [1, -1], 25]])(
+    'start with the one at %s in a file that does not list its key frames', async (from, expected, index) => {
+      const { demuxer, moves } = makeDemuxer(film(8), { unlisted: true });
+      const [first] = shownIn(await collect(readPictures(demuxer, 0, from)));
+      expect(first[0]).toBe(index);
+      expect(moves).toEqual(expected);
     });
 
   it('last until the next one when the rate varies', async () => {

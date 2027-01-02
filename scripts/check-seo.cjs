@@ -41,7 +41,7 @@ const paths = ['/', '/docs', '/playground', '/mkv-player', '/hls-player', '/reac
       if (path === '/docs') {
         const matrix = page.getByRole('table', { name: 'LightBird features by browser and minimum version' });
         assert.equal(await matrix.getByRole('columnheader').count(), 7, 'six browsers and a feature column');
-        assert.equal(await matrix.getByRole('rowheader').count(), 11, 'browser support features');
+        assert.equal(await matrix.getByRole('rowheader').count(), 12, 'browser support features');
         assert.equal(await page.locator('#browser-requirements').textContent(), 'Requirements');
         assert.equal(response.headers()['cross-origin-opener-policy'], 'same-origin');
         assert.equal(response.headers()['cross-origin-embedder-policy'], 'require-corp');

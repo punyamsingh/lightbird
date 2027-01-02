@@ -173,11 +173,20 @@ before(() => {
     ['a.avi', ['-c:v', 'mpeg4'], ['-c:a', 'ac3']], ['a.flv', h264, ['-c:a', 'aac']], ['a.wmv', ['-c:v', 'msmpeg4'], ['-c:a', 'ac3']]]) {
     ffmpeg(...picture, ...tone(440), '-t', '3', ...video, ...audio, '-ac', '2', name);
   }
+  ffmpeg(...picture, ...tone(440), '-t', '3', '-r', '25', '-c:v', 'mpeg2video', '-c:a', 'mp2', 'disc.mpg');
   for (const name of soundFiles) ffmpeg(...tone(440), '-t', '3', '-strict', '-2', '-ac', '2', name);
   for (const name of ['b.avi', 'b.mkv']) {
     ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '2', '-q:v', '3', '-vf', 'setsar=16/11', '-vtag', 'XVID', name);
   }
   ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '1', '-b_strategy', '0', '-q:v', '3', 'packed.avi');
+  for (const version of [1, 2]) {
+    ffmpeg(...picture, '-t', '3', '-c:v', `mpeg${version}video`, '-g', '12', '-bf', '2', '-q:v', '3', `mpeg${version}.mkv`);
+  }
+  for (const gop of ['closed', 'open']) {
+    ffmpeg(...picture, '-t', '6', ...h264.slice(0, 2), '-preset', 'fast', ...h264.slice(4), '-bf', '3',
+      '-x264-params', `open-gop=${gop === 'open' ? 1 : 0}`, `${gop}.mp4`);
+    ffmpeg('-i', `${gop}.mp4`, '-c', 'copy', '-bsf:v', 'h264_mp4toannexb', `${gop}.avi`);
+  }
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4v2', '-q:v', '3', 'v2.avi');
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4', '-q:v', '3', 'v3.avi');
 });
@@ -321,7 +330,17 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv', ...soundFiles]) 
   });
 }
 
-for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3']]) {
+test('finds the video of an MPEG program stream, and decodes it', async () => {
+  const disc = await open('disc.mpg');
+  const { media } = disc;
+  assert.deepEqual(media.streams.map(({ type, codec, decodable }) => [type, codec, decodable]).sort(),
+    [['audio', 'mp2', true], ['video', 'mpeg2video', true]]);
+  assert.equal((await pictures(disc, media.streams.find(({ type }) => type === 'video').index)).length, 75);
+  disc.close();
+});
+
+for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3'],
+  ['mpeg1.mkv', 'mpeg1video'], ['mpeg2.mkv', 'mpeg2video']]) {
   test(`gives the pictures of ${name} as the ffmpeg program does`, async () => {
     const media = await open(name);
     const [video] = media.media.streams;
@@ -336,7 +355,7 @@ for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 
     shown.forEach(({ time, width, height, data }, i) => {
       assert.deepEqual([width, height], [160, 90]);
       // AVI gives the time of a picture with the packet after it.
-      if (i < 71 || name === 'b.mkv') assert.ok(Math.abs(time - shown[0].time - (i * 1001) / 24000) < 0.002, `picture ${i} at ${time}`);
+      if (i < 71 || name.endsWith('.mkv')) assert.ok(Math.abs(time - shown[0].time - (i * 1001) / 24000) < 0.002, `picture ${i} at ${time}`);
       const expected = reference.subarray(i * data.length, (i + 1) * data.length);
       worst = Math.max(worst, data.reduce((sum, value, at) => sum + Math.abs(value - expected[at]), 0) / data.length);
     });
@@ -356,6 +375,46 @@ test('decodes packets that hold two pictures', async () => {
   const apart = await decode();
   assert.equal(apart.length, 72);
   assert.deepEqual(await decode(pack), apart);
+});
+
+for (const gop of ['closed', 'open']) {
+  test(`tells the order in which to show H.264 from AVI, with ${gop} groups`, async () => {
+    const read = async (name, seek) => {
+      const media = await open(name);
+      if (seek) assert.equal(await media.wait('lb_seek', media.engine, 0, seek), 0);
+      const packets = [];
+      for (let packet; typeof (packet = await media.packet()) === 'object';) {
+        packets.push({ ...packet, order: media.m._lb_picture_order(media.engine) });
+      }
+      media.close();
+      return packets;
+    };
+    const ranks = (values) => values.map((value) => values.filter((other) => other < value).length);
+    const timed = await read(`${gop}.mp4`);
+    const untimed = await read(`${gop}.avi`);
+    assert.equal(untimed.length, timed.length);
+    assert.ok(untimed.every(({ pts }) => Number.isNaN(pts)));
+    // Numbers can start again at a key frame.
+    let group = 0;
+    let highest = -Infinity;
+    const orders = untimed.map(({ key, order }) => {
+      if (key && order <= highest) [group, highest] = [group + 1, -Infinity];
+      highest = Math.max(highest, order);
+      return group * 1e6 + order;
+    });
+    assert.deepEqual(ranks(orders), ranks(timed.map(({ pts }) => pts)));
+    const later = await read(`${gop}.avi`, 4.2);
+    assert.equal(later[0].key, true);
+    const rest = timed.slice(-later.length);
+    assert.deepEqual(ranks(later.map(({ order }) => order)).slice(0, 40), ranks(rest.map(({ pts }) => pts)).slice(0, 40));
+  });
+}
+
+test('knows no order for other codecs', async () => {
+  const media = await open('v3.avi');
+  await media.packet();
+  assert.equal(media.m._lb_picture_order(media.engine), -(2 ** 31));
+  media.close();
 });
 
 test('opens no video decoder for what it cannot decode', async () => {

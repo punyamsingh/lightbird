@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { openApp } = require('../../scripts/open-app.cjs');
 const { runChecks } = require('../../scripts/run-checks.cjs');
-const { checkSoftwareVideo, softwareVideos } = require('./software-video.cjs');
+const { checkUnwrappedVideo, unplayableVideos, unwrappedVideos } = require('./unwrapped-video.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
@@ -55,7 +55,7 @@ async function inPlayer(browser, url, useStream, check, { failure, pausedFrame, 
     }
     if (failure) {
       await page.getByRole('alert').getByText(failure).waitFor({ timeout: 30000 });
-      assert(ffmpegLoaded, 'the FFmpeg fallback should load before the terminal error');
+      assert(!ffmpegLoaded, 'a conversion cannot help, and should not be tried');
       assert.deepEqual(await video.evaluate(element => element.fixturePlayback), {
         canplay: false, playing: false, frame: null,
       });
@@ -539,13 +539,15 @@ withFixtures(async (url, directory) => {
         }],
         ['another audio track in the custom element', () => checkElementAudioSwitch(browser, appURL, `${url}/range/languages.mkv`)],
         ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
-        ...softwareVideos.map(([name, stream]) => [`${name} ${stream ? 'from a URL' : 'from a file'}`, () => {
+        ...unwrappedVideos.map(([name, stream]) => [`${name} ${stream ? 'from a URL' : 'from a file'}`, () => {
           const requests = [];
           return inPlayer(browser, `${url}/range/${name}`, stream, async (page, video) => {
-            await checkSoftwareVideo(page, video, `${url}/range/native.mp4`);
+            await checkUnwrappedVideo(page, video, `${url}/range/native.mp4`);
             assert.deepEqual(requests.filter(address => /ffmpeg-core/.test(address)), [], 'nothing should be converted');
           }, { setup: page => page.on('request', request => requests.push(request.url())) });
         }]),
+        ...unplayableVideos.flatMap(([name, codec]) => [false, true].map(stream => [`${name} ${stream ? 'from a URL' : 'from a file'}`,
+          () => inPlayer(browser, `${url}/range/${name}`, stream, null, { failure: `encoded as ${codec}` })])),
       );
     }
     if (!baseline && streams) {

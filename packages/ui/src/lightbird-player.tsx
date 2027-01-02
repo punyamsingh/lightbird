@@ -1003,9 +1003,9 @@ const LightBirdPlayer = ({
     const isTorrent = playlist.currentItem.source === "torrent";
     const stop = new AbortController();
     const onEvent = ({ type }: Event) => {
-      // A seek would make a torrent download that part first, and LightBird's own decoder start over
-      // twice, so their picture is taken in passing.
-      const inPassing = isTorrent || !!playerRef.current?.getPlaybackPath?.()?.softwareVideo;
+      // A seek would make a torrent download that part first. In a file that plays piece by piece it can
+      // take long enough to get in the way of the viewer. So their picture is taken in passing.
+      const inPassing = isTorrent || playerRef.current?.getPlaybackPath?.()?.engine === "incremental";
       if (inPassing ? el.currentTime < ARTWORK_SECONDS || el.seeking : type !== "loadeddata") return;
       // Once. A file can load again while it plays, and the seek would disturb it.
       stop.abort();
@@ -1714,7 +1714,7 @@ const LightBirdPlayer = ({
       {...dropZoneProps}
     >
       <div role="status" aria-atomic="true" className="sr-only" data-testid="lb-announcer">{announcement}</div>
-      <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v" className="hidden" aria-label="Open video files" onChange={(event) => {
+      <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.vob" className="hidden" aria-label="Open video files" onChange={(event) => {
         if (event.target.files) void handleFileChange(event.target.files);
         event.target.value = "";
       }} />

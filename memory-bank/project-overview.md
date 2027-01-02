@@ -141,7 +141,7 @@ not delete `dist`.
 | Player | Handles | Implementation |
 |---|---|---|
 | `SimplePlayer` | MP4, WebM, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
-| `MKVPlayer` | MKV, AVI | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
+| `MKVPlayer` | MKV, AVI, FLV, TS, M2TS | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 | `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
@@ -453,6 +453,9 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   report. `getPlaybackPath().engine` is `incremental`.
   `colour-box.ts` writes the colours of the picture (`colr`) from the engine's description. Without that box, Chromium
   takes all pieces for BT.709, but an H.264 file below 720 lines that states no colours for BT.601. Firefox ignores the box.
+- **MPEG-1 and MPEG-2 (issue #163):** the engine decodes them since 2027-01-02, which cost about 15 KB gzip. They take the
+  DivX route below, from MKV, AVI, `.mpg`, `.vob` and `.ts`. `readPictures` steps back for a key frame as `readFragments` does.
+  Still open: deinterlacing.
 - **DivX and Xvid (issues #151, #152):** AVI files go to `MKVPlayer` too (`media-kind.ts`). For a picture that the engine
   decodes, `read-pictures.ts` takes the place of `read-fragments.ts`: it decodes in the worker and `raw-h264.ts` writes each
   picture as H.264 made of plain samples (I_PCM), so that the same `FragmentPlayer` and video element show it. A canvas of
@@ -461,6 +464,17 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   played without lost frames. WebCodecs was left out: measured on 2027-01-02 it decodes no format that these
   browsers do not also take piece by piece, and less in Firefox, which has HEVC only in the element.
   `getPlaybackPath().softwareVideo` says why this route was used.
+- **H.264 in TS, FLV and AVI (issue #163):** these go to `MKVPlayer` too, and so do MPG files, whose video is
+  decoded, and WMV files, only to get an error that names their codec (`undecodable.ts`) without a conversion. `packet-form.ts` turns start codes into lengths,
+  builds `avcC` and the AAC header, and removes ADTS headers. `Mp4Codec.form` says which a stream needs. AVI has only
+  decoding times: `lb_picture_order` in `engine.c` gives FFmpeg's picture order, and `display-order.ts` hands out the
+  times by it. An older engine has no such function, and H.264 in AVI is then converted as before. `Demuxer.zero` moves
+  the times of files that the browser never plays itself to zero. FFmpeg finds a place in a transport stream by time, not
+  by key frame, so `readFragments` steps back until it has one. HEVC in a transport stream is
+  converted, or refused at once where the browser has no HEVC decoder. `streamHeader` did not know the track IDs in
+  FFmpeg's list of such a file, so every conversion of one failed. Without the `mpegvideo` demuxer, MPG files
+  looked like sound. The picture for media controls is taken in passing for every
+  file that plays piece by piece. The seek for it lost clicks on Play in Firefox.
 - **Seek previews of such files:** a `MediaSource` address works for one element only, so the
   main element carries a function under `PREVIEW` (`utils/preview-source.ts`) that attaches a
   second, small stream to the offscreen video.
@@ -1016,7 +1030,7 @@ another name imported from it breaks every Next.js app. The web app only shows a
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry loads 20.71 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+exactly this reason. **The entry loads 20.73 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
 `index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
 it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as

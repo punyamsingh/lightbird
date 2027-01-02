@@ -29,7 +29,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core/source` | Renewed addresses | `MediaRenewalOptions`, `MediaRenewalRequest`, `RenewMediaSource` |
 
 `createVideoPlayer` selects a player synchronously from a local File or Blob, a known URL, or a typed source option.
-Use `await prepareVideoPlayer(url, { type, signal })` to discover extensionless manifests or prepare a remote MKV.
+Use `await prepareVideoPlayer(url, { type, signal })` to discover extensionless manifests or prepare a remote MKV, AVI, FLV or transport stream.
 A host hint takes precedence over the filename, then the local MIME type. Ambiguous network URLs get a bounded,
 cancelable signature probe. Ordinary media URLs with known extensions go directly to the browser. If discovery
 is inconclusive, the browser gets the URL directly. `DashPlayer` plays DASH through Shaka Player, which loads with

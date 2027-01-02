@@ -508,7 +508,7 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
               ref={fileInputRef}
               className="hidden"
               multiple
-              accept="video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.vtt,.srt"
+              accept="video/*,.mkv,.avi,.mov,.wmv,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.vob,.webm,.vtt,.srt"
               onChange={(e) => e.target.files && onFilesAdded(e.target.files)}
             />
             <input

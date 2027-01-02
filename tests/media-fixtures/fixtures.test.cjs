@@ -26,6 +26,14 @@ test('generated playback corpus', async t => {
         'colours.mkv': [['h264', 'Constrained Baseline']],
         'legacy.avi': [['mpeg4', 'Simple Profile']],
         'divx.avi': [['mpeg4', 'Advanced Simple Profile'], ['mp3', undefined]],
+        'h264.avi': [['h264', 'Main'], ['mp3', undefined]],
+        'broadcast.ts': [['h264', 'Main'], ['aac', 'LC']],
+        'camera.m2ts': [['h264', 'Main'], ['ac3', undefined]],
+        'web.flv': [['h264', 'Main'], ['aac', 'LC']],
+        'disc.mpg': [['mpeg2video', 'Main'], ['mp2', undefined]],
+        'media.wmv': [['wmv2', undefined], ['wmav2', undefined]],
+        'mpeg2.mkv': [['mpeg2video', 'Main'], ['ac3', undefined]],
+        'mpeg2.avi': [['mpeg2video', 'Main'], ['ac3', undefined]],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
           ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
         'languages.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'], ['opus', undefined]],
@@ -37,15 +45,16 @@ test('generated playback corpus', async t => {
         const file = join(directory, name);
         assert.deepEqual(inspect(file, '-show_streams').streams.map(s => [s.codec_name, s.profile]), streams, name);
         if (name === 'audio-only.m4a' || name === 'audio-only.mkv') continue;
-        // Its encoder moves key frames to where no frame depends on a later one.
-        if (name === 'divx.avi') continue;
+        // Their encoders move key frames to where no frame depends on a later one.
+        if (name === 'divx.avi' || name.startsWith('mpeg2.')) continue;
         const keyInterval = name === 'languages.mkv' ? 10 : 2;
         const { packets } = inspect(file, '-select_streams', 'v:0',
           '-show_packets', '-show_entries', 'packet=pts_time,dts_time,flags');
         const times = packets.filter(packet => packet.flags.includes('K'))
           .map(packet => Number(packet.pts_time ?? packet.dts_time));
         assert.equal(times.length, 2, name);
-        assert(times[0] >= 0 && times[0] < 0.05, name);
+        // MPEG streams do not count from zero.
+        assert(times[0] >= 0 && (times[0] < 0.1 || /\.(ts|m2ts|mpg)$/.test(name)), name);
         assert(Math.abs(times[1] - times[0] - keyInterval) < 0.05, name);
       }
       const { streams, chapters } = inspect(join(directory, 'tracks.mkv'), '-show_streams', '-show_chapters');

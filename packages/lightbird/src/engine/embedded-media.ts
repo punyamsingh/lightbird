@@ -7,6 +7,7 @@ import { canPlayFragments, FragmentPlayer } from './fragment-player';
 import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo, VideoStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
+import { isUnplayable, videoCodecError } from './undecodable';
 import type { StyledSubtitles } from '../subtitles/styled-subtitles';
 import type { Chapter, SoftwareVideo } from '../types';
 
@@ -155,9 +156,12 @@ export class EmbeddedMedia {
    * can play either. H.264 never counts: every browser has one, and files can name a wrong level.
    */
   private get isUndecodable(): boolean {
-    return !!this.picture?.mp4 && this.picture.codec !== 'h264' && !this.canStream &&
+    if (this.picture && !this.form && isUnplayable(this.picture.codec)) return true;
+    // A transport stream does not say which HEVC it has, so this asks for the most common one.
+    const type = this.picture?.mp4 ? this.streamType() : this.picture?.codec === 'hevc' && 'video/mp4; codecs="hvc1.1.6.L93.B0"';
+    return !!type && this.picture!.codec !== 'h264' && !this.canStream &&
       // An empty answer is about the codec only if the container alone is accepted.
-      !this.video.canPlayType(this.streamType()) && !!this.video.canPlayType('video/mp4');
+      !this.video.canPlayType(type) && !!this.video.canPlayType('video/mp4');
   }
 
   /** Ends a check whether the browser plays the file itself, when its answer is no longer worth a wait. */
@@ -179,7 +183,7 @@ export class EmbeddedMedia {
    * A file that the element played itself comes back when it shows no picture this way.
    */
   async stream(track?: number, from?: number): Promise<number | undefined> {
-    if (track === undefined && this.isUndecodable) throw new PlaybackError('video_codec', 'decode', 'mkv');
+    if (track === undefined && this.isUndecodable) throw videoCodecError(this.picture!.codec);
     // The picture needs no change when the sound comes from here already.
     if (track !== undefined && this.isPlaying && this.audio[track]?.decodable) {
       this.play(track);

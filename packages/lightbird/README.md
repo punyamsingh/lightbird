@@ -28,7 +28,8 @@ await player.initialize(videoElement)
 
 LightBird's media engine lists the tracks of an MKV file and plays audio that the browser
 cannot decode, such as Dolby AC-3 and E-AC-3, DTS and TrueHD, in MKV, MP4 and MOV files.
-It also decodes DivX and Xvid video in MKV and AVI files, which no browser does.
+It also decodes DivX, Xvid, MPEG-1 and MPEG-2 video, which browsers do not, and plays H.264 from
+AVI, FLV and MPEG transport stream files (`.ts`, `.mts`, `.m2ts`). `.mpg` and `.vob` files play too.
 When the browser does not read MKV files but can decode the video, the engine hands it the
 original video in small pieces while it plays. FFmpeg.wasm converts the whole file to MP4
 only where that does not work. Both run in
@@ -308,6 +309,8 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 ## Features
 
 - **MKV playback** — By the browser, piece by piece through the media engine, or converted by FFmpeg.wasm
+- **AVI, FLV, TS, M2TS and MPG playback** — H.264, DivX/Xvid and MPEG-1/2 video, without converting the file.
+  [What plays where](https://github.com/punyamsingh/lightbird/blob/release/docs/media-assets.md#what-plays-where)
 - **Subtitles** — SRT, VTT, ASS/SSA with encoding detection and sync offset, and the
   text subtitles inside MKV and MP4 files with their ASS styles
 - **Audio tracks** — Multi-track switching for MKV

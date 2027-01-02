@@ -443,14 +443,14 @@ describe("reference content in the server markup", () => {
     expect(features.text).toContain("SRT, VTT, ASS/SSA, encoding detection, sync offset");
   });
 
-  it("keeps the browser support matrix: seven columns and eleven features under its caption", () => {
+  it("keeps the browser support matrix: seven columns and twelve features under its caption", () => {
     const matrix = all(markup, "table").find(({ inner }) => inner.includes("<caption"));
     expect(all(matrix?.inner ?? "", "caption").map(({ text }) => text)).toEqual([
       "LightBird features by browser and minimum version",
     ]);
     const headers = opening(matrix?.inner ?? "", "th");
     expect(headers.filter(({ scope }) => scope === "col")).toHaveLength(7);
-    expect(headers.filter(({ scope }) => scope === "row")).toHaveLength(11);
+    expect(headers.filter(({ scope }) => scope === "row")).toHaveLength(12);
   });
 
   it("reads the arrow in a feature's name as a word, and draws it for the eye", () => {

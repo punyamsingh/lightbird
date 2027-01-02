@@ -111,7 +111,8 @@ export async function resolveMediaSourceType(
     if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<MPD(?:\s|>)/.test(prefix)) return 'dash';
     // An EBML header names its document type: "matroska" here, "webm" for a WebM file.
     if (prefix.startsWith('\x1aE') && prefix.slice(0, 64).includes('matroska')) return 'mkv';
-    if (/^RIFF[^]{1,4}AVI /.test(prefix)) return 'mkv';
+    // The last is a transport stream that begins with its list of contents, as they do.
+    if (/^(RIFF[^]{1,4}AVI |FLV\x01|G@)/.test(prefix)) return 'mkv';
     // These manifests are often UTF-16, which leaves a zero next to each letter.
     if (prefix ? SMOOTH_MANIFEST.test(prefix.replace(/\0/g, '')) : smooth) throw await smoothError();
     if (prefix) return 'native';

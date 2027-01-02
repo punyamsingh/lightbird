@@ -26,6 +26,8 @@ export interface EngineModule {
   _lb_abort(engine: number): void;
   _lb_describe(engine: number): number;
   _lb_select(engine: number, stream: number, on: number): number;
+  /** INT_MIN when unknown. Engines of before 3.30 do not have it. */
+  _lb_picture_order?(engine: number): number;
   _lb_audio_open(engine: number, stream: number, maxChannels: number, rate: number): number;
   _lb_audio_buffer(decoder: number, size: number): number;
   _lb_audio_send(decoder: number, pts: number): number;

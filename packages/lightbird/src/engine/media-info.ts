@@ -44,11 +44,14 @@ export const isStyled = (codec: string) => codec === 'ass' || codec === 'ssa';
 export function parseMediaInfo(json: string, memory: Uint8Array, shapes: Array<PixelShape | undefined> = []): MediaInfo {
   const media = JSON.parse(json) as Description;
   const videos = media.streams.filter(({ type }) => type === 'video');
+  // Matroska says more than FFmpeg passes on.
+  const shape = (stream: Description['streams'][number]) =>
+    media.format.includes('matroska') ? shapes[videos.indexOf(stream)] : stream.pixelShape;
   return {
     format: media.format,
     duration: media.duration,
     startTime: media.start ?? 0,
-    streams: media.streams.map((stream) => toStream(stream, shapes[videos.indexOf(stream)], memory)),
+    streams: media.streams.map((stream) => toStream(stream, shape(stream), memory)),
     chapters: media.chapters.map(({ start = 0, end, title }, index, all) => ({
       index,
       title: title?.trim() || `Chapter ${index + 1}`,

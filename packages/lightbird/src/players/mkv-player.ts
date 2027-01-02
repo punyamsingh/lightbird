@@ -147,6 +147,8 @@ export class MKVPlayer {
   protected playerFile: MKVPlayerFile;
   private videoElement: HTMLVideoElement | null = null;
   private nativeUrl: string | null = null;
+  /** The latest one that gives the file piece by piece. */
+  private streamUrl: string | undefined;
   private audioSwitch: AbortController | null = null;
   protected lifetime: AbortController | null = null;
   // Maps subtitle track ID → ffmpeg subtitle stream index
@@ -352,7 +354,7 @@ export class MKVPlayer {
     return MKVPlayer._openMedia(video, file, {
       signal,
       onAudioError: () => this._stopEmbeddedAudio(),
-      onStream: url => { this.playerFile.videoUrl = url; },
+      onStream: url => { this.playerFile.videoUrl = this.streamUrl = url; },
     });
   }
 
@@ -658,7 +660,7 @@ export class MKVPlayer {
     const { videoUrl } = this.playerFile;
     const softwareVideo = this.media?.softwareVideo;
     return videoUrl ? {
-      engine: videoUrl === this.nativeUrl ? 'native' : this.isStreaming ? 'incremental' : 'ffmpeg-remux',
+      engine: videoUrl === this.nativeUrl ? 'native' : videoUrl === this.streamUrl ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
       ...(softwareVideo && { softwareVideo }),
     } : null;

@@ -1,5 +1,6 @@
 import { colourBox, type Colours } from './colour-box';
 import { box, type Bytes } from './mp4-writer';
+import { aacHeader, h264Header, withLengths, withoutHeader } from './packet-form';
 import type { PixelShape } from './pixel-shape';
 
 /** How the packets of a stream are described in an MP4 file. */
@@ -10,6 +11,14 @@ export interface Mp4Codec {
   entry: Uint8Array;
   /** Samples that one packet of audio can have. */
   frames?: number[];
+  /** Set when the packets have another form than in an MP4 file. See `toMp4`. */
+  form?: 'start codes' | 'headers';
+}
+
+/** A packet of a stream as an MP4 file has it. Copies it out of the memory of the engine. */
+export function toMp4({ form }: Mp4Codec, packet: Uint8Array): Uint8Array {
+  if (form === 'start codes') return withLengths(packet);
+  return (form ? withoutHeader(packet) : packet).slice();
 }
 
 export interface CodecSource extends Colours {
@@ -50,10 +59,15 @@ export function mp4Codec(stream: CodecSource, setup: Uint8Array): Mp4Codec | und
   };
 
   switch (stream.codec) {
-    case 'h264':
-      // Anything else than this header means packets with start codes, which MP4 does not have.
-      if (setup.length < 7 || setup[0] !== 1) return undefined;
-      return video('avc1', `avc1.${hex(setup[1])}${hex(setup[2])}${hex(setup[3])}`, box('avcC', setup));
+    case 'h264': {
+      // Anything else than this header means packets with start codes.
+      const ready = setup.length >= 7 && setup[0] === 1;
+      const header = ready ? setup : h264Header(setup);
+      return header && {
+        ...video('avc1', `avc1.${hex(header[1])}${hex(header[2])}${hex(header[3])}`, box('avcC', header)),
+        ...(!ready && { form: 'start codes' as const }),
+      };
+    }
     case 'hevc':
       if (setup.length < 23 || setup[0] !== 1) return undefined;
       return video('hvc1', hevcName(setup), box('hvcC', setup));
@@ -73,6 +87,11 @@ export function mp4Codec(stream: CodecSource, setup: Uint8Array): Mp4Codec | und
         box('vpcC', [1, 0, 0, 0, profile, 51, depth << 4 | 1 << 1, 2, 2, 2, 0, 0]));
     }
     case 'aac': {
+      if (!setup.length && stream.profileName === 'LC') {
+        const header = aacHeader(stream.sampleRate, stream.channels);
+        const codec = header && mp4Codec(stream, header);
+        return codec && { ...codec, form: 'headers' };
+      }
       if (setup.length < 2) return undefined;
       let type = setup[0] >> 3;
       if (type === 31) type = 32 + ((setup[0] & 7) << 3 | setup[1] >> 5);

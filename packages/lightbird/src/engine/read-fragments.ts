@@ -1,5 +1,7 @@
 import { PlaybackError } from '../utils/playback-error';
 import type { Demuxer, Packet } from './demuxer';
+import { DisplayOrder, MAX_REORDER } from './display-order';
+import { toMp4, type Mp4Codec } from './mp4-codec';
 import { concat, writeFragment, writeHeader, type Mp4Run, type Mp4Sample, type Mp4Track } from './mp4-writer';
 import type { Fragment } from './protocol';
 
@@ -8,13 +10,14 @@ const FIRST_LENGTH = 0.25;
 const LENGTH = 1;
 /** A fragment with more bytes ends early. */
 const MAX_BYTES = 8 * 1024 * 1024;
-/** No codec shows a frame later than this many frames after it is decoded. */
-const MAX_REORDER = 16;
 const VIDEO_TIMESCALE = 90000;
 /** Containers round times to a millisecond. Smaller differences are not gaps. */
 const MAX_JITTER = 0.01;
 /** The browser would wait for sound that is missing for longer than this. */
 const MAX_AUDIO_GAP = 0.5;
+/** Seconds to go back for a key frame, in files that do not list them, or for the sound. */
+export const STEPS_BACK = [0, 2, 10, 30];
+const MAX_AUDIO_BACK = 10;
 /** Seconds that the packets of the sound can lie behind those of the picture in the file. */
 const MAX_AUDIO_LAG = 5;
 
@@ -28,21 +31,41 @@ export async function* readFragments(
   demuxer: Demuxer, stream: number, from: number, audio?: number,
 ): AsyncGenerator<Fragment> {
   let builder!: FragmentBuilder;
-  for (const back of [0, 2, 10]) {
+  let packets!: AsyncGenerator<Packet>;
+  for (const back of STEPS_BACK) {
     const atStart = await demuxer.moveTo(stream, from - back, audio);
     builder = new FragmentBuilder(demuxer, stream, audio);
-    let packet: Packet | undefined;
-    while (!builder.ready && (packet = await demuxer.next(stream, audio))) builder.add(packet);
+    packets = readPackets(demuxer, stream, audio);
+    const last = atStart || back === STEPS_BACK[STEPS_BACK.length - 1];
+    while (!builder.ready) {
+      const { value: packet } = await packets.next();
+      if (!packet) break;
+      builder.add(packet);
+      // The key frame that this moment needs lies before the place where reading started.
+      if (!last && Number.isNaN(builder.videoStart) && packet.stream === stream && packet.time > from) break;
+    }
+    if (last) break;
+    if (!(builder.videoStart <= from)) continue;
     // The sound of this moment can lie before the picture in the file.
-    if (atStart || audio === undefined || builder.audioStart <= Math.max(from, builder.videoStart) + 0.1) break;
+    if (audio === undefined || back >= MAX_AUDIO_BACK || builder.audioStart <= from + 0.1) break;
   }
   if (audio !== undefined && builder.audioStart > Math.max(from, builder.videoStart) + MAX_AUDIO_GAP) throw missingAudio();
-  for (let packet; (packet = await demuxer.next(stream, audio));) {
+  for await (const packet of packets) {
     builder.add(packet);
     if (builder.full) yield builder.take();
   }
   const last = builder.finish();
   if (last) yield last;
+}
+
+/** From the current position, with the time of each frame. */
+async function* readPackets(demuxer: Demuxer, stream: number, audio: number | undefined): AsyncGenerator<Packet> {
+  const order = new DisplayOrder();
+  for (let packet; (packet = await demuxer.next(stream, audio));) {
+    if (packet.stream === stream && packet.order !== undefined) yield* order.add(packet);
+    else yield packet;
+  }
+  yield* order.end();
 }
 
 const missingAudio = () => new PlaybackError('audio_codec', 'decode', 'mkv');
@@ -60,6 +83,8 @@ class FragmentBuilder {
   audioStart = Infinity;
   private readonly video: Mp4Track;
   private readonly audio: Mp4Track | undefined;
+  private readonly picture: Mp4Codec;
+  private readonly voice: Mp4Codec | undefined;
   private readonly frameSizes: number[] = [];
   /** Frames whose decoding time is not known yet, in decoding order, and the times at which they are shown. */
   private waiting: Frame[] = [];
@@ -78,11 +103,13 @@ class FragmentBuilder {
     const picture = find(stream);
     if (picture?.type !== 'video' || !picture.mp4) throw new RangeError(`No video to play at index ${stream}`);
     const { width, height, mp4 } = picture;
+    this.picture = mp4;
     this.video = { id: 1, type: 'video', timescale: VIDEO_TIMESCALE, entry: mp4.entry, width, height };
     if (audio === undefined) return;
     const sound = find(audio);
     if (sound?.type !== 'audio' || !sound.mp4) throw new RangeError(`No audio to play at index ${audio}`);
     this.audio = { id: 2, type: 'audio', timescale: sound.sampleRate, entry: sound.mp4.entry };
+    this.voice = sound.mp4;
     this.frameSizes = sound.mp4.frames ?? [];
   }
 
@@ -121,9 +148,10 @@ class FragmentBuilder {
     return this.write(last ? last.decodeTime + Math.max(last.duration, 1) : NaN);
   }
 
-  private addFrame({ time, duration, data, size, key, memory }: Packet): void {
+  private addFrame({ time, decodeTime, duration, data, size, key, memory }: Packet): void {
     const length = Math.round((duration || 0) * VIDEO_TIMESCALE);
-    const at = Number.isNaN(time) ? this.lastTime + length : Math.round(time * VIDEO_TIMESCALE);
+    const known = Number.isNaN(time) ? decodeTime : time;
+    const at = Number.isNaN(known) ? this.lastTime + length : Math.round(known * VIDEO_TIMESCALE);
     if (Number.isNaN(this.videoStart)) {
       if (!key || at < 0) return;
       this.videoStart = at / VIDEO_TIMESCALE;
@@ -133,7 +161,7 @@ class FragmentBuilder {
     this.lastTime = Math.max(this.lastTime, at);
     if (this.audio && this.audioStart < Infinity &&
         this.lastTime / VIDEO_TIMESCALE - this.soundEnd / this.audio.timescale > MAX_AUDIO_LAG) throw missingAudio();
-    this.waiting.push({ data: memory.slice(data, data + size), key, time: at, duration: length });
+    this.waiting.push({ data: toMp4(this.picture, memory.subarray(data, data + size)), key, time: at, duration: length });
     this.bytes += size;
     let place = this.times.length;
     while (place > 0 && this.times[place - 1] > at) place--;
@@ -169,7 +197,7 @@ class FragmentBuilder {
       run = undefined!;
     }
     if (!run) this.sound.push(run = { track: this.audio!, time: at, samples: [] });
-    run.samples.push({ data: memory.slice(data, data + size), duration: length, offset: 0, key: true });
+    run.samples.push({ data: toMp4(this.voice!, memory.subarray(data, data + size)), duration: length, offset: 0, key: true });
     this.soundEnd = at + length;
   }
 

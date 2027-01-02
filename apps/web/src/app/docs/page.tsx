@@ -69,7 +69,7 @@ const REASONS = [
 ];
 
 const ALL_FEATURES = [
-  ["Formats", "MP4, WebM, AVI, MOV, WMV, FLV, OGV, MKV"],
+  ["Formats", "MP4, WebM, MOV, MKV, AVI, FLV, TS, M2TS, MPG"],
   ["Subtitles", "SRT, VTT, ASS/SSA, encoding detection, sync offset"],
   ["Audio", "Multi-track switching (MKV), volume control"],
   ["Chapters", "Auto-extraction from MKV, seek bar markers, navigation"],
@@ -118,7 +118,7 @@ const BUNDLE_SIZES = [
   [
     "Media engine (deferred)",
     "~1.5 MB",
-    "Fetched for the tracks inside a file, for sound the browser cannot decode, for AVI files, and for MKV files it does not read.",
+    "Fetched for the tracks inside a file, for sound the browser cannot decode, for AVI, FLV and TS files, and for MKV files it does not read.",
   ],
   [
     "FFmpeg.wasm (deferred)",
