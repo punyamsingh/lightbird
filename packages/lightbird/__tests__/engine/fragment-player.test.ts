@@ -211,6 +211,28 @@ it('says whether a picture came, and keeps the error of the attempt to itself', 
   expect(heard).toHaveBeenCalledTimes(1);
 });
 
+it('gives up on a picture 15 seconds after the first data, however long that took', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const source = media(100);
+  const read = source.read.bind(source);
+  const { player } = await start({ ...source, async *read(from: number, signal: AbortSignal) { await held; yield* read(from, signal); } });
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+  try {
+    let shown: boolean | undefined;
+    void player.ready(new AbortController().signal).then((result) => { shown = result; });
+    await jest.advanceTimersByTimeAsync(40_000);
+    expect(shown).toBeUndefined();
+    release();
+    await jest.advanceTimersByTimeAsync(14_000);
+    expect(shown).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(shown).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('uses the kind of source that iPhones have', async () => {
   delete (globalThis as { MediaSource?: unknown }).MediaSource;
   Object.assign(globalThis, { ManagedMediaSource: FakeMediaSource });

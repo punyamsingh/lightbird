@@ -41,9 +41,19 @@ LightBird asks the browser to play the file first. When it refuses, the engine p
 
 - **Sound** goes to the browser when it accepts the codec in MP4: AAC, MP3, FLAC or Opus, depending on the browser. The engine decodes the others. It also takes over when the sound starts late, has a gap of more than half a second or ends well before the picture, where the browser would stop.
 - **The whole file is converted instead** when the browser has no Media Source Extensions, refuses the codec, or shows no picture, and when the engine is not served. That needs the FFmpeg.wasm files and memory for the whole file.
-- **Remote files** are still downloaded in full before they play (#144).
+- **Files on a server** are read the same way. See below.
 - **Not passed on:** HDR metadata of the container (#162).
 - `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
+
+### An MKV on a server
+
+The first request asks for 512 KiB. When the server answers with that part of the file, LightBird reads the rest in parts of up to 4 MiB as playback needs them, always with the media engine, also in browsers that read MKV themselves. MP4, WebM and other formats stay with the video element.
+
+- **What the server needs:** support for `Range` requests. On another origin also CORS, with `Access-Control-Expose-Headers: Content-Range`, because browsers hide that header otherwise. Older browsers also ask whether `Range` is allowed, with a preflight request. `HEAD` is not used.
+- **The file is downloaded in full instead** when the server ignores `Range`, hides or omits `Content-Range`, or refuses the header, and when the file cannot play piece by piece. A file of up to 512 KiB has arrived in full with the first answer.
+- **Reading:** parts that were read are kept, up to 64 MiB, so a seek back to them asks for nothing. One part is read ahead. A seek or another video stops requests that are not needed any more.
+- **Problems:** a request that fails, or brings nothing for 15 seconds, is made again up to five times, with growing pauses. Playback ends with `unavailable` after that, and at once when the server has another file than at the start, by its size, `Last-Modified` or `ETag`.
+- **Headers, cookies and expired addresses:** every request follows the request policy, and `renewSource` is asked for a new address while the video plays.
 
 ## Serving
 

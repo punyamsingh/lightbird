@@ -214,7 +214,8 @@ When it is called:
 
 - After a request got HTTP 401, 403 or 410, and after one whose status the browser hides. That is often
   the case for native playback, and when a server refuses without CORS headers. `error` says what is
-  known. An MKV is downloaded before it plays, so only its download can expire, and there only a 401
+  known. An MKV that is read [in parts](https://github.com/punyamsingh/lightbird/blob/release/docs/media-assets.md#an-mkv-on-a-server)
+  asks while it plays. One that has to be downloaded first can expire only then, and there only a 401
   or 403 counts.
 - Once at a time for each video, whatever number of requests failed. Several players ask separately.
 - At most twice in a row. The count starts again when an address has worked for 30 seconds.

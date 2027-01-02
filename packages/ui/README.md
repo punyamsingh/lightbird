@@ -75,7 +75,7 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 Pass `requests` before the video is opened. A new value does not reload the video. An HLS stream
 that was opened with a policy uses it for the requests that follow, so it gets a renewed token
 while it plays. Other videos, and a stream opened without a policy, get it when they are opened again. An MKV that the policy covers is not handed to the video element
-when its download is refused. The limits of browsers are listed under
+when the server refuses it. The limits of browsers are listed under
 [Headers and credentials](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#headers-and-credentials)
 in the core README.
 
@@ -142,8 +142,10 @@ in the core README.
   imported from an M3U playlist, or picked from the playlist later. A DASH URL
   (`.mpd`) plays through Shaka Player with the same menus and live controls. A URL that
   does not name its format is probed first, unless `sourceType` gives it.
-- An MKV URL is downloaded in full before it plays. If the server does not let
-  the page read it, the browser gets the URL and plays it where it can.
+- An MKV URL is read in parts while it plays, if its server supports that.
+  Otherwise it is downloaded first. See
+  [An MKV on a server](https://github.com/punyamsingh/lightbird/blob/release/docs/media-assets.md#an-mkv-on-a-server).
+  If the server does not let the page read it, the browser gets the URL and plays it where it can.
 
 ### Styling hooks
 

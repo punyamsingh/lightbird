@@ -61,7 +61,7 @@ const signCaption = styledCaption.replace(/Dialogue:[^]*$/, [
 ].join('\n') + '\n');
 const plainCaption = '1\n00:00:01,000 --> 00:00:03,000\nFixture plain\n';
 
-function generateFixtures(directory, { benchmark = false } = {}) {
+function generateFixtures(directory, { benchmark = false, remote = false } = {}) {
   mkdirSync(directory, { recursive: true });
   const ffmpeg = process.env.FFMPEG || 'ffmpeg';
   function encode(inputs, options, output, cwd = directory) {
@@ -100,6 +100,13 @@ END=4000
     '-metadata:s:s:0', 'title=Styled text', '-metadata:s:s:1', 'title=Bitmap',
     '-disposition:s:1', 'forced',
   ], 'tracks.mkv');
+
+  if (remote) {
+    // A minute at 4 Mbit/s. The noise keeps the size near that, so a player that reads too much shows.
+    encode(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24,noise=alls=40:allf=t', ...silence], [
+      '-t', '60', ...h264, '-g', '48', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M', '-bufsize', '4M', ...aac,
+    ], 'remote.mkv');
+  }
 
   writeFileSync(join(directory, 'sign.ass'), signCaption);
   writeFileSync(join(directory, 'plain.srt'), plainCaption);

@@ -69,7 +69,7 @@ export class MediaEngine {
     try {
       await new Promise<void>((resolve, reject) => {
         engine.opening = { resolve, reject };
-        engine.send({ type: 'open', file: source ? { size: source.size! } : file as Blob, baseURL: getAssetBase() });
+        engine.send({ type: 'open', file: source ? { size: source.size!, cacheBytes: source.cacheBytes } : file as Blob, baseURL: getAssetBase() });
       });
     } catch (error) {
       engine.close();

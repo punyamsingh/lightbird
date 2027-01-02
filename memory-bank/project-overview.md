@@ -144,7 +144,7 @@ not delete `dist`.
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 | `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
-The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File`, `Blob` or URL and decides at once, from the `type` option, the extension, or the local MIME type. A URL that it cannot classify goes to the video element. `prepareVideoPlayer` also probes such URLs and downloads a remote MKV.
+The factory function `createVideoPlayer(source)` in `packages/lightbird/src/video-processor.ts` selects the right player. It accepts a `File`, `Blob` or URL and decides at once, from the `type` option, the extension, or the local MIME type. A URL that it cannot classify goes to the video element. `prepareVideoPlayer` also probes such URLs and opens a remote MKV, in parts where the server allows it.
 
 MKV initialization checks that the native source or remux can present a video frame before attaching it. Browsers without frame callbacks use current frame data with positive video dimensions. Playable audio is sufficient when the container probe confirms an audio-only file.
 
@@ -166,9 +166,9 @@ route a URL without loading the engines.
   `matroska`. The MIME type and the redirected URL count only when no body could
   be read. A probe without a result means `native`.
 - A known progressive URL is never probed.
-- A remote MKV is downloaded in full, as the element already did. Before this,
-  React gave it to the video element. React still does when the server does not
-  let the page read it, and the element reports an error.
+- A remote MKV is read by the page (issue #144 below), not by the video element.
+  React gives it to the video element when the server does not let the page read
+  it, and the element reports an error.
 - DASH goes to `DashPlayer` (#139).
 
 ### Request policy (issue #137)
@@ -195,8 +195,8 @@ passes a policy, so plain embeds keep the browser's defaults and the base bundle
 - The two seconds that a probe may take start once its headers are ready, so a slow token does
   not make an extensionless stream look like a native file.
 - License requests have no kind yet. Protected playback (#197) has to add one, and a rule
-  without `kinds` must not cover it. DASH (`players/dash-loader.ts`) goes through `fetchMedia`,
-  and ranged reads (#144) should too.
+  without `kinds` must not cover it. DASH (`players/dash-loader.ts`) and ranged reads
+  (`prepareRemoteSource`) go through `fetchMedia`.
 - `pnpm test:media-requests` records in a real browser what two origins receive.
 
 ### Renewed addresses (issue #138)
@@ -216,7 +216,8 @@ playlist item), and the element `media-id` and `renewSource`.
 - `source/native-session.ts` plays a URL in the video element with a policy or with renewal. It takes `error` events
   before the page does. The video element hides the HTTP status, so there "unsupported" also asks the host.
 - All of it is loaded on demand. Players without these options keep their old path.
-- An MKV can only expire during its download (`prepareRemoteSource`).
+- An MKV read in parts asks from `HttpSource` while it plays, and one that has to be downloaded
+  from `prepareRemoteSource`.
 - Resume positions still use the name of a file. Using the media ID for them is #181.
 - `pnpm test:source-renewal` checks expiry in a real browser with the two recordings in `scripts/fixtures`.
 
@@ -264,11 +265,10 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
-is internal, and no player uses it yet: the demuxer work in #145 is the first
-planned user.
+is internal. The media engine reads through it.
 
 - `ByteSource` is the contract: read at an offset, abort, close. `BlobSource`
-  reads slices of a local file.
+  reads slices of a local file, and `HttpSource` ranges of one on a server.
 - `ByteCache` owns one source and keeps recent blocks, 64 MiB by default. One
   cache per media item, so two files never share bytes, even with equal names,
   sizes and dates.
@@ -277,6 +277,30 @@ planned user.
   shared by every request that needs it, and stops when the last one leaves.
 - `stats()` reports bytes read and served, hits, misses, evictions and peaks.
 - `ByteCache` refuses sources that cannot seek. Those come with #148.
+
+### Remote MKV files in parts (issue #144)
+
+`prepareRemoteSource` sends one GET with `Range: bytes=0-524287`, and never HEAD. A 206 with a readable
+`Content-Range` leads to `RemoteMkvPlayer`. Everything else becomes a full download and a plain `MKVPlayer`:
+a 200 is that download already, and a 206 without the header, a 416 or a request that the browser refused is
+followed by one GET without the range.
+
+- `createRemoteMkvPlayer` gets the class `MKVPlayer` instead of importing it. Importing it from a lazy file moves it
+  out of the entry into a chunk, which cost about 1 KB gzip.
+- `RemoteMkvPlayer` skips the native probe, so one reader, one request policy and one way to renew an
+  address serve every browser. It downloads the file once when the incremental route cannot start, or for an
+  audio track that only FFmpeg.wasm can convert. It does not when the server was at fault.
+- `HttpSource` grows its requests from 512 KiB to 4 MiB while reading goes on in order, reads one part ahead,
+  and aborts what nobody waits for. It keeps about 16 MiB, by size and not by number: short parts after quick
+  jumps would otherwise push out a long one that has yet to be read. Six tries with pauses of 0.5 to 8 seconds, 15 seconds of silence at most.
+- Another size, `Last-Modified` or, without one, `ETag` means another file, and ends playback. Tags can differ
+  between the machines of one service, so the date counts first.
+- The worker's `ByteCache` holds 64 MiB for such files, in place of 16.
+- On one machine with Edge, a 31 MB file at 50 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1 to
+  4.6 MB in 4 requests. The full download took 7.6 s. A comparison with Movi has not been made.
+- `tests/media-fixtures/remote-mkv.cjs` checks all of this against a server that records its requests, as part
+  of `pnpm test:media`.
+- Servers without ranges still need the full download. Playing those from the start is #148.
 
 ### FFmpeg engine (issues #145, #146)
 
@@ -326,8 +350,8 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   it. The audio menu does not list the tracks of these files. The web component plays MP4
   natively and does not list their subtitles.
 
-- **MKV files that the browser does not read (issue #147, local files):** after the native
-  probe fails, `EmbeddedMedia.stream()` plays the original video and audio piece by piece.
+- **MKV files that the browser does not read (issue #147), and all remote ones (#144):** once the
+  native probe has failed, or without one for a remote file, `EmbeddedMedia.stream()` plays the original video and audio piece by piece.
   `read-fragments.ts` makes fragmented MP4 in the worker (`mp4-writer.ts`, `mp4-codec.ts`), and
   `FragmentPlayer` appends it through Media Source Extensions: 30 s ahead, 10 s behind, one
   contiguous stretch, less when the browser reports a full buffer. Matroska has no decode
@@ -340,12 +364,12 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   second, small stream to the offscreen video.
 
 Still on FFmpeg.wasm: MKV files for which that route cannot start, and another audio track of
-an MKV that the browser plays itself. Remote MKV files are still downloaded in full (#144).
+an MKV that the browser plays itself.
 
 `MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
 `audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and
 `subtitles(index)` streams text cues. Files are read on demand through `BlobSource`
-and a 16 MiB `ByteCache`, never whole. An engine instance can wait for only one file
+and a 16 MiB `ByteCache`, never whole. Remote files use `HttpSource`. An engine instance can wait for only one file
 read, so each simultaneous read has its own instance of about 16 MiB. A newer read of
 a stream replaces the older one.
 
@@ -794,7 +818,7 @@ folder in another place, and with missing and mismatched files
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry loads 20.62 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+exactly this reason. **The entry loads 20.73 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
 `index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
 it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as

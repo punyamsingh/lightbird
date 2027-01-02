@@ -189,11 +189,11 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     render(<LightBirdPlayer />);
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     expect(prepareVideoPlayer).toHaveBeenCalledWith(MKV, { type: 'mkv', signal: expect.any(AbortSignal) });
-    expect(screen.getByText('Downloading video...')).toBeInTheDocument();
+    expect(screen.getByText('Loading video...')).toBeInTheDocument();
 
     await act(async () => { finish(player); });
     expect(player.initialize).toHaveBeenCalledWith(video());
-    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
     expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
   });
 
@@ -202,7 +202,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     render(<LightBirdPlayer />);
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     expect(video()).toHaveAttribute('src', MKV);
-    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -223,7 +223,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     await act(async () => { closeVideo(); });
     expect(jest.mocked(prepareVideoPlayer).mock.calls[0][1]!.signal!.aborted).toBe(true);
-    expect(screen.queryByText('Downloading video...')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
   });
 
   it('gives known progressive URLs straight to the video element', () => {
