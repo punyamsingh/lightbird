@@ -3,7 +3,6 @@ import { PlaybackError } from '../utils/playback-error';
 import type { AudioTrack, Subtitle, Chapter, PlaybackPath } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
 import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
-import { firstInputDescription } from "../parsers/ffmpeg-log";
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo, type TrackInfo } from "../utils/track-lists";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import type { ByteSource } from "../source/byte-source";
@@ -104,13 +103,6 @@ export class CancellationError extends Error {
   constructor() {
     super('MKVPlayer: operation cancelled');
     this.name = 'CancellationError';
-  }
-}
-
-class MKVVideoCodecError extends PlaybackError {
-  constructor() {
-    super('video_codec', 'decode', 'mkv');
-    this.name = 'MKVVideoCodecError';
   }
 }
 
@@ -269,6 +261,9 @@ export class MKVPlayer {
     // Opens while the browser prepares the picture, so that the sound can start with it.
     const opening = this.openMedia(videoElement, this.file, signal);
     const discardMedia = () => { void opening.then(media => media.close(), () => {}); };
+    const enough = new AbortController();
+    signal.addEventListener('abort', () => enough.abort());
+    opening.then(media => media.limitProbe(enough), () => {});
 
     try {
       const probeUrl = URL.createObjectURL(this.file);
@@ -276,27 +271,30 @@ export class MKVPlayer {
       let probeLogs: Promise<string> | undefined;
       let audioOnlyLogs: string | undefined;
       try {
-        const nativeOk = await MKVPlayer._canPlayNatively(probeUrl, undefined, signal, async () => {
-          const media = await opening.catch(() => undefined);
-          if (signal.aborted) return false;
-          if (media) return !media.hasVideo && media.audio.length > 0;
-          probeLogs ??= this._requestTrackLogs();
-          const logs = await probeLogs;
-          const { parseStreamInfo } = await import('../parsers/stream-info');
-          const { audioTracks, videoTracks } = parseStreamInfo(logs);
-          const hasVideoHeader = /^[ \t]*Stream #\d+:\d+[^\r\n]*?:[ \t]*Video:/im.test(firstInputDescription(logs));
-          if (videoTracks.length || hasVideoHeader || !audioTracks.length) return false;
-          audioOnlyLogs = logs;
-          return true;
-        });
-        this.checkActive(signal);
+        const canPlay = async (until: AbortSignal) => {
+          const playable = await MKVPlayer._canPlayNatively(probeUrl, undefined, until, async () => {
+            const media = await opening.catch(() => undefined);
+            if (signal.aborted) return false;
+            if (media) return !media.hasVideo && media.audio.length > 0;
+            const logs = await (probeLogs ??= this._requestTrackLogs());
+            const { hasOnlyAudio } = await import('../parsers/stream-info');
+            if (hasOnlyAudio(logs)) audioOnlyLogs = logs;
+            return !!audioOnlyLogs;
+          });
+          this.checkActive(signal);
+          return playable;
+        };
+        let nativeOk = await canPlay(enough.signal);
+        if (!nativeOk && await this.playStream(opening, signal)) return this.playerFile;
+        // The browser may have had no time to answer.
+        nativeOk ||= enough.signal.aborted && await canPlay(signal);
         if (nativeOk) {
           this.nativeUrl = probeUrl;
           keepProbeUrl = true;
           this.playerFile.videoUrl = probeUrl;
           this.playerFile.audioTracks = [{ id: '0', name: 'Default Audio', lang: 'unknown' }];
           videoElement.src = probeUrl;
-          if (audioOnlyLogs !== undefined) {
+          if (audioOnlyLogs) {
             await this._readMetadata(audioOnlyLogs);
             this.tracksReady = Promise.resolve();
           } else {
@@ -308,7 +306,6 @@ export class MKVPlayer {
       } finally {
         if (!keepProbeUrl) URL.revokeObjectURL(probeUrl);
       }
-      if (await this.playStream(opening, signal)) return this.playerFile;
       discardMedia();
 
       const result = await this.sendToWorker<{ type: 'REMUX_DONE'; data: Uint8Array; logs: string }>({
@@ -323,7 +320,7 @@ export class MKVPlayer {
       try {
         const remuxOk = await MKVPlayer._canPlayNatively(url, undefined, signal);
         this.checkActive(signal);
-        if (!remuxOk) throw new MKVVideoCodecError();
+        if (!remuxOk) throw new PlaybackError('video_codec', 'decode', 'mkv');
         await this._readMetadata(result.logs);
         this.remuxCache.set(0, url);
         keepRemuxUrl = true;
@@ -359,7 +356,10 @@ export class MKVPlayer {
     });
   }
 
-  /** Gives the element the file piece by piece. False when it cannot be played that way. */
+  /**
+   * Gives the element the file piece by piece. False when it cannot be played that way. Throws when
+   * converting the file would not help either.
+   */
   protected async playStream(opening: Promise<EmbeddedMedia>, signal: AbortSignal): Promise<boolean> {
     const media = await opening.catch(() => undefined);
     const track = await media?.stream();

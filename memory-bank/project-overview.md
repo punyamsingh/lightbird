@@ -395,6 +395,10 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
 
 - **MKV files that the browser does not read (issue #147), and all remote ones (#144):** once the
   native probe has failed, or without one for a remote file, `EmbeddedMedia.stream()` plays the original video and audio piece by piece.
+  The probe ends one second after the engine has opened a file that can play this way: Firefox needs seconds to open a
+  large MKV, and the probe used to wait for up to 18. It gets its full time again if the pieces show no picture.
+  A picture that the browser has no decoder for (`isUndecodable` in `EmbeddedMedia`) ends in `video_codec` at once,
+  without a conversion or the download of a remote file.
   `read-fragments.ts` makes fragmented MP4 in the worker (`mp4-writer.ts`, `mp4-codec.ts`), and
   `FragmentPlayer` appends it through Media Source Extensions: 30 s ahead, 10 s behind, one
   contiguous stretch, less when the browser reports a full buffer. Matroska has no decode
@@ -499,6 +503,30 @@ report from `export()`.
 - **Checks:** `tests/media-fixtures/diagnostics.cjs` runs a stream with a planned stall, and a
   file with AC-3 sound. The media benchmark adds a "Player diagnostics" table to its summary,
   and its `local-mkv-dolby` workload plays sound that LightBird decodes.
+
+### Caption settings (issue #168)
+
+Viewers set timing, look, size and position under Subtitle settings in the Subtitles menu of both players.
+`@lightbird/core/captions` (experimental) holds it all, because the base entry has no room left. What is
+stored, and how it composes with ASS and WebVTT styles, is in [the API docs](../docs/public-api.md#caption-settings).
+Decisions that later work must keep:
+
+- **Cues are never changed.** `caption-clock.ts` puts the offset on the video element under a `Symbol.for` key
+  with an event, and `watchCues` finds what is due at `currentTime - offset`. `SubtitleFeed` and `StyledSubtitles`
+  read the same offset, so a player needs no method for it. Without an offset, `cuechange` is used as before.
+- **The browser goes on drawing until something is set.** This is so for streams in React and for everything in the
+  custom element. `CaptionView` then draws, and CSS hides the cues of the browser (`lb-captions-drawn`). The mode
+  stays `showing`, because `hls-subtitles.ts` and `dash-subtitles.ts` depend on it. Picture-in-picture and
+  `webkitbeginfullscreen` hand the cues back. The rules are in both style sheets, and the caption checks compare pixels.
+- **The element loads them with its first subtitle** (`loadCaptions`, `captions.js` in `dist/embed`), so a page with a
+  plain MP4 does not pay for them. Until then, and when the file cannot load, the browser draws.
+- **Native HLS is left alone** (`browserOnly`). Its cues may not be readable, and iOS has its own caption settings.
+- **A position is a share of the free room** (`left: x%` with `translateX(-x%)`), so text cannot leave the video.
+- **Dragging listens on the parent of the layer**, in the capture phase. The captions have no pointer events, so a
+  click or swipe on them still reaches the video unless the press moved.
+- **The timing belongs to a subtitle of a video**, under a hash in `localStorage`. Signed addresses that change need
+  `media-id` in the element. React has no such ID yet (#181).
+- **Pictures** (PGS, VobSub) come with #170. Timing and position are meant to apply to them.
 
 ### HLS subtitles (issue #134)
 
@@ -880,7 +908,7 @@ another name imported from it breaks every Next.js app. The web app only shows a
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
-exactly this reason. **The entry loads 20.73 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
+exactly this reason. **The entry loads 20.71 KB gzip at startup against a 20.75 KB budget**. Until #139 the check counted
 `index.js` alone (16 KB budget) and missed about 4 KB of chunks. `HLSPlayer` made room for `DashPlayer`: what
 it reads from hls.js is in `players/hls-state.ts`, which loads with hls.js.
 `tsup.config.ts` minifies its syntax and white space and leaves names as

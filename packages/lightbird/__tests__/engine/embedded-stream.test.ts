@@ -80,6 +80,40 @@ it('says when the picture cannot be played this way', async () => {
   expect([media.isStreaming, media.isPlaying]).toEqual([false, false]);
 });
 
+it.each([
+  ['a codec that it refuses', 'hevc', 'unplayable', '', true],
+  ['a codec that it only plays from a file', 'hevc', 'unplayable', 'maybe', false],
+  ['a codec that it accepts', 'hevc', 'hvc1', '', false],
+  ['H.264, which can name a wrong level', 'h264', 'unplayable', '', false],
+  ['a codec that has no place in MP4', 'mpeg4', undefined, '', false],
+])('gives up only on a picture that the browser cannot decode: %s', async (_what, codec, name, answer, undecodable) => {
+  const canPlayType = jest.spyOn(video, 'canPlayType').mockImplementation((type) => (type === 'video/mp4' ? 'maybe' : answer as CanPlayTypeResult));
+  const media = await open({ ...picture, codec, mp4: name && mp4(name) });
+  if (undecodable) await expect(media.stream()).rejects.toMatchObject({ detail: { code: 'video_codec' } });
+  else await expect(media.stream()).resolves.toBe(name === 'hvc1' ? -1 : undefined);
+  await expect(media.stream(0)).resolves.toBeUndefined();
+  // A browser that says no to everything says nothing about the codec.
+  canPlayType.mockReturnValue('');
+  await expect(media.stream()).resolves.not.toThrow();
+});
+
+it.each([
+  ['can play piece by piece', { codec: 'hevc', mp4: mp4('hvc1') }, true],
+  ['cannot be decoded', { codec: 'hevc', mp4: mp4('unplayable') }, true],
+  ['only the browser may be able to play', { codec: 'mpeg4', mp4: undefined }, false],
+])('gives the browser one more second with a file that %s', async (_what, change, ends) => {
+  jest.spyOn(video, 'canPlayType').mockImplementation((type) => (type === 'video/mp4' ? 'maybe' : ''));
+  const media = await open({ ...picture, ...change });
+  jest.useFakeTimers();
+  const probe = new AbortController();
+  media.limitProbe(probe);
+  jest.advanceTimersByTime(999);
+  expect(probe.signal.aborted).toBe(false);
+  jest.advanceTimersByTime(1);
+  expect(probe.signal.aborted).toBe(ends);
+  jest.useRealTimers();
+});
+
 it('keeps the time, speed and playback when the track changes', async () => {
   const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
   await media.stream();

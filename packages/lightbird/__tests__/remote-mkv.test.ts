@@ -4,6 +4,7 @@ import { MKVPlayer } from '../src/players/mkv-player';
 import type { ByteSource } from '../src/source/byte-source';
 import { HttpSource } from '../src/source/http-source';
 import { watchPlayback } from '../src/support/watch-playback';
+import { PlaybackError } from '../src/utils/playback-error';
 import { prepareVideoPlayer, type VideoPlayer } from '../src/video-processor';
 
 jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
@@ -57,7 +58,7 @@ function engine(stream: () => Promise<number | undefined> = async () => 0) {
         if (opened.isStreaming) options.onStream?.('blob:stream');
         return track;
       }),
-      stop: jest.fn(), stopStream: jest.fn(() => { opened.isStreaming = false; }), setSubtitleCanvas: jest.fn(),
+      limitProbe: jest.fn(), stop: jest.fn(), stopStream: jest.fn(() => { opened.isStreaming = false; }), setSubtitleCanvas: jest.fn(),
       browserSupport: async () => ['supported'], preferredTrack: 0,
       close: jest.fn(() => (source as Partial<ByteSource>).close?.()),
     };
@@ -225,6 +226,14 @@ describe('errors', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     serve({ change: () => Promise.reject(new TypeError('Failed to fetch')) });
     await expect(prepareVideoPlayer(URL_)).rejects.toMatchObject({ detail: { code: 'unavailable', httpStatus: undefined } });
+  });
+
+  it('about the picture come before the rest of the file', async () => {
+    engine(async () => { throw new PlaybackError('video_codec', 'decode', 'mkv'); });
+    await open();
+    await expect(player!.initialize(video)).rejects.toMatchObject({ detail: { code: 'video_codec' } });
+    expect(ranges()).toEqual([FIRST]);
+    expect(media.close).toHaveBeenCalled();
   });
 
   it('do not lead to a download that would fail as well', async () => {

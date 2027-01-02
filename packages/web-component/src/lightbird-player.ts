@@ -3,8 +3,9 @@ import {
   fetchMediaResource, inferMediaSourceType, resolveMediaSourceType,
   type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
 } from '@lightbird/core/source';
+import type { Captions } from './captions';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
-import { loadCore, loadWarnings, type ElementCore } from './load-core';
+import { loadCaptions, loadCore, loadWarnings, type ElementCore } from './load-core';
 import {
   createControlBar,
   noteStreamTextTracks,
@@ -214,6 +215,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private readonly video: HTMLVideoElement;
   /** Where the core player draws subtitles that have styles. */
   private readonly subtitleCanvas: HTMLCanvasElement;
+  /** The caption settings of the control bar, once it has subtitles. Until then the browser draws them. */
+  private captions: Captions | null = null;
+  private captionsLoad: Promise<unknown> | null = null;
   private readonly errorMessage: HTMLParagraphElement;
   private readonly retryButton: HTMLButtonElement;
   private readonly notice: HTMLDivElement;
@@ -608,7 +612,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       if (!this.controlBar || this.controlsValue !== featureValue) {
         this.teardownControlBar();
         this.controlsValue = featureValue;
-        this.controlBar = createControlBar(this.video, this, parseControlFeatures(featureValue));
+        this.controlBar = createControlBar(
+          this.video, this, parseControlFeatures(featureValue), () => this.addCaptionSettings(),
+        );
         this.shadow.appendChild(this.controlBar.element);
         // A core player may already be loaded — backfill its audio tracks and quality levels.
         if (this.sourceLoad && this.corePlayer) void this.syncAudioTracks(this.sourceLoad.signal);
@@ -628,6 +634,46 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private teardownControlBar(): void {
     this.controlBar?.destroy();
     this.controlBar = null;
+    this.captions?.destroy();
+    this.captions = null;
+    this.captionsLoad = null;
+    this.syncCaptionStyle();
+  }
+
+  /** Once for each control bar. */
+  private addCaptionSettings(): void {
+    if (this.captionsLoad) return;
+    const load = this.captionsLoad = loadCaptions().then(({ createCaptions }) => {
+      if (this.captionsLoad !== load) return;
+      this.captions = createCaptions(this.video, this.subtitleCanvas);
+      let restyle = this.restyles();
+      this.captions.settings.subscribe(() => {
+        if (restyle === this.restyles()) return;
+        restyle = !restyle;
+        this.syncCaptionStyle();
+      });
+      this.nameCaptionMedia();
+      this.syncCaptionStyle();
+      this.controlBar?.setCaptions(this.captions);
+    }).catch(() => {
+      // Subtitles work without their settings.
+    });
+  }
+
+  /** Whether the viewer's caption style replaces the one that a subtitle brings. */
+  private restyles(): boolean {
+    return this.captions?.settings.getState().preferences.restyle ?? false;
+  }
+
+  private nameCaptionMedia(): void {
+    const { src, id } = this.effectiveSource();
+    this.captions?.settings.setMedia(id ? { id } : src);
+  }
+
+  /** Has the core player draw styled subtitles, or shows their text like that of others. */
+  private syncCaptionStyle(): void {
+    this.corePlayer?.setSubtitleCanvas?.(this.restyles() ? null : this.subtitleCanvas);
+    this.syncEmbeddedModes();
   }
 
   /** The source to play now: the active playlist entry, or the `src` attribute. */
@@ -667,6 +713,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.retryButton.hidden = true;
     const { src, id, type } = this.effectiveSource();
     this.opened = { id, src, type };
+    this.nameCaptionMedia();
     this.sourceType = undefined;
     this.teardownCorePlayer();
 
@@ -816,7 +863,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         if (!signal.aborted) this.emitPlaybackError(error);
       });
       player.onPlaybackWarning?.(warning => this.showNotice(warning));
-      player.setSubtitleCanvas?.(this.subtitleCanvas);
+      player.setSubtitleCanvas?.(this.restyles() ? null : this.subtitleCanvas);
       await player.initialize(this.video);
       if (signal.aborted) return;
       void this.syncAudioTracks(signal);
@@ -905,6 +952,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.controlBar?.setStreamSubtitles(player && signal ? {
       tracks: player.getSubtitles?.() ?? [],
       activeId: player.getActiveSubtitleTrackId?.() ?? '-1',
+      browserOnly: player.getPlaybackPath?.()?.engine === 'native-hls',
       onSelect: (id, options) => {
         if (signal.aborted) return;
         void player.switchSubtitle(id, options).then(() => {
@@ -920,25 +968,27 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     const show = async (id: string): Promise<void> => {
       if (this.corePlayer !== player) return;
       this.embeddedSubtitleId = id;
-      const styled = tracks.some((track) => track.id === id && track.format === 'ass');
-      const syncModes = () => {
-        if (this.corePlayer !== player || this.embeddedSubtitleId !== id) return;
-        for (const element of this.video.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]')) {
-          const chosen = element.dataset.mkvId === id;
-          // The browser draws plain cues. The core player draws styled ones from a hidden track.
-          element.track.mode = !chosen ? 'disabled' : styled ? 'hidden' : 'showing';
-        }
-      };
-      syncModes();
+      this.syncEmbeddedModes();
       this.syncStreamSubtitles();
       await player.switchSubtitle(id);
-      syncModes();
+      if (this.corePlayer === player) this.syncEmbeddedModes();
     };
     this.controlBar?.setStreamSubtitles({
-      tracks: tracks.map(({ id, name }) => ({ id, name })),
+      tracks: tracks.map(({ id, name, format }) => ({ id, name, styled: format === 'ass' })),
       activeId: this.embeddedSubtitleId,
       onSelect: (id) => void show(id).catch((error) => this.emitError(error)),
     });
+  }
+
+  /** The browser draws plain cues. The core player draws styled ones from a hidden track. */
+  private syncEmbeddedModes(): void {
+    if (this.streamPlayer || !this.corePlayer) return;
+    const styled = !this.restyles() && this.corePlayer.getSubtitles().some(({ id, format }) =>
+      id === this.embeddedSubtitleId && format === 'ass');
+    for (const element of this.video.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]')) {
+      const mode = element.dataset.mkvId !== this.embeddedSubtitleId ? 'disabled' : styled ? 'hidden' : 'showing';
+      if (element.track.mode !== mode) element.track.mode = mode;
+    }
   }
 
   /** The `<track>` elements of `subtitleSources`, as they were last rendered. */

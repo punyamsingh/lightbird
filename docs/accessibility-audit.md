@@ -22,12 +22,15 @@ Each axis below has one of three verdicts:
 
 ## Captions
 
-The React player reads cues from the `TextTrack` API and renders them as text in the page, so WebVTT and SRT captions are real text that assistive technology and browser zoom can reach. The Web Component adds native `<track>` elements and the browser draws the cues.
+The React player reads cues from the `TextTrack` API and renders them as text in the page, so WebVTT and SRT captions are real text that assistive technology and browser zoom can reach. The Web Component adds native `<track>` elements and the browser draws the cues, until a viewer changes how they look or when they show. The Web Component then draws them as text in the page too.
 
 CI checks captions in three engines. In Chromium, the Test workflow loads one WebVTT cue into the React player and checks that its text appears. In Firefox and WebKit, a fuller suite runs. Each of its checks loads a file with two cues and a gap between them.
 
 - **React player, WebVTT and SRT.** The first cue shows during its time and the second does not. The second shows during its time. Neither shows in the gap. Choosing Off hides a cue that is due.
 - **Web Component.** The browser draws these cues, so the check reads the active cue of the track the browser is showing. It covers a WebVTT track, an SRT track that the component converts, switching between them from the Subtitles menu, and Off.
+- **Subtitle settings, both players.** Timing, style, size and position change the cues that show. Large text stays inside the video at every position, in a 320 pixel wide page, and with a phone held either way. When the Web Component takes over the cues, a comparison of the picture shows that those of the browser are gone, and that they are back after a reset.
+
+Viewers set these under Subtitle settings in the Subtitles menu. Each style has text and background, or text and outline, that can be read on any picture. Two sliders place the subtitles, and Reset position undoes it, so dragging them on the video is never required.
 
 Two gaps remain:
 
@@ -48,6 +51,7 @@ Every control has an accessible name, and every icon is hidden from assistive te
 | Picture-in-picture | Button named Enter or Exit picture-in-picture | Button with `aria-pressed` |
 | Quality | Button with `aria-expanded`, opening a labeled radio group | Not offered |
 | Subtitles | Button with `aria-expanded`, opening a labeled radio group | Button with `aria-expanded`, opening items with `aria-pressed` |
+| Subtitle settings | Page in the Subtitles dialog: number field, buttons, labeled radio group, sliders with value text | The same page. Styles are items with `aria-pressed`. |
 | Audio tracks | Button with `aria-expanded`, opening a labeled radio group | Button with `aria-expanded`, opening items with `aria-pressed` |
 | Playback speed | Button with `aria-expanded`, opening a labeled radio group | Items with `aria-pressed` in Settings |
 | Playlist | Button with `aria-expanded`, opening a labeled dialog | Button with `aria-expanded`, opening items with `aria-pressed` |
@@ -123,7 +127,8 @@ While a video is current, a bar at the top of the video shows its name and the C
 - **Closing leaves picture-in-picture.** The floating window would otherwise stay open on an empty video, with the player's own control for it out of reach.
 - **Removing the current video closes it.** Remove from playlist on the video that is open returns to the empty state and says "Video closed" as well. Focus is not moved, because the playlist is still in use. In a narrow player the playlist is a modal dialog and the status region is outside it, so the message is not read there.
 - **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced. An accepted drop releases focus held by a link or button outside the player, so Space and the arrow keys act on the dropped video.
-- **Dragging is never required.** Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
+- **Subtitle settings take the focus.** Opening them in the Subtitles menu moves focus to Back, and Back returns it to the button that opened them. A status region reads a new timing, such as "0.5 seconds later", and each reset. CI checks the focus in both players.
+- **Dragging is never required.** Subtitles can be placed with sliders. Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
 
 Unit tests cover the names, the hidden icons, the focus moves, and the announcements. The axe scan of `/` with a video loaded takes in the bar, because it is on the page then.
 
@@ -176,7 +181,7 @@ The Test workflow runs `pnpm test:accessibility` against the production build. I
 
 - `/docs`, at desktop width and at 390 CSS pixels with the API reference expanded
 - `/playground` with the React player, the Web Component, and the Web Component Settings dialog
-- `/` with a video loaded in the React player, alone and with the Settings and Subtitles dialogs open
+- `/` with a video loaded in the React player, alone and with the Settings and Subtitles dialogs and the subtitle settings open
 
 The same script checks the Tab order, Space and arrow keys on focused controls, seek slider steps, focus through play and pause, shortcut announcements, the Loop toggle, and WebVTT cue text.
 

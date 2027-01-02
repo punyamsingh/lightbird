@@ -38,6 +38,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   __resetCoreMock();
+  localStorage.clear();
   document.body.innerHTML = '';
 });
 
@@ -580,6 +581,114 @@ describe('control bar — settings menu', () => {
     expect(settingsBtn.getAttribute('aria-expanded')).toBe('true');
     settingsBtn.click();
     expect(settingsBtn.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('control bar — caption settings', () => {
+  const cue = { startTime: 0, endTime: 9, text: 'Hello' };
+  async function open(attributes: Record<string, string> = {}) {
+    const el = mount({ controls: '', src: 'https://example.com/a.mp4', ...attributes });
+    const track = Object.assign(new EventTarget(), { kind: 'subtitles', label: 'English', mode: 'disabled', cues: [cue], activeCues: [cue] });
+    Object.defineProperty(el.mediaElement, 'textTracks', {
+      value: Object.assign(new EventTarget(), { [Symbol.iterator]: () => [track][Symbol.iterator]() }),
+    });
+    // A new bar listens to the new list.
+    el.controls = false;
+    el.setAttribute('controls', attributes.controls ?? '');
+    await flush();
+    const root = el.shadowRoot!;
+    const button = (name: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('.lb-subtitle-menu button'))
+      .find((item) => (item.getAttribute('aria-label') ?? item.textContent) === name)!;
+    const input = (label: string) => root.querySelector<HTMLInputElement>(`.lb-subtitle-menu [aria-label="${label}"]`)!;
+    const set = (label: string, value: string) => {
+      input(label).value = value;
+      input(label).dispatchEvent(new Event('input'));
+    };
+    const choose = (name: string) => {
+      button(name).click();
+      el.mediaElement.textTracks.dispatchEvent(new Event('change'));
+    };
+    const captions = () => root.querySelector('.lb-captions')?.textContent;
+    return { el, root, track, button, input, set, choose, captions };
+  }
+
+  it('shifts the timing of the subtitle that is on, and brings it back with the video', async () => {
+    const first = await open();
+    first.choose('English');
+    first.button('Subtitle settings').click();
+    expect(first.root.activeElement).toBe(first.button('Back to subtitles'));
+    first.button('Show 0.5 seconds later').click();
+    first.button('Show 0.5 seconds later').click();
+    expect(first.input('Timing in seconds').value).toBe('1');
+    expect(first.root.querySelector('.lb-caption-page [role="status"]')!.textContent).toBe('1 second later');
+    first.el.remove();
+
+    const again = await open();
+    again.choose('English');
+    again.button('Subtitle settings').click();
+    expect(again.input('Timing in seconds').value).toBe('1');
+    again.button('Reset timing').click();
+    expect(again.input('Timing in seconds').value).toBe('0');
+    expect(again.button('Reset timing').disabled).toBe(true);
+    again.el.remove();
+
+    const other = await open({ src: 'https://example.com/b.mp4' });
+    other.choose('English');
+    other.button('Subtitle settings').click();
+    expect(other.input('Timing in seconds').value).toBe('0');
+  });
+
+  it('draws the captions itself once the viewer changes their look or place', async () => {
+    const { el, track, button, set, choose, captions, root } = await open();
+    choose('English');
+    button('Subtitle settings').click();
+    expect([captions(), el.mediaElement.className]).toEqual(['', '']);
+    button('Yellow on black').click();
+    set('Height on the screen', '40');
+    expect([captions(), el.mediaElement.className, track.mode]).toEqual(['Hello', 'lb-captions-drawn', 'showing']);
+    expect(root.querySelector<HTMLElement>('.lb-captions > div > div')!.style.top).toBe('60%');
+    expect(button('Yellow on black').getAttribute('aria-pressed')).toBe('true');
+    button('Reset position').click();
+    expect(button('Reset position').disabled).toBe(true);
+    button('Reset style and position').click();
+    expect([captions(), el.mediaElement.className]).toEqual(['', '']);
+  });
+
+  it('goes back to the list with the focus on the way in, and starts there the next time', async () => {
+    const { root, button, choose } = await open();
+    choose('English');
+    const cc = root.querySelector<HTMLButtonElement>('.lb-cc')!;
+    cc.click();
+    button('Subtitle settings').click();
+    button('Back to subtitles').click();
+    expect(root.activeElement).toBe(button('Subtitle settings'));
+    button('Subtitle settings').click();
+    cc.click();
+    expect(button('English')).toBeDefined();
+    expect(root.activeElement).toBe(cc);
+  });
+
+  it('leaves nothing of them behind when the controls go', async () => {
+    const { el, button, choose, root } = await open();
+    choose('English');
+    button('Subtitle settings').click();
+    button('Yellow on black').click();
+    el.controls = false;
+    expect([el.mediaElement.className, root.querySelector('.lb-captions'), root.querySelectorAll('style').length]).toEqual(['', null, 1]);
+  });
+
+  it('only loads them with subtitles', async () => {
+    const el = mount({ controls: '', src: 'https://example.com/a.mp4' });
+    await flush();
+    expect(el.shadowRoot!.querySelector('.lb-captions')).toBeNull();
+  });
+
+  it('has no effect where the controls have no subtitles', async () => {
+    localStorage.setItem('lightbird-captions', '{"size":150}');
+    const { el, track, captions } = await open({ controls: 'play' });
+    track.mode = 'showing';
+    el.mediaElement.textTracks.dispatchEvent(new Event('change'));
+    expect([captions(), el.mediaElement.className]).toEqual([undefined, '']);
   });
 });
 
@@ -1194,6 +1303,22 @@ describe('subtitles', () => {
       await flush();
       expect(modes()).toEqual(['0 disabled', '1 disabled']);
       expect(switchSubtitle.mock.calls).toEqual([['0'], ['1'], ['-1']]);
+
+      // The viewer can have the text of styled ones in their own style.
+      item('Signs')!.click();
+      await flush();
+      const settings = Array.from(el.shadowRoot!.querySelectorAll('button')).find(({ textContent }) => textContent === 'Subtitle settings');
+      settings!.click();
+      const replace = el.shadowRoot!.querySelector<HTMLInputElement>('.lb-caption-restyle input')!;
+      const look = item('Yellow on black')!;
+      expect(look.matches(':disabled')).toBe(true);
+      replace.click();
+      expect(look.matches(':disabled')).toBe(false);
+      expect(modes()).toEqual(['0 disabled', '1 showing']);
+      expect(createdPlayers[0].player.subtitleCanvas).toBeNull();
+      replace.click();
+      expect(modes()).toEqual(['0 disabled', '1 hidden']);
+      expect(createdPlayers[0].player.subtitleCanvas).toBe(canvas);
 
       __setNextSubtitles([]);
       el.src = 'https://cdn.example.com/b.mkv';

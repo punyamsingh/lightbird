@@ -1,6 +1,7 @@
 "use client";
 import React, { useMemo, useState, useRef, useEffect, type RefObject } from "react";
 import type { Subtitle, VideoFilters, AudioTrack, Chapter, QualityLevel, LiveWindow } from "@lightbird/core";
+import type { CaptionSettings } from "@lightbird/core/captions";
 import { Slider } from "./primitives/slider";
 import { Button } from "./primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
@@ -10,10 +11,11 @@ import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize, SkipBack, SkipForward,
   Settings2, Subtitles, Camera, AudioLines, Plus, X,
   Info, Keyboard, List, PictureInPicture2, Loader2, Gauge, MoreHorizontal, ListVideo,
-  Repeat, ArrowLeftRight
+  Repeat, ArrowLeftRight, CaseSensitive
 } from "lucide-react";
 import { RadioGroup, RadioGroupRow } from "./primitives/radio-group";
 import { SubtitleSearchPanel, type SubtitleSearchPanelProps } from "./subtitle-search-panel";
+import { CaptionSettingsPanel } from "./caption-settings-panel";
 import { useCompactLayout } from "./hooks/use-compact-layout";
 import { useLatestRef } from "./hooks/use-latest-ref";
 import { cn } from "./utils/cn";
@@ -70,6 +72,8 @@ interface PlayerControlsProps {
   onSubtitleRemove?: (id: string) => void;
   /** Online subtitle search state and handlers. Omit to hide the search UI. */
   subtitleSearch?: SubtitleSearchPanelProps;
+  /** What the viewer sets for captions. Omit to hide the settings. Give `SubtitleOverlay` the same one. */
+  captionSettings?: CaptionSettings;
   onShowInfo?: () => void;
   onOpenShortcuts?: () => void;
   onGoToChapter?: (index: number) => void;
@@ -130,7 +134,7 @@ export const PlayerControls = React.memo(function PlayerControls({
   onPlayPause, onSeek, onVolumeChange, onMuteToggle, onPlaybackRateChange, onLoopToggle,
   onFullScreenToggle, onFrameStep, onScreenshot, onNext, onPrevious, onFiltersChange,
   onZoomChange, onSubtitleChange, onAudioTrackChange, tracksLoading = false,
-  onSubtitleUpload, onSubtitleRemove, subtitleSearch,
+  onSubtitleUpload, onSubtitleRemove, subtitleSearch, captionSettings,
   onShowInfo, onOpenShortcuts, onGoToChapter, onTogglePiP, isPiP = false, pipSupported = false,
   onSeekHover, seekPreviewThumbnail = null,
   abLoop = { pointA: null, pointB: null, isLooping: false }, onABLoopCycle,
@@ -143,6 +147,8 @@ export const PlayerControls = React.memo(function PlayerControls({
   // A live stream, or a recording written without a length, has no duration.
   const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
   const [chaptersMenuOpen, setChaptersMenuOpen] = useState(false);
+  const [captionsPage, setCaptionsPage] = useState<"list" | "settings">("list");
+  const captionSettingsButton = useRef<HTMLButtonElement>(null);
 
   const controlsRef = useRef<HTMLDivElement>(null);
   // The kind of pointer that last pressed on the video surface. A ref, because
@@ -290,7 +296,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </PopoverContent>
               </Popover>
             )}
-            <Popover modal onOpenChange={(open) => setMenuOpen("secondary-2", open)}>
+            <Popover modal onOpenChange={(open) => { setMenuOpen("secondary-2", open); if (open) setCaptionsPage("list"); }}>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
@@ -305,6 +311,13 @@ export const PlayerControls = React.memo(function PlayerControls({
                 <TooltipContent><p>Subtitles</p></TooltipContent>
               </Tooltip>
               <PopoverContent aria-label="Subtitles" className={subtitleSearch ? "w-80" : "w-72"}>
+                {captionSettings && captionsPage === "settings" ? (
+                  <CaptionSettingsPanel settings={captionSettings} onBack={() => {
+                    setCaptionsPage("list");
+                    // Once the list is there again.
+                    requestAnimationFrame(() => captionSettingsButton.current?.focus());
+                  }} />
+                ) : (<>
                 <div className="flex items-center justify-between pb-1">
                   <p className={menuTitle}>Subtitles</p>
                   {onSubtitleUpload && (
@@ -335,7 +348,13 @@ export const PlayerControls = React.memo(function PlayerControls({
                 ) : (
                   <p className="px-2.5 py-3 text-sm text-muted-foreground">No subtitles available</p>
                 )}
+                {captionSettings && (
+                  <button ref={captionSettingsButton} type="button" onClick={() => setCaptionsPage("settings")} className={cn(settingsRow, "mt-1")}>
+                    <CaseSensitive aria-hidden="true" className="h-4 w-4" />Subtitle settings
+                  </button>
+                )}
                 {subtitleSearch && <SubtitleSearchPanel {...subtitleSearch} />}
+                </>)}
               </PopoverContent>
             </Popover>
 

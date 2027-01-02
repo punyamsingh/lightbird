@@ -20,7 +20,8 @@ export default defineConfig([
     entry: { index: 'src/index.ts' },
     format: ['esm', 'cjs'],
     dts: true,
-    splitting: false,
+    // The caption settings are a file of their own, which loads with the first subtitle.
+    splitting: true,
     treeshake: true,
     clean: false,
     outDir: 'dist',
@@ -45,6 +46,11 @@ export default defineConfig([
     entry: { core: 'embed/core.ts', warnings: 'embed/warnings.ts' },
     format: ['esm'],
     splitting: true,
+  }),
+  embed('load-core-module', {
+    entry: { captions: 'src/captions.ts' },
+    format: ['esm'],
+    splitting: false,
   }),
   embed('load-core-module', {
     entry: {

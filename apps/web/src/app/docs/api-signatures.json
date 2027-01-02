@@ -439,6 +439,64 @@
       "typeOnly": true
     }
   },
+  "@lightbird/core/captions": {
+    "CaptionSettings": {
+      "signature": "declare class CaptionSettings {\n    constructor();\n    /** Bound, as is `subscribe`, for React's `useSyncExternalStore`. */\n    readonly getState: () => CaptionState;\n    readonly subscribe: (listener: () => void) => (() => void);\n    /** Names the video that is open. */\n    setMedia(media: CaptionMedia | null): void;\n    /** Names the subtitle that is turned on, and brings its timing back. */\n    setTrack(track: CaptionTrack | null): void;\n    update(changes: Partial<CaptionPreferences>): void;\n    /** Brings back the look, size and position, and leaves the timing. */\n    reset(): void;\n    /** Shows the subtitle that is turned on this many seconds later, or earlier when negative. */\n    setOffset(seconds: number): void;\n}",
+      "typeOnly": false
+    },
+    "CaptionView": {
+      "signature": "declare class CaptionView {\n    /**\n     * `layer` covers the video. Its `--_captions-bottom` is the room to leave at the bottom, such\n     * as for a control bar. Without `settings`, captions have their usual look and cannot be moved.\n     */\n    constructor(layer: HTMLElement, video: HTMLVideoElement, settings?: CaptionSettings | undefined);\n    /** Draws this track, which the browser must not. With `null`, what the browser shows counts. */\n    show(track: TextTrack | null): void;\n    destroy(): void;\n}",
+      "typeOnly": false
+    },
+    "CaptionState": {
+      "signature": "interface CaptionState {\n    readonly preferences: Readonly<CaptionPreferences>;\n    /** How many seconds later the subtitle shows. Negative is earlier. */\n    readonly offset: number;\n    readonly track: Readonly<CaptionTrack> | null;\n}",
+      "typeOnly": true
+    },
+    "CaptionPreferences": {
+      "signature": "interface CaptionPreferences {\n    look: CaptionLook;\n    /** Text size in percent of the usual one, from 50 to 200. */\n    size: number;\n    /** `null` leaves captions where the player or the subtitle file puts them. */\n    position: CaptionPosition | null;\n    /** Also applies the rest to subtitles that bring styles of their own. */\n    restyle: boolean;\n}",
+      "typeOnly": true
+    },
+    "CaptionLook": {
+      "signature": "type CaptionLook = 'default' | 'white-on-black' | 'yellow-on-black' | 'black-on-white' | 'white-outline' | 'yellow-outline';",
+      "typeOnly": true
+    },
+    "CaptionPosition": {
+      "signature": "interface CaptionPosition {\n    /** 0 is the left edge, 100 the right one. */\n    x: number;\n    /** 0 is the top edge, 100 the bottom one. */\n    y: number;\n}",
+      "typeOnly": true
+    },
+    "CaptionTrack": {
+      "signature": "interface CaptionTrack {\n    /** Tells it apart from the other subtitles of the same video. */\n    name: string;\n    /** It has styles and positions of its own, as ASS subtitles do. */\n    styled?: boolean;\n    /** Only the browser can draw it, and nothing here applies. */\n    browserOnly?: boolean;\n}",
+      "typeOnly": true
+    },
+    "CaptionMedia": {
+      "signature": "type CaptionMedia = File | string | {\n    id: string;\n};",
+      "typeOnly": true
+    },
+    "describeCaptionOffset": {
+      "signature": "declare function describeCaptionOffset(offset: number): string;",
+      "typeOnly": false
+    },
+    "captionCss": {
+      "signature": "declare function captionCss(look: CaptionLook, usual?: 'player' | 'browser'): Css;\n\ntype Css = Record<string, string>;",
+      "typeOnly": false
+    },
+    "CAPTION_LOOKS": {
+      "signature": "declare const CAPTION_LOOKS: ReadonlyArray<{\n    value: CaptionLook;\n    label: string;\n}>;",
+      "typeOnly": false
+    },
+    "CAPTION_SIZE": {
+      "signature": "declare const CAPTION_SIZE: {\n    readonly min: 50;\n    readonly max: 200;\n    readonly step: 10;\n};",
+      "typeOnly": false
+    },
+    "CAPTION_OFFSET": {
+      "signature": "declare const CAPTION_OFFSET: {\n    readonly limit: 300;\n    readonly step: 0.1;\n    readonly nudge: 0.5;\n};",
+      "typeOnly": false
+    },
+    "CAPTIONS_DRAWN": {
+      "signature": "declare const CAPTIONS_DRAWN = \"lb-captions-drawn\";",
+      "typeOnly": false
+    }
+  },
   "@lightbird/core/diagnostics": {
     "PlaybackWarning": {
       "signature": "interface PlaybackWarning {\n    /**\n     * `audio_unsupported`: the picture plays without sound, because the browser\n     * does not decode the audio. `decoder_slow`: the device cannot decode the\n     * video fast enough. `network_slow`: the media arrives too slowly.\n     */\n    code: PlaybackWarningCode;\n    /** Text for the viewer. */\n    message: string;\n    /** Short name of the audio codec that cannot be decoded, such as `ac3`, when it is known. */\n    codec?: string;\n}\n\ntype PlaybackWarningCode = 'audio_unsupported' | 'decoder_slow' | 'network_slow';",
@@ -735,7 +793,7 @@
       "typeOnly": true
     },
     "PlayerControls": {
-      "signature": "declare const PlayerControls: React$1.NamedExoticComponent<PlayerControlsProps>;\n\ninterface PlayerControlsProps {\n    isPlaying: boolean;\n    progress: number;\n    duration: number;\n    liveWindow?: LiveWindow | null;\n    onLiveSeek?: (time?: number) => void;\n    volume: number;\n    isMuted: boolean;\n    playbackRate: number;\n    loop: boolean;\n    isFullScreen: boolean;\n    fullscreenSupported?: boolean;\n    filters: VideoFilters;\n    zoom: number;\n    subtitles: Subtitle[];\n    activeSubtitle: string;\n    audioTracks: AudioTrack[];\n    activeAudioTrack: string;\n    chapters?: Chapter[];\n    currentChapter?: Chapter | null;\n    /** HLS renditions; the quality selector is hidden unless there are 2+. */\n    qualityLevels?: QualityLevel[];\n    /** Active HLS level index, or -1 for automatic (ABR) selection. */\n    currentQualityLevel?: number;\n    /**\n     * The quality level the user requested: -1 for Auto, otherwise the pinned level index.\n     * Defaults to `currentQualityLevel`.\n     */\n    requestedQualityLevel?: number;\n    onSetQualityLevel?: (idx: number) => void;\n    onPlayPause: () => void;\n    onSeek: (value: number) => void;\n    onVolumeChange: (value: number) => void;\n    onMuteToggle: () => void;\n    onPlaybackRateChange: (rate: number) => void;\n    onLoopToggle: () => void;\n    onFullScreenToggle: () => void;\n    onFrameStep: (direction: 'forward' | 'backward') => void;\n    onScreenshot: () => void;\n    onNext: () => void;\n    onPrevious: () => void;\n    onFiltersChange: (filters: VideoFilters) => void;\n    onZoomChange: (zoom: number) => void;\n    onSubtitleChange: (id: string) => void;\n    onAudioTrackChange: (id: string) => void;\n    tracksLoading?: boolean;\n    onSubtitleUpload?: () => void;\n    onSubtitleRemove?: (id: string) => void;\n    /** Online subtitle search state and handlers. Omit to hide the search UI. */\n    subtitleSearch?: SubtitleSearchPanelProps;\n    onShowInfo?: () => void;\n    onOpenShortcuts?: () => void;\n    onGoToChapter?: (index: number) => void;\n    onTogglePiP?: () => void;\n    isPiP?: boolean;\n    pipSupported?: boolean;\n    onSeekHover?: (timeSeconds: number | null) => void;\n    seekPreviewThumbnail?: string | null;\n    abLoop?: {\n        pointA: number | null;\n        pointB: number | null;\n        isLooping: boolean;\n    };\n    onABLoopCycle?: () => void;\n    videoRef?: RefObject<HTMLVideoElement | null>;\n    /** When true, the bar still renders but every control is non-interactive. */\n    isDisabled?: boolean;\n    onTogglePlaylist?: () => void;\n    playlistCount?: number;\n    /**\n     * Reports whether the bar is showing: on mount, and each time it fades in\n     * or out during playback. Use it to fade other chrome together with the bar.\n     */\n    onVisibilityChange?: (visible: boolean) => void;\n}",
+      "signature": "declare const PlayerControls: React$1.NamedExoticComponent<PlayerControlsProps>;\n\ninterface PlayerControlsProps {\n    isPlaying: boolean;\n    progress: number;\n    duration: number;\n    liveWindow?: LiveWindow | null;\n    onLiveSeek?: (time?: number) => void;\n    volume: number;\n    isMuted: boolean;\n    playbackRate: number;\n    loop: boolean;\n    isFullScreen: boolean;\n    fullscreenSupported?: boolean;\n    filters: VideoFilters;\n    zoom: number;\n    subtitles: Subtitle[];\n    activeSubtitle: string;\n    audioTracks: AudioTrack[];\n    activeAudioTrack: string;\n    chapters?: Chapter[];\n    currentChapter?: Chapter | null;\n    /** HLS renditions; the quality selector is hidden unless there are 2+. */\n    qualityLevels?: QualityLevel[];\n    /** Active HLS level index, or -1 for automatic (ABR) selection. */\n    currentQualityLevel?: number;\n    /**\n     * The quality level the user requested: -1 for Auto, otherwise the pinned level index.\n     * Defaults to `currentQualityLevel`.\n     */\n    requestedQualityLevel?: number;\n    onSetQualityLevel?: (idx: number) => void;\n    onPlayPause: () => void;\n    onSeek: (value: number) => void;\n    onVolumeChange: (value: number) => void;\n    onMuteToggle: () => void;\n    onPlaybackRateChange: (rate: number) => void;\n    onLoopToggle: () => void;\n    onFullScreenToggle: () => void;\n    onFrameStep: (direction: 'forward' | 'backward') => void;\n    onScreenshot: () => void;\n    onNext: () => void;\n    onPrevious: () => void;\n    onFiltersChange: (filters: VideoFilters) => void;\n    onZoomChange: (zoom: number) => void;\n    onSubtitleChange: (id: string) => void;\n    onAudioTrackChange: (id: string) => void;\n    tracksLoading?: boolean;\n    onSubtitleUpload?: () => void;\n    onSubtitleRemove?: (id: string) => void;\n    /** Online subtitle search state and handlers. Omit to hide the search UI. */\n    subtitleSearch?: SubtitleSearchPanelProps;\n    /** What the viewer sets for captions. Omit to hide the settings. Give `SubtitleOverlay` the same one. */\n    captionSettings?: CaptionSettings;\n    onShowInfo?: () => void;\n    onOpenShortcuts?: () => void;\n    onGoToChapter?: (index: number) => void;\n    onTogglePiP?: () => void;\n    isPiP?: boolean;\n    pipSupported?: boolean;\n    onSeekHover?: (timeSeconds: number | null) => void;\n    seekPreviewThumbnail?: string | null;\n    abLoop?: {\n        pointA: number | null;\n        pointB: number | null;\n        isLooping: boolean;\n    };\n    onABLoopCycle?: () => void;\n    videoRef?: RefObject<HTMLVideoElement | null>;\n    /** When true, the bar still renders but every control is non-interactive. */\n    isDisabled?: boolean;\n    onTogglePlaylist?: () => void;\n    playlistCount?: number;\n    /**\n     * Reports whether the bar is showing: on mount, and each time it fades in\n     * or out during playback. Use it to fade other chrome together with the bar.\n     */\n    onVisibilityChange?: (visible: boolean) => void;\n}",
       "typeOnly": false
     },
     "PlaylistPanel": {
@@ -747,7 +805,7 @@
       "typeOnly": false
     },
     "SubtitleOverlay": {
-      "signature": "declare function SubtitleOverlay({ videoRef, activeSubtitle }: SubtitleOverlayProps): react_jsx_runtime.JSX.Element | null;\n\ninterface SubtitleOverlayProps {\n    videoRef: RefObject<HTMLVideoElement | null>;\n    activeSubtitle: string;\n}",
+      "signature": "declare function SubtitleOverlay({ videoRef, activeSubtitle, settings }: SubtitleOverlayProps): react_jsx_runtime.JSX.Element;\n\ninterface SubtitleOverlayProps {\n    videoRef: RefObject<HTMLVideoElement | null>;\n    activeSubtitle: string;\n    /** What the viewer has set. Captions can then also be dragged, and those of a stream restyled. */\n    settings?: CaptionSettings;\n}",
       "typeOnly": false
     },
     "VideoInfoPanel": {
