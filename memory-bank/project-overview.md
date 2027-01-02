@@ -258,6 +258,9 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
   `defaultPlaybackRate` until it is done, and only the last of several addresses gives back what the first one found.
 - License requests are refused in a request filter. A manifest can name a license server, and then such a stream would
   play in some browsers only.
+- The live window is known before the element has its place in it. It stands at zero, then where Shaka first puts it, which
+  can be 8 seconds too early. Until the element has a frame (`hasPlace`), the controls of both players count it as live.
+  The React controls ask the element, because `progress` waits for the next `timeupdate`. An event can really be at zero.
 - Not included: DRM (#197), and anything but fragmented MP4 and WebVTT in the tests.
 - `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by
   `scripts/dash-streams.cjs`, in both players. It runs in Chromium in CI. Safari and Firefox are untested.
