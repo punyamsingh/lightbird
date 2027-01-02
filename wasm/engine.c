@@ -5,6 +5,7 @@
 // per module instance, and no other call on the same Engine until it returns.
 
 #include <emscripten.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 
@@ -34,6 +35,9 @@ typedef struct Engine {
   AVFormatContext *format;
   AVPacket *packet;
   AVBPrint text;
+  // See lb_picture_order.
+  AVCodecParserContext *parser;
+  AVCodecContext *parsed;
 } Engine;
 
 // Read by offset, like PacketInfo.
@@ -122,7 +126,14 @@ EMSCRIPTEN_KEEPALIVE Engine *lb_create(int id) {
 // Open reads fail and the call that waits for them returns AVERROR_EXIT.
 EMSCRIPTEN_KEEPALIVE void lb_abort(Engine *engine) { engine->aborted = 1; }
 
+static void close_parser(Engine *engine) {
+  av_parser_close(engine->parser);
+  engine->parser = NULL;
+  avcodec_free_context(&engine->parsed);
+}
+
 static void close_input(Engine *engine) {
+  close_parser(engine);
   AVIOContext *io = engine->format ? engine->format->pb : NULL;
   avformat_close_input(&engine->format);
   if (io) {
@@ -298,12 +309,37 @@ EMSCRIPTEN_KEEPALIVE int lb_read_packet(Engine *engine) {
   return 1;
 }
 
+// Where the last packet is shown among the others, for H.264 in containers that do not say when,
+// such as AVI. Numbers start again at a key frame. INT_MIN when unknown. Needs every packet of the
+// stream from a key frame on.
+EMSCRIPTEN_KEEPALIVE int lb_picture_order(Engine *engine) {
+  AVPacket *packet = engine->packet;
+  if (!engine->format || !packet->size) return INT_MIN;
+  const AVCodecParameters *codec = engine->format->streams[packet->stream_index]->codecpar;
+  if (codec->codec_id != AV_CODEC_ID_H264) return INT_MIN;
+  if (!engine->parser) {
+    engine->parser = av_parser_init(AV_CODEC_ID_H264);
+    engine->parsed = avcodec_alloc_context3(NULL);
+    if (!engine->parser || !engine->parsed || avcodec_parameters_to_context(engine->parsed, codec) < 0) {
+      close_parser(engine);
+      return INT_MIN;
+    }
+    engine->parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
+  }
+  uint8_t *data;
+  int size;
+  av_parser_parse2(engine->parser, engine->parsed, &data, &size, packet->data, packet->size,
+                   AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
+  return engine->parser->output_picture_number;
+}
+
 // ASYNC. Moves to the last key frame at or before time.
 EMSCRIPTEN_KEEPALIVE int lb_seek(Engine *engine, int stream, double time) {
   if (!engine->format || stream < 0 || stream >= (int)engine->format->nb_streams || !isfinite(time)) {
     return AVERROR(EINVAL);
   }
   av_packet_unref(engine->packet);
+  close_parser(engine);
   // A read error from before the seek must not end the next read.
   engine->format->pb->error = 0;
   engine->format->pb->eof_reached = 0;
