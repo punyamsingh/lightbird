@@ -339,11 +339,12 @@ settings.update({ look: 'yellow-on-black', size: 150 }) // kept for every video
 See [Caption settings](../../docs/public-api.md#caption-settings) for what is stored and how
 the settings compose with ASS styles and WebVTT positions.
 
-### Styled subtitles inside a file
+### Styled and picture subtitles inside a file
 
 `getSubtitles()` lists the tracks inside a file. An MP4 lists them a moment after it can
-play, and then calls `onMetadataChange`. A track with the format `ass` has styles. Give
-the player a canvas that covers the video to have them drawn:
+play, and then calls `onMetadataChange`. A track with the format `ass` has styles, and one
+with `picture: true` is stored as pictures, as on Blu-ray, DVD and television. Give the
+player a canvas that covers the video to have them drawn:
 
 ```ts
 player.setSubtitleCanvas?.(canvas)
@@ -358,7 +359,10 @@ that text as its accessible name, so do not show the text of such a track as wel
 - Not drawn: animations, which stand still, and vector drawings, clips and blur.
 - Fonts attached to an MKV are not loaded. A font that the page or the device has is used
   by its name, and otherwise the browser's sans-serif.
-- Tracks stored as pictures, such as PGS, have `supported: false`.
+- Pictures have no text, so their cues are empty and the canvas is only named as a picture.
+  Offer a text track as well. They are drawn from MKV, M2TS, TS, VOB and MPG files.
+- Pictures that cannot be shown have `supported: false`: without the media engine, or with one
+  from before this was added.
 - When FFmpeg.wasm has to convert an MKV, its subtitles are plain text.
 
 ## Documentation

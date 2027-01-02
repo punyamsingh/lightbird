@@ -1,6 +1,6 @@
 # Plan 15 — Format Add-ons for the Media Engine
 
-**Status:** planned on 2027-01-02, trial done, nothing built yet.
+**Status:** planned on 2027-01-02, trial done. Step 1, picture subtitles, is **done**. No add-on is built yet.
 
 Related: #124, #145, #146, #152, #153, #162, #163, #167.
 
@@ -136,7 +136,14 @@ needs a major version.
 
 ## The gaps
 
-### 1. Picture subtitles (#167)
+### 1. Picture subtitles (#167) — DONE
+
+Built on 2027-01-02 as planned here, for 13 KB gzip. See "Picture subtitles" in `memory-bank/project-overview.md`. Different from the plan:
+
+- **After a seek** it goes back 10 seconds, as for text, and not in steps. Going back further would read hundreds of megabytes of a Blu-ray from a
+  server. A screen that began earlier is missing until the next one.
+- **A screen that stays** is sent in parts of about 5 seconds, so that it shows before its end is read.
+- Pictures inside an MP4 stay out. They are rare.
 
 In the engine, so it does not wait for the add-ons. It helps files that play already, and the tracks are in the menu today.
 

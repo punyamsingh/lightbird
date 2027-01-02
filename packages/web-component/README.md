@@ -90,8 +90,9 @@ The rest is kept for every video. See [Caption settings](../../docs/public-api.m
 
 The Subtitles menu of the styled bar also lists the text subtitles inside an MKV. Those in
 ASS or SSA keep their position, colours and fonts, as far as the page or the device has the
-font. Fonts attached to the file are not loaded, and animations stand still. Subtitles
-inside an MP4, and subtitles stored as pictures, are not listed.
+font. Fonts attached to the file are not loaded, and animations stand still. Picture subtitles
+of Blu-ray, DVD and television are listed as well, and only their timing can change. Subtitles
+inside an MP4 are not listed.
 
 The control bar, the captions and what shows during a wait can look like your page. See [Styling](#styling).
 

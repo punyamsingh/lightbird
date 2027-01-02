@@ -385,7 +385,7 @@ followed by one GET without the range.
 
 `wasm/` holds LightBird's own FFmpeg build: 1.4 MB gzipped, against about 32 MB raw
 for the general `@ffmpeg/core`. It lists tracks and chapters, returns packets,
-seeks, decodes audio to PCM and DivX/Xvid video to pictures, reading only the bytes it needs. No player uses it
+seeks, decodes audio to PCM, DivX/Xvid and MPEG video to pictures and picture subtitles to screens, reading only the bytes it needs. No player uses it
 directly. `MediaEngine` below connects it.
 
 Only reading a file waits for JavaScript, so `never-waits.mjs` leaves the decoders out of Asyncify, the code that
@@ -395,6 +395,19 @@ A pilot for #145 compared it with `mediabunny`, a TypeScript reader. That one is
 smaller, but has no DTS or TrueHD, and no subtitle or chapter reading was found in
 it. The build is committed in `wasm/dist`, and CI checks that it matches the source.
 See [wasm/README.md](../wasm/README.md).
+
+#### Picture subtitles (issue #167)
+
+- **Engine:** `lb_subtitle_*` in `engine.c` decodes PGS, VobSub and DVB to screens of few pictures with 256 colours each. It cost 13 KB gzip.
+  The parsers `dvdsub` and `dvbsub` are needed too: without them no DVB packet decodes.
+- **Reading:** `readScreens` in `read-subtitles.ts` turns screens into cues with a `screen` and no text. A Blu-ray screen has no end, so it lasts
+  until the next one. Long ones come in parts.
+- **Memory:** `SubtitleFeed` keeps the screens of the last 30 seconds and of the next minute, or fewer once 32 MB wait.
+- **Drawing:** `PictureSubtitles` and `StyledSubtitles` both extend `CueCanvas`, which has the canvas, the resizing and the name for screen
+  readers. Each loads only when it is needed.
+- **Tracks:** `Subtitle.picture` is set when the engine reads them, else `supported: false`. An engine that an app still serves from before this has no
+  `lb_subtitle_*`, and then nothing changes. `ENGINE_INTERFACE` stays 1.
+- **Replace the style** does not apply to them, so both players keep the canvas for pictures when it is on.
 
 #### Media engine in the player (issue #153)
 
@@ -640,7 +653,7 @@ Decisions that later work must keep:
   click or swipe on them still reaches the video unless the press moved.
 - **The timing belongs to a subtitle of a video**, under a hash in `localStorage`. Signed addresses that change need
   `media-id` in the element. React has no such ID yet (#181).
-- **Pictures** (PGS, VobSub) come with #170. Timing and position are meant to apply to them.
+- **Pictures** (PGS, VobSub, DVB) keep their look and place, and only the timing applies. `CaptionTrack.picture` tells the menus.
 
 ### HLS subtitles (issue #134)
 
@@ -1065,6 +1078,7 @@ the documentation from the `.d.ts` files, which are not changed.
 | HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending. DASH: issue #139, `DashPlayer` **DONE** for unencrypted streams. Issue #133 (PR #210): `HLSPlayer` reports the requested level apart from the playing one, and the selected audio track, both read from hls.js. `useHlsQuality` exposes `requestedLevel` and `isAuto`. The React and Web Component menus re-sync on manifest, level and audio-track updates, and the Web Component has a quality picker. On native HLS the browser picks the rendition, so the quality menu stays hidden. The audio menu uses the browser's own `audioTracks` list, which Safari has, and `getCapabilities()` reports what the engine in use can select. Not checked on a real device |
 | PG | Interactive Playground | **DONE** ([#55](https://github.com/punyamsingh/lightbird/issues/55)) |
 | 14 | Online Subtitle Download (VLSub-style) | **DONE** ([#79](https://github.com/punyamsingh/lightbird/issues/79)) |
+| 15 | Format Add-ons for the Media Engine | In progress: picture subtitles ([#167](https://github.com/punyamsingh/lightbird/issues/167)) **DONE**, WMV and HEVC not started |
 
 ---
 

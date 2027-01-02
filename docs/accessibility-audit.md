@@ -32,8 +32,9 @@ CI checks captions in three engines. In Chromium, the Test workflow loads one We
 
 Viewers set these under Subtitle settings in the Subtitles menu. Each style has text and background, or text and outline, that can be read on any picture. Two sliders place the subtitles, and Reset position undoes it, so dragging them on the video is never required.
 
-Two gaps remain:
+Three gaps remain:
 
+- **Picture subtitles cannot be read out.** Blu-ray, DVD and television store subtitles as pictures without text. The canvas is then an image named "Subtitle shown as a picture", so a screen reader learns only that there is one. Their size and colours cannot change either. Offer a text track alongside.
 - **`ASSRenderer` is visual only.** It draws ASS/SSA text onto a canvas without a text alternative. Offer a WebVTT or SRT track, or a transcript, alongside it. Neither the React player nor the Web Component uses it. They draw the styled subtitles inside a file from the same cues that the browser times as text, and the canvas is an image named with the text that it shows.
 - **Safari itself is not run.** The WebKit check uses the WebKit build that Playwright ships, on macOS. It is the same engine as Safari and not the same application.
 

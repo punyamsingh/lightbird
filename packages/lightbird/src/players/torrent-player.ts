@@ -1,7 +1,6 @@
 import type { EmbeddedMedia } from '../engine/embedded-media';
 import { TorrentSource, type TorrentBytes } from '../source/torrent-source';
 import type { AudioTrack, Chapter, HLSPlayerFile, PlaybackPath, Subtitle } from '../types';
-import { PlaybackError } from '../utils/playback-error';
 import { PlaybackWarnings, type PlaybackWarning } from '../utils/playback-warnings';
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo } from '../utils/track-lists';
 import type { VideoPlayer } from '../video-processor';

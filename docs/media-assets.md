@@ -12,7 +12,7 @@ Bytes, measured on 2027-01-02.
 | --- | --- | --- | --- | --- |
 | Core entry with its static imports | 66,029 | 21,229 | 18,999 | every page with a player |
 | Media engine worker | 68,352 | 18,858 | 16,712 | tracks inside a file, sound the browser cannot decode, AVI, FLV, MPG and transport stream files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,435,276 | 1,431,945 | 1,127,329 | the same |
+| `engine.mjs`, `engine.wasm` | 3,464,765 | 1,445,083 | 1,137,325 | the same |
 | FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
@@ -26,7 +26,7 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | --- | --- | --- |
 | Tracks, languages, chapters | yes, reading only the parts it needs | yes, when the engine is not served |
 | Text and ASS subtitles | yes | as plain text |
-| Picture subtitles | listed, not shown | listed, not shown |
+| Picture subtitles of Blu-ray (PGS), DVD (VobSub) and television (DVB) | yes | listed, not shown |
 | AC-3, E-AC-3, DTS and TrueHD sound in a file whose picture plays | yes | only after choosing a track, by converting the file |
 | An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
 | Another audio track, when the browser plays the MKV itself and decodes at least one of them | yes, by playing the file piece by piece from then on | converts the file |
@@ -60,6 +60,15 @@ Measured on 2 January 2027 on Windows 11 with one short local file of each kind:
 
 "Browser" means that the browser plays the file itself. "In pieces" is the original video from the engine without a conversion, and "decoded here" is video that the engine decodes. MKV files play in one of the first two ways, depending on the browser.
 
+### Picture subtitles
+
+Blu-ray, DVD and television store subtitles as pictures. The engine reads them from MKV, M2TS, TS, VOB and MPG files, and the player draws them over the video at the size and place that the file gives.
+
+- **Their timing can change, and their look cannot.** They have no text, so a screen reader cannot read them. Choose a text track where the file has one.
+- **Black bars:** Blu-ray subtitles often lie on them. Where they were cut off the video, the subtitles go on the bars of the player, or else move inside the picture.
+- **DVD subtitles in a `.vob` or `.mpg`** do not have their colours in the file, so those are a guess. In an MKV they are right.
+- **After a seek**, a subtitle that began more than 10 seconds earlier shows again with the next one. This is the same for text.
+- **Not shown** in picture-in-picture and in saved frames, and not while FFmpeg.wasm converts the file. Subtitle files of their own (`.sup`, or `.idx` with `.sub`) and pictures inside an MP4 are not read.
 
 ### An MKV that the browser does not read
 
