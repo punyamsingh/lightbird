@@ -207,21 +207,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # These jobs build the site themselves: the links in the archive do not survive on Windows.
+  # This job builds the site itself: the links in the archive do not survive on Windows.
   windows:
-    name: ${{ matrix.name }}
+    name: NVDA and captions in Firefox
     needs: changed
     if: needs.changed.outputs.passed != 'true'
     runs-on: windows-2025
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: NVDA in Firefox
-            checks: screen-reader
-          - name: Captions in Firefox
-            checks: captions
     steps:
       - uses: actions/checkout@v4
 
@@ -243,6 +235,7 @@ jobs:
 
       # The build and the downloads do not depend on each other.
       - name: Build the site, install the browser and set up NVDA
+        id: site
         env:
           SKIP_BUILD_TRACES: '1'
           SKIP_BUILD_TYPES: '1'
@@ -250,32 +243,36 @@ jobs:
           (
             cd tests/accessibility
             pnpm exec playwright install firefox
-            if [ "${{ matrix.checks }}" = screen-reader ]; then
-              npx --yes @guidepup/setup@0.30.0 setup --ci
-              npx --yes @guidepup/setup@0.30.0 install
-            fi
+            npx --yes @guidepup/setup@0.30.0 setup --ci
+            npx --yes @guidepup/setup@0.30.0 install
           ) > tools.log 2>&1 &
           tools=$!
           pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
           pnpm --filter web build
           wait "$tools" || { cat tools.log; exit 1; }
 
-      - name: Checks
+      - name: Captions
         working-directory: tests/accessibility
-        run: pnpm exec playwright test --config ${{ matrix.checks }}.config.ts --project=firefox
+        run: pnpm exec playwright test --config captions.config.ts --project=firefox
+
+      # Also when the captions failed, so that one run reports on both.
+      - name: NVDA
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: tests/accessibility
+        run: pnpm exec playwright test --config screen-reader.config.ts --project=firefox
 
       - name: Keep traces from failed checks
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: accessibility-results-Windows-${{ matrix.checks }}
+          name: accessibility-results-Windows
           path: tests/accessibility/test-results
           if-no-files-found: ignore
           retention-days: 7
 
   # A pull request can read the package cache of release, but not that of another pull request.
   # Without this, every pull request would download the packages and store a copy of its own.
-  # The setup matches the `windows` jobs, so that the cache key does too.
+  # The setup matches the `windows` job, so that the cache key does too.
   windows-packages:
     name: Keep the Windows packages
     if: github.event_name == 'push'

@@ -18,7 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 # The workflow takes as long as its slowest job, and each job needs most of a minute before its checks
-# start. So none of them should have more than about 40 seconds of checks. Move a check, or add a job, when one grows.
+# start. So none of them should have more than about 45 seconds of checks. When one grows, move a check to a
+# shorter job before adding another: GitHub runs 20 jobs of an account at a time, and a pull request
+# that touches the players starts six more in the screen reader workflow.
 jobs:
   # The only job with a complete build, types included. It checks the packages as they are published
   # and keeps the builds for later runs.
@@ -135,20 +137,17 @@ jobs:
         include:
           - name: pages
             checks: test:payloads test:responsive test:seo test:accessibility
-          - name: requests
-            checks: test:native-requests test:media-requests test:load-state
-          - name: source renewal
-            checks: test:source-renewal test:media:fixtures
-            ffmpeg: true
+          - name: loading
+            checks: test:source-renewal test:load-state
           - name: dash
             checks: test:dash
           - name: playback warnings
             checks: test:playback-warnings
-          - name: media files
-            checks: test:media:files
+          - name: files
+            checks: test:media:files test:native-requests
             ffmpeg: true
-          - name: media streams
-            checks: test:media:streams
+          - name: streams
+            checks: test:media:fixtures test:media:streams test:media-requests
             ffmpeg: true
     name: browser (${{ matrix.name }})
     steps:

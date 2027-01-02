@@ -942,7 +942,8 @@ The branch rules require the check named `test`. That job runs last and passes o
 every other job succeeded, so a new job has to be added to its `needs`.
 
 - The workflow takes as long as its slowest job. A job needs most of a minute before its checks start, so none
-  should have more than about 40 seconds of checks. New checks go into the shortest job, or into a new one.
+  should have more than about 45 seconds of checks. New checks go into the shortest job. Add a job only when
+  none has room: GitHub runs 20 jobs of an account at a time, and the rest waits.
 - `.github/actions/setup` installs the dependencies and restores the package and site
   builds of identical sources. Only builds are kept between runs. Test results are not,
   because some tests read files of other packages that Turbo does not track. The release
