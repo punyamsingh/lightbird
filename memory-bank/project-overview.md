@@ -235,6 +235,7 @@ changed, and there is no relay or hosted service.
 - A refused file is `unavailable` to the video element. The page shows the reason that its own server gave.
 - It controls who can open a video, and not what a viewer does with it. That needs DRM (#197).
 - `demo/store.mjs` stands for the bucket and checks Signature Version 4. A real bucket, CDNs, Safari and Firefox were not tested.
+- The docs page has a guide, `app/docs/private-media.tsx`. Its tests compare it with the files of the example.
 - `examples/*` is part of the workspace, so `pnpm turbo test` runs its unit tests. `pnpm test:private-media` plays it in a browser.
 
 ### MPEG-DASH (issue #139)

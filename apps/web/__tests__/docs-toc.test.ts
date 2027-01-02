@@ -9,6 +9,7 @@ describe("documentation sections", () => {
       ["all-features", "All Features"],
       ["api", "API Reference"],
       ["web-component", "Web Component"],
+      ["private-media", "Private Media"],
       ["bundle-size", "Bundle Size"],
       ["browser-support", "Browser Support"],
     ]);
@@ -42,6 +43,7 @@ describe("documentation sections", () => {
       "api-hooks",
       "api-ui",
       "web-component",
+      "private-media",
       "bundle-size",
       "browser-support",
     ]);
