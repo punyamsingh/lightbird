@@ -183,10 +183,11 @@ async function main() {
       await openFile(page, { name: 'control.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from('not a video') });
       await expectReasons(unwanted, ['LightBird FFmpeg worker', '@ffmpeg/ffmpeg worker', 'FFmpeg core JS', 'FFmpeg core WASM']);
     });
-    // The app has no DASH player to open, so the page asks for a manifest itself.
     await record(browser, deferred, async (page, unwanted) => {
-      await page.evaluate(() => fetch('/native-requests/control.mpd'));
-      await expectReasons(unwanted, ['DASH']);
+      const url = new URL('/native-requests/control.mpd', baseURL).href;
+      await page.route(url, route => route.fulfill({ contentType: 'application/dash+xml', body: '<MPD/>' }));
+      await openURL(page, url);
+      await expectReasons(unwanted, ['DASH', 'Shaka Player']);
     });
     console.log('PASS controls: HLS, FFmpeg and DASH requests are noticed');
     assert(!failed, 'Native playback requested code or media it does not need. See docs/performance-gates.md');

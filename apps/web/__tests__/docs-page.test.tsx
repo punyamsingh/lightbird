@@ -9,6 +9,10 @@ import { tocIds } from "../src/components/docs/toc";
 import { NPM_URL, pages } from "../src/lib/site";
 import { all, decode, opening, type Found } from "../test-utils/markup";
 
+const { startupFiles } = jest.requireActual<{
+  startupFiles(file: string, read: (file: string) => string): Map<string, string>;
+}>("../../../scripts/check-core-bundle.js");
+
 // The stylesheet is read as text further down; there is nothing in it for a markup test to load.
 jest.mock("../src/app/docs/docs.css", () => ({}));
 
@@ -316,9 +320,14 @@ describe("the bundle size table", () => {
       return size ? [[all(inner, "th")[0].text, size.text]] : [];
     }),
   );
-  /** The gzip size, in KB, of a built file of one of the packages: the measure the CI budget uses. */
-  const gzippedKb = (file: string) =>
-    gzipSync(readFileSync(join(__dirname, "../../../packages", file)), { level: 9 }).length / 1024;
+  const packages = join(__dirname, "../../../packages");
+  /** The gzip size in KB. The entry of core counts with the chunks that always load with it, as in the CI budget. */
+  const gzippedKb = (file: string) => {
+    const sources = file === "lightbird/dist/index.js"
+      ? [...startupFiles("index.js", (name) => readFileSync(join(packages, "lightbird/dist", name), "utf8")).values()]
+      : [readFileSync(join(packages, file))];
+    return sources.reduce((sum, source) => sum + gzipSync(source, { level: 9 }).length, 0) / 1024;
+  };
 
   it.each([
     ["@lightbird/core", ["lightbird/dist/index.js"]],
@@ -388,14 +397,14 @@ describe("reference content in the server markup", () => {
     expect(features.text).toContain("SRT, VTT, ASS/SSA, encoding detection, sync offset");
   });
 
-  it("keeps the browser support matrix: seven columns and ten features under its caption", () => {
+  it("keeps the browser support matrix: seven columns and eleven features under its caption", () => {
     const matrix = all(markup, "table").find(({ inner }) => inner.includes("<caption"));
     expect(all(matrix?.inner ?? "", "caption").map(({ text }) => text)).toEqual([
       "LightBird features by browser and minimum version",
     ]);
     const headers = opening(matrix?.inner ?? "", "th");
     expect(headers.filter(({ scope }) => scope === "col")).toHaveLength(7);
-    expect(headers.filter(({ scope }) => scope === "row")).toHaveLength(10);
+    expect(headers.filter(({ scope }) => scope === "row")).toHaveLength(11);
   });
 
   it("reads the arrow in a feature's name as a word, and draws it for the eye", () => {

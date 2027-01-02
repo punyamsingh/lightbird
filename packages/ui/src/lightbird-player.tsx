@@ -713,7 +713,7 @@ const LightBirdPlayer = ({
         if (playerRef.current === player) fail(describePlaybackError(error, "source", "native"));
       });
     };
-    const startEngine = (player: VideoPlayer, type: "hls" | "mkv") => {
+    const startEngine = (player: VideoPlayer, type: "hls" | "dash" | "mkv") => {
       if (load.signal.aborted) {
         player.destroy();
         return;
@@ -728,7 +728,7 @@ const LightBirdPlayer = ({
       player.onPlaybackWarning?.(showWarning);
       player.setSubtitleCanvas?.(subtitleCanvasRef.current);
       // A downloaded MKV plays from a file, so the network has no part in its stalls.
-      diagnosticsRef.current?.start(el, { player, backend: type, network: type === "hls" });
+      diagnosticsRef.current?.start(el, { player, backend: type, network: type !== "mkv" });
       player
         .initialize(el)
         .then(() => {
@@ -738,7 +738,7 @@ const LightBirdPlayer = ({
           const refresh = () => {
             if (playerRef.current !== player) return;
             enrichMetadata(player.getMetadata?.() ?? {});
-            if (type === "hls") {
+            if (type !== "mkv") {
               setStreamSubtitles(player.getSubtitles());
               setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
             } else {
@@ -762,12 +762,12 @@ const LightBirdPlayer = ({
           refresh();
         })
         .catch((error) => {
-          reportError(describePlaybackError(error, type === "hls" ? "manifest" : "decode", type));
+          reportError(describePlaybackError(error, type === "mkv" ? "decode" : "manifest", type));
         });
     };
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;
-      if (type === "hls") {
+      if (type === "hls" || type === "dash") {
         const player = inferMediaSourceType(url) === type && !access
           ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type, ...access });
         startEngine(player, type);
@@ -862,8 +862,8 @@ const LightBirdPlayer = ({
     if (!el) return;
     const onError = () => {
       const backend = playbackBackendRef.current;
-      // HLSPlayer owns browser and streaming-engine errors for its session.
-      if (backend === "hls") return;
+      // The players of streams own the errors of the browser and the engine for their session.
+      if (backend === "hls" || backend === "dash") return;
       const parsed = el.error
         ? describeNativePlaybackError(el.error, backend)
         : describePlaybackError(null, "playback", backend);
@@ -1226,18 +1226,18 @@ const LightBirdPlayer = ({
 
   const handleSubtitleChange = useCallback(async (id: string) => {
     const player = playerRef.current;
-    const isHls = Boolean(player?.getActiveSubtitleTrackId);
+    const isStream = Boolean(player?.getActiveSubtitleTrackId);
     const fromStream = streamSubtitles.some((track) => track.id === id);
-    if (!isHls) subtitles.switchSubtitle(id);
+    if (!isStream) subtitles.switchSubtitle(id);
     if (player) {
       try {
         // Forced subtitles stay when all others are off, but not under an added file.
-        await (isHls
+        await (isStream
           ? player.switchSubtitle(fromStream ? id : "-1", { forced: fromStream || id === "-1" })
           : player.switchSubtitle(id));
-        if (playerRef.current === player && isHls) {
+        if (playerRef.current === player && isStream) {
           setActiveStreamSubtitle(player.getActiveSubtitleTrackId?.() ?? "-1");
-          // hls.js has just turned off every caption track but its own, so an added file comes last.
+          // The engine has just turned off every caption track but its own, so an added file comes last.
           subtitles.switchSubtitle(fromStream ? "-1" : id);
         }
       } catch (error) {

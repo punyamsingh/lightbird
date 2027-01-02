@@ -11,7 +11,7 @@ const { unwantedReason } = require('./check-native-requests.cjs');
 
 const budgets = [
   { name: 'engine', import: 'hls.js', raw: 2, gzip: 1 },
-  { name: 'recovery', import: './hls-recovery', raw: 2, gzip: 1 },
+  { name: 'recovery', import: 'hls-recovery', raw: 2, gzip: 1 },
   { name: 'decoder worker', worker: 'DECODE_DONE', raw: 2, gzip: 1 },
   { name: 'core', file: 'ffmpeg/core.wasm', raw: 2, gzip: 1 },
 ];
@@ -55,6 +55,15 @@ test('finds each deferred asset once and passes within budget', t => {
     [join(directory, 'public/ffmpeg/core.wasm')],
   ]);
   assert.deepEqual(auditPayloads(directory, budgets).failures, []);
+});
+
+test('gives a chunk that several imports share a budget of its own', t => {
+  const { assets, problems } = findDeferredAssets(build(t, { '.next/static/chunks/7.a.js': 'the whole engine' }),
+    [{ name: 'shared engine', shared: 'whole engine', raw: 2, gzip: 1 }, ...budgets.slice(1)]);
+  // The import of the engine itself has no budget here.
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /import\('hls\.js'\)/);
+  assert.deepEqual(assets.slice(0, 2).map(({ files }) => files.map(file => file.replace(/^.*[\\/]/, ''))), [['7.a.js'], ['8.a.js']]);
 });
 
 test('finds a file in a folder named after its version', t => {

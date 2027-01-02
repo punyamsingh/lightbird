@@ -268,8 +268,8 @@ class Recorder {
     });
     on('error', () => {
       const { backend = 'native' } = this.options;
-      // HLSPlayer recovers from errors of the element, and reports those it cannot recover from.
-      if (video.error && backend !== 'hls') this.recordError(describeNativePlaybackError(video.error, backend));
+      // The players of streams recover from errors of the element, and report those they cannot recover from.
+      if (video.error && backend !== 'hls' && backend !== 'dash') this.recordError(describeNativePlaybackError(video.error, backend));
     });
   }
 

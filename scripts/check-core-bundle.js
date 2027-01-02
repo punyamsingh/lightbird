@@ -12,8 +12,10 @@
  *     they never run. FFmpeg may only be reached through a dynamic `import()`
  *     (or the lazily-created Web Worker).
  *
- *  2. The gzipped base ESM entry must stay under `MAX_GZIP_BYTES` so the
- *     "lightweight" promise can't silently regress.
+ *  2. The base ESM entry, with every chunk that it imports statically, must stay
+ *     under `MAX_GZIP_BYTES` gzipped so the "lightweight" promise can't silently
+ *     regress. Counting `index.js` alone would miss code that the bundler moves
+ *     into a chunk because a lazy file uses it too.
  *
  * Run after `pnpm --filter @lightbird/core build`. Wired into CI via
  * `.github/workflows/test.yml`.
@@ -21,10 +23,27 @@
 
 const { readFileSync, existsSync } = require('node:fs');
 const { gzipSync } = require('node:zlib');
-const { join } = require('node:path');
+const { basename, join } = require('node:path');
 
-/** Gzipped budget for the base `@lightbird/core` ESM entry point. */
-const MAX_GZIP_BYTES = 16 * 1024;
+/** Gzipped budget for what the base `@lightbird/core` ESM entry loads at startup, as the sum of its files. */
+const MAX_GZIP_BYTES = 20.75 * 1024;
+
+/**
+ * The entry and the chunks it imports statically, directly or through each other.
+ * A dynamic `import('./chunk.js')` loads later, so it does not count.
+ *
+ * @param {string} file                      The entry, such as `index.js`.
+ * @param {(file: string) => string} read    Returns the source of a file.
+ * @returns {Map<string, string>}            Source by file name.
+ */
+function startupFiles(file, read, found = new Map()) {
+  if (found.has(file)) return found;
+  const source = read(file);
+  found.set(file, source);
+  const imports = /(?:\b(?:im|ex)port\b[^;'"()]*?|\brequire\(\s*)['"](\.\/[^'"]+)['"]/g;
+  for (const [, path] of source.matchAll(imports)) startupFiles(basename(path), read, found);
+  return found;
+}
 
 /**
  * Scans a built entry-point source for static `@ffmpeg/*` imports.
@@ -75,11 +94,14 @@ function main() {
       continue;
     }
 
-    const buf = readFileSync(path);
-    const gz = gzipSync(buf, { level: 9 }).length;
-    const violations = auditEntrySource(buf.toString('utf8'));
+    const read = name => readFileSync(join(distDir, name), 'utf8');
+    // The CommonJS entry is a single file.
+    const sources = enforceBudget ? [...startupFiles(file, read).values()] : [read(file)];
+    const raw = sources.reduce((sum, source) => sum + Buffer.byteLength(source), 0);
+    const gz = sources.reduce((sum, source) => sum + gzipSync(source, { level: 9 }).length, 0);
+    const violations = sources.flatMap(auditEntrySource);
 
-    console.log(`  ${label.padEnd(15)} ${kb(buf.length)} raw  -  ${kb(gz)} gzip`);
+    console.log(`  ${label.padEnd(15)} ${kb(raw)} raw  -  ${kb(gz)} gzip, in ${sources.length} files`);
 
     for (const violation of violations) {
       console.error(`    x ${violation} — FFmpeg must stay behind a dynamic import()`);
@@ -108,4 +130,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { auditEntrySource, MAX_GZIP_BYTES };
+module.exports = { auditEntrySource, startupFiles, MAX_GZIP_BYTES };

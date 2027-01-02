@@ -19,6 +19,7 @@ const features = [
   ["Native WebM", ["Supported", "Supported", "Supported", "Supported", "Supported 17.4+¹", "Supported"]],
   ["MKV", ["Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²"]],
   ["HLS", ["Polyfilled¹", "Polyfilled¹", "Supported³", "Polyfilled¹", "Supported³", "Polyfilled¹"]],
+  ["MPEG-DASH", ["Polyfilled⁶", "Polyfilled⁶", "Polyfilled⁶", "Polyfilled⁶", "Polyfilled 17.1+⁶", "Polyfilled⁶"]],
   ["Picture-in-Picture button", ["Supported", "Supported 153+⁴", "Supported", "Supported", "Supported", "Supported 105+⁴"]],
   ["Media Session", ["Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵"]],
   ["Custom element", ["Supported", "Supported", "Supported", "Supported", "Supported", "Supported"]],
@@ -31,6 +32,7 @@ const references = [
   ["Media formats", "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Containers"],
   ["iOS WebM support", "https://webkit.org/blog/15063/webkit-features-in-safari-17-4/"],
   ["HLS.js compatibility", "https://github.com/video-dev/hls.js#compatibility"],
+  ["Shaka Player compatibility", "https://github.com/shaka-project/shaka-player#platform-and-browser-support-matrix"],
   ["Picture-in-Picture", "https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestPictureInPicture#browser_compatibility"],
   ["Media Session", "https://developer.mozilla.org/en-US/docs/Web/API/MediaSession/setActionHandler#browser_compatibility"],
   ["FFmpeg.wasm cores", "https://ffmpegwasm.netlify.app/docs/contribution/core/"],
@@ -117,6 +119,12 @@ export function BrowserSupport() {
         <li>
           Media Session controls and metadata depend on the browser and operating system.
           When the API is missing, the hook skips OS integration and the player’s controls still work.
+        </li>
+        <li>
+          DASH plays through Shaka Player and needs Media Source Extensions. Unencrypted streams in
+          fragmented MP4 play, recorded or live, with the codecs of the browser. Protected streams do
+          not. The automated checks run in Chromium and Edge. The other browsers are targets that
+          have not been tested.
         </li>
       </ol>
       <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>

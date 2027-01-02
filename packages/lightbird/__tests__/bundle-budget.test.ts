@@ -11,8 +11,9 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 
-const { auditEntrySource } = require('../../../scripts/check-core-bundle.js') as {
+const { auditEntrySource, startupFiles } = require('../../../scripts/check-core-bundle.js') as {
   auditEntrySource: (source: string) => string[];
+  startupFiles: (file: string, read: (file: string) => string) => Map<string, string>;
 };
 
 const distDir = join(__dirname, '..', 'dist');
@@ -55,6 +56,22 @@ describe('auditEntrySource', () => {
     expect(
       auditEntrySource(`const cdn = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";`),
     ).toHaveLength(0);
+  });
+});
+
+describe('startupFiles', () => {
+  const files: Record<string, string> = {
+    'index.js': `import{a}from'./a.js';import"./side.js";export{b}from"./b.js";const later=()=>import('./later.js');`,
+    'a.js': `import { c } from './c.js';\nexport const a = c;`,
+    'b.js': `import { a } from './a.js';\nexport const b = a;`,
+    'c.js': 'export const c = 1;',
+    'side.js': 'console.log(1);',
+    'later.js': 'export default 1;',
+  };
+
+  it('counts the chunks that load with the entry, each once, and not the lazy ones', () => {
+    const names = [...startupFiles('index.js', name => files[name]).keys()];
+    expect(names.sort()).toEqual(['a.js', 'b.js', 'c.js', 'index.js', 'side.js']);
   });
 });
 

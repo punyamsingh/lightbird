@@ -5,39 +5,12 @@
  * tests cannot show that hls.js and the video element take a new address in the middle of a video.
  *
  * Two local servers give each address a token and refuse it once it has expired. Run against a
- * production server that serves this checkout's build. The recordings in `fixtures` are fragmented
- * MP4 files, 8 seconds of VP9 and of Opus, with one fragment for each second.
+ * production server that serves this checkout's build.
  */
 
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { createServer } = require('node:http');
-const { join } = require('node:path');
-const { chromium } = require('playwright');
-
-const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
-
-/** Splits a recording into the part every segment needs, and one segment for each fragment. */
-function readRecording(name) {
-  const file = readFileSync(join(__dirname, 'fixtures', name));
-  const boxes = [];
-  for (let at = 0; at < file.length; at += file.readUInt32BE(at)) {
-    boxes.push({ type: file.toString('latin1', at + 4, at + 8), bytes: file.subarray(at, at + file.readUInt32BE(at)) });
-  }
-  const moov = boxes.find(({ type }) => type === 'moov').bytes;
-  const mdhd = moov.indexOf('mdhd') + 4;
-  const timescale = moov.readUInt32BE(mdhd + (moov[mdhd] ? 20 : 12));
-  const segments = boxes.flatMap(({ type, bytes }, i) => type === 'moof' ? [Buffer.concat([bytes, boxes[i + 1].bytes])] : []);
-  const starts = segments.map(bytes => {
-    const tfdt = bytes.indexOf('tfdt') + 4;
-    return (bytes[tfdt] ? Number(bytes.readBigUInt64BE(tfdt + 4)) : bytes.readUInt32BE(tfdt + 4)) / timescale;
-  });
-  return {
-    segments,
-    init: Buffer.concat(boxes.slice(0, boxes.findIndex(({ type }) => type === 'moof')).map(({ bytes }) => bytes)),
-    durations: starts.map((start, i) => (starts[i + 1] ?? start + 1) - start),
-  };
-}
+const { expiring, readRecording } = require('./stream-server.cjs');
+const { asks, failure, openPlayers: open, reaches, record, startSession } = require('./stream-players.cjs');
 
 const video = readRecording('renewal-video.mp4');
 const audio = readRecording('renewal-audio.mp4');
@@ -103,147 +76,11 @@ for (const [name, recording] of Object.entries({ video, audio })) {
   recording.segments.forEach((bytes, i) => { files[`${name}-${i}.m4s`] = () => bytes; });
 }
 
-/**
- * Serves `/<token>/<file>`. `tokens` decides about each address: true lets it pass, false refuses it,
- * a function decides for each file, and can wait, and `{ location }` sends it to another origin.
- */
-async function startOrigin(host, tokens) {
-  const requests = [];
-  const server = createServer(async (request, response) => {
-    const [, token, name] = new URL(request.url, 'http://localhost').pathname.split('/');
-    const rule = tokens.get(token) ?? false;
-    response.setHeader('Access-Control-Allow-Origin', '*');
-    response.setHeader('Access-Control-Allow-Headers', 'Range');
-    response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    response.setHeader('Cache-Control', 'no-store');
-    if (request.method === 'OPTIONS') return response.writeHead(204).end();
-    requests.push({ token, name });
-    if (rule.location) return response.writeHead(302, { Location: `${rule.location}/${name}` }).end();
-    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range) ?? [];
-    if (!(typeof rule === 'function' ? await rule(name, Number(from ?? 0), response) : rule)) {
-      if (!response.headersSent && !response.destroyed) response.writeHead(403).end();
-      return;
-    }
-    const body = Buffer.from(files[name]?.() ?? '');
-    response.setHeader('Content-Type', name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream');
-    response.setHeader('Accept-Ranges', 'bytes');
-    if (from === undefined || Number(from) >= body.length) return response.writeHead(body.length ? 200 : 404).end(body);
-    const end = to ? Math.min(Number(to), body.length - 1) : body.length - 1;
-    response.writeHead(206, { 'Content-Range': `bytes ${from}-${end}/${body.length}` }).end(body.subarray(Number(from), end + 1));
-  });
-  await new Promise(resolve => server.listen(0, host, resolve));
-  const { port } = server.address();
-  return {
-    url: `http://${host === '127.0.0.1' ? host : 'localhost'}:${port}`,
-    requests,
-    close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }),
-  };
-}
-
-/** Lets everything pass until `name` is asked for, and refuses from there once `expire` is called. */
-function expiring(isRefused) {
-  let expire;
-  let expired = false;
-  const gate = new Promise(resolve => { expire = resolve; }).then(() => { expired = true; });
-  return {
-    expire,
-    expired: gate,
-    isExpired: () => expired,
-    rule: async name => {
-      if (!expired && !isRefused(name)) return true;
-      await gate;
-      return false;
-    },
-  };
-}
 const fromSegment = first => name => Number(/^video-(\d+)\.m4s$/.exec(name)?.[1] ?? -1) >= first;
 
-/**
- * Opens players by name. Each answer of a hook is an address, `null`, `'reject'`, `'wait'`, or
- * `{ src }` to set the address itself and return nothing.
- */
-async function open(context, players) {
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  await page.goto(appURL + '/playground', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => customElements.get('lightbird-player'));
-  await page.evaluate(options => {
-    document.querySelectorAll('lightbird-player').forEach(player => player.remove());
-    window.players = {};
-    for (const [name, { src, answers, subtitles, id = name, autoplay = true }] of Object.entries(options)) {
-      const player = document.createElement('lightbird-player');
-      const record = { player, video: player.mediaElement, asked: [], errors: [], answers, lowest: Infinity };
-      window.players[name] = record;
-      player.addEventListener('error', ({ detail }) => record.errors.push(detail));
-      record.video.addEventListener('timeupdate', () => {
-        if (record.video.readyState >= 2) record.lowest = Math.min(record.lowest, record.video.currentTime);
-      });
-      if (answers) player.renewSource = ({ mediaId, url, error }) => {
-        record.asked.push({ mediaId, url, code: error.code });
-        const answer = record.answers.shift();
-        if (answer?.src) {
-          player.src = answer.src;
-          return null;
-        }
-        if (answer === 'reject') throw new Error('private-failure');
-        return answer === 'wait' ? new Promise(resolve => { record.answer = resolve; }) : answer;
-      };
-      player.mediaId = id;
-      if (subtitles) player.subtitles = subtitles;
-      player.muted = true;
-      player.autoplay = autoplay;
-      player.src = src;
-      document.body.prepend(player);
-    }
-  }, players);
-  return page;
-}
-
-const reaches = (page, name, seconds) => page.waitForFunction(([key, time]) => {
-  const { video } = window.players[key];
-  return video.readyState >= 2 && !video.seeking && video.currentTime >= time;
-}, [name, seconds]);
-const asks = (page, name, count = 1) => page.waitForFunction(([key, times]) => window.players[key].asked.length >= times, [name, count]);
-const record = (page, name) => page.evaluate(key => {
-  const { player, video, asked, errors, lowest } = window.players[key];
-  const engine = player.hlsPlayer;
-  const track = engine?.getAudioTracks?.().find(({ id }) => id === engine.getActiveAudioTrackId());
-  return {
-    asked, errors, lowest, time: video.currentTime, paused: video.paused, rate: video.playbackRate,
-    level: engine?.getRequestedLevel(), audio: track?.name, subtitle: engine?.getActiveSubtitleTrackId(),
-    cues: Array.from(video.textTracks).filter(({ mode }) => mode === 'showing')
-      .flatMap(({ activeCues }) => Array.from(activeCues ?? [], ({ text }) => text)),
-  };
-}, name);
-const failure = async (page, name) => {
-  await page.waitForFunction(key => window.players[key].errors.length, name);
-  const { errors } = await record(page, name);
-  assert(!/private|https?:/.test(JSON.stringify(errors)), 'an error must not name the media or its access');
-  return errors[0].playbackError;
-};
-
 async function main() {
-  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
-  const browser = await chromium.launch({ executablePath, args: ['--autoplay-policy=no-user-gesture-required'] });
-  const tokens = new Map();
-  const media = await startOrigin('127.0.0.1', tokens);
-  const cdn = await startOrigin('localhost', tokens);
-  let used = 0;
-  /** Another address for a file, with the access that `rule` gives. */
-  const address = (file, rule = true, origin = media) => {
-    const token = `private-${++used}`;
-    tokens.set(token, rule);
-    return `${origin.url}/${token}/${file}`;
-  };
-  const askedFor = (url, files = /./) => [...media.requests, ...cdn.requests]
-    .filter(({ token, name }) => url.includes(`/${token}/`) && files.test(name)).length;
-  const until = async (condition, what) => {
-    for (const deadline = Date.now() + 15000; !condition();) {
-      assert(Date.now() < deadline, `${what} did not happen`);
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-  };
-
+  const session = await startSession(name => files[name]?.());
+  const { address, askedFor, until, cdn } = session;
   const checks = [];
   const check = (name, run) => checks.push({ name, run });
 
@@ -255,7 +92,7 @@ async function main() {
     await reaches(page, 'film', 0.5);
     await page.evaluate(async () => {
       const { player, video } = window.players.film;
-      window.engine = player.hlsPlayer;
+      window.engine = player.streamPlayer;
       window.engine.setQualityLevel(1);
       await window.engine.switchAudioTrack(window.engine.getAudioTracks().find(({ name }) => name === 'Deutsch').id);
       await window.engine.switchSubtitle(window.engine.getSubtitles().find(({ name }) => name === 'Deutsch').id);
@@ -274,7 +111,7 @@ async function main() {
     assert.equal(after.paused, false);
     for (const key of ['rate', 'level', 'audio', 'subtitle']) assert.equal(after[key], before[key], key);
     assert.deepEqual([after.rate, after.level, after.audio, after.cues], [1.25, 1, 'Deutsch', ['Deutsch']]);
-    assert(await page.evaluate(() => window.engine === window.players.film.player.hlsPlayer), 'the session stays');
+    assert(await page.evaluate(() => window.engine === window.players.film.player.streamPlayer), 'the session stays');
   });
 
   check('a paused stream stays paused where it was', async context => {
@@ -299,10 +136,10 @@ async function main() {
   check('a live stream goes on at the live edge', async context => {
     const access = expiring(() => false);
     const page = await open(context, { live: { src: address('live.m3u8', access.rule), answers: [address('live.m3u8')] } });
-    const date = () => page.evaluate(() => window.players.live.player.hlsPlayer.hls.playingDate?.getTime());
+    const date = () => page.evaluate(() => window.players.live.player.streamPlayer.hls.playingDate?.getTime());
     const plays = () => page.waitForFunction(() => {
       const { video } = window.players.live;
-      return !video.paused && video.readyState >= 3 && !video.seeking && window.players.live.player.hlsPlayer.hls.playingDate;
+      return !video.paused && video.readyState >= 3 && !video.seeking && window.players.live.player.streamPlayer.hls.playingDate;
     });
     await plays();
     const delay = Date.now() - await date();
@@ -310,7 +147,7 @@ async function main() {
     await asks(page, 'live');
     await plays();
     const from = await date();
-    await page.waitForFunction(start => window.players.live.player.hlsPlayer.hls.playingDate?.getTime() > start + 2000, from);
+    await page.waitForFunction(start => window.players.live.player.streamPlayer.hls.playingDate?.getTime() > start + 2000, from);
     const after = await record(page, 'live');
     assert.equal(after.asked.length, 1);
     assert.deepEqual(after.errors, []);
@@ -321,8 +158,8 @@ async function main() {
     const access = expiring(() => false);
     const next = address('live.m3u8');
     const page = await open(context, { live: { src: address('live.m3u8', access.rule), answers: [next] } });
-    const date = () => page.evaluate(() => window.players.live.player.hlsPlayer.hls.playingDate?.getTime());
-    await page.waitForFunction(() => window.players.live.player.hlsPlayer?.hls?.playingDate && window.players.live.video.played.length);
+    const date = () => page.evaluate(() => window.players.live.player.streamPlayer.hls.playingDate?.getTime());
+    await page.waitForFunction(() => window.players.live.player.streamPlayer?.hls?.playingDate && window.players.live.video.played.length);
     await page.evaluate(() => {
       const { video } = window.players.live;
       video.pause();
@@ -339,10 +176,10 @@ async function main() {
     await until(() => askedFor(next, /^video-\d/), 'loading video from the new address');
     await page.waitForFunction(() => {
       const { video, player } = window.players.live;
-      return !video.seeking && video.readyState >= 2 && player.hlsPlayer.hls.playingDate;
+      return !video.seeking && video.readyState >= 2 && player.streamPlayer.hls.playingDate;
     });
     const after = await date();
-    const oldest = await page.evaluate(() => window.players.live.player.hlsPlayer.hls.latestLevelDetails.fragments[0].programDateTime);
+    const oldest = await page.evaluate(() => window.players.live.player.streamPlayer.hls.latestLevelDetails.fragments[0].programDateTime);
     assert(Math.abs(after - Math.max(before, oldest)) < 1500, `moved by ${after - before} ms`);
     assert.equal((await record(page, 'live')).paused, true);
   });
@@ -511,32 +348,7 @@ async function main() {
     });
   }
 
-  try {
-    const only = process.argv[2];
-    const queue = checks.filter(({ name }) => !only || name.includes(only));
-    let failed = 0;
-    // Each check has a browser profile and addresses of its own, so a few can run side by side.
-    await Promise.all(Array.from({ length: 3 }, async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) {
-        const context = await browser.newContext();
-        try {
-          await next.run(context);
-          console.log(`ok  ${next.name}`);
-        } catch (error) {
-          failed++;
-          const state = await context.pages()[0]?.evaluate(() => Object.entries(window.players ?? {}).map(([name, { asked, errors, video }]) =>
-            ({ name, asked, errors, time: video.currentTime, readyState: video.readyState, paused: video.paused }))).catch(() => null);
-          console.error(`FAILED  ${next.name}`, error, JSON.stringify(state));
-        } finally {
-          await context.close();
-        }
-      }
-    }));
-    assert.equal(failed, 0, `${failed} checks failed`);
-  } finally {
-    await browser.close();
-    await Promise.all([media.close(), cdn.close()]);
-  }
+  await session.run(checks);
 }
 
 main().catch(error => {
