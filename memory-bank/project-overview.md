@@ -334,8 +334,11 @@ followed by one GET without the range.
 - Another size, `Last-Modified` or, without one, `ETag` means another file, and ends playback. Tags can differ
   between the machines of one service, so the date counts first.
 - The worker's `ByteCache` holds 64 MiB for such files, in place of 16.
-- On one machine with Edge, a 31 MB file at 50 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1 to
-  4.6 MB in 4 requests. The full download took 7.6 s. A comparison with Movi has not been made.
+- On one machine with Edge, a 31 MB file at about 33 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1
+  to 4.6 MB in 4 requests. The full download took 7.6 s.
+- Against Movi 0.4.1, the first frame came sooner on three files, after about a third of the media on the two
+  larger ones. Movi was faster at seeking in a 205 MB file of about 100 Mbit/s. The numbers are in
+  [a comment on #144](https://github.com/punyamsingh/lightbird/issues/144#issuecomment-8300113370).
 - `tests/media-fixtures/remote-mkv.cjs` checks all of this against a server that records its requests, as part
   of `pnpm test:media`.
 - Servers without ranges still need the full download. Playing those from the start is #148.
