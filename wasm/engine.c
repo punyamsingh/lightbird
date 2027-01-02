@@ -1,24 +1,19 @@
-// Reads media packets and decodes audio, some video and picture subtitles with FFmpeg. JavaScript supplies the bytes
+// Reads media packets and decodes audio, some video and picture subtitles with FFmpeg. What decodes the
+// first two is in decoders.h. JavaScript supplies the bytes
 // through onRead, so a file is never copied whole.
 //
 // Functions marked ASYNC can wait for onRead. Asyncify allows one of them at a time
 // per module instance, and no other call on the same Engine until it returns.
 
-#include <emscripten.h>
 #include <limits.h>
-#include <math.h>
-#include <stdint.h>
 
-#include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/bprint.h>
-#include <libavutil/channel_layout.h>
-#include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
-#include <libswresample/swresample.h>
+
+#include "decoders.h"
 
 #define IO_BUFFER (64 * 1024)
-#define MAX_PLANES 8
 
 // JavaScript reads this struct by offset. Keep doubles first and update wasm/README.md.
 typedef struct PacketInfo {
@@ -27,7 +22,7 @@ typedef struct PacketInfo {
   int32_t size, stream, key;
 } PacketInfo;
 
-typedef struct Engine {
+struct Engine {
   PacketInfo info;
   int id;
   int64_t size, position;  // size is -1 when unknown
@@ -38,41 +33,7 @@ typedef struct Engine {
   // See lb_picture_order.
   AVCodecParserContext *parser;
   AVCodecContext *parsed;
-} Engine;
-
-// Read by offset, like PacketInfo.
-typedef struct AudioInfo {
-  double pts;  // seconds, NaN when unknown
-  int32_t samples, channels, rate;
-  float *planes[MAX_PLANES];
-} AudioInfo;
-
-typedef struct AudioDecoder {
-  AudioInfo info;
-  AVCodecContext *codec;
-  AVPacket *packet;
-  AVFrame *frame;
-  SwrContext *mixer;
-  AVChannelLayout in_layout, out_layout;
-  int in_format, in_rate, out_rate, max_channels;
-  int capacity;
-  uint8_t **planes;
-} AudioDecoder;
-
-// Read by offset, like PacketInfo.
-typedef struct VideoInfo {
-  double pts;  // seconds, NaN when unknown
-  int32_t width, height;
-  int32_t strides[3];
-  uint8_t *planes[3];
-} VideoInfo;
-
-typedef struct VideoDecoder {
-  VideoInfo info;
-  AVCodecContext *codec;
-  AVPacket *packet;
-  AVFrame *frame;
-} VideoDecoder;
+};
 
 // Read by offset, like PacketInfo.
 typedef struct SubtitleInfo {
@@ -129,11 +90,12 @@ static int64_t seek_bytes(void *opaque, int64_t offset, int whence) {
   return engine->position = offset;
 }
 
-static int is_aborted(void *opaque) { return ((Engine *)opaque)->aborted; }
-
-static double seconds(int64_t value, AVRational base) {
-  return value == AV_NOPTS_VALUE ? NAN : (double)value * av_q2d(base);
+static const AVCodecParameters *stream_parameters(Engine *engine, int index) {
+  return engine->format && index >= 0 && index < (int)engine->format->nb_streams
+    ? engine->format->streams[index]->codecpar : NULL;
 }
+
+static int is_aborted(void *opaque) { return ((Engine *)opaque)->aborted; }
 
 EMSCRIPTEN_KEEPALIVE Engine *lb_create(int id) {
   Engine *engine = av_mallocz(sizeof *engine);
@@ -295,6 +257,30 @@ EMSCRIPTEN_KEEPALIVE const char *lb_describe(Engine *engine) {
   return av_bprint_is_complete(out) ? out->str : NULL;
 }
 
+// What an add-on's lb_source takes: the number of bytes, the version of libavcodec, the parameters as they
+// are in memory, and the codec's own header. Valid until the next lb_params, lb_describe or lb_destroy.
+EMSCRIPTEN_KEEPALIVE const char *lb_params(Engine *engine, int index) {
+  const AVCodecParameters *from = stream_parameters(engine, index);
+  if (!from) return NULL;
+  AVCodecParameters copy = *from;
+  // Pointers mean nothing in another memory.
+  copy.extradata = NULL;
+  copy.coded_side_data = NULL;
+  copy.nb_coded_side_data = 0;
+  copy.ch_layout.opaque = NULL;
+  if (copy.ch_layout.order == AV_CHANNEL_ORDER_CUSTOM) {
+    copy.ch_layout.order = AV_CHANNEL_ORDER_UNSPEC;
+    copy.ch_layout.u.mask = 0;
+  }
+  uint32_t start[2] = { sizeof start + sizeof copy + from->extradata_size, avcodec_version() };
+  AVBPrint *out = &engine->text;
+  av_bprint_clear(out);
+  av_bprint_append_data(out, (const char *)start, sizeof start);
+  av_bprint_append_data(out, (const char *)&copy, sizeof copy);
+  av_bprint_append_data(out, (const char *)from->extradata, from->extradata_size);
+  return av_bprint_is_complete(out) ? out->str : NULL;
+}
+
 // Packets of a stream that is off are skipped. All streams start on.
 EMSCRIPTEN_KEEPALIVE int lb_select(Engine *engine, int stream, int on) {
   if (!engine->format || stream < 0 || stream >= (int)engine->format->nb_streams) return AVERROR(EINVAL);
@@ -370,216 +356,6 @@ EMSCRIPTEN_KEEPALIVE int lb_seek(Engine *engine, int stream, double time) {
   int64_t target = (int64_t)floor(time / av_q2d(engine->format->streams[stream]->time_base));
   int error = av_seek_frame(engine->format, stream, target, AVSEEK_FLAG_BACKWARD);
   return engine->aborted ? AVERROR_EXIT : error < 0 ? error : 0;
-}
-
-EMSCRIPTEN_KEEPALIVE void lb_audio_close(AudioDecoder *decoder) {
-  if (!decoder) return;
-  avcodec_free_context(&decoder->codec);
-  av_packet_free(&decoder->packet);
-  av_frame_free(&decoder->frame);
-  swr_free(&decoder->mixer);
-  av_channel_layout_uninit(&decoder->in_layout);
-  av_channel_layout_uninit(&decoder->out_layout);
-  if (decoder->planes) av_freep(&decoder->planes[0]);
-  av_freep(&decoder->planes);
-  av_free(decoder);
-}
-
-// Decodes to planar float. Media with more than max_channels is mixed down. rate 0
-// keeps the media's sample rate. NULL when the codec is not in this build or its
-// parameters are broken. The decoder can outlive the engine.
-EMSCRIPTEN_KEEPALIVE AudioDecoder *lb_audio_open(Engine *engine, int index, int max_channels, int rate) {
-  if (!engine->format || index < 0 || index >= (int)engine->format->nb_streams ||
-      max_channels < 1 || max_channels > MAX_PLANES || rate < 0) return NULL;
-  AVStream *stream = engine->format->streams[index];
-  if (stream->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) return NULL;
-  const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
-  AudioDecoder *decoder = codec ? av_mallocz(sizeof *decoder) : NULL;
-  if (!decoder) return NULL;
-  decoder->max_channels = max_channels;
-  decoder->out_rate = rate;
-  decoder->in_format = -1;
-  decoder->codec = avcodec_alloc_context3(codec);
-  decoder->packet = av_packet_alloc();
-  decoder->frame = av_frame_alloc();
-  if (decoder->codec && decoder->packet && decoder->frame &&
-      avcodec_parameters_to_context(decoder->codec, stream->codecpar) >= 0) {
-    // Input and output times are in microseconds, see lb_audio_send.
-    decoder->codec->pkt_timebase = AV_TIME_BASE_Q;
-    if (avcodec_open2(decoder->codec, codec, NULL) >= 0) return decoder;
-  }
-  lb_audio_close(decoder);
-  return NULL;
-}
-
-// Returns where to copy a packet of this size before lb_audio_send.
-EMSCRIPTEN_KEEPALIVE uint8_t *lb_audio_buffer(AudioDecoder *decoder, int size) {
-  av_packet_unref(decoder->packet);
-  return size > 0 && av_new_packet(decoder->packet, size) >= 0 ? decoder->packet->data : NULL;
-}
-
-// Sends the packet in lb_audio_buffer. Call lb_audio_receive until it returns 0 first.
-EMSCRIPTEN_KEEPALIVE int lb_audio_send(AudioDecoder *decoder, double pts) {
-  if (!decoder->packet->size) return AVERROR(EINVAL);
-  decoder->packet->pts = isfinite(pts) ? llrint(pts * AV_TIME_BASE) : AV_NOPTS_VALUE;
-  int error = avcodec_send_packet(decoder->codec, decoder->packet);
-  av_packet_unref(decoder->packet);
-  return error;
-}
-
-// Tells the decoder that no packets follow, so that it returns what it holds.
-EMSCRIPTEN_KEEPALIVE int lb_audio_end(AudioDecoder *decoder) {
-  return avcodec_send_packet(decoder->codec, NULL);
-}
-
-static int prepare_mixer(AudioDecoder *decoder, const AVFrame *frame) {
-  if (decoder->mixer && decoder->in_format == frame->format && decoder->in_rate == frame->sample_rate &&
-      !av_channel_layout_compare(&decoder->in_layout, &frame->ch_layout)) return 0;
-
-  int channels = FFMIN(frame->ch_layout.nb_channels, decoder->max_channels);
-  int rate = decoder->out_rate ? decoder->out_rate : frame->sample_rate;
-  swr_free(&decoder->mixer);
-  av_channel_layout_uninit(&decoder->out_layout);
-  int error = av_channel_layout_copy(&decoder->in_layout, &frame->ch_layout);
-  if (error < 0) return error;
-  if (channels == frame->ch_layout.nb_channels) error = av_channel_layout_copy(&decoder->out_layout, &frame->ch_layout);
-  else av_channel_layout_default(&decoder->out_layout, channels);
-  if (error < 0) return error;
-  error = swr_alloc_set_opts2(&decoder->mixer, &decoder->out_layout, AV_SAMPLE_FMT_FLTP, rate,
-                              &frame->ch_layout, frame->format, frame->sample_rate, 0, NULL);
-  if (error < 0) return error;
-  // Keeps a downmix of loud channels from clipping.
-  av_opt_set_double(decoder->mixer, "rematrix_maxval", 1.0, 0);
-  if ((error = swr_init(decoder->mixer)) < 0) {
-    swr_free(&decoder->mixer);
-    return error;
-  }
-  decoder->in_format = frame->format;
-  decoder->in_rate = frame->sample_rate;
-  decoder->info.channels = channels;
-  decoder->info.rate = rate;
-  decoder->capacity = 0;
-  return 0;
-}
-
-// Returns the number of samples per channel, described by the decoder's AudioInfo until
-// the next call. 0 means send another packet, AVERROR_EOF that all audio is out.
-EMSCRIPTEN_KEEPALIVE int lb_audio_receive(AudioDecoder *decoder) {
-  AVFrame *frame = decoder->frame;
-  int error = avcodec_receive_frame(decoder->codec, frame);
-  if (error == AVERROR(EAGAIN)) return 0;
-  if (error < 0) return error;
-  if (frame->ch_layout.nb_channels < 1 || frame->sample_rate < 1) error = AVERROR_INVALIDDATA;
-  else error = prepare_mixer(decoder, frame);
-  if (error < 0) goto done;
-
-  AudioInfo *info = &decoder->info;
-  int64_t held = swr_get_delay(decoder->mixer, info->rate);
-  int wanted = swr_get_out_samples(decoder->mixer, frame->nb_samples);
-  if (wanted > decoder->capacity) {
-    if (decoder->planes) av_freep(&decoder->planes[0]);
-    av_freep(&decoder->planes);
-    decoder->capacity = 0;
-    error = av_samples_alloc_array_and_samples(&decoder->planes, NULL, info->channels, wanted, AV_SAMPLE_FMT_FLTP, 0);
-    if (error < 0) goto done;
-    decoder->capacity = wanted;
-  }
-  error = swr_convert(decoder->mixer, decoder->planes, decoder->capacity,
-                      (const uint8_t **)frame->extended_data, frame->nb_samples);
-  if (error < 0) goto done;
-  info->pts = seconds(frame->best_effort_timestamp, AV_TIME_BASE_Q) - (double)held / info->rate;
-  info->samples = error;
-  for (int i = 0; i < info->channels; i++) info->planes[i] = (float *)decoder->planes[i];
-done:
-  av_frame_unref(frame);
-  // The mixer can hold back a whole short frame. 0 would mean "send more".
-  return error == 0 ? lb_audio_receive(decoder) : error;
-}
-
-// Call after a seek.
-EMSCRIPTEN_KEEPALIVE void lb_audio_flush(AudioDecoder *decoder) {
-  avcodec_flush_buffers(decoder->codec);
-  av_packet_unref(decoder->packet);
-  swr_free(&decoder->mixer);
-}
-
-EMSCRIPTEN_KEEPALIVE void lb_video_close(VideoDecoder *decoder) {
-  if (!decoder) return;
-  avcodec_free_context(&decoder->codec);
-  av_packet_free(&decoder->packet);
-  av_frame_free(&decoder->frame);
-  av_free(decoder);
-}
-
-// NULL when the codec is not in this build or its parameters are broken. The decoder can
-// outlive the engine.
-EMSCRIPTEN_KEEPALIVE VideoDecoder *lb_video_open(Engine *engine, int index) {
-  if (!engine->format || index < 0 || index >= (int)engine->format->nb_streams) return NULL;
-  AVStream *stream = engine->format->streams[index];
-  if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) return NULL;
-  const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
-  VideoDecoder *decoder = codec ? av_mallocz(sizeof *decoder) : NULL;
-  if (!decoder) return NULL;
-  decoder->codec = avcodec_alloc_context3(codec);
-  decoder->packet = av_packet_alloc();
-  decoder->frame = av_frame_alloc();
-  if (decoder->codec && decoder->packet && decoder->frame &&
-      avcodec_parameters_to_context(decoder->codec, stream->codecpar) >= 0) {
-    // Input and output times are in microseconds, see lb_video_send.
-    decoder->codec->pkt_timebase = AV_TIME_BASE_Q;
-    if (avcodec_open2(decoder->codec, codec, NULL) >= 0) return decoder;
-  }
-  lb_video_close(decoder);
-  return NULL;
-}
-
-// Returns where to copy a packet of this size before lb_video_send.
-EMSCRIPTEN_KEEPALIVE uint8_t *lb_video_buffer(VideoDecoder *decoder, int size) {
-  av_packet_unref(decoder->packet);
-  return size > 0 && av_new_packet(decoder->packet, size) >= 0 ? decoder->packet->data : NULL;
-}
-
-static int64_t microseconds(double value) {
-  return isfinite(value) ? llrint(value * AV_TIME_BASE) : AV_NOPTS_VALUE;
-}
-
-// Sends the packet in lb_video_buffer. Call lb_video_receive until it returns 0 first.
-EMSCRIPTEN_KEEPALIVE int lb_video_send(VideoDecoder *decoder, double pts, double dts, int key) {
-  if (!decoder->packet->size) return AVERROR(EINVAL);
-  decoder->packet->pts = microseconds(pts);
-  decoder->packet->dts = microseconds(dts);
-  if (key) decoder->packet->flags |= AV_PKT_FLAG_KEY;
-  int error = avcodec_send_packet(decoder->codec, decoder->packet);
-  av_packet_unref(decoder->packet);
-  return error;
-}
-
-// Tells the decoder that no packets follow, so that it returns what it holds.
-EMSCRIPTEN_KEEPALIVE int lb_video_end(VideoDecoder *decoder) {
-  return avcodec_send_packet(decoder->codec, NULL);
-}
-
-// 1 for a picture, described by the decoder's VideoInfo until the next call. 0 means send
-// another packet, AVERROR_EOF that all pictures are out. Pictures are YUV 4:2:0 with 8 bits,
-// and others fail with AVERROR_PATCHWELCOME.
-EMSCRIPTEN_KEEPALIVE int lb_video_receive(VideoDecoder *decoder) {
-  AVFrame *frame = decoder->frame;
-  int error = avcodec_receive_frame(decoder->codec, frame);
-  if (error == AVERROR(EAGAIN)) return 0;
-  if (error < 0) return error;
-  if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P) {
-    av_frame_unref(frame);
-    return AVERROR_PATCHWELCOME;
-  }
-  VideoInfo *info = &decoder->info;
-  info->pts = seconds(frame->best_effort_timestamp, AV_TIME_BASE_Q);
-  info->width = frame->width;
-  info->height = frame->height;
-  for (int i = 0; i < 3; i++) {
-    info->strides[i] = frame->linesize[i];
-    info->planes[i] = frame->data[i];
-  }
-  return 1;
 }
 
 EMSCRIPTEN_KEEPALIVE void lb_subtitle_close(SubtitleDecoder *decoder) {
