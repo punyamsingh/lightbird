@@ -43,9 +43,7 @@ that an app still serves, with an error that names them.
 | --- | --- |
 | `pts`: double, seconds | 0 |
 | `width`, `height` | 8, 12 |
-| `shape_width`, `shape_height`: of one pixel, 0 when unknown | 16, 20 |
-| `full_range` | 24 |
-| `strides`: 3 integers, then `planes`: 3 pointers | 28, 40 |
+| `strides`: 3 integers, then `planes`: 3 pointers | 16, 28 |
 
 ## License
 

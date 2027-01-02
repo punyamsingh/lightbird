@@ -8,13 +8,19 @@ import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo, VideoStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
 import type { StyledSubtitles } from '../subtitles/styled-subtitles';
-import type { Chapter } from '../types';
+import type { Chapter, SoftwareVideo } from '../types';
 
 /**
  * How long the browser may still take to show a frame of the file itself, once it is known that the
  * file can play piece by piece instead, or not at all. Firefox takes seconds to open a large file.
  */
 const NATIVE_HEAD_START_MS = 1000;
+/**
+ * Pictures that are decoded here are not compressed. A browser takes at least 100 MB of them in
+ * pieces, and phones may take less.
+ */
+const DECODED_AHEAD_BYTES = 64 * 1024 * 1024;
+const DECODED_BEHIND = 1;
 
 export interface EmbeddedMediaOptions {
   signal: AbortSignal;
@@ -118,7 +124,17 @@ export class EmbeddedMedia {
 
   /** Whether the browser says that it can play the picture piece by piece. */
   private get canStream(): boolean {
-    return !!this.picture?.mp4 && canPlayFragments(this.streamType());
+    return !!this.form && canPlayFragments(this.streamType());
+  }
+
+  /** What the browser gets: the packets of the file, or pictures that are decoded here. */
+  private get form() {
+    return this.picture?.mp4 ?? this.picture?.decoded;
+  }
+
+  /** Set while the picture is decoded here. */
+  get softwareVideo(): SoftwareVideo | undefined {
+    return this.fragments && this.picture!.decoded ? { codec: this.picture!.codec, reason: 'unsupported_codec' } : undefined;
   }
 
   /**
@@ -148,7 +164,8 @@ export class EmbeddedMedia {
   async stream(track?: number, from?: number): Promise<number | undefined> {
     if (track === undefined && this.isUndecodable) throw new PlaybackError('video_codec', 'decode', 'mkv');
     if (!this.canStream) return undefined;
-    const fits = (index: number) => !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));
+    // Sound that is decoded here as well can be of any kind.
+    const fits = (index: number) => !this.picture!.decoded && !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));
     const plays = (stream: AudioStreamInfo, index: number) => stream.decodable || fits(index);
     if (track === undefined) {
       const marked = this.audio.findIndex((stream, index) => stream.default && plays(stream, index));
@@ -175,7 +192,7 @@ export class EmbeddedMedia {
   }
 
   private streamType(track?: number): string {
-    const names = [this.picture!.mp4!.name, ...(track === undefined ? [] : [this.audio[track].mp4!.name])];
+    const names = [this.form!.name, ...(track === undefined ? [] : [this.audio[track].mp4!.name])];
     return `video/mp4; codecs="${names.join(',')}"`;
   }
 
@@ -187,11 +204,13 @@ export class EmbeddedMedia {
     this.stopStream();
     this.stop();
     const { duration } = engine.info;
+    const { decoded } = picture!;
     const sound = native ? track : undefined;
     const player: FragmentPlayer = new FragmentPlayer(video, engine.fragments(picture!.index, native ? this.audio[track].index : undefined), {
       type: this.streamType(sound),
       duration,
       from,
+      ...(decoded && { ahead: Math.min(30, DECODED_AHEAD_BYTES / decoded.bytesPerSecond), behind: DECODED_BEHIND }),
       onError: (error) => {
         // Sound with gaps would stop the browser. Played from here, it does not.
         const code = (error as PlaybackError).detail?.code;

@@ -131,6 +131,14 @@ export interface SubtitleTrackMeta {
 }
 
 /** Which engine plays the media, and what decodes its sound. */
+/** Why the picture is decoded by LightBird, which takes more of the device than the browser's own decoders. */
+export interface SoftwareVideo {
+  /** FFmpeg's name, such as `mpeg4` for DivX and Xvid. */
+  codec: string;
+  /** `unsupported_codec`: the browser has no decoder for it. */
+  reason: 'unsupported_codec';
+}
+
 export interface PlaybackPath {
   /**
    * `native`: the browser plays the original. `incremental`: it gets the original video piece by
@@ -141,6 +149,8 @@ export interface PlaybackPath {
   engine: 'native' | 'incremental' | 'ffmpeg-remux' | 'hls.js' | 'native-hls' | 'shaka';
   /** `media-engine` is LightBird's own decoder. `null` when the player does not know. */
   audioDecoder: 'browser' | 'media-engine' | null;
+  /** Set while LightBird decodes the picture itself. */
+  softwareVideo?: SoftwareVideo;
 }
 
 /** A single quality rendition of a stream (e.g. 1080p, 720p). */

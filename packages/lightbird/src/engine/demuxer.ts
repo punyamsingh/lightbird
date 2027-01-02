@@ -11,6 +11,8 @@ export interface Packet {
   stream: number;
   /** Seconds. NaN when unknown, like `duration`. */
   time: number;
+  /** The same for decoding. */
+  decodeTime: number;
   duration: number;
   /** Whether decoding can start here. */
   key: boolean;
@@ -99,6 +101,7 @@ export class Demuxer {
       return {
         stream: found,
         time: module.HEAPF64[engine >> 3],
+        decodeTime: module.HEAPF64[(engine + 8) >> 3],
         duration: module.HEAPF64[(engine + 16) >> 3],
         data: module.HEAP32[(engine + 24) >> 2],
         size: module.HEAP32[(engine + 28) >> 2],

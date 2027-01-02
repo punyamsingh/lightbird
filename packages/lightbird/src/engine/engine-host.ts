@@ -8,6 +8,7 @@ import { loadEngine, type CreateEngine } from './engine-module';
 import { WINDOW, type EngineRequest, type EngineResponse, type Failure, type ReadItems, type ReadKind } from './protocol';
 import { readAudio } from './read-audio';
 import { readFragments } from './read-fragments';
+import { readPictures } from './read-pictures';
 import { readSubtitles } from './read-subtitles';
 
 /** The part of a worker's global scope that the host uses. */
@@ -19,7 +20,12 @@ export interface HostPort {
 /** Bytes of the file kept in memory. Enough for a few reading positions and the file's index. */
 const CACHE_BYTES = 16 * 1024 * 1024;
 
-const READERS = { audio: readAudio, subtitles: readSubtitles, fragments: readFragments, preview: readFragments };
+const readVideo: typeof readFragments = (demuxer, stream, from, audio) => {
+  const info = demuxer.info.streams.find(({ index }) => index === stream);
+  return (info?.type === 'video' && info.decoded ? readPictures : readFragments)(demuxer, stream, from, audio);
+};
+
+const READERS = { audio: readAudio, subtitles: readSubtitles, fragments: readVideo, preview: readVideo };
 
 type ReadRequest = Extract<EngineRequest, { type: 'read' }>;
 

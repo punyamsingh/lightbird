@@ -68,7 +68,11 @@
     "pcm_s24be",
     "pcm_s32le",
     "pcm_f32le",
-    "pcm_bluray"
+    "pcm_bluray",
+    "mpeg4",
+    "msmpeg4v1",
+    "msmpeg4v2",
+    "msmpeg4v3"
   ],
   "parsers": [
     "h264",
@@ -91,16 +95,16 @@
   ],
   "files": {
     "engine.mjs": {
-      "raw": 22299,
-      "gzip": 7143,
-      "brotli": 6496,
-      "sha256": "64ede8fe78547295be086573d98f4348e974f4d0a1be49c50dddd6ca0996073b"
+      "raw": 22649,
+      "gzip": 7189,
+      "brotli": 6510,
+      "sha256": "fa4b7bcd50eadc2e6d33ae7688f96a2e6e9aea3a9877e9a8d8447237b75e4ce4"
     },
     "engine.wasm": {
-      "raw": 3432548,
-      "gzip": 1446447,
-      "brotli": 1122913,
-      "sha256": "1e19f670bad2c27af98f735ecc064ba8522414c0db665bd997e9fecfbba6706c"
+      "raw": 3912293,
+      "gzip": 1574950,
+      "brotli": 1209339,
+      "sha256": "391e316225e4724f62af0459b365506f2a6c5f434cdf5ab7d4f419ee20dacd0e"
     }
   }
 }

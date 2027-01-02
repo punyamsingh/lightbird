@@ -654,6 +654,7 @@ export class MKVPlayer {
     return videoUrl ? {
       engine: videoUrl === this.nativeUrl ? 'native' : this.isStreaming ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
+      softwareVideo: this.media?.softwareVideo,
     } : null;
   }
 

@@ -59,8 +59,6 @@ typedef struct AudioDecoder {
 typedef struct VideoInfo {
   double pts;  // seconds, NaN when unknown
   int32_t width, height;
-  int32_t shape_width, shape_height;  // of one pixel, 0 when unknown
-  int32_t full_range;
   int32_t strides[3];
   uint8_t *planes[3];
 } VideoInfo;
@@ -232,6 +230,8 @@ EMSCRIPTEN_KEEPALIVE const char *lb_describe(Engine *engine) {
       av_bprintf(out, ",\"width\":%d,\"height\":%d,\"decodable\":%s", codec->width, codec->height,
                  avcodec_find_decoder(codec->codec_id) ? "true" : "false");
       if (rate.num && rate.den) write_time(out, "frameRate", av_q2d(rate));
+      AVRational shape = av_guess_sample_aspect_ratio(format, stream, NULL);
+      if (shape.num > 0 && shape.den > 0) av_bprintf(out, ",\"pixelShape\":[%d,%d]", shape.num, shape.den);
       write_field(out, "pixelFormat", av_get_pix_fmt_name(codec->format));
       write_field(out, "primaries", av_color_primaries_name(codec->color_primaries));
       write_field(out, "transfer", av_color_transfer_name(codec->color_trc));
@@ -515,9 +515,6 @@ EMSCRIPTEN_KEEPALIVE int lb_video_receive(VideoDecoder *decoder) {
   info->pts = seconds(frame->best_effort_timestamp, AV_TIME_BASE_Q);
   info->width = frame->width;
   info->height = frame->height;
-  info->shape_width = frame->sample_aspect_ratio.num;
-  info->shape_height = frame->sample_aspect_ratio.den;
-  info->full_range = frame->color_range == AVCOL_RANGE_JPEG || frame->format == AV_PIX_FMT_YUVJ420P;
   for (int i = 0; i < 3; i++) {
     info->strides[i] = frame->linesize[i];
     info->planes[i] = frame->data[i];
