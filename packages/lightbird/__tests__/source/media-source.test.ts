@@ -72,6 +72,51 @@ it('classifies DASH and cancels the body even if the server ignores Range', asyn
   expect(cancel).toHaveBeenCalled();
 });
 
+describe('Smooth Streaming', () => {
+  const SMOOTH = 'https://media.example.com/film.ism/Manifest';
+  const MANIFEST = '<?xml version="1.0" encoding="utf-8"?>\n<!--Created with an encoder-->\n<SmoothStreamingMedia MajorVersion="2">';
+  const refused = {
+    name: 'PlaybackError', message: expect.stringMatching(/Smooth Streaming is not supported.*HLS or DASH/),
+    detail: { code: 'unsupported', stage: 'manifest', retryable: false, message: expect.stringContaining('Smooth Streaming') },
+  };
+
+  it.each([
+    ['its manifest', MANIFEST, 'text/xml'],
+    ['a manifest in UTF-16', `\uFFFD\uFFFD${[...MANIFEST].join('\0')}\0`, 'text/xml'],
+    ['its MIME type when the body is empty', '', 'application/vnd.ms-sstr+xml'],
+  ])('is refused by %s', async (_name, prefix, mime) => {
+    response(prefix, mime);
+    await expect(resolveMediaSourceType(URL)).rejects.toMatchObject(refused);
+  });
+
+  it.each(['/film.ism/Manifest', 'https://media.example.com/live.isml/manifest?token=1'])('is refused by the address %s when the server cannot be read', async url => {
+    fetchMock.mockRejectedValueOnce(new TypeError('CORS'));
+    await expect(resolveMediaSourceType(url)).rejects.toMatchObject(refused);
+    fetchMock.mockResolvedValueOnce({ ok: false });
+    await expect(resolveMediaSourceType(url)).rejects.toMatchObject(refused);
+  });
+
+  it('does not get in the way of HLS and DASH from the same server', async () => {
+    response('#EXTM3U\n');
+    await expect(resolveMediaSourceType(`${SMOOTH}(format=m3u8-cmaf)`)).resolves.toBe('hls');
+    response('<?xml version="1.0"?><MPD type="static">', 'application/vnd.ms-sstr+xml');
+    await expect(resolveMediaSourceType(SMOOTH)).resolves.toBe('dash');
+    fetchMock.mockRejectedValueOnce(new TypeError('CORS'));
+    await expect(resolveMediaSourceType(`${SMOOTH}(format=mpd-time-cmaf)`)).resolves.toBe('native');
+  });
+
+  it('leaves a page that only mentions it to the browser', async () => {
+    response('<html><body><SmoothStreamingMedia>', 'text/html');
+    await expect(resolveMediaSourceType(URL)).resolves.toBe('native');
+  });
+
+  it('still reports a cancelled load as cancelled', async () => {
+    const load = new AbortController();
+    fetchMock.mockImplementation(async () => { load.abort(); throw load.signal.reason; });
+    await expect(resolveMediaSourceType(SMOOTH, { signal: load.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
 it('falls back to the browser for unavailable metadata and false manifest MIME', async () => {
   fetchMock.mockRejectedValueOnce(new TypeError('CORS'));
   await expect(resolveMediaSourceType(URL)).resolves.toBe('native');

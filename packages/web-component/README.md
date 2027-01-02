@@ -58,6 +58,7 @@ content security policy.
 
 The element recognizes `.m3u8`, `.mpd` and `.mkv` URLs. It can discover HLS and DASH at
 an extensionless URL. Set `source-type="hls"` to specify the format without a probe.
+Smooth Streaming does not play. Its `error` event asks for the HLS or DASH address.
 
 ## Attributes & properties
 

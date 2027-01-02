@@ -116,6 +116,15 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     expect(player.initialize).toHaveBeenCalledWith(video());
   });
 
+  it('explains that Smooth Streaming does not play, and where to go instead', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('CORS'));
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream('https://example.com/film.ism/Manifest', 'Film'); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Smooth Streaming is not supported. Use the HLS or DASH address');
+    expect(createVideoPlayer).not.toHaveBeenCalled();
+    expect(video()).not.toHaveAttribute('src');
+  });
+
   it('aborts discovery when the user closes the stream', async () => {
     let signal: AbortSignal | undefined;
     global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {

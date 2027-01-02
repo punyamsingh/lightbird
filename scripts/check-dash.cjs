@@ -312,6 +312,15 @@ async function main() {
     assert.equal(asked, 0);
   });
 
+  check('a Smooth Streaming manifest is named in the error, and no engine loads for it', async context => {
+    const page = await open(context, { film: { src: address('smooth') } });
+    const { code, message } = await failure(page, 'film');
+    assert.equal(code, 'unsupported');
+    assert.match(message, /Smooth Streaming.*HLS or DASH/);
+    assert.equal((await record(page, 'film')).errors.length, 1);
+    assert.equal(await page.evaluate(() => !!window.players.film.player.streamPlayer), false);
+  });
+
   check('every request follows the request policy', async context => {
     const src = address('vod.mpd');
     const requests = { rules: [{ origins: [media.url], headers: { 'X-Access': 'private-pass' } }] };

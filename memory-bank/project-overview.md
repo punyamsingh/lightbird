@@ -169,7 +169,7 @@ route a URL without loading the engines.
 - A remote MKV is read by the page (issue #144 below), not by the video element.
   React gives it to the video element when the server does not let the page read
   it, and the element reports an error.
-- DASH goes to `DashPlayer` (#139).
+- DASH goes to `DashPlayer` (#139). Smooth Streaming is rejected (#140).
 
 ### Request policy (issue #137)
 
@@ -283,6 +283,19 @@ script, 45 KB each, that load `core.js` and then the rest when a source needs it
   security policy of the README, and with missing files. CI runs it in Chromium. Safari and Firefox are untested.
 - The release updates the version in the CDN addresses (`scripts/update-versions.sh`).
 - Not done yet: timings, the comparison with Movi, and consumer builds of `@lightbird/player`.
+
+### Smooth Streaming (issue #140)
+
+Evaluated and not included. `resolveMediaSourceType` recognizes a manifest and rejects with `unsupported` and a
+message that asks for the HLS or DASH address. Both players show it. The text loads on demand, because the base entry
+has no room for a code of its own.
+
+- dash.js 5.3.0 with its MSS plugin is the only maintained engine. Shaka Player removed its parser in 5.0.
+- It plays H.264 and AAC, recorded and live, in Edge and Firefox. Against it: 277 KB gzip next to Shaka, 132 MB in every
+  install of core, added headers that follow a redirect, and profiles that fail without any error.
+- A rejection and not a `MediaSourceType`: a type would promise an engine.
+- The fixture, the evaluation and its results are in `tests/smooth-streaming`. They are not part of CI.
+- Look at it again when somebody has Smooth streams without an HLS or DASH address.
 
 ### Byte sources (issue #142)
 

@@ -141,7 +141,8 @@ in the core README.
   (`.m3u8`) plays through hls.js, whether it is typed into the URL field,
   imported from an M3U playlist, or picked from the playlist later. A DASH URL
   (`.mpd`) plays through Shaka Player with the same menus and live controls. A URL that
-  does not name its format is probed first, unless `sourceType` gives it.
+  does not name its format is probed first, unless `sourceType` gives it. A Smooth Streaming
+  URL shows an error that asks for the HLS or DASH address.
 - An MKV URL is read in parts while it plays, if its server supports that.
   Otherwise it is downloaded first. See
   [An MKV on a server](https://github.com/punyamsingh/lightbird/blob/release/docs/media-assets.md#an-mkv-on-a-server).

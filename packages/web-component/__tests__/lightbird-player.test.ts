@@ -100,6 +100,21 @@ describe('source discovery', () => {
     expect(menu).not.toContain('Of the stream');
   });
 
+  it('explains that Smooth Streaming does not play, and where to go instead', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('CORS'));
+    const element = document.createElement('lightbird-player');
+    const onError = jest.fn();
+    element.addEventListener('error', onError);
+    element.setAttribute('src', 'https://media.example.com/film.ism/Manifest');
+    document.body.append(element);
+    await flush();
+    await flush();
+    expect(onError.mock.calls.map(([{ detail }]) => detail.playbackError)).toEqual([expect.objectContaining({
+      code: 'unsupported', message: expect.stringMatching(/Smooth Streaming.*HLS or DASH/),
+    })]);
+    expect(createdPlayers).toHaveLength(0);
+  });
+
   it('cancels discovery on source replacement and keeps the new native URL', async () => {
     let signal: AbortSignal | undefined;
     global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {
