@@ -1,9 +1,11 @@
 import { PlaybackError } from '../utils/playback-error';
 import { assessStream, type DecodeStatus, type StreamDescription } from '../support/decode-support';
 import type { ByteSource } from '../source/byte-source';
+import { PREVIEW, type PreviewableVideo } from '../utils/preview-source';
 import { AudioOutput } from './audio-output';
+import { canPlayFragments, FragmentPlayer } from './fragment-player';
 import { MediaEngine } from './media-engine';
-import type { AudioStreamInfo, SubtitleStreamInfo } from './protocol';
+import type { AudioStreamInfo, SubtitleStreamInfo, VideoStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
 import type { StyledSubtitles } from '../subtitles/styled-subtitles';
 import type { Chapter } from '../types';
@@ -12,6 +14,8 @@ export interface EmbeddedMediaOptions {
   signal: AbortSignal;
   /** The sound that `play` started has failed. The picture goes on. */
   onAudioError: (error: unknown) => void;
+  /** `stream` has given the element this address. */
+  onStream?: (url: string) => void;
 }
 
 /**
@@ -22,8 +26,10 @@ export class EmbeddedMedia {
   readonly audio: AudioStreamInfo[];
   readonly subtitles: SubtitleStreamInfo[];
   readonly chapters: Chapter[];
-  /** False for music, also when it has a cover image. */
-  readonly hasVideo: boolean;
+  /** Not set for music, also when it has a cover image. */
+  private readonly picture: VideoStreamInfo | undefined;
+  private fragments: FragmentPlayer | null = null;
+  private preview: FragmentPlayer | null = null;
   private output: AudioOutput | null = null;
   private readonly shown = new Map<number, { element: HTMLTrackElement; loaded: Promise<void>; feed: SubtitleFeed }>();
   private activeSubtitle = -1;
@@ -48,7 +54,11 @@ export class EmbeddedMedia {
     this.audio = streams.filter((stream): stream is AudioStreamInfo => stream.type === 'audio');
     this.subtitles = streams.filter((stream): stream is SubtitleStreamInfo => stream.type === 'subtitle');
     this.chapters = chapters;
-    this.hasVideo = streams.some((stream) => stream.type === 'video' && !stream.attachedPicture);
+    this.picture = streams.find((stream): stream is VideoStreamInfo => stream.type === 'video' && !stream.attachedPicture);
+  }
+
+  get hasVideo(): boolean {
+    return this.picture !== undefined;
   }
 
   /** The track to start with, or -1 when none can be decoded here. */
@@ -93,6 +103,85 @@ export class EmbeddedMedia {
   stop(): void {
     this.output?.destroy();
     this.output = null;
+  }
+
+  /** Whether the element plays what `stream` gives it. */
+  get isStreaming(): boolean {
+    return this.fragments !== null;
+  }
+
+  /**
+   * Gives the element the file piece by piece, for a browser that can decode the picture but
+   * cannot read the file. The sound comes from the browser where it can decode that as well,
+   * and from here otherwise.
+   *
+   * Resolves to the audio track that plays, or -1 when none can. `undefined` means that the
+   * browser shows no picture this way, or that `track` cannot be played.
+   */
+  async stream(track?: number, from?: number): Promise<number | undefined> {
+    if (!this.picture?.mp4 || !canPlayFragments(this.streamType())) return undefined;
+    const fits = (index: number) => !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));
+    const plays = (stream: AudioStreamInfo, index: number) => stream.decodable || fits(index);
+    if (track === undefined) {
+      const marked = this.audio.findIndex((stream, index) => stream.default && plays(stream, index));
+      track = marked >= 0 ? marked : this.audio.findIndex(plays);
+    } else if (!this.audio[track] || !plays(this.audio[track], track)) {
+      return undefined;
+    }
+    const player = this.startStream(track, fits(track), from);
+    if (await player.ready(this.options.signal)) return track;
+    // Another call, or the end of playback, has replaced it.
+    if (this.fragments === player) {
+      this.stopStream();
+      this.stop();
+    }
+    return undefined;
+  }
+
+  /** Before the element gets another source. */
+  stopStream(): void {
+    this.fragments?.destroy();
+    this.preview?.destroy();
+    this.fragments = this.preview = null;
+    delete (this.video as PreviewableVideo)[PREVIEW];
+  }
+
+  private streamType(track?: number): string {
+    const names = [this.picture!.mp4!.name, ...(track === undefined ? [] : [this.audio[track].mp4!.name])];
+    return `video/mp4; codecs="${names.join(',')}"`;
+  }
+
+  private startStream(track: number, native: boolean, from?: number): FragmentPlayer {
+    const { video, engine, picture } = this;
+    const { paused, playbackRate } = video;
+    const resume = this.fragments !== null && !paused;
+    const again = this.fragments !== null;
+    this.stopStream();
+    this.stop();
+    const { duration } = engine.info;
+    const sound = native ? track : undefined;
+    const player: FragmentPlayer = new FragmentPlayer(video, engine.fragments(picture!.index, native ? this.audio[track].index : undefined), {
+      type: this.streamType(sound),
+      duration,
+      from,
+      onError: (error) => {
+        // Sound with gaps would stop the browser. Played from here, it does not.
+        const code = (error as PlaybackError).detail?.code;
+        if (!native || code !== 'audio_codec' || !this.audio[track].decodable || this.fragments !== player) return false;
+        this.startStream(track, false, video.currentTime);
+        return true;
+      },
+    });
+    this.fragments = player;
+    (video as PreviewableVideo)[PREVIEW] = (target) => {
+      this.preview?.destroy();
+      this.preview = new FragmentPlayer(target, engine.preview(picture!.index), { type: this.streamType(), duration, ahead: 0.5 });
+    };
+    this.options.onStream?.(player.url);
+    if (!native && track >= 0) this.play(track);
+    if (again) video.playbackRate = playbackRate;
+    if (resume) void video.play().catch(() => {});
+    return player;
   }
 
   /**
@@ -162,6 +251,7 @@ export class EmbeddedMedia {
   }
 
   close(): void {
+    this.stopStream();
     this.stop();
     this.hideSubtitle();
     this.engine.close();

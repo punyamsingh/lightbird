@@ -25,6 +25,9 @@ function fakeMedia(audio: ReturnType<typeof stream>[], support: DecodeStatus[], 
     showSubtitle: jest.fn(async () => {}),
     hideSubtitle: jest.fn(),
     setSubtitleCanvas: jest.fn(),
+    isStreaming: false,
+    stream: jest.fn(async (): Promise<number | undefined> => undefined),
+    stopStream: jest.fn(),
     close: jest.fn(() => { playing = false; }),
     ...extra,
   };
@@ -248,5 +251,74 @@ describe('closes the engine', () => {
     expect(media.play).not.toHaveBeenCalled();
     player.destroy();
     await initializing;
+  });
+});
+
+describe('a file that the browser does not read', () => {
+  /** Plays piece by piece, except for the tracks in `broken`. */
+  function streamable(audio: ReturnType<typeof stream>[], broken: number[] = []) {
+    const media = fakeMedia(audio, []);
+    const state = media as unknown as { isStreaming: boolean; stream: jest.Mock; stopStream: jest.Mock };
+    state.stream = jest.fn(async (track = audio.length ? 0 : -1) => {
+      if (broken.includes(track)) return undefined;
+      state.isStreaming = true;
+      options.onStream?.(`blob:stream-${state.stream.mock.calls.length}`);
+      return track;
+    });
+    state.stopStream = jest.fn(() => { state.isStreaming = false; });
+    return media;
+  }
+
+  beforeEach(() => { jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false); });
+
+  it('plays piece by piece, without FFmpeg', async () => {
+    const progress = jest.fn();
+    player = new MKVPlayer(new File(['mkv'], 'film.mkv'), progress);
+    const media = streamable([stream('aac'), stream('aac')]);
+    serve(media);
+    const file = await player.initialize(video);
+    expect(file.videoUrl).toBe('blob:stream-1');
+    expect(player.getPlaybackPath()).toEqual({ engine: 'incremental', audioDecoder: 'browser' });
+    expect([player.getAudioTracks().length, player.getSubtitles().length, player.getChapters().length]).toEqual([2, 1, 1]);
+    expect(progress).toHaveBeenLastCalledWith(1);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('changes the audio track at the same moment', async () => {
+    const media = streamable([stream('aac'), stream('aac')]);
+    serve(media);
+    await player.initialize(video);
+    Object.defineProperty(video, 'currentTime', { value: 42 });
+    await player.switchAudioTrack('1');
+    expect(media.stream).toHaveBeenLastCalledWith(1, 42);
+    expect(player.getActiveAudioTrackId()).toBe('1');
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('converts the file for a track that neither the browser nor the engine decodes', async () => {
+    const media = streamable([stream('aac'), stream('ac4', { decodable: false })], [1]);
+    serve(media);
+    await player.initialize(video);
+    const switching = player.switchAudioTrack('1');
+    await new Promise((resolve) => setTimeout(resolve));
+    const { id } = worker.postMessage.mock.calls[0][0];
+    worker.onmessage?.({ data: { id, type: 'REMUX_DONE', data: new Uint8Array(1), logs: '' } });
+    await switching;
+    expect(media.stopStream).toHaveBeenCalled();
+    expect(player.getPlaybackPath()).toEqual({ engine: 'ffmpeg-remux', audioDecoder: 'browser' });
+  });
+
+  it('frees everything when it is closed while it starts', async () => {
+    const media = fakeMedia([stream('aac')], []);
+    let giveUp!: (track: undefined) => void;
+    media.stream = jest.fn(() => new Promise((resolve) => { giveUp = resolve; }));
+    serve(media);
+    const initializing = player.initialize(video);
+    await new Promise((resolve) => setTimeout(resolve));
+    player.destroy();
+    giveUp(undefined);
+    await expect(initializing).rejects.toMatchObject({ name: 'CancellationError' });
+    expect(media.close).toHaveBeenCalled();
+    expect(worker.postMessage).not.toHaveBeenCalled();
   });
 });

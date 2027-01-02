@@ -1,5 +1,6 @@
 import type { Chapter, SubtitleCue } from '../types';
 import type { PlaybackAsset, PlaybackErrorCode, PlaybackStage } from '../utils/playback-error';
+import type { Mp4Codec } from './mp4-codec';
 import type { PcmChunk } from './pcm';
 
 interface StreamBase {
@@ -14,6 +15,8 @@ interface StreamBase {
   duration?: number;
   default: boolean;
   forced: boolean;
+  /** Set when the browser may be able to play the stream from an MP4 file. */
+  mp4?: Mp4Codec;
 }
 
 export interface VideoStreamInfo extends StreamBase {
@@ -65,10 +68,22 @@ export interface EmbeddedCue extends SubtitleCue {
   event?: string;
 }
 
+/** A piece of an MP4 file. The first of a read starts with the header. Times in seconds. */
+export interface Fragment {
+  data: Uint8Array;
+  start: number;
+  end: number;
+  /** The frames at which decoding can start. */
+  keys: number[];
+}
+
 /** What each kind of read returns, one message per item. */
 export interface ReadItems {
   audio: PcmChunk;
   subtitles: EmbeddedCue;
+  fragments: Fragment;
+  /** Fragments without sound, for pictures of other moments than the one that plays. */
+  preview: Fragment;
 }
 export type ReadKind = keyof ReadItems;
 
@@ -80,6 +95,8 @@ export type ReadKind = keyof ReadItems;
 export const WINDOW: Record<ReadKind, { items: number; seconds: number }> = {
   audio: { items: 4, seconds: Infinity },
   subtitles: { items: 64, seconds: 5 },
+  fragments: { items: 2, seconds: Infinity },
+  preview: { items: 1, seconds: Infinity },
 };
 
 export type EngineRequest =
@@ -88,7 +105,7 @@ export type EngineRequest =
   /** Answers `ask`. Without data the read has failed. */
   | { type: 'bytes'; id: number; data?: Uint8Array }
   /** The caller first cancels an earlier read of the same kind and stream. */
-  | { type: 'read'; id: number; kind: ReadKind; stream: number; from: number }
+  | { type: 'read'; id: number; kind: ReadKind; stream: number; from: number; audio?: number }
   | { type: 'take'; id: number }
   | { type: 'cancel'; id: number };
 
@@ -104,6 +121,6 @@ export type EngineResponse =
   | { type: 'ask'; id: number; offset: number; length: number }
   /** The bytes that were asked for are no longer wanted. */
   | { type: 'drop'; id: number }
-  | { type: 'item'; id: number; item: PcmChunk | EmbeddedCue }
+  | { type: 'item'; id: number; item: ReadItems[ReadKind] }
   /** Follows the last item. */
   | { type: 'end'; id: number; failure?: Failure };

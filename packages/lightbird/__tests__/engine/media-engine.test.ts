@@ -832,6 +832,42 @@ describe('subtitles', () => {
   });
 });
 
+describe('fragments', () => {
+  const PICTURE = { ...VIDEO, codec: 'vp9', profileName: 'Profile 0' };
+  const film = () => {
+    const media = fakeMedia([], Array.from({ length: 100 }, (_, i) => ({ stream: 0, time: i / 10 + 0.05 })));
+    media.description.streams = [PICTURE];
+    return media;
+  };
+
+  it('come from the last packet to start with before a time, in order', async () => {
+    const engine = await open(film());
+    const fragments = await collect(engine.fragments(0).read(5, new AbortController().signal));
+    expect(fragments[0].start).toBe(4.95);
+    expect(new TextDecoder().decode(fragments[0].data.subarray(4, 8))).toBe('ftyp');
+    fragments.slice(1).forEach(({ start }, i) => expect(start).toBeCloseTo(fragments[i].end));
+    expect(fragments[fragments.length - 1].end).toBeGreaterThan(9.9);
+  });
+
+  it('are read ahead only as they are taken, next to those of a preview', async () => {
+    const engine = await open(film());
+    const reading = engine.fragments(0).read(0, new AbortController().signal)[Symbol.asyncIterator]();
+    await reading.next();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(engines.packetsRead).toBeLessThan(70);
+    const [preview] = await collect(engine.preview(0).read(8, new AbortController().signal), 1);
+    expect(preview.start).toBe(8);
+    expect((await reading.next()).value.start).toBeGreaterThan(0);
+  });
+
+  it('are refused for other streams', async () => {
+    const engine = await open(stereo());
+    expect(() => engine.fragments(1)).toThrow(RangeError);
+    expect(() => engine.fragments(0, 0)).toThrow(RangeError);
+    expect(() => engine.preview(1)).toThrow(RangeError);
+  });
+});
+
 it('seeks by the audio itself in audio files', async () => {
   const media = fakeMedia([], audioPackets(0));
   media.description.streams = [audioStream(0), { ...VIDEO, index: 1, attachedPicture: true }];

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { PREVIEW, type PreviewableVideo } from "../utils/preview-source";
 import { captureFrameAt } from "../utils/video-thumbnail";
 
 export interface SeekPreviewState {
@@ -69,7 +70,9 @@ export function useSeekPreview(
       cacheRef.current.clear();
       // The preview reads the same file as the video, so it needs the same access.
       offscreen.crossOrigin = crossOrigin;
-      offscreen.src = src;
+      const attach = (videoRef.current as PreviewableVideo)[PREVIEW];
+      if (attach) attach(offscreen);
+      else offscreen.src = src;
     }
     return offscreen;
   }, [videoRef]);

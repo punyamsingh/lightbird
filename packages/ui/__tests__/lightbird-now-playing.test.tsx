@@ -582,3 +582,18 @@ describe('LightBirdPlayer onCurrentItemChange', () => {
     expect(second).toHaveBeenCalledWith(null);
   });
 });
+
+it('takes the artwork of a file once, because that moves the video', async () => {
+  render(<LightBirdPlayer />);
+  await openFile('Film.mkv');
+  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: jest.fn() } as never);
+  const seek = jest.fn();
+  Object.defineProperty(video(), 'currentTime', { configurable: true, get: () => 2, set: seek });
+  Object.defineProperty(video(), 'duration', { configurable: true, value: 4 });
+  await act(async () => { fireEvent(video(), new Event('loadeddata')); });
+  await act(async () => { fireEvent(video(), new Event('seeked')); });
+  expect(seek.mock.calls).toEqual([[4], [2]]);
+  // The same file again, as when another audio track needs a new source.
+  await act(async () => { fireEvent(video(), new Event('loadeddata')); });
+  expect(seek).toHaveBeenCalledTimes(2);
+});

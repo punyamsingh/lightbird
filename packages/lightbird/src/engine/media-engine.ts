@@ -4,7 +4,7 @@ import { assetError } from '../utils/fetch-asset';
 import { PlaybackError } from '../utils/playback-error';
 import { createEngineWorker } from '../workers/create-engine-worker';
 import type { PcmSource } from './pcm';
-import type { EmbeddedCue, EngineRequest, EngineResponse, Failure, MediaInfo, ReadItems, ReadKind } from './protocol';
+import type { EmbeddedCue, EngineRequest, EngineResponse, Failure, Fragment, MediaInfo, ReadItems, ReadKind, StreamInfo } from './protocol';
 
 export interface MediaEngineOptions {
   /** Stops the opening. Later on, use close(). */
@@ -19,6 +19,11 @@ export interface SubtitleSource {
    * where there are none for a while, to show how far that is.
    */
   read(from: number, signal: AbortSignal): AsyncIterable<EmbeddedCue>;
+}
+
+export interface FragmentSource {
+  /** From the last key frame at or before `from` on. Only one read at a time. */
+  read(from: number, signal: AbortSignal): AsyncIterable<Fragment>;
 }
 
 /**
@@ -87,12 +92,25 @@ export class MediaEngine {
     return { read: (from, signal) => this.read('subtitles', stream, from, signal) };
   }
 
+  /** The picture, and the sound of `audio`, for a browser that can decode both but not read the file. */
+  fragments(stream: number, audio?: number): FragmentSource {
+    this.check(stream, 'video');
+    if (audio !== undefined) this.check(audio, 'audio');
+    return { read: (from, signal) => this.read('fragments', stream, from, signal, audio) };
+  }
+
+  /** The picture, for moments other than the one that plays. Gives way to the other reads. */
+  preview(stream: number): FragmentSource {
+    this.check(stream, 'video');
+    return { read: (from, signal) => this.read('preview', stream, from, signal) };
+  }
+
   /** Ends everything that is still open with an AbortError. */
   close(): void {
     this.stop(aborted());
   }
 
-  private check(stream: number, type: 'audio' | 'subtitle'): void {
+  private check(stream: number, type: StreamInfo['type']): void {
     if (this.info.streams.find(({ index }) => index === stream)?.type !== type) {
       throw new RangeError(`No ${type} stream at index ${stream}`);
     }
@@ -103,6 +121,7 @@ export class MediaEngine {
     stream: number,
     from: number,
     signal: AbortSignal,
+    audio?: number,
   ): AsyncGenerator<ReadItems[K], void, undefined> {
     if (!Number.isFinite(from)) throw new RangeError(`Invalid time: ${from}`);
     if (this.failure) throw this.failure;
@@ -116,7 +135,7 @@ export class MediaEngine {
     const abort = () => this.cancel(id);
     signal.addEventListener('abort', abort, { once: true });
     try {
-      this.send({ type: 'read', id, kind, stream, from });
+      this.send({ type: 'read', id, kind, stream, from, audio });
       for (let item; (item = await read.next());) {
         this.send({ type: 'take', id });
         yield item;

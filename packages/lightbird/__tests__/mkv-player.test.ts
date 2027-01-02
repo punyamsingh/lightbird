@@ -13,7 +13,8 @@ let mockWorkerInstance: {
   terminate: jest.Mock;
 };
 
-import { MKVPlayer, CancellationError, parseStreamInfo, canPlayNatively } from '../src/players/mkv-player';
+import { MKVPlayer, CancellationError, canPlayNatively } from '../src/players/mkv-player';
+import { parseStreamInfo } from '../src/parsers/stream-info';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -46,12 +47,12 @@ const REMUX_LOG = readFileSync(join(__dirname, 'fixtures/mkv-remux-log.txt'), 'u
 /** The header probe alone, which is what PROBE returns on the native path. */
 const PROBE_LOG = REMUX_LOG.slice(0, REMUX_LOG.lastIndexOf('ffmpeg version'));
 
+/** Everything that is ready to run has run. */
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve));
+
 /**
  * Start initialize, then resolve it immediately with a successful REMUX_DONE.
  * Returns the resolved player file.
- *
- * NOTE: We need to flush the canPlayNatively microtask (one await) before
- * postMessage is called, because initialize() awaits the native check first.
  */
 async function initializeSuccess(
   player: MKVPlayer,
@@ -59,8 +60,8 @@ async function initializeSuccess(
   logs = DEFAULT_LOGS,
 ) {
   const initPromise = player.initialize(videoEl);
-  // Flush the _canPlayNatively microtask so the FFmpeg path continues
-  await Promise.resolve();
+  // The browser and the media engine are tried first.
+  await nextTurn();
   const msg = mockWorkerInstance.postMessage.mock.calls[0][0];
   simulateWorkerMessage({
     id: msg.id,
@@ -438,7 +439,7 @@ describe('MKVPlayer worker integration', () => {
 
     const initPromise = player.initialize(videoEl);
     // Flush the _canPlayNatively microtask before checking postMessage
-    await Promise.resolve();
+    await nextTurn();
 
     expect(mockWorkerInstance.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'REMUX' }),
@@ -462,7 +463,7 @@ describe('MKVPlayer worker integration', () => {
     const player = new MKVPlayer(makeFile(), onProgress);
 
     const load = player.initialize(document.createElement('video'));
-    await Promise.resolve();
+    await nextTurn();
     const [{ id }] = mockWorkerInstance.postMessage.mock.calls[0];
     simulateWorkerMessage({ id, type: 'PROGRESS', progress: 0.5 });
     player.destroy();
@@ -505,7 +506,7 @@ describe('MKVPlayer rejected input', () => {
     const failure = expect(initPromise).rejects.toMatchObject({
       name: 'PlaybackError', detail: { code: 'worker_asset', stage: 'worker', backend: 'mkv' },
     });
-    await Promise.resolve();
+    await nextTurn();
     const { id } = mockWorkerInstance.postMessage.mock.calls[0][0];
     simulateWorkerMessage({ id, type: 'ERROR', code: 'worker_asset', error: 'FFmpeg failed at https://private.example/key' });
     await failure;
@@ -516,7 +517,7 @@ describe('MKVPlayer rejected input', () => {
     const initPromise = new MKVPlayer(makeFile()).initialize(document.createElement('video'));
     const asset = { file: 'ffmpeg-core.wasm', problem: 'missing', message: 'No ffmpeg-core.wasm.' };
     const failure = expect(initPromise).rejects.toMatchObject({ message: asset.message, detail: { code: 'worker_asset', asset } });
-    await Promise.resolve();
+    await nextTurn();
     const { id, baseURL } = mockWorkerInstance.postMessage.mock.calls[0][0];
     expect(baseURL).toBe('http://localhost/ffmpeg');
     simulateWorkerMessage({ id, type: 'ERROR', code: 'worker_asset', error: asset.message, asset });
@@ -564,8 +565,8 @@ describe('MKVPlayer rejected input', () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
     const init = initializeSuccess(player, videoEl);
-    await Promise.resolve();
-    await Promise.resolve();
+    await nextTurn();
+    await nextTurn();
     const failure = expect(init).rejects.toBeInstanceOf(CancellationError);
     player.destroy();
     videoEl.src = 'blob:replacement';
@@ -731,7 +732,7 @@ describe('MKVPlayer.initialize() native path', () => {
 
     // initialize() must resolve without waiting for the probe
     const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush canPlayNatively
+    await nextTurn(); // flush canPlayNatively
     const result = await initPromise; // resolves before probe completes
 
     expect(videoEl.src).toContain('blob:probe-url');
@@ -774,7 +775,7 @@ describe('MKVPlayer.initialize() native path', () => {
     const videoEl = document.createElement('video');
 
     const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush canPlayNatively
+    await nextTurn(); // flush canPlayNatively
     await initPromise;
 
     // onProgress(1) fires immediately, not waiting for the probe
@@ -795,7 +796,7 @@ describe('MKVPlayer.initialize() native path', () => {
     const videoEl = document.createElement('video');
 
     const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush canPlayNatively
+    await nextTurn(); // flush canPlayNatively
     const result = await initPromise; // returns immediately
 
     expect(videoEl.src).toContain('blob:probe-url');
@@ -821,7 +822,7 @@ describe('MKVPlayer.initialize() native path', () => {
 
     // Start but don't await — check state after native check resolves
     player.initialize(videoEl).catch(() => {});
-    await Promise.resolve(); // flush microtask
+    await nextTurn(); // flush microtask
 
     expect(revoke).toHaveBeenCalledWith(probeUrl);
     expect(mockWorkerInstance.postMessage).toHaveBeenCalled();
@@ -891,7 +892,7 @@ describe('MKVPlayer cancellation', () => {
     const videoEl = document.createElement('video');
 
     const initPromise = player.initialize(videoEl);
-    await Promise.resolve(); // flush native check microtask → FFmpeg phase begins
+    await nextTurn(); // flush native check microtask → FFmpeg phase begins
 
     // Worker should now exist
     expect(mockWorkerInstance.postMessage).toHaveBeenCalled();
@@ -907,7 +908,7 @@ describe('MKVPlayer cancellation', () => {
     const videoEl = document.createElement('video');
 
     player.initialize(videoEl).catch(() => {});
-    await Promise.resolve(); // flush native check → pendingOperations now populated
+    await nextTurn(); // flush native check → pendingOperations now populated
 
     expect(player['pendingOperations'].size).toBe(1);
 

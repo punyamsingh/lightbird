@@ -1,3 +1,5 @@
+import { mp4Codec } from './mp4-codec';
+import type { PixelShape } from './pixel-shape';
 import type { MediaInfo, StreamInfo } from './protocol';
 
 /** The JSON of lb_describe. Unknown values are left out. */
@@ -35,13 +37,14 @@ const TEXT_SUBTITLES = new Set(['subrip', 'srt', 'text', 'ass', 'ssa', 'webvtt',
 export const isStyled = (codec: string) => codec === 'ass' || codec === 'ssa';
 
 /** `memory` is that of the engine the JSON comes from. */
-export function parseMediaInfo(json: string, memory: Uint8Array): MediaInfo {
+export function parseMediaInfo(json: string, memory: Uint8Array, shapes: Array<PixelShape | undefined> = []): MediaInfo {
   const media = JSON.parse(json) as Description;
+  const videos = media.streams.filter(({ type }) => type === 'video');
   return {
     format: media.format,
     duration: media.duration,
     startTime: media.start ?? 0,
-    streams: media.streams.map((stream) => toStream(stream, memory)),
+    streams: media.streams.map((stream) => toStream({ ...stream, pixelShape: shapes[videos.indexOf(stream)] }, memory)),
     chapters: media.chapters.map(({ start = 0, end, title }, index, all) => ({
       index,
       title: title?.trim() || `Chapter ${index + 1}`,
@@ -51,7 +54,9 @@ export function parseMediaInfo(json: string, memory: Uint8Array): MediaInfo {
   };
 }
 
-function toStream(stream: Description['streams'][number], memory: Uint8Array): StreamInfo {
+function toStream(stream: Description['streams'][number] & { pixelShape?: PixelShape }, memory: Uint8Array): StreamInfo {
+  const setup = memory.slice(stream.extradata, stream.extradata + stream.extradataSize);
+  const mp4 = mp4Codec(stream, setup);
   const base = {
     index: stream.index,
     codec: stream.codec,
@@ -61,6 +66,7 @@ function toStream(stream: Description['streams'][number], memory: Uint8Array): S
     duration: stream.duration,
     default: stream.default,
     forced: stream.forced,
+    ...(mp4 && { mp4 }),
   };
   switch (stream.type) {
     case 'video':
@@ -87,7 +93,7 @@ function toStream(stream: Description['streams'][number], memory: Uint8Array): S
         type: 'subtitle',
         text: TEXT_SUBTITLES.has(stream.codec),
         ...(isStyled(stream.codec) && {
-          header: new TextDecoder().decode(memory.slice(stream.extradata, stream.extradata + stream.extradataSize)),
+          header: new TextDecoder().decode(setup),
         }),
       };
     default:

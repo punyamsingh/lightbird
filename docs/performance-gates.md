@@ -20,7 +20,7 @@ Checks that give the same answer on every run hold back pull requests. Timing on
 
 The size of the base entry counts every file that loads at startup: `dist/index.js` and the chunks it imports statically.
 
-Each budget is the size measured on 2026-12-31 (2027-01-02 for DASH) plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks. [Media engine files](media-assets.md) compares the two engines.
+Each budget is the size measured on 2026-12-31, or in the pull request that last raised it, plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks. [Media engine files](media-assets.md) compares the two engines.
 
 ```sh
 pnpm --filter web build

@@ -5,6 +5,7 @@ jest.mock("../../src/utils/video-thumbnail", () => ({
 }));
 
 import { useSeekPreview } from "../../src/react/use-seek-preview";
+import { PREVIEW, type PreviewableVideo } from "../../src/utils/preview-source";
 import { captureFrameAt } from "../../src/utils/video-thumbnail";
 
 const mockCapture = captureFrameAt as jest.MockedFunction<typeof captureFrameAt>;
@@ -20,6 +21,18 @@ function makeMainVideo(duration: number = 120, src = "blob:main"): HTMLVideoElem
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 describe("useSeekPreview", () => {
+  it("asks for the picture when the address of the video only works for the video", async () => {
+    const main = makeMainVideo(120) as PreviewableVideo;
+    const attach = jest.fn();
+    main[PREVIEW] = attach;
+    const { result } = renderHook(() => useSeekPreview({ current: main }, { debounceMs: 0 }));
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+    const [offscreen] = mockCapture.mock.calls[0];
+    expect(attach).toHaveBeenCalledWith(offscreen);
+    expect(offscreen.hasAttribute("src")).toBe(false);
+  });
+
   beforeEach(() => {
     mockCapture.mockReset();
     mockCapture.mockResolvedValue("data:image/jpeg;base64,FRAME");

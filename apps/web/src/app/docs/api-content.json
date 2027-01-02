@@ -60,7 +60,7 @@
       "Initialization result from SimplePlayer."
     ],
     "MKVPlayer": [
-      "Process a local MKV with FFmpeg and play it through a video element.",
+      "Play a local MKV through a video element, converting it with FFmpeg only when nothing else works.",
       "const player = new MKVPlayer(file);\nawait player.initialize(video);"
     ],
     "MKVPlayerFile": [

@@ -32,7 +32,7 @@ const REASONS = [
       </Icon>
     ),
     title: "MKV in the Browser",
-    description: "Play MKV files directly — no server transcoding. FFmpeg.wasm handles remuxing client-side.",
+    description: "Play MKV files directly — no server transcoding. Where the browser does not read MKV, the media engine feeds it the original video.",
   },
   {
     icon: (
@@ -117,12 +117,12 @@ const BUNDLE_SIZES = [
   [
     "Media engine (deferred)",
     "~1.5 MB",
-    "Fetched for the tracks inside a file, and for sound the browser cannot decode.",
+    "Fetched for the tracks inside a file, for sound the browser cannot decode, and for MKV files it does not read.",
   ],
   [
     "FFmpeg.wasm (deferred)",
     "~10 MB",
-    "Fetched only when an MKV actually needs remuxing — never loaded for MP4/WebM playback.",
+    "Fetched only when an MKV has to be converted as a whole — never loaded for MP4/WebM playback.",
   ],
 ];
 

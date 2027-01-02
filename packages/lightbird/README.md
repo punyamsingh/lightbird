@@ -28,14 +28,17 @@ await player.initialize(videoElement)
 
 LightBird's media engine lists the tracks of an MKV file and plays audio that the browser
 cannot decode, such as Dolby AC-3 and E-AC-3, DTS and TrueHD, in MKV, MP4 and MOV files.
-An MKV file whose picture the browser cannot play is remuxed by FFmpeg.wasm. Both run in
+When the browser does not read MKV files but can decode the video, the engine hands it the
+original video in small pieces while it plays. FFmpeg.wasm converts the whole file to MP4
+only where that does not work. Both run in
 web workers that ship with this package, and webpack 5 and Vite bundle them with no extra
 configuration for production. They need no cross-origin isolation. Three things are up to
 your app:
 
 - **Serve the media engine.** Copy the files in `node_modules/@lightbird/core/dist/engine`
   to `/ffmpeg` on your own origin, and again after each update of the package. Without
-  them, FFmpeg.wasm lists the tracks and reads the subtitles, and audio that the
+  them, FFmpeg.wasm lists the tracks, reads the subtitles and converts every MKV that the
+  browser does not read, and audio that the
   browser cannot decode is silent until another track is selected.
 - **Serve the FFmpeg core.** Put `ffmpeg-core.js` and `ffmpeg-core.wasm` in the same
   folder. Copy both files from
@@ -254,7 +257,7 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 
 ## Features
 
-- **MKV playback** — FFmpeg.wasm client-side remuxing
+- **MKV playback** — By the browser, piece by piece through the media engine, or converted by FFmpeg.wasm
 - **Subtitles** — SRT, VTT, ASS/SSA with encoding detection and sync offset, and the
   text subtitles inside MKV and MP4 files with their ASS styles
 - **Audio tracks** — Multi-track switching for MKV
@@ -282,7 +285,7 @@ that text as its accessible name, so do not show the text of such a track as wel
 - Fonts attached to an MKV are not loaded. A font that the page or the device has is used
   by its name, and otherwise the browser's sans-serif.
 - Tracks stored as pictures, such as PGS, have `supported: false`.
-- When FFmpeg.wasm has to convert the picture of an MKV, its subtitles are plain text.
+- When FFmpeg.wasm has to convert an MKV, its subtitles are plain text.
 
 ## Documentation
 
