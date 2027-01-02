@@ -175,6 +175,9 @@ before(() => {
     ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '2', '-q:v', '3', '-vf', 'setsar=16/11', '-vtag', 'XVID', name);
   }
   ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '1', '-b_strategy', '0', '-q:v', '3', 'packed.avi');
+  for (const version of [1, 2]) {
+    ffmpeg(...picture, '-t', '3', '-c:v', `mpeg${version}video`, '-g', '12', '-bf', '2', '-q:v', '3', `mpeg${version}.mkv`);
+  }
   for (const gop of ['closed', 'open']) {
     ffmpeg(...picture, '-t', '6', ...h264.slice(0, 2), '-preset', 'fast', ...h264.slice(4), '-bf', '3',
       '-x264-params', `open-gop=${gop === 'open' ? 1 : 0}`, `${gop}.mp4`);
@@ -315,14 +318,17 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
   });
 }
 
-test('names the video of an MPEG program stream', async () => {
-  const { media, close } = await open('disc.mpg');
+test('finds the video of an MPEG program stream, and decodes it', async () => {
+  const disc = await open('disc.mpg');
+  const { media } = disc;
   assert.deepEqual(media.streams.map(({ type, codec, decodable }) => [type, codec, decodable]).sort(),
-    [['audio', 'mp2', true], ['video', 'mpeg2video', false]]);
-  close();
+    [['audio', 'mp2', true], ['video', 'mpeg2video', true]]);
+  assert.equal((await pictures(disc, media.streams.find(({ type }) => type === 'video').index)).length, 75);
+  disc.close();
 });
 
-for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3']]) {
+for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3'],
+  ['mpeg1.mkv', 'mpeg1video'], ['mpeg2.mkv', 'mpeg2video']]) {
   test(`gives the pictures of ${name} as the ffmpeg program does`, async () => {
     const media = await open(name);
     const [video] = media.media.streams;
@@ -337,7 +343,7 @@ for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 
     shown.forEach(({ time, width, height, data }, i) => {
       assert.deepEqual([width, height], [160, 90]);
       // AVI gives the time of a picture with the packet after it.
-      if (i < 71 || name === 'b.mkv') assert.ok(Math.abs(time - shown[0].time - (i * 1001) / 24000) < 0.002, `picture ${i} at ${time}`);
+      if (i < 71 || name.endsWith('.mkv')) assert.ok(Math.abs(time - shown[0].time - (i * 1001) / 24000) < 0.002, `picture ${i} at ${time}`);
       const expected = reference.subarray(i * data.length, (i + 1) * data.length);
       worst = Math.max(worst, data.reduce((sum, value, at) => sum + Math.abs(value - expected[at]), 0) / data.length);
     });

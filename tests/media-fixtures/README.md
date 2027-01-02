@@ -24,6 +24,7 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `video-only.mkv` | H.264 Main level 3.0 only | `libx264 -g 48` |
 | `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
 | `divx.avi` | MPEG-4 Part 2 Advanced Simple Profile with B-frames, MP3 | `mpeg4 -vtag XVID -g 48 -bf 2`, `libmp3lame` |
+| `mpeg2.mkv`, `mpeg2.avi` | MPEG-2 Main Profile with B-frames, AC-3 | `mpeg2video -g 12 -bf 2`, `ac3` |
 | `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap, two chapters | `libx264 -g 48`, two `anullsrc` inputs, `aac`, generated chapter metadata, and `-c:s copy` from the generated subtitle files |
 | `subtitles.mkv` | H.264 black picture, AAC LC, plain SRT (English), ASS with a positioned sign and its own resolution (Japanese), PGS bitmap | `libx264`, `aac`, and `-c:s copy` from the generated subtitle files |
 | `subtitles.mp4` | H.264 black picture, AAC LC, mov_text (English) | `libx264`, `aac`, `mov_text` from the same SRT |

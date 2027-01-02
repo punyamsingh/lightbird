@@ -8,6 +8,8 @@ const softwareVideos = [
   ['legacy.avi', false],
   ['divx.avi', false],
   ['divx.avi', true],
+  ['mpeg2.mkv', false],
+  ['mpeg2.avi', false],
 ];
 
 const FRAME = 1 / 24;

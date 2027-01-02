@@ -12,7 +12,7 @@ Bytes, measured on 2027-01-02.
 | --- | --- | --- | --- | --- |
 | Core entry with its static imports | 66,014 | 21,217 | 18,981 | every page with a player |
 | Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,935,699 | 1,582,577 | 1,215,666 | the same |
+| `engine.mjs`, `engine.wasm` | 3,984,345 | 1,603,008 | 1,230,358 | the same |
 | FFmpeg worker | 9,295 | 3,037 | 2,658 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
@@ -32,8 +32,9 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Another audio track, when the browser plays the MKV itself and decodes at least one of them | no | converts the file |
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
 | DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV and AVI | yes, decoded while it plays | no |
+| MPEG-1 and MPEG-2 video in MKV and AVI. `.mpg` and `.vob` files are not opened yet (#163) | yes, in the same way | no |
 | H.264 video in AVI | no | converts the whole file to MP4 first |
-| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-2, VC-1, Theora | no | no |
+| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, VC-1, Theora | no | no |
 
 The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Another audio track of a file that the browser plays itself is the work in #159, and other containers that in #163.
 
@@ -49,16 +50,16 @@ LightBird asks the browser to play the file first. When it refuses, or shows no 
 - **Not passed on:** HDR metadata of the container (#162).
 - `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
 
-### DivX and Xvid video
+### DivX, Xvid, MPEG-1 and MPEG-2 video
 
-No browser has a decoder for this video, so the engine decodes it in its worker. It starts by itself, once the browser has refused the file. There is no option to set, and a file that the browser plays never gets there.
+Browsers have no decoder for this video, so the engine decodes it in its worker. It starts by itself, once the browser has refused the file. There is no option to set, and a file that the browser plays never gets there.
 
 The decoded pictures go to the video element as H.264 that is not compressed, in the same small pieces as above. H.264 allows plain samples, and every browser with H.264 reads them. So the picture stays in the video element: timing, seeking, zoom, picture-in-picture, saving a frame and seek previews need nothing special, and the colours are not changed by a second encoder. The engine decodes the sound as well, and plays it in step with the picture.
 
 - **Memory:** pictures that are not compressed are large, 1.4 MB each at 1280×720. Up to 64 MB are kept ahead of the current time, and one second behind it: about four seconds ahead at 720×576 and two at 1280×720. A browser that takes less gets less.
 - **Seeking:** decoding starts at the key frame before the chosen time, which in these files can lie ten seconds back. At 1280×720 that took up to a second in Chromium and Edge on a laptop, and three to five in Firefox, which runs the engine more slowly.
 - **Slow devices:** playback waits for pictures that are late, and the viewer gets the `decoder_slow` warning. For a file on a server it is `network_slow`, because the player cannot tell the two apart. No frames are left out to keep up.
-- **Limits:** pictures with 8 bits and 4:2:0 colour, which is all that DivX and Xvid make. The size cannot change within a file. Interlaced video is shown as it is.
+- **Limits:** pictures with 8 bits and 4:2:0 colour, which is all that DivX and Xvid make. MPEG-2 for studios can have 4:2:2, which does not play. The size cannot change within a file. Interlaced video, which is common in MPEG-2, is shown as it is: moving edges look like combs.
 - **Why it was used:** `getPlaybackPath().softwareVideo` has the codec and the reason, and is not set for other files. `engine` is `incremental`.
 - **AVI files** take the same route as MKV, also from a server. They need Media Source Extensions.
 - **License:** the decoders are part of the same FFmpeg build, under the same LGPL. Patent rules for video codecs differ between countries. Check them for where you distribute the files.
