@@ -7,6 +7,7 @@ import { canPlayFragments, FragmentPlayer } from './fragment-player';
 import { MediaEngine } from './media-engine';
 import type { AudioStreamInfo, SubtitleStreamInfo, VideoStreamInfo } from './protocol';
 import { SubtitleFeed } from './subtitle-feed';
+import { isUnplayable, videoCodecError } from './undecodable';
 import type { StyledSubtitles } from '../subtitles/styled-subtitles';
 import type { Chapter, SoftwareVideo } from '../types';
 
@@ -142,6 +143,7 @@ export class EmbeddedMedia {
    * can play either. H.264 never counts: every browser has one, and files can name a wrong level.
    */
   private get isUndecodable(): boolean {
+    if (this.picture && !this.form && isUnplayable(this.picture.codec)) return true;
     return !!this.picture?.mp4 && this.picture.codec !== 'h264' && !this.canStream &&
       // An empty answer is about the codec only if the container alone is accepted.
       !this.video.canPlayType(this.streamType()) && !!this.video.canPlayType('video/mp4');
@@ -162,7 +164,7 @@ export class EmbeddedMedia {
    * when the browser cannot decode the picture, as converting the file copies that as it is.
    */
   async stream(track?: number, from?: number): Promise<number | undefined> {
-    if (track === undefined && this.isUndecodable) throw new PlaybackError('video_codec', 'decode', 'mkv');
+    if (track === undefined && this.isUndecodable) throw videoCodecError(this.picture!.codec);
     if (!this.canStream) return undefined;
     // Sound that is decoded here as well can be of any kind.
     const fits = (index: number) => !this.picture!.decoded && !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));

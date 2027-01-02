@@ -204,11 +204,12 @@ class FakeEngines {
       },
       _lb_audio_buffer: () => DECODER_DATA,
       _lb_audio_send: (pointer: number, time: number) => {
-        // The decoder only knows the time, which is unique per stream here.
+        // The decoder only knows the time, which is unique per stream here. It can count from the start.
+        const { start = 0 } = media.description;
         const stream = HEAP32[([...engines.keys()][0] + 32) >> 2];
-        const packet = packets.find((p) => p.stream === stream && p.time === time)!;
+        const packet = packets.find((p) => p.stream === stream && (p.time === time || p.time - start === time))!;
         if (packet.damaged) return -1094995529;
-        decoderAt(pointer).queue.push(packet);
+        decoderAt(pointer).queue.push({ ...packet, time });
         return 0;
       },
       _lb_audio_receive: (pointer: number) => {
@@ -445,6 +446,17 @@ describe('a source that only this thread can read', () => {
     await until(() => signals[0].aborted);
     expect(signals[0].aborted).toBe(true);
   });
+});
+
+it.each([['mpegts', 0], ['flv', 0], ['matroska,webm', 5000]])('counts the time of %s from %d', async (format, start) => {
+  const packets = audioPackets(1).map((packet) => ({ ...packet, time: packet.time + 5000 }));
+  const media = fakeMedia([audioStream(1)], packets);
+  media.packets.forEach((packet) => { if (!packet.stream) packet.time += 5000; });
+  media.description = { ...media.description, format, start: 5000 };
+  const engine = await open(media);
+  expect(engine.info.startTime).toBe(start);
+  const [first] = await collect(engine.audio(1).read(start + 4, never()), 1);
+  expect(first.time).toBeCloseTo(start + 4, 1);
 });
 
 describe('audio', () => {

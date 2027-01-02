@@ -141,7 +141,7 @@ not delete `dist`.
 | Player | Handles | Implementation |
 |---|---|---|
 | `SimplePlayer` | MP4, WebM, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
-| `MKVPlayer` | MKV, AVI | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
+| `MKVPlayer` | MKV, AVI, FLV, TS, M2TS | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 | `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
@@ -452,6 +452,15 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   played without lost frames. WebCodecs was left out: measured on 2027-01-02 it decodes no format that these
   browsers do not also take piece by piece, and less in Firefox, which has HEVC only in the element.
   `getPlaybackPath().softwareVideo` says why this route was used.
+- **H.264 in TS, FLV and AVI (issue #163):** these go to `MKVPlayer` too, and so do MPG and WMV files, only to get an
+  error that names their codec (`undecodable.ts`) without a conversion. `packet-form.ts` turns start codes into lengths,
+  builds `avcC` and the AAC header, and removes ADTS headers. `Mp4Codec.form` says which a stream needs. AVI has only
+  decoding times: `lb_picture_order` in `engine.c` gives FFmpeg's picture order, and `display-order.ts` hands out the
+  times by it. An older engine has no such function, and H.264 in AVI is then converted as before. `Demuxer.zero` moves
+  the times of files that the browser never plays itself to zero. FFmpeg finds a place in a transport stream by time, not
+  by key frame, so `readFragments` steps back until it has one. The `mpegvideo` demuxer is in the engine only to name the
+  video of MPG files: without it they looked like sound. The picture for media controls is taken in passing for every
+  file that plays piece by piece. The seek for it lost clicks on Play in Firefox.
 - **Seek previews of such files:** a `MediaSource` address works for one element only, so the
   main element carries a function under `PREVIEW` (`utils/preview-source.ts`) that attaches a
   second, small stream to the offscreen video.

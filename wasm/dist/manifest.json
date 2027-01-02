@@ -34,6 +34,7 @@
     "mov",
     "mpegts",
     "mpegps",
+    "mpegvideo",
     "avi",
     "asf",
     "flv",
@@ -95,16 +96,16 @@
   ],
   "files": {
     "engine.mjs": {
-      "raw": 22649,
-      "gzip": 7189,
-      "brotli": 6510,
-      "sha256": "fa4b7bcd50eadc2e6d33ae7688f96a2e6e9aea3a9877e9a8d8447237b75e4ce4"
+      "raw": 22695,
+      "gzip": 7203,
+      "brotli": 6526,
+      "sha256": "7a0995c6d98534a7ce58dd5df6430b70ccb52ea563f16431c1f891e99fecb572"
     },
     "engine.wasm": {
-      "raw": 3913050,
-      "gzip": 1575388,
-      "brotli": 1209156,
-      "sha256": "43c24cf2375bd6d83280342ea8affd528fbe33de5191bf425678d928b95924c1"
+      "raw": 3915302,
+      "gzip": 1575430,
+      "brotli": 1209525,
+      "sha256": "630fa13d7c31dcf2bae1df12a368ce2fef867f427f6eea8fd6cfe6f918549807"
     }
   }
 }

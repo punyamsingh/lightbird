@@ -19,10 +19,14 @@ export interface Packet {
   data: number;
   size: number;
   memory: Uint8Array;
+  /** Where a frame without a time is shown among the others. Starts again at some key frames. */
+  order?: number;
 }
 
 /** Longest time the worker runs without looking at its messages. */
 const SLICE_MS = 8;
+/** INT_MIN */
+const NO_ORDER = -(2 ** 31);
 
 /**
  * One reading position in the media, with an engine instance of its own: an instance
@@ -36,6 +40,8 @@ export class Demuxer {
   private signal!: AbortSignal;
   private reader!: ByteReader;
   private readonly readers: Record<ReadPriority, ByteReader>;
+  /** What the media counts its times from. */
+  private zero = 0;
   private atStart = false;
   private readFailed = false;
   private sliceStart = 0;
@@ -68,7 +74,7 @@ export class Demuxer {
         // Without an index, FFmpeg finds the time by reading the anchor's packets.
         this.select(stream, anchor);
         this.atStart = false;
-        const code = await this.call('lb_seek', anchor, time);
+        const code = await this.call('lb_seek', anchor, time + this.zero);
         this.select(stream, guide);
         if (code >= 0) return false;
         if (this.readFailed) throw this.failure();
@@ -98,10 +104,13 @@ export class Demuxer {
       const { module, engine } = this;
       const found = module.HEAP32[(engine + 32) >> 2];
       if (found !== stream && found !== guide) continue;
+      const time = module.HEAPF64[engine >> 3] - this.zero;
+      const order = Number.isNaN(time) ? module._lb_picture_order?.(engine) ?? NO_ORDER : NO_ORDER;
       return {
+        ...(order !== NO_ORDER && { order }),
         stream: found,
-        time: module.HEAPF64[engine >> 3],
-        decodeTime: module.HEAPF64[(engine + 8) >> 3],
+        time,
+        decodeTime: module.HEAPF64[(engine + 8) >> 3] - this.zero,
         duration: module.HEAPF64[(engine + 16) >> 3],
         data: module.HEAP32[(engine + 24) >> 2],
         size: module.HEAP32[(engine + 28) >> 2],
@@ -125,6 +134,15 @@ export class Demuxer {
       : [];
     if (this.signal.aborted) throw abortError();
     this.info = parseMediaInfo(describe(), this.module.HEAPU8, shapes);
+    if (!this.module._lb_picture_order && this.info.format === 'avi') {
+      // An older engine cannot tell when to show the frames.
+      for (const stream of this.info.streams) if (stream.codec === 'h264') delete stream.mp4;
+    }
+    // Browsers play the other two themselves as well, with the times that are in the file.
+    if (/matroska|mp4/.test(this.info.format)) return;
+    // A recording can start at any time of day.
+    this.zero = this.info.startTime;
+    this.info.startTime = 0;
   }
 
   private close(): void {

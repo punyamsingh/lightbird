@@ -105,6 +105,18 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   // As most DivX and Xvid files are: with frames that depend on later ones, and with MP3.
   encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg4', '-vtag', 'XVID', '-q:v', '3',
     '-threads:v', '1', '-g', '48', '-bf', '2', '-c:a', 'libmp3lame', '-b:a', '128k'], 'divx.avi');
+  // H.264 in containers that browsers do not read, with frames that depend on later ones.
+  const tone = ['-f', 'lavfi', '-i', 'sine=440:r=48000'];
+  const reordered = ['-t', '4', ...h264, '-bf', '2', '-g', '48'];
+  encode([...video(), ...tone], [...reordered, '-c:a', 'libmp3lame', '-b:a', '128k'], 'h264.avi');
+  encode([...video(), ...tone], [...reordered, ...aac], 'broadcast.ts');
+  encode([...video(), ...tone], [...reordered, '-c:a', 'ac3', '-mpegts_m2ts_mode', '1'], 'camera.m2ts');
+  encode([...video(), ...tone], [...reordered, ...aac, '-ar', '44100'], 'web.flv');
+  // Nothing decodes these. The player has to say so.
+  encode([...video(), ...tone], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+    '-threads:v', '1', '-c:a', 'mp2'], 'disc.mpg');
+  encode([...video(), ...tone], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
+    '-threads:v', '1', '-c:a', 'wmav2'], 'media.wmv');
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
   writeFileSync(join(directory, 'bitmap.sup'), bitmapCaption());

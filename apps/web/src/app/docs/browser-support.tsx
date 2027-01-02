@@ -18,6 +18,7 @@ const features = [
   ["Native MP4", ["Supported", "Supported¹", "Supported", "Supported", "Supported", "Supported"]],
   ["Native WebM", ["Supported", "Supported", "Supported", "Supported", "Supported 17.4+¹", "Supported"]],
   ["MKV", ["Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²"]],
+  ["AVI, FLV and TS with H.264 or DivX", ["Polyfilled⁷", "Polyfilled⁷", "Polyfilled⁷", "Polyfilled⁷", "Polyfilled 17.1+⁷", "Polyfilled⁷"]],
   ["HLS", ["Polyfilled¹", "Polyfilled¹", "Supported³", "Polyfilled¹", "Supported³", "Polyfilled¹"]],
   ["MPEG-DASH", ["Polyfilled⁶", "Polyfilled⁶", "Polyfilled⁶", "Polyfilled⁶", "Polyfilled 17.1+⁶", "Polyfilled⁶"]],
   ["Picture-in-Picture button", ["Supported", "Supported 153+⁴", "Supported", "Supported", "Supported", "Supported 105+⁴"]],
@@ -128,6 +129,12 @@ export function BrowserSupport() {
           have not been tested. Smooth Streaming plays in no browser. Use the HLS or DASH address of
           the same video. Streams with the LCEVC enhancement play in the resolution of their base layer.
         </li>
+        <li>
+          LightBird’s media engine takes AVI, FLV and MPEG transport stream files apart and feeds the
+          browser H.264 video as it is, and DivX and Xvid video after decoding it. Nothing is
+          converted. This needs Media Source Extensions. It was tested in Chrome, Edge and Firefox on
+          the desktop. MPG and WMV files do not play, and the error names their codec.
+        </li>
       </ol>
       <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>
       <p>
@@ -146,7 +153,7 @@ export function BrowserSupport() {
         the core package with webpack or Next.js, and from <code>dist/esm</code> with Vite.
         LightBird’s media engine plays audio that the browser cannot decode, such as Dolby
         Digital, DTS, and TrueHD in MKV and MP4 files. It also decodes DivX and Xvid video in MKV and
-        AVI files, which no browser does. Copy its files from <code>dist/engine</code> of{" "}
+        AVI files, which no browser does, and reads AVI, FLV and transport stream files. Copy its files from <code>dist/engine</code> of{" "}
         <code>@lightbird/core</code> to the same folder.
         Under COEP, cross-origin assets need an appropriate CORS or CORP response.
         If isolation is unavailable, use a single-threaded build.

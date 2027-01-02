@@ -601,15 +601,14 @@ it('takes the artwork of a file once, because that moves the video', async () =>
 });
 
 describe('LightBirdPlayer artwork', () => {
-  const softwareVideo = { codec: 'mpeg4', reason: 'unsupported_codec' };
-
   it.each([
-    ['seeks for it in a file that the browser decodes', undefined, 5, 1],
-    ['takes it in passing from a file that LightBird decodes, because a seek starts the decoder over', softwareVideo, 5.2, 0],
-  ])('%s', async (_what, decoder, takenAt, seeks) => {
+    ['seeks for it in a file that the browser plays', { engine: 'native' }, 5, 1],
+    ['takes it in passing from a file that plays piece by piece, because a seek there takes long', { engine: 'incremental' }, 5.2, 0],
+    ['takes it in passing while the player does not know yet how the file plays', null, 5.2, 0],
+  ])('%s', async (_what, path, takenAt, seeks) => {
     const drawImage = jest.fn();
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
-    Object.assign(mockPlayer, { getPlaybackPath: () => ({ softwareVideo: decoder }) });
+    Object.assign(mockPlayer, { getPlaybackPath: () => path });
     try {
       render(<LightBirdPlayer />);
       await openFile('Film.avi');

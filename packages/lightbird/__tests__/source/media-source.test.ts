@@ -38,6 +38,13 @@ it('reads the extension of a file name that contains URL punctuation', () => {
   // Browsers do not read these either.
   for (const name of ['film.avi', 'FILM.DIVX']) expect(inferMediaSourceType(new File([], name))).toBe('mkv');
   for (const type of ['video/x-msvideo', 'video/avi', 'video/msvideo']) expect(inferMediaSourceType(new Blob([], { type }))).toBe('mkv');
+  for (const name of ['tv.ts', 'camera.MTS', 'disc.m2ts', 'old.flv', 'a.wmv', 'a.mpg', 'a.mpeg', 'VTS_01_1.VOB']) {
+    expect(inferMediaSourceType(new File([], name))).toBe('mkv');
+  }
+  for (const type of ['video/mp2t', 'video/x-flv', 'video/mpeg']) {
+    expect(inferMediaSourceType(new Blob([], { type }))).toBe('mkv');
+  }
+  for (const type of ['audio/mpeg', 'video/quicktime']) expect(inferMediaSourceType(new Blob([], { type }))).toBe('native');
   expect(inferMediaSourceType('https://media.example.com/clip.mp4#t=1.mkv')).toBe('native');
 });
 
@@ -56,6 +63,15 @@ it.each([
 it.each(['RIFF\uFFFD\x01\x00AVI LIST', 'RIFF\x24\x08\x01\x00AVI LIST'])('recognizes an AVI file by its header', async (header) => {
   response(header, 'application/octet-stream');
   await expect(resolveMediaSourceType(URL)).resolves.toBe('mkv');
+});
+
+it('recognizes FLV and a transport stream by how they begin', async () => {
+  response('FLV\x01\x05');
+  await expect(resolveMediaSourceType(URL)).resolves.toBe('mkv');
+  response('G@\x11\x10');
+  await expect(resolveMediaSourceType(URL)).resolves.toBe('mkv');
+  response('GIF89a', 'image/gif');
+  await expect(resolveMediaSourceType(URL)).resolves.toBe('native');
 });
 
 it('uses the MIME type when the body is empty', async () => {

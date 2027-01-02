@@ -24,6 +24,12 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `video-only.mkv` | H.264 Main level 3.0 only | `libx264 -g 48` |
 | `legacy.avi` | MPEG-4 Part 2 Simple Profile only | `mpeg4 -g 48` |
 | `divx.avi` | MPEG-4 Part 2 Advanced Simple Profile with B-frames, MP3 | `mpeg4 -vtag XVID -g 48 -bf 2`, `libmp3lame` |
+| `h264.avi` | H.264 Main with B-frames, MP3 | `libx264 -bf 2 -g 48`, `libmp3lame` |
+| `broadcast.ts` | H.264 Main with B-frames, AAC LC, MPEG transport stream | `libx264 -bf 2 -g 48`, `aac` |
+| `camera.m2ts` | H.264 Main with B-frames, AC-3, transport stream with 192-byte packets | `libx264 -bf 2 -g 48`, `ac3`, `-mpegts_m2ts_mode 1` |
+| `web.flv` | H.264 Main with B-frames, AAC LC at 44.1 kHz | `libx264 -bf 2 -g 48`, `aac` |
+| `disc.mpg` | MPEG-2 Main, MP2. Not playable: the player names the codec | `mpeg2video -g 48`, `mp2` |
+| `media.wmv` | Windows Media Video 8 and Audio 2. Not playable: the player names the codec | `wmv2 -g 48`, `wmav2` |
 | `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap, two chapters | `libx264 -g 48`, two `anullsrc` inputs, `aac`, generated chapter metadata, and `-c:s copy` from the generated subtitle files |
 | `subtitles.mkv` | H.264 black picture, AAC LC, plain SRT (English), ASS with a positioned sign and its own resolution (Japanese), PGS bitmap | `libx264`, `aac`, and `-c:s copy` from the generated subtitle files |
 | `subtitles.mp4` | H.264 black picture, AAC LC, mov_text (English) | `libx264`, `aac`, `mov_text` from the same SRT |

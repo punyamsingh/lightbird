@@ -2,13 +2,26 @@
 
 const assert = require('node:assert/strict');
 
-/** Files whose video no browser decodes, and whether to open them from a URL. */
-const softwareVideos = [
+/**
+ * Files whose video no browser decodes, or whose container none reads, and whether to open them from a URL.
+ * LightBird takes them apart, and converts nothing.
+ */
+const unwrappedVideos = [
   ['audio-with-unsupported-video.mkv', false],
   ['legacy.avi', false],
   ['divx.avi', false],
   ['divx.avi', true],
+  ['h264.avi', false],
+  ['h264.avi', true],
+  ['broadcast.ts', false],
+  ['broadcast.ts', true],
+  ['camera.m2ts', false],
+  ['web.flv', false],
+  ['web.flv', true],
 ];
+
+/** Files that nothing here decodes, and what the player calls their codec. */
+const unplayableVideos = [['disc.mpg', 'MPEG-2'], ['media.wmv', 'Windows Media Video 8']];
 
 const FRAME = 1 / 24;
 
@@ -16,7 +29,7 @@ const FRAME = 1 / 24;
  * The player shows the right picture at the right time: that of an H.264 copy of the same video, which the browser
  * decodes itself.
  */
-async function checkSoftwareVideo(page, video, reference) {
+async function checkUnwrappedVideo(page, video, reference) {
   await page.waitForFunction(() => document.querySelector('video').currentTime > 0.5);
   const quality = await video.evaluate(element => {
     element.pause();
@@ -61,4 +74,4 @@ async function checkSoftwareVideo(page, video, reference) {
   await page.waitForFunction(() => document.querySelector('video').ended);
 }
 
-module.exports = { checkSoftwareVideo, softwareVideos };
+module.exports = { checkUnwrappedVideo, unplayableVideos, unwrappedVideos };

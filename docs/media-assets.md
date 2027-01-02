@@ -11,7 +11,7 @@ Bytes, measured on 2027-01-02.
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
 | Core entry with its static imports | 66,014 | 21,217 | 18,981 | every page with a player |
-| Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI files, and MKV files it does not read |
+| Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI, FLV and transport stream files, and MKV files it does not read |
 | `engine.mjs`, `engine.wasm` | 3,935,699 | 1,582,577 | 1,215,666 | the same |
 | FFmpeg worker | 9,295 | 3,037 | 2,658 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
@@ -31,11 +31,16 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
 | Another audio track, when the browser plays the MKV itself and decodes at least one of them | no | converts the file |
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
-| DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV and AVI | yes, decoded while it plays | no |
-| H.264 video in AVI | no | converts the whole file to MP4 first |
-| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-2, VC-1, Theora | no | no |
+| H.264 video in AVI, FLV and MPEG transport streams (`.ts`, `.mts`, `.m2ts`) | yes, piece by piece while it plays | converts the whole file to MP4 first. Used when the piecewise route cannot start |
+| DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV, AVI and the files above | yes, decoded while it plays | no |
+| HEVC video in transport streams | no | converts the whole file to MP4 first |
+| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-1, MPEG-2, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. The error names the codec | no |
 
 The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Another audio track of a file that the browser plays itself is the work in #159, and other containers that in #163.
+
+### What plays where
+
+@@MATRIX@@
 
 ### An MKV that the browser does not read
 
@@ -48,6 +53,16 @@ LightBird asks the browser to play the file first. When it refuses, or shows no 
 - **Files on a server** are read the same way. See below.
 - **Not passed on:** HDR metadata of the container (#162).
 - `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
+
+### AVI, FLV and transport streams
+
+No browser reads these files, so the engine takes them apart and gives the video element the original video in pieces, as above. Nothing is encoded again. Files on a server are read in parts in the same way.
+
+- **Form:** transport streams and AVI files hold H.264 and AAC in another form than MP4. LightBird rewrites the packaging of each frame in the worker, and leaves the video data as it is.
+- **Time:** a recording can begin at any time of day. LightBird counts from its start. AVI files only number their frames, so LightBird reads from the video itself in which order to show them.
+- **Seeking in a transport stream:** these files do not list their key frames. LightBird goes back 2, 10 and then 30 seconds until it finds one, and reads a megabyte or more for that on a server. FLV files without a list of key frames are read up to the chosen time at the first seek.
+- **Limits:** a transport stream with several programmes plays the first. Where a recording jumps back in time, as after joining two of them, playback is not reliable. A live channel without an end is refused with `unsupported`: use its HLS or DASH address.
+- **MPG and WMV** files need decoders that the engine does not have. The player says at once which codec it is, and downloads and converts nothing.
 
 ### DivX and Xvid video
 
