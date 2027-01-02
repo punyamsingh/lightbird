@@ -11,6 +11,7 @@
 
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
+const { createRequire } = require('node:module');
 const { join } = require('node:path');
 const { readRecording } = require('./stream-server.cjs');
 const { appURL, openPlayers, startSession } = require('./stream-players.cjs');
@@ -30,6 +31,42 @@ const files = {
   'init.mp4': video.init,
   ...Object.fromEntries(video.segments.map((bytes, i) => [`${i}.m4s`, bytes])),
 };
+
+/**
+ * A page with the React player of the built packages, for the props that the site does not set. It
+ * comes from the server of this check: the site has no such page.
+ */
+async function buildReactPage() {
+  const ui = join(__dirname, '../packages/ui');
+  const fromUI = createRequire(join(ui, 'package.json'));
+  const { build } = createRequire(fromUI.resolve('tsup'))('esbuild');
+  const { outputFiles: [script] } = await build({
+    stdin: {
+      contents: `
+        import { createElement } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { FeatureFlagsProvider, LightBirdPlayer } from './dist/index.js';
+        const delay = new URLSearchParams(location.search).get('loading-delay');
+        createRoot(document.querySelector('main'))
+          .render(createElement(FeatureFlagsProvider, null, createElement(LightBirdPlayer, { loadingDelay: Number(delay) })));`,
+      resolveDir: ui,
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    target: 'es2022',
+    define: { 'process.env': '{"NODE_ENV":"production"}' },
+    // For magnet links, which are not opened here.
+    external: ['webtorrent'],
+    logLevel: 'error',
+  });
+  const style = readFileSync(join(ui, 'dist/styles.css'), 'utf8');
+  return {
+    'page.js': script.text,
+    'page.html': `<!doctype html><html lang="en"><meta charset="utf-8"><title>React player</title><style>${style} main { height: 100vh }</style>
+      <main></main><script type="module" src="page.js"></script></html>`,
+  };
+}
 
 /** Holds what `isHeld` names until `release` is called. The React player names the addresses it opens "Stream 1" and so on. */
 function holding(isHeld = () => true) {
@@ -98,11 +135,11 @@ const players = {
     }, src),
   },
   'React player': {
-    /** The site does not set `loadingDelay`, so this one has the usual delay. The unit tests cover others. */
-    async open(context, src) {
+    /** The player of the site, or one with another delay on a page of its own. */
+    async open(context, src, { 'loading-delay': delay } = {}) {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
-      await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+      await page.goto(delay ? `${this.page}?loading-delay=${delay}` : appURL, { waitUntil: 'domcontentloaded' });
       await page.evaluate(follow);
       await page.getByRole('button', { name: 'Open URL', exact: true }).click();
       await this.add(page, src);
@@ -123,8 +160,10 @@ const players = {
 /** Runs in the page: the video element of either player. */
 const findVideo = () => (document.querySelector('lightbird-player')?.shadowRoot ?? document).querySelector('video');
 async function main() {
+  Object.assign(files, await buildReactPage());
   const session = await startSession(name => files[name]);
   const { address } = session;
+  players['React player'].page = address('page.html');
   const checks = [];
 
   for (const [kind, player] of Object.entries(players)) {
@@ -154,7 +193,7 @@ async function main() {
     check('a fast MP4 and a short seek show nothing', async context => {
       // With a long delay, a busy computer cannot make the load a slow one, and any wait on screen is a flash.
       const page = await player.open(context, address('a.mp4'), { 'loading-delay': '5000' });
-      const assertQuiet = trace => kind === 'web component' ? assert.deepEqual(waitsIn(trace), []) : assertPatient(trace);
+      const assertQuiet = trace => assert.deepEqual(waitsIn(trace), []);
       await play(page);
       assertQuiet(await readTrace(page));
       for (const time of [6, 2, 4]) {
@@ -205,6 +244,8 @@ async function main() {
       const page = await player.open(context, address('film.mkv', access.rule));
       await waits(page, 'Loading video...');
       access.release();
+      // The file has 2 seconds. The React player goes to its end for the picture, where playing would end at once.
+      await until(page, (element, { wait }) => !wait && element.readyState >= 2 && !element.seeking && element.currentTime < 1);
       await play(page);
       await until(page, (element, { wait }) => element.currentTime > 0.3 && !wait);
       const trace = await readTrace(page);
@@ -271,15 +312,17 @@ async function main() {
       assert.equal(await inVideo(page, element => element.currentSrc), source);
     });
 
-    for (const [what, src] of [['manifest', () => address('stream.m3u8', false)], ['file', () => address('broken.mp4')]]) {
-      check(`the error of a ${what} shows at once${kind === 'web component' ? ', with a delay without end' : ''}`, async context => {
+    /** Answers after the usual delay, so a player that ignores the setting shows a wait first. */
+    const late = answer => () => new Promise(resolve => setTimeout(resolve, DELAY * 2, answer));
+    for (const [what, src] of [['manifest', () => address('stream.m3u8', late(false))], ['file', () => address('broken.mp4', late(true))]]) {
+      check(`the error of a ${what} shows at once, with a delay without end`, async context => {
         const page = await player.open(context, src(), { 'loading-delay': 'Infinity' });
         await until(page, (element, { error }) => error);
         await page.waitForTimeout(DELAY + 200);
         const { wait, error } = await page.evaluate(() => window.look());
         assert(error, 'the error stays');
         assert.equal(wait, '', 'nothing else is on top of it');
-        if (kind === 'web component') assert.deepEqual(waitsIn(await readTrace(page)), [], 'a delay without end shows no wait');
+        assert.deepEqual(waitsIn(await readTrace(page)), [], 'a delay without end shows no wait');
       });
     }
   }
