@@ -1,3 +1,4 @@
+import { colourBox, type Colours } from './colour-box';
 import { box, type Bytes } from './mp4-writer';
 import type { PixelShape } from './pixel-shape';
 
@@ -11,7 +12,7 @@ export interface Mp4Codec {
   frames?: number[];
 }
 
-export interface CodecSource {
+export interface CodecSource extends Colours {
   codec: string;
   profileName?: string;
   width?: number;
@@ -35,7 +36,7 @@ export function mp4Codec(stream: CodecSource, setup: Uint8Array): Mp4Codec | und
     name,
     entry: box(type, [0, 0, 0, 0, 0, 0, 0, 1], new Uint8Array(16), u16(stream.width ?? 0), u16(stream.height ?? 0),
       u32(0x480000), u32(0x480000), u32(0), u16(1), new Uint8Array(32), u16(24), u16(0xffff), config,
-      stream.pixelShape ? box('pasp', ...stream.pixelShape.map(u32)) : []),
+      colourBox(stream.codec, stream.height ?? 0, stream), stream.pixelShape ? box('pasp', ...stream.pixelShape.map(u32)) : []),
   });
   const audio = (type: string, name: string, config: Uint8Array, frames: number[]): Mp4Codec | undefined => {
     const { channels, sampleRate } = stream;
@@ -67,7 +68,7 @@ export function mp4Codec(stream: CodecSource, setup: Uint8Array): Mp4Codec | und
       // The others have more colour detail than any browser decodes.
       if (profile !== 0 && profile !== 2) return undefined;
       const depth = profile ? 10 : 8;
-      // Level 5.1, which decoders do not hold it to. The colours follow from the packets.
+      // Level 5.1, which decoders do not hold it to. The colours are in a box of their own or follow from the packets.
       return video('vp09', `vp09.${two(profile)}.51.${two(depth)}`,
         box('vpcC', [1, 0, 0, 0, profile, 51, depth << 4 | 1 << 1, 2, 2, 2, 0, 0]));
     }

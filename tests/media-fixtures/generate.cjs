@@ -79,6 +79,10 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   encode(video(), ['-t', '4', ...h264, '-g', '48'], 'video-only.mkv');
   encode([...video(), ...silence], ['-t', '4', '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-x265-params',
     'log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=0:bframes=0', ...aac], 'hevc.mkv');
+  // Colours that only the container names, and that no browser would take for granted at this size.
+  encode(video('1280x720'), ['-t', '4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-threads:v', '1', '-g', '48',
+    '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-colorspace', 'smpte170m',
+    '-bsf:v', 'h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2'], 'colours.mkv');
   encode(video(), ['-t', '4', ...mpeg4], 'legacy.avi');
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);

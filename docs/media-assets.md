@@ -41,6 +41,7 @@ LightBird asks the browser to play the file first. When it refuses, or shows no 
 
 - **Sound** goes to the browser when it accepts the codec in MP4: AAC, MP3, FLAC or Opus, depending on the browser. The engine decodes the others. It also takes over when the sound starts late, has a gap of more than half a second or ends well before the picture, where the browser would stop.
 - **The whole file is converted instead** when the browser has no Media Source Extensions, refuses the codec, or shows no picture, and when the engine is not served. That needs the FFmpeg.wasm files and memory for the whole file.
+- **Colours stay the same piece by piece.** LightBird passes on the colours that the file states. For H.264 and HEVC that states none, it passes on what Chromium takes such a file for: BT.601 below 720 lines, and BT.709 from there on.
 - **Nothing is converted or downloaded in full** when the browser says that it has no decoder for HEVC, AV1 or VP9 video. Converting does not change the video codec, so the error `video_codec` comes at once.
 - **Files on a server** are read the same way. See below.
 - **Not passed on:** HDR metadata of the container (#162).
