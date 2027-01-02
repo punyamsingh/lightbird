@@ -589,8 +589,9 @@ it('takes the artwork of a file once, because that moves the video', async () =>
   render(<LightBirdPlayer />);
   await openFile('Film.mkv');
   jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: jest.fn() } as never);
-  const seek = jest.fn();
-  Object.defineProperty(video(), 'currentTime', { configurable: true, get: () => 2, set: seek });
+  let time = 2;
+  const seek = jest.fn((seconds: number) => { time = seconds; });
+  Object.defineProperty(video(), 'currentTime', { configurable: true, get: () => time, set: seek });
   Object.defineProperty(video(), 'duration', { configurable: true, value: 4 });
   await act(async () => { fireEvent(video(), new Event('loadeddata')); });
   await act(async () => { fireEvent(video(), new Event('seeked')); });
