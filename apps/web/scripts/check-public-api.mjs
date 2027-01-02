@@ -62,7 +62,7 @@ for (const file of ['styles.css', 'responsive.css']) {
 
 for (const [pkg, subpaths] of [
   ['@lightbird/core', ['.', './diagnostics', './react', './search', './source']],
-  ['@lightbird/player', ['.']],
+  ['@lightbird/player', ['.', './custom-elements.json']],
   ['@lightbird/player-react', ['.', './responsive.css', './styles.css']],
 ]) {
   const manifest = resolve(dirname(require.resolve(pkg)), '../package.json');

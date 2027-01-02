@@ -55,7 +55,7 @@ import { configureLightBird } from '@lightbird/core'
 configureLightBird({ assetBase: '/player-files/3.18.0' })
 ```
 
-Both workers use it, also through the React components and the custom element. It can be a URL of another origin that allows the page with CORS.
+Both workers use it, also through the React components. The custom element has `asset-base` for it, and its [standalone files](../packages/web-component/README.md#standalone-files) bring the engine along. It can be a URL of another origin that allows the page with CORS.
 
 - **Caching.** Give the folder a new name with each update, such as the version of the package, and serve it with `Cache-Control: public, max-age=31536000, immutable`. The site names its folder after the content of both manifests (`apps/web/scripts/asset-version.js`). Without a version in the path, let browsers revalidate.
 - **Isolation.** Both builds use a single thread. They need neither `SharedArrayBuffer` nor the COOP and COEP headers. CI plays an MKV on a page without them.

@@ -1,6 +1,7 @@
 import { runInThisContext } from 'node:vm';
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
+  configureLightBird,
   createdPlayers,
   DashPlayer,
   HLSPlayer,
@@ -1569,5 +1570,29 @@ describe('playback warnings', () => {
     player.emitWarning(WARNING);
     notice.querySelector('button')!.click();
     expect(notice.hidden).toBe(true);
+  });
+});
+
+describe('asset-base', () => {
+  const open = async (attributes: Record<string, string>) => {
+    configureLightBird.mockClear();
+    const el = document.createElement('lightbird-player');
+    Object.entries({ src: 'https://cdn.example.com/live.m3u8', ...attributes }).forEach(([name, value]) => el.setAttribute(name, value));
+    document.body.append(el);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    el.remove();
+    return { el, calls: configureLightBird.mock.calls };
+  };
+
+  it('sets the folder of the engine before a source that needs it', async () => {
+    const { el, calls } = await open({ 'asset-base': '/player/engine' });
+    expect(calls).toEqual([[{ assetBase: '/player/engine' }]]);
+    expect(el.assetBase).toBe('/player/engine');
+    el.assetBase = '';
+    expect(el.hasAttribute('asset-base')).toBe(false);
+  });
+
+  it('leaves the setting of the page alone without it', async () => {
+    expect((await open({})).calls).toEqual([]);
   });
 });

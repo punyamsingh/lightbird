@@ -20,6 +20,8 @@ export function __setNextAudioTracks(
   nextAudioTracks = tracks;
 }
 
+export const configureLightBird = jest.fn();
+
 export interface MockQualityLevel {
   index: number;
   height: number;

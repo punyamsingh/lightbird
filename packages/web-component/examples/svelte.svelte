@@ -11,7 +11,7 @@
 
   let currentTime = 0;
   const src =
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+    'https://media.w3.org/2010/05/sintel/trailer.mp4';
 
   const subtitles = JSON.stringify([
     { src: '/subs/en.vtt', label: 'English', srclang: 'en', default: true },

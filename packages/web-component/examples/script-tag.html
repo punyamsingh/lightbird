@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LightBird from a script tag</title>
+    <style>
+      lightbird-player { display: block; max-width: 720px; aspect-ratio: 16 / 9; margin: 2rem auto; }
+    </style>
+    <!-- One script. An MP4 or WebM needs nothing else. -->
+    <script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.20.0/dist/embed/lightbird-player.global.js"></script>
+  </head>
+  <body>
+    <lightbird-player src="https://media.w3.org/2010/05/sintel/trailer.mp4" controls></lightbird-player>
+  </body>
+</html>

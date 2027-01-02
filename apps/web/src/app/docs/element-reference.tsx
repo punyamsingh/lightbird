@@ -14,6 +14,7 @@ const attributes = [
   ["muted", "boolean", "Start with audio muted.", "muted"],
   ["poster", "string", "Show an image before playback.", 'poster="/cover.jpg"'],
   ["subtitles", "JSON SubtitleSource[]", "Load subtitle tracks. VTT plays directly and SRT converts to VTT.", `subtitles='[{"src":"/captions.vtt","srclang":"en"}]'`],
+  ["asset-base", "string", "Folder with the files of the media engine. It counts for the whole page.", 'asset-base="/player/engine"'],
 ] as const;
 
 const propertiesAndMethods = [
@@ -26,6 +27,7 @@ const propertiesAndMethods = [
   ["subtitles", "SubtitleSource[]", "Read or replace the list of subtitle sources.", 'player.subtitles = [{ src: "/captions.vtt" }];'],
   ["requests", "MediaRequestPolicy | null", "Headers and credentials by origin and request kind. Set it before src.", 'player.requests = { rules: [{ origins: ["https://media.example.com"], credentials: "include" }] };'],
   ["mediaId", "string", "Read or set the name of the media. Set it before src.", 'player.mediaId = "film-42";'],
+  ["assetBase", "string", "Read or set the folder of the media engine, for videos opened afterwards.", 'player.assetBase = "/player/engine";'],
   ["renewSource", "RenewMediaSource | null", "Returns a new address when the old one has expired. Set it before src.", "player.renewSource = ({ mediaId }) => getSignedUrl(mediaId);"],
   ["currentTime", "number", "Read or seek to a playback position in seconds.", "player.currentTime = 15;"],
   ["volume", "number", "Read or set volume on a scale from 0 to 1.", "player.volume = 0.5;"],
