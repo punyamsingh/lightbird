@@ -133,6 +133,33 @@ function activeQualityLabel(levelIndex: number, levels: QualityLevel[] = []): st
   return level ? `${level.name}` : `Level ${levelIndex + 1}`;
 }
 
+const hasFrame = (video?: HTMLVideoElement | null): boolean =>
+  !!video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+
+/**
+ * Whether the element has come to its place in the source. A live stream is known before that, and the element
+ * stands at zero and then at a place that the engine still corrects. Later seeks do not change the answer.
+ */
+function useHasPlace(videoRef?: RefObject<HTMLVideoElement | null>): boolean {
+  const [hasPlace, setHasPlace] = useState(false);
+  useEffect(() => {
+    const video = videoRef?.current;
+    if (!video) return;
+    const update = () => { if (hasFrame(video)) setHasPlace(true); };
+    const reset = () => setHasPlace(false);
+    setHasPlace(hasFrame(video));
+    const events = ["loadeddata", "seeked", "timeupdate"];
+    events.forEach((name) => video.addEventListener(name, update));
+    video.addEventListener("emptied", reset);
+    return () => {
+      events.forEach((name) => video.removeEventListener(name, update));
+      video.removeEventListener("emptied", reset);
+    };
+  }, [videoRef]);
+  // An element that was added later has none of the listeners.
+  return hasPlace || hasFrame(videoRef?.current);
+}
+
 export const PlayerControls = React.memo(function PlayerControls({
   isPlaying, progress, duration, liveWindow, onLiveSeek, volume, isMuted, playbackRate, loop, isFullScreen,
   filters, zoom, subtitles, activeSubtitle, audioTracks, activeAudioTrack,
@@ -150,9 +177,16 @@ export const PlayerControls = React.memo(function PlayerControls({
   onVisibilityChange, icons,
 }: PlayerControlsProps) {
   const icon = (name: PlayerIconName, usual: React.ReactNode) => pickIcon(icons, name, usual);
-  const behindLive = !!liveWindow && liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5;
+  const hasPlace = useHasPlace(videoRef);
+  // The window is up to date, while `progress` waits for the next "timeupdate".
+  const video = videoRef?.current;
+  const knownPlace = video ? (hasPlace ? video.currentTime : null) : progress || null;
+  // Until then the stream is about to start where live playback belongs, and nobody is behind.
+  const livePlace = knownPlace ?? liveWindow?.target ?? 0;
+  const secondsBehind = liveWindow ? Math.max(0, Math.round(liveWindow.edge - livePlace)) : 0;
+  const behindLive = !!liveWindow && liveWindow.edge > liveWindow.start && livePlace < liveWindow.target - 0.5;
   const playedLive = liveWindow && liveWindow.edge > liveWindow.start
-    ? Math.max(0, Math.min(100, (progress - liveWindow.start) / (liveWindow.edge - liveWindow.start) * 100)) : 100;
+    ? Math.max(0, Math.min(100, (livePlace - liveWindow.start) / (liveWindow.edge - liveWindow.start) * 100)) : 100;
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
   // A live stream, or a recording written without a length, has no duration.
   const formattedDuration = useMemo(() => (Number.isFinite(duration) ? formatTime(duration) : "--:--"), [duration]);
@@ -532,11 +566,11 @@ export const PlayerControls = React.memo(function PlayerControls({
                 className="lb-timeline min-w-0 flex-1"
                 style={{ "--_played": `${playedLive}%` } as React.CSSProperties}
                 aria-label="Live seek position"
-                aria-valuetext={behindLive ? Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live" : "LIVE"}
+                aria-valuetext={behindLive ? secondsBehind + " seconds behind live" : "LIVE"}
                 min={liveWindow.start}
                 max={liveWindow.edge}
                 step="any"
-                value={Math.max(liveWindow.start, Math.min(liveWindow.edge, progress))}
+                value={Math.max(liveWindow.start, Math.min(liveWindow.edge, livePlace))}
                 onChange={(event) => onLiveSeek?.(Number(event.currentTarget.value))}
                 onKeyDown={(event) => {
                   const step = event.shiftKey ? 30 : 5;
@@ -555,7 +589,7 @@ export const PlayerControls = React.memo(function PlayerControls({
             )}
             {behindLive ? (
               <Button variant="ghost" size="sm" className={button("live")} aria-label="Go Live" onClick={() => onLiveSeek?.()}>
-                {Math.max(0, Math.round(liveWindow.edge - progress))}s behind · Go Live
+                {secondsBehind}s behind · Go Live
               </Button>
             ) : <span className="text-xs font-semibold">LIVE</span>}
           </div>

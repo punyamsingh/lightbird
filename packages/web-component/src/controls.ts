@@ -626,6 +626,18 @@ export function createControlBar(
     paintRange(volume);
   };
 
+  /**
+   * Whether the element has come to its place in the source. A live stream is known before that, and the element
+   * stands at zero and then at a place that the engine still corrects. Later seeks do not change the answer.
+   */
+  let hasPlace = false;
+  const onEmptied = (): void => { hasPlace = false; };
+  /** Without a place, the stream is about to start where live playback belongs, and nobody is behind. */
+  const livePosition = (live: LiveWindow): number => {
+    hasPlace ||= video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    return hasPlace ? video.currentTime : live.target;
+  };
+
   const isBehindLive = (live: LiveWindow, position: number): boolean =>
     live.edge > live.start && position < live.target - 0.5;
 
@@ -635,18 +647,19 @@ export function createControlBar(
   const syncTime = (): void => {
     const live = liveControls?.read();
     seek.disabled = !!live && !live.canSeek;
-    goLive.hidden = !live || !isBehindLive(live, video.currentTime);
+    const position = live ? livePosition(live) : video.currentTime;
+    goLive.hidden = !live || !isBehindLive(live, position);
     const dur = live?.edge ?? (Number.isFinite(video.duration) ? video.duration : 0);
     if (!scrubbing) {
       seek.min = String(live?.start ?? 0);
       seek.max = String(dur || 100);
-      seek.value = String(video.currentTime);
+      seek.value = String(position);
       paintRange(seek);
     }
     if (live) {
-      const behind = Math.max(0, Math.round(live.edge - video.currentTime));
+      const behind = Math.max(0, Math.round(live.edge - position));
       time.textContent = goLive.hidden ? 'LIVE' : behind + 's behind live';
-      seek.setAttribute('aria-valuetext', liveValueText(live, Number(seek.value)));
+      seek.setAttribute('aria-valuetext', liveValueText(live, scrubbing ? Number(seek.value) : position));
       return;
     }
     time.textContent = `${formatTime(video.currentTime)} / ${formatTime(dur)}`;
@@ -1073,6 +1086,8 @@ export function createControlBar(
   video.addEventListener('timeupdate', onTime);
   video.addEventListener('durationchange', onDuration);
   video.addEventListener('loadedmetadata', onDuration);
+  video.addEventListener('loadeddata', onTime);
+  video.addEventListener('emptied', onEmptied);
   video.addEventListener('volumechange', onVol);
   video.addEventListener('ratechange', onRate);
   video.addEventListener('enterpictureinpicture', onEnterPip);
@@ -1213,6 +1228,8 @@ export function createControlBar(
     video.removeEventListener('timeupdate', onTime);
     video.removeEventListener('durationchange', onDuration);
     video.removeEventListener('loadedmetadata', onDuration);
+    video.removeEventListener('loadeddata', onTime);
+    video.removeEventListener('emptied', onEmptied);
     video.removeEventListener('volumechange', onVol);
     video.removeEventListener('ratechange', onRate);
     video.removeEventListener('enterpictureinpicture', onEnterPip);
