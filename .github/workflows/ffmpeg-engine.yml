@@ -1,17 +1,37 @@
+# Temporary, for this branch only: how large add-ons for the engine are, and whether they decode the same.
 name: FFmpeg engine
 
 on:
-  pull_request:
-    paths: ['wasm/**', '.github/workflows/ffmpeg-engine.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  WMV: wmv1,wmv2,wmv3,vc1
+  WMA: wmav1,wmav2,wmapro
+  SUBS: pgssub,dvbsub,dvdsub
+
 jobs:
   build:
+    name: ${{ matrix.variant }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: engine, kind: full }
+          - { variant: engine-subs, kind: full, pack: subtitles, decoders: SUBS }
+          - { variant: engine-wma, kind: full, decoders: WMA }
+          - { variant: all, kind: full, pack: subtitles, decoders: 'WMV WMA SUBS hevc' }
+          - { variant: wmv, kind: pack, pack: 'video audio', decoders: 'WMV WMA' }
+          - { variant: wmv-picture, kind: pack, pack: video, decoders: WMV }
+          - { variant: subs, kind: pack, pack: subtitles, decoders: SUBS }
+          - { variant: hevc, kind: pack, pack: video, decoders: hevc }
+          - { variant: hevc-o3, kind: pack, pack: video, decoders: hevc, opt: O3 }
+          - { variant: hevc-simd, kind: pack, pack: video, decoders: hevc, arch: wasm }
+          - { variant: hevc-simd-o3, kind: pack, pack: video, decoders: hevc, arch: wasm, opt: O3 }
     steps:
       - uses: actions/checkout@v4
 
@@ -20,23 +40,54 @@ jobs:
           node-version: 22
 
       - name: Build
+        env:
+          VARIANT: ${{ matrix.variant }}
+          KIND: ${{ matrix.kind }}
+          PACK: ${{ matrix.pack }}
+          PARTS: ${{ matrix.decoders }}
+          OPT: ${{ matrix.opt }}
+          ARCH: ${{ matrix.arch }}
         run: |
+          DECODERS=
+          if [ "$KIND" = full ]; then DECODERS=$(sed -n 's/^decoders+\?=,\?//p' wasm/build.sh | paste -sd,); fi
+          for part in $PARTS; do DECODERS+=${DECODERS:+,}$(printenv "$part" || echo "$part"); done
+          DEMUXERS=$(sed -n 's/^demuxers=//p' wasm/build.sh)
+          PARSERS=$(sed -n 's/^parsers=//p' wasm/build.sh)
+          export DECODERS PARSERS DEMUXERS
+          echo "$KIND: $DECODERS / $PARSERS"
           source wasm/versions.env
-          docker run --rm -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+          docker run --rm -e VARIANT -e KIND -e PACK -e DECODERS -e PARSERS -e DEMUXERS -e OPT -e ARCH -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/trial/build.sh
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-engine
-          path: wasm/dist
+          name: trial-${{ matrix.variant }}
+          path: wasm/out
           if-no-files-found: error
 
+  check:
+    name: ${{ matrix.part }}
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [same, speed]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trial-*
+          merge-multiple: true
+          path: wasm/out
+
       - name: Install the fixture generator
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
 
-      - name: Test
-        run: node --test wasm/engine.test.mjs
-
-      - name: Committed build matches its source
-        run: |
-          git status --porcelain wasm/dist
-          test -z "$(git status --porcelain wasm/dist)"
+      - run: node wasm/trial/check.mjs ${{ matrix.part }}
