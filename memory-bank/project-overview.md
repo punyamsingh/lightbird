@@ -406,6 +406,8 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   track restarts the stream at the same time. Sound that the browser refuses, or that has gaps,
   goes through `AudioOutput`. `pixel-shape.ts` reads the display size that the engine does not
   report. `getPlaybackPath().engine` is `incremental`.
+  `colour-box.ts` writes the colours of the picture (`colr`) from the engine's description. Without that box, Chromium
+  takes all pieces for BT.709, but an H.264 file below 720 lines that states no colours for BT.601. Firefox ignores the box.
 - **Seek previews of such files:** a `MediaSource` address works for one element only, so the
   main element carries a function under `PREVIEW` (`utils/preview-source.ts`) that attaches a
   second, small stream to the offscreen video.
