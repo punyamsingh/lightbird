@@ -21,6 +21,7 @@ decoders+=,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_blura
 decoders+=,mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3
 # Temporary: what a measured variant adds.
 decoders+=${EXTRA_DECODERS:+,$EXTRA_DECODERS}
+demuxers+=${EXTRA_DEMUXERS:+,$EXTRA_DEMUXERS}
 parsers=h264,hevc,av1,vp8,vp9,mpeg4video,mpegvideo,vc1,aac,aac_latm,ac3,dca,mlp,mpegaudio,opus,vorbis,flac
 
 # The paths keep build machine names out of the binary.

@@ -186,10 +186,10 @@ async function measure({ name, codec, video, audio, size = '720x576', fields = f
   return result;
 }
 
-const { files } = JSON.parse(readFileSync(new URL('dist/manifest.json', import.meta.url), 'utf8'));
+const { files, decoders } = JSON.parse(readFileSync(new URL('dist/manifest.json', import.meta.url), 'utf8'));
 const size = (name) => (({ raw, gzip, brotli }) => ({ raw, gzip, brotli }))(files[name]);
 const out = { variant: process.env.VARIANT, cpu: cpus()[0].model, node: process.version, wasm: size('engine.wasm'), js: size('engine.mjs'), clips: [] };
-for (const clip of clips) {
+for (const clip of clips.filter(({ codec }) => decoders.includes(codec))) {
   try {
     out.clips.push(await measure(clip));
   } catch (error) {
@@ -197,7 +197,7 @@ for (const clip of clips) {
   }
 }
 // MPEG-2 for studios has more colour detail, which the engine refuses.
-if (out.variant === 'mpg') {
+if (out.variant === 'mpg') try {
   ffmpeg(...source('720x576'), '-t', '1', '-c:v', 'mpeg2video', '-pix_fmt', 'yuv422p', '-b:v', '20M', 'studio.mpg');
   const media = await open('studio.mpg');
   const packets = [];
@@ -205,5 +205,7 @@ if (out.variant === 'mpg') {
   const { pictures, refused } = decodeVideo(media, 0, packets);
   out.studio = { pixelFormat: media.media.streams[0].pixelFormat ?? null, pictures, refused };
   media.close();
+} catch (error) {
+  out.studio = String(error);
 }
 console.log(`RESULT ${JSON.stringify(out)}`);

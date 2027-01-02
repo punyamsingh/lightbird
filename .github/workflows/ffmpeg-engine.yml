@@ -17,15 +17,16 @@ jobs:
       matrix:
         include:
           - { variant: base, decoders: '' }
-          - { variant: mpg, decoders: 'mpeg1video,mpeg2video' }
+          - { variant: mpg, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video' }
           - { variant: wmv78, decoders: 'wmv1,wmv2,wmav1,wmav2' }
           - { variant: wmv9, decoders: 'wmv3,vc1,wmav1,wmav2,wmapro' }
           - { variant: wmv-all, decoders: 'wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
-          - { variant: everything, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
-          - { variant: everything-rare-sound, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro,wmalossless,wmavoice,pcm_dvd' }
+          - { variant: everything, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
+          - { variant: everything-rare-sound, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro,wmalossless,wmavoice,pcm_dvd' }
     env:
       VARIANT: ${{ matrix.variant }}
       EXTRA_DECODERS: ${{ matrix.decoders }}
+      EXTRA_DEMUXERS: ${{ matrix.demuxers }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,17 +37,18 @@ jobs:
       - name: Build
         run: |
           source wasm/versions.env
-          docker run --rm -e EXTRA_DECODERS -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+          docker run --rm -e EXTRA_DECODERS -e EXTRA_DEMUXERS -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
 
       - name: Parts and licenses
+        continue-on-error: true
         run: |
           cd wasm/.build
           grep '^License' configure.log
           cd ffmpeg
-          find libavcodec -name '*.o' | sed 's/\.o$//' | sort > ../objects
-          echo "OBJECTS $(tr '\n' ' ' < ../objects)"
-          echo "NOT LGPL: $(sed 's/$/.c/' ../objects | xargs grep -L 'GNU Lesser General Public' | tr '\n' ' ')"
-          echo "GPL: $(sed 's/$/.c/' ../objects | xargs grep -l 'GNU General Public' | tr '\n' ' ')"
+          find libavcodec -name '*.o' | sed 's/\.o$//' | sort > "$RUNNER_TEMP/objects"
+          echo "OBJECTS $(tr '\n' ' ' < "$RUNNER_TEMP/objects")"
+          echo "NOT LGPL: $(sed 's/$/.c/' "$RUNNER_TEMP/objects" | xargs grep -L 'GNU Lesser General Public' | tr '\n' ' ')"
+          echo "GPL: $(sed 's/$/.c/' "$RUNNER_TEMP/objects" | xargs grep -l 'GNU General Public' | tr '\n' ' ')"
 
       - name: Install the fixture generator
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
