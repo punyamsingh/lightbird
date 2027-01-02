@@ -124,6 +124,18 @@ async function main() {
   /** `id` is null, as one makes the element open a plain address through the core player. */
   const openElement = (context, src, options = {}) => openPlayers(context, { film: { src, id: null, ...options } });
 
+  // The slowest goes first, so that it does not run on its own at the end.
+  check('element: a DASH stream that loads too slowly, until the connection is better', async context => {
+    let slow = true;
+    const page = await openElement(context, address('live.mpd', async name => {
+      if (slow && /\d\.m4s$/.test(name)) await delay(2500);
+      return true;
+    }));
+    await shows(page, notice, NETWORK);
+    slow = false;
+    await shows(page, notice, /^$/);
+  });
+
   check('app: an address that loads too slowly', async context => {
     const page = await openApp(context);
     await openURL(page, address('film.mp4', paced(SECOND * 0.4)));
@@ -197,17 +209,6 @@ async function main() {
     await page.evaluate(() => { window.players.film.video.currentTime = 1; });
     await page.waitForFunction(() => window.players.film.video.ended, null, { timeout: 30000 });
     assert.deepEqual(await notices(page), []);
-  });
-
-  check('element: a DASH stream that loads too slowly, until the connection is better', async context => {
-    let slow = true;
-    const page = await openElement(context, address('live.mpd', async name => {
-      if (slow && /\d\.m4s$/.test(name)) await delay(2500);
-      return true;
-    }));
-    await shows(page, notice, NETWORK);
-    slow = false;
-    await shows(page, notice, /^$/);
   });
 
   check('element: a DASH stream on a device that is too slow', async context => {

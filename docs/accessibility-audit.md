@@ -194,8 +194,7 @@ A second workflow, `Screen readers and captions`, runs the checks in `tests/acce
 
 | Job | Runner | Checks |
 | --- | --- | --- |
-| NVDA in Firefox | Windows | Both players under NVDA in Firefox |
-| Captions in Firefox | Windows | Caption checks in Firefox |
+| NVDA and captions in Firefox | Windows | Both players under NVDA in Firefox, and the caption checks |
 | VoiceOver in WebKit, VoiceOver in Chrome | macOS | Both players under VoiceOver, one job for each browser |
 | Captions in WebKit, HLS subtitles in Safari | macOS | Caption checks in WebKit, then HLS subtitles in Safari |
 

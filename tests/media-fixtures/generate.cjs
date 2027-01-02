@@ -140,7 +140,7 @@ END=4000
   if (remote) {
     // A minute at 4 Mbit/s. The noise keeps the size near that, so a player that reads too much shows.
     encode(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24,noise=alls=40:allf=t', ...silence], [
-      '-t', '60', ...h264, '-g', '48', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M', '-bufsize', '4M', ...aac,
+      '-t', '60', ...h264, '-preset', 'ultrafast', '-g', '48', '-b:v', '4M', '-minrate', '4M', '-maxrate', '4M', '-bufsize', '4M', ...aac,
     ], 'remote.mkv');
   }
 

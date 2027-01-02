@@ -97,14 +97,14 @@ async function startSession(contentOf) {
     }
   };
 
-  /** Runs the checks, or those with the first argument of the script in their name. */
-  async function run(checks) {
+  /** Runs the checks, `limit` at a time, or those with the first argument of the script in their name. */
+  async function run(checks, limit = 4) {
     try {
       const only = process.argv[2];
       const queue = checks.filter(({ name }) => !only || name.includes(only));
       let failed = 0;
       // Each check has a browser profile and addresses of its own, so a few can run side by side.
-      await Promise.all(Array.from({ length: 3 }, async () => {
+      await Promise.all(Array.from({ length: limit }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {
           const context = await browser.newContext();
           try {

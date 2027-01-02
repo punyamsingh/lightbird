@@ -8,6 +8,9 @@ export default defineConfig({
   testDir: './captions',
   outputDir: './test-results/captions',
   timeout: 60_000,
+  // Each test has a page of its own.
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : undefined,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
