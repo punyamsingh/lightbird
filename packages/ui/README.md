@@ -71,8 +71,9 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 />
 ```
 
-A new value does not reload the video. It applies to the requests that follow, so a stream that
-is playing gets a renewed token. An MKV that the policy covers is not handed to the video element
+Pass `requests` before the video is opened. A new value does not reload the video. An HLS stream
+that was opened with a policy uses it for the requests that follow, so it gets a renewed token
+while it plays. Other videos, and a stream opened without a policy, get it when they are opened again. An MKV that the policy covers is not handed to the video element
 when its download is refused. The limits of browsers are listed under
 [Headers and credentials](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#headers-and-credentials)
 in the core README.

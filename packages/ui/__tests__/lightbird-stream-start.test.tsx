@@ -313,6 +313,19 @@ describe('LightBirdPlayer with a request policy', () => {
     expect(player.destroy).toHaveBeenCalled();
   });
 
+  it('ends the video that was opened without a policy before it reads the policy', async () => {
+    player.initialize.mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(<LightBirdPlayer />);
+    act(() => mockPanel.onAddStream(WEBM, 'Clip'));
+    act(() => mockPanel.onAddStream('https://example.com/next.webm', 'Next'));
+    expect(video()).toHaveAttribute('src', WEBM);
+
+    rerender(<LightBirdPlayer requests={requests('first')} />);
+    await act(async () => { mockPanel.onSelectVideo(1); });
+    expect(player.initialize).toHaveBeenCalledTimes(1);
+    expect(video()).not.toHaveAttribute('src');
+  });
+
   it('does not hide a blocked MKV behind native playback', async () => {
     jest.mocked(prepareVideoPlayer).mockRejectedValue(new PlaybackError('cors', 'source', 'mkv'));
     render(<LightBirdPlayer requests={requests('first')} />);

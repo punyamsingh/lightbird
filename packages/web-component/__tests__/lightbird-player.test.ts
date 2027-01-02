@@ -146,6 +146,70 @@ describe('request policy', () => {
     expect(createdPlayers).toHaveLength(0);
   });
 
+  it('reports a refused probe when core cannot load either', async () => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response('', { status: 401 }));
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('@lightbird/core', () => { throw new Error('chunk is missing'); });
+      try {
+        const el = create({ src: 'https://media.example.com/channel' });
+        const onError = jest.fn();
+        el.addEventListener('error', onError);
+        document.body.append(el);
+        await flush();
+        await flush();
+        expect(onError.mock.calls.map(([{ detail }]) => detail.error)).toEqual(['The playback engine could not load.']);
+      } finally {
+        jest.dontMock('@lightbird/core');
+      }
+    });
+  });
+
+  it('fetches subtitle files again that were added before the policy', async () => {
+    const answers: Array<(response: Response) => void> = [];
+    const fetchMock = jest.fn().mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+    global.fetch = fetchMock;
+    const el = create({ src: 'movie.mp4' }, null);
+    el.subtitles = [{ src: 'https://media.example.com/en.vtt' }, { src: 'https://media.example.com/fr.srt' }];
+    document.body.append(el);
+    await flush();
+    const tracks = () => Array.from(el.mediaElement.querySelectorAll('track'));
+    const before = tracks();
+    expect(before[0].src).toBe('https://media.example.com/en.vtt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    el.requests = requests;
+    await flush();
+    expect(before[0]).not.toHaveAttribute('src');
+    expect(fetchMock.mock.calls.slice(1).map(([url, { headers }]) => [url, new Headers(headers).get('authorization')]))
+      .toEqual([['https://media.example.com/en.vtt', secret], ['https://media.example.com/fr.srt', secret]]);
+    // The answer to the first request, without the policy, comes too late.
+    answers[0](new Response('1'));
+    await flush();
+    expect(before[1]).not.toHaveAttribute('src');
+    answers.slice(1).forEach(answer => answer(new Response('WEBVTT')));
+    await flush();
+    expect(tracks()).toEqual(before);
+    for (const track of before) expect(track.src).toMatch(/^blob:/);
+
+    // A renewed token does not load them once more.
+    el.requests = { rules: [] };
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['en.vtt', 'en.srt'])('does not name the address of %s when it is missing', async (file) => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response('', { status: 404 }));
+    const el = create({ src: 'movie.mp4' });
+    const errors: CustomEvent[] = [];
+    el.addEventListener('error', (e) => errors.push(e as CustomEvent));
+    el.subtitles = [{ src: `https://media.example.com/${file}?signature=private-signature` }];
+    document.body.append(el);
+    await flush();
+    expect(errors).toHaveLength(1);
+    expect(errors[0].detail.error).toContain('HTTP 404');
+    expect(JSON.stringify(errors[0].detail)).not.toMatch(/private|https?:/);
+  });
+
   it('fetches subtitle files with the policy, and stops when they are removed', async () => {
     const fetchMock = jest.fn().mockImplementation(async () => new Response('WEBVTT'));
     global.fetch = fetchMock;

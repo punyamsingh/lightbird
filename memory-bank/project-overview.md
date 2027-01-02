@@ -189,8 +189,10 @@ passes a policy, so plain embeds keep the browser's defaults and the base bundle
 - Browsers do not tell a CORS refusal from a network failure. After a failed request, one
   `no-cors` HEAD without headers or cookies tells them apart (`cors`). A cross-origin isolated
   page, such as lightbird.app, often cannot see that answer. The code is then `unreadable`.
-- React and the element pass a live view of the policy, so a renewed token reaches a stream
-  that is playing (#138 builds on this).
+- React and the element pass a live view of the policy, so a renewed token reaches an HLS stream
+  that is playing (#138 builds on this). Native playback reads the policy when a source is opened.
+- The two seconds that a probe may take start once its headers are ready, so a slow token does
+  not make an extensionless stream look like a native file.
 - License requests have no kind yet. Protected playback (#197) has to add one, and a rule
   without `kinds` must not cover it. DASH (#139) and ranged reads (#144) should go through
   `fetchMedia`.

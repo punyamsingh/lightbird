@@ -87,9 +87,10 @@ player.requests = {
 player.src = 'https://media.example.com/live.m3u8';
 ```
 
-Set `requests` before `src`. A later value does not reload the source: it applies to the requests
-that follow. With a policy, subtitle files are fetched under it too, as the kind `text`. The
-limits of browsers are listed under
+Set `requests` before `src`. A later value does not reload the source. An HLS stream that was
+opened with a policy uses the new one for the requests that follow. Any other source, such as an MP4
+that the browser loads itself, gets it when `src` is set again. With a policy, subtitle files are
+fetched under it too, as the kind `text`. Those that were added before it are fetched again. The limits of browsers are listed under
 [Headers and credentials](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#headers-and-credentials)
 in the core README.
 

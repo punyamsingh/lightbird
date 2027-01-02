@@ -101,17 +101,21 @@ async function explainFailure(url: URL, signal?: AbortSignal): Promise<'unavaila
 /**
  * Fetches under the policy. A request without a matching rule is a plain `fetch`. One with a rule
  * rejects with a `PlaybackError` that says what to change, except for an HTTP status that has
- * nothing to do with access.
+ * nothing to do with access. `onSend` runs right before the request, when its headers are ready.
  */
 export async function fetchMedia(
   policy: MediaRequestPolicy,
   { url, kind, signal }: MediaRequest,
   backend: PlaybackBackend,
   init: RequestInit = {},
+  onSend?: () => void,
 ): Promise<Response> {
   const target = httpUrl(url);
   const rule = findRule(policy, target, kind);
-  if (!rule || !target) return fetch(url, { ...init, signal });
+  if (!rule || !target) {
+    onSend?.();
+    return fetch(url, { ...init, signal });
+  }
 
   const stage = kind === 'manifest' ? 'manifest' : 'source';
   const headers = new Headers();
@@ -133,6 +137,7 @@ export async function fetchMedia(
   if (rule.credentials) options.credentials = rule.credentials;
   if (confined) options.redirect = 'manual';
 
+  onSend?.();
   const response = await fetch(url, options).catch(async () => {
     signal?.throwIfAborted();
     const code = await explainFailure(target, signal);

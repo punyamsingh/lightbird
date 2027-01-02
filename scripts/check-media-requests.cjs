@@ -55,7 +55,7 @@ async function startOrigin(host, routes) {
 }
 
 /** Opens a player element with a policy, and returns its page, errors and frames. */
-async function open(context, { src, rules, subtitles }) {
+async function open(context, { src, rules, subtitles, subtitlesFirst = false }) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.goto(appURL + '/playground', { waitUntil: 'domcontentloaded' });
@@ -67,15 +67,19 @@ async function open(context, { src, rules, subtitles }) {
     window.errors = [];
     window.tokens = 0;
     player.addEventListener('error', ({ detail }) => window.errors.push(detail));
+    if (options.subtitlesFirst) {
+      player.subtitles = options.subtitles;
+      document.body.prepend(player);
+    }
     if (options.rules) {
       player.requests = { rules: options.rules.map(({ rotate, ...rule }) =>
         rotate ? { ...rule, headers: () => ({ 'X-Token': String(++window.tokens) }) } : rule) };
     }
-    if (options.subtitles) player.subtitles = options.subtitles;
+    if (options.subtitles && !options.subtitlesFirst) player.subtitles = options.subtitles;
     player.muted = true;
     player.src = options.src;
-    document.body.prepend(player);
-  }, { src, rules, subtitles });
+    if (!player.isConnected) document.body.prepend(player);
+  }, { src, rules, subtitles, subtitlesFirst });
   return page;
 }
 
@@ -97,6 +101,7 @@ async function main() {
     origins.push(cdn);
     const media = await startOrigin('127.0.0.1', {
       '/live.m3u8': { body: playlist('#EXT-X-KEY:METHOD=AES-128,URI="key"', '#EXTINF:1,', `${cdn.url}/1.ts`, '#EXTINF:1,', '2.ts', '#EXT-X-ENDLIST') },
+      '/own.m3u8': { body: playlist('#EXTINF:1,', '2.ts', '#EXT-X-ENDLIST') },
       '/key': { body: () => '0123456789abcdef' },
       '/2.ts': { body: () => 'x' },
       '/channel': { body: () => `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n${mediaURL}/live.m3u8` },
@@ -138,7 +143,14 @@ async function main() {
       { src: `${media.url}/live.m3u8`, rules: [{ ...authorized, kinds: ['manifest', 'key'] }] }, async () => {
         await until(() => media.got('/key').length && cdn.got('/1.ts').length, 'loading the key and the segment');
         for (const path of ['/live.m3u8', '/key']) assert(media.got(path).every(({ authorization }) => authorization === TOKEN), path);
-        assert([...cdn.requests, ...media.got('/2.ts')].every(({ authorization, cookie }) => !authorization && !cookie));
+        assert(cdn.requests.every(({ authorization, cookie }) => !authorization && !cookie));
+      });
+
+    await check('a segment on the origin of a rule for manifests gets no headers',
+      { src: `${media.url}/own.m3u8`, rules: [{ ...authorized, kinds: ['manifest', 'key'] }] }, async () => {
+        await until(() => media.got('/2.ts').length, 'loading the segment');
+        assert(media.got('/own.m3u8').every(({ authorization }) => authorization === TOKEN));
+        assert(media.got('/2.ts').every(({ authorization, cookie }) => !authorization && !cookie));
       });
 
     await check('a probe and the manifests it leads to each get fresh headers',
@@ -146,6 +158,7 @@ async function main() {
         await until(() => media.got('/live.m3u8').length, 'opening the discovered stream');
         const tokens = media.requests.filter(({ method }) => method === 'GET').map(({ token }) => token);
         assert(tokens.length >= 3);
+        assert(tokens.every(Boolean), 'every request has a token');
         assert.equal(new Set(tokens).size, tokens.length, 'each request asks for its own token');
       });
 
@@ -199,6 +212,19 @@ async function main() {
       assert.deepEqual([video.cookie, video.origin], ['session=private-cookie', new URL(appURL).origin]);
       const [text] = media.got('/en.vtt');
       assert.deepEqual([text.authorization, text.cookie], [TOKEN, undefined]);
+    });
+
+    await check('subtitles that were added before the policy get its headers, and stay selected', {
+      src: `${media.url}/clip.mp4`,
+      subtitles: [{ src: `${media.url}/en.vtt`, label: 'English', default: true }],
+      subtitlesFirst: true,
+      rules: [{ ...authorized, kinds: ['text'] }],
+    }, async page => {
+      await page.waitForFunction(() => {
+        const [track] = window.player.mediaElement.textTracks;
+        return track?.mode === 'showing' && track.cues?.length === 1;
+      });
+      assert.equal(media.got('/en.vtt').at(-1).authorization, TOKEN);
     });
 
     await check('a player without a policy keeps the defaults of the browser', { src: `${media.url}/live.m3u8` }, async () => {

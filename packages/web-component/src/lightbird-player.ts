@@ -412,13 +412,16 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   /**
    * Headers and credentials for the requests of this player, by origin and kind. Set it before
    * `src`: a source that is loading without one keeps the browser's defaults. A new policy
-   * applies to the requests that follow. It is a property only, so no token shows in the page.
+   * applies to the requests that an HLS stream still makes, and to sources and subtitle files that
+   * are loaded after it. It is a property only, so no token shows in the page.
    */
   get requests(): MediaRequestPolicy | null {
     return this.requestPolicy;
   }
   set requests(value: MediaRequestPolicy | null) {
+    const added = !this.requestPolicy && !!value;
     this.requestPolicy = value ?? null;
+    if (added) this.refetchSubtitles();
   }
 
   /** Current playback position in seconds. Assign a value to seek. */
@@ -591,9 +594,10 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (inferred) route(inferred);
     else {
       void resolveMediaSourceType(src, { signal: load.signal, requests }).then(route, async (error) => {
+        const core = await import('@lightbird/core').catch(() => null);
         if (load.signal.aborted) return;
-        const core = await import('@lightbird/core');
-        if (!load.signal.aborted) this.emitPlaybackError(core.describePlaybackError(error, 'source', 'native'));
+        if (core) this.emitPlaybackError(core.describePlaybackError(error, 'source', 'native'));
+        else this.emitError('The playback engine could not load.');
       });
     }
   }
@@ -844,10 +848,22 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return track;
   }
 
+  /** Loads the files again that were added before there was a policy. Their tracks stay as selected. */
+  private refetchSubtitles(): void {
+    for (const { element, subtitle } of this.renderedSubtitles) {
+      if (this.subtitleObjectUrls.has(element.src)) continue;
+      this.subtitleLoads.get(element)?.abort();
+      element.removeAttribute('src');
+      void this.attachFetchedSubtitle(element, subtitle.src);
+    }
+  }
+
   /** Fetches a subtitle file, converts SRT to VTT via core, attaches a blob URL. */
   private async attachFetchedSubtitle(track: HTMLTrackElement, src: string): Promise<void> {
     const load = new AbortController();
     this.subtitleLoads.set(track, load);
+    // The track may have been removed, or be loaded again with a policy, while we wait.
+    const isStale = () => load.signal.aborted || !track.isConnected;
     try {
       const requests = this.livePolicy();
       const [core, response] = await Promise.all([
@@ -855,23 +871,21 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         requests ? fetchMediaResource({ url: src, kind: 'text', signal: load.signal }, requests) : fetch(src),
       ]);
       if (!response.ok) {
-        throw new Error(
-          `lightbird-player: failed to fetch subtitle "${src}" (HTTP ${response.status})`,
-        );
+        // The address can hold a signature, so it is not in the message.
+        throw new Error(`lightbird-player: failed to fetch a subtitle file (HTTP ${response.status})`);
       }
-      // The track may have been removed (subtitles changed) while we waited.
-      if (!track.isConnected) return;
+      if (isStale()) return;
       const text = await response.text();
-      if (!track.isConnected) return;
+      if (isStale()) return;
       const vtt = core ? await core.SubtitleConverter.convertSrtToVtt(text) : text;
-      if (!track.isConnected) return;
+      if (isStale()) return;
       const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
       this.subtitleObjectUrls.add(url);
       track.src = url;
     } catch (error) {
       if (!load.signal.aborted) this.emitError(error);
     } finally {
-      this.subtitleLoads.delete(track);
+      if (this.subtitleLoads.get(track) === load) this.subtitleLoads.delete(track);
     }
   }
 

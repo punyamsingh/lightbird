@@ -290,9 +290,14 @@ async function checkHlsWithPolicy(browser, url) {
     const at = (seconds, cue) => page.waitForFunction(([time, text]) => {
       const video = document.querySelector('#with-policy').mediaElement;
       if (video.readyState < 2 || video.seeking) return false;
-      if (Math.abs(video.currentTime - time) > 0.1) video.currentTime = time;
+      if (Math.abs(video.currentTime - time) > 0.1) {
+        video.currentTime = time;
+        return false;
+      }
+      // Right after a jump, the cue from before it can still be listed.
       return video.videoWidth > 0 && Array.from(video.textTracks).some(track => track.mode === 'showing'
-        && Array.from(track.activeCues ?? []).some(active => active.text === text));
+        && Array.from(track.activeCues ?? []).some(active => active.text === text
+          && active.startTime <= time && active.endTime > time));
     }, [seconds, cue]);
     await at(1.25, 'Fixture English');
     await at(6.25, 'Fixture English');

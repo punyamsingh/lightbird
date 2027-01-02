@@ -147,6 +147,29 @@ describe('failures', () => {
 describe('source loading', () => {
   const requests = policy({ headers: { Authorization: SECRET } });
 
+  it('waits for slow headers before it gives up on a probe', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(async () => new Response('#EXTM3U\n'));
+      const slow = policy({
+        headers: () => new Promise(resolve => setTimeout(() => resolve({ Authorization: SECRET }), 5000)),
+      });
+      const type = resolveMediaSourceType(`${MEDIA}/channel`, { requests: slow });
+      await jest.advanceTimersByTimeAsync(5000);
+      await expect(type).resolves.toBe('hls');
+      expect(sent().headers.authorization).toBe(SECRET);
+
+      // The server still has to answer in time.
+      fetchMock.mockImplementation((_url, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))));
+      const silent = resolveMediaSourceType(`${MEDIA}/channel`, { requests: policy({ credentials: 'include' }) });
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(silent).resolves.toBe('native');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('probes with the policy, and rejects when access is refused', async () => {
     fetchMock.mockResolvedValueOnce(new Response('#EXTM3U\n'));
     await expect(resolveMediaSourceType(`${MEDIA}/channel`, { requests })).resolves.toBe('hls');

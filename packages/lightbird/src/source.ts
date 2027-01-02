@@ -10,18 +10,31 @@ export { inferMediaSourceType } from './source/media-kind';
 export type { MediaSource, MediaSourceOptions, MediaSourceType } from './source/media-kind';
 export type { MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule } from './source/request-policy';
 
+/** `onSend` runs once the policy is loaded and the headers are ready, right before the request. */
+async function fetchResource(
+  { url, kind, signal }: MediaRequest,
+  requests?: MediaRequestPolicy,
+  init?: RequestInit,
+  onSend?: () => void,
+): Promise<Response> {
+  if (requests) {
+    const { fetchMedia } = await loadRequestPolicy();
+    return fetchMedia(requests, { url, kind, signal }, 'native', init, onSend);
+  }
+  onSend?.();
+  return fetch(url, { ...init, signal });
+}
+
 /**
  * Fetch a resource that belongs to a video, such as a subtitle file, under the policy of its
  * player. Rejects with a `PlaybackError` when access fails. Without a policy it is a plain `fetch`.
  */
 export async function fetchMediaResource(
-  { url, kind, signal }: MediaRequest,
+  request: MediaRequest,
   requests?: MediaRequestPolicy,
   init?: RequestInit,
 ): Promise<Response> {
-  if (!requests) return fetch(url, { ...init, signal });
-  const { fetchMedia } = await loadRequestPolicy();
-  return fetchMedia(requests, { url, kind, signal }, 'native', init);
+  return fetchResource(request, requests, init);
 }
 
 const PROBE_BYTES = 1024;
@@ -63,11 +76,13 @@ export async function resolveMediaSourceType(
   const probe = new AbortController();
   const abort = () => probe.abort(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(() => probe.abort(), 2000);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   let metadata: MediaSourceType | undefined;
   try {
-    const response = await fetchMediaResource(
+    const response = await fetchResource(
       { url: source, kind: 'probe', signal: probe.signal }, requests, { headers: { Range: 'bytes=0-1023' } },
+      // A host may need longer to renew a token. That says nothing about the source.
+      () => { timeout = setTimeout(() => probe.abort(), 2000); },
     );
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});

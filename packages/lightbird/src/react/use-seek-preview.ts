@@ -21,6 +21,13 @@ export interface UseSeekPreviewOptions {
   height?: number;
 }
 
+/** The file of the main video, and the access it is read with. */
+function previewSource(main: HTMLVideoElement | null) {
+  const src = main?.currentSrc || main?.src || "";
+  const crossOrigin = main?.crossOrigin === "use-credentials" ? "use-credentials" : "anonymous";
+  return { src, crossOrigin, key: `${crossOrigin} ${src}` };
+}
+
 /**
  * Generates thumbnail previews for seek-bar hover.
  *
@@ -38,15 +45,14 @@ export function useSeekPreview(
   const [time, setTime] = useState<number | null>(null);
 
   const offscreenRef = useRef<HTMLVideoElement | null>(null);
-  const loadedSrcRef = useRef<string>("");
+  const loadedKeyRef = useRef<string>("");
   const cacheRef = useRef<Map<number, string>>(new Map());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic counter — lets async captures detect they have been superseded.
   const requestSeqRef = useRef(0);
 
   const syncOffscreenSource = useCallback((): HTMLVideoElement | null => {
-    const main = videoRef.current;
-    const src = main?.currentSrc || main?.src || "";
+    const { src, crossOrigin, key } = previewSource(videoRef.current);
     if (!src) return null;
 
     if (!offscreenRef.current) {
@@ -58,11 +64,11 @@ export function useSeekPreview(
     }
 
     const offscreen = offscreenRef.current;
-    if (loadedSrcRef.current !== src) {
-      loadedSrcRef.current = src;
+    if (loadedKeyRef.current !== key) {
+      loadedKeyRef.current = key;
       cacheRef.current.clear();
       // The preview reads the same file as the video, so it needs the same access.
-      offscreen.crossOrigin = main?.crossOrigin === "use-credentials" ? "use-credentials" : "anonymous";
+      offscreen.crossOrigin = crossOrigin;
       offscreen.src = src;
     }
     return offscreen;
@@ -94,7 +100,8 @@ export function useSeekPreview(
       const seq = ++requestSeqRef.current;
       const bucket = Math.round(clamped);
 
-      const cached = cacheRef.current.get(bucket);
+      // The frames of another file, or of other access to it, do not count.
+      const cached = loadedKeyRef.current === previewSource(main).key && cacheRef.current.get(bucket);
       if (cached) {
         setThumbnail(cached);
         return;

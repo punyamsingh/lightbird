@@ -135,11 +135,13 @@ What to know:
   `include`, because the browser would pass them on. `followRedirects: true` allows it.
 - An MP4 or WebM URL, and HLS in a browser without Media Source Extensions, are loaded by the
   browser. It can send cookies (`credentials: 'include'`), but no headers: a rule with headers
-  fails with `headers_unsupported`. Its redirects cannot be blocked either.
+  fails with `headers_unsupported`. Its redirects cannot be blocked either, and `omit` does not keep
+  cookies from your page's own origin. The policy is read when the video is opened, so open it again
+  to change its access.
 - `authorization` stands for HTTP 401 and 403, and for a `headers` function that fails. `cors`
   means that the server does not allow the request. Where the browser hides the reason, as on a
-  cross-origin isolated page, the code is `unreadable` and the server may also be down. Errors and the diagnostics export never
-  contain addresses or header values.
+  cross-origin isolated page, the code is `unreadable` and the server may also be down. Errors and
+  the diagnostics export never contain addresses or header values.
 
 ### Full UI Component
 

@@ -670,7 +670,15 @@ const LightBirdPlayer = ({
     const requests = requestPolicyRef.current && {
       get rules() { return requestPolicyRef.current?.rules ?? []; },
     };
+    /** Ends the video that was open, which would play on until the new one is ready. */
+    const clearVideo = () => {
+      if (!el.hasAttribute("src")) return;
+      el.removeAttribute("src");
+      el.load();
+    };
     const startNative = () => {
+      // The policy is read first, and can refuse the video.
+      if (requests) clearVideo();
       startStallDetection();
       diagnosticsRef.current?.start(el, { network: true });
       if (!requests) {
@@ -734,12 +742,6 @@ const LightBirdPlayer = ({
         .catch((error) => {
           reportError(describePlaybackError(error, type === "hls" ? "manifest" : "decode", type));
         });
-    };
-    /** Ends the video that was open, which would play on until the new one is ready. */
-    const clearVideo = () => {
-      if (!el.hasAttribute("src")) return;
-      el.removeAttribute("src");
-      el.load();
     };
     const route = (type: MediaSourceType) => {
       if (load.signal.aborted) return;

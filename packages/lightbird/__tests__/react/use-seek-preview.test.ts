@@ -91,6 +91,21 @@ describe("useSeekPreview", () => {
     expect(result.current.thumbnail).toBe("data:image/jpeg;base64,FRAME");
   });
 
+  it("takes new frames when the same video is opened with other access", async () => {
+    const main = makeMainVideo(120);
+    const ref = { current: main };
+    const { result } = renderHook(() => useSeekPreview(ref, { debounceMs: 0 }));
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+
+    main.crossOrigin = "use-credentials";
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+
+    expect(mockCapture).toHaveBeenCalledTimes(2);
+    expect(mockCapture.mock.calls[1][0].crossOrigin).toBe("use-credentials");
+  });
+
   it("clearPreview resets the thumbnail and time", async () => {
     const ref = { current: makeMainVideo(120) };
     const { result } = renderHook(() => useSeekPreview(ref, { debounceMs: 0 }));
