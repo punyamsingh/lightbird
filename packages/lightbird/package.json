@@ -36,6 +36,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./captions": {
+      "import": {
+        "types": "./dist/captions.d.ts",
+        "default": "./dist/captions.js"
+      },
+      "require": {
+        "types": "./dist/captions.d.cts",
+        "default": "./dist/captions.cjs"
+      }
+    },
     "./diagnostics": {
       "import": {
         "types": "./dist/diagnostics.d.ts",

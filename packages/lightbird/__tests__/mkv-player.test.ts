@@ -531,7 +531,7 @@ describe('MKVPlayer rejected input', () => {
     const player = new MKVPlayer(makeFile());
     const videoEl = document.createElement('video');
     const init = player.initialize(videoEl);
-    const failure = expect(init).rejects.toMatchObject({ name: 'MKVVideoCodecError', detail: { code: 'video_codec' } });
+    const failure = expect(init).rejects.toMatchObject({ name: 'PlaybackError', detail: { code: 'video_codec' } });
     const logs = '  Stream #0:0(en-US): Video: mpeg4\n  Stream #0:1(eng): Audio: aac';
     await new Promise(resolve => setTimeout(resolve, 0));
     simulateWorkerMessage({ id: mockWorkerInstance.postMessage.mock.calls[0][0].id, type: 'PROBE_DONE', logs });
@@ -550,7 +550,7 @@ describe('MKVPlayer rejected input', () => {
     const videoEl = document.createElement('video');
     const onProgress = jest.fn();
     const player = new MKVPlayer(makeFile(), onProgress);
-    await expect(initializeSuccess(player, videoEl)).rejects.toMatchObject({ name: 'MKVVideoCodecError', detail: { code: 'video_codec' } });
+    await expect(initializeSuccess(player, videoEl)).rejects.toMatchObject({ name: 'PlaybackError', detail: { code: 'video_codec' } });
     expect(revoke).toHaveBeenCalledWith('blob:input');
     expect(revoke).toHaveBeenCalledWith('blob:remux');
     expect(videoEl.hasAttribute('src')).toBe(false);

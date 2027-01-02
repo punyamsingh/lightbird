@@ -10,6 +10,12 @@ import { SubtitleFeed } from './subtitle-feed';
 import type { StyledSubtitles } from '../subtitles/styled-subtitles';
 import type { Chapter } from '../types';
 
+/**
+ * How long the browser may still take to show a frame of the file itself, once it is known that the
+ * file can play piece by piece instead, or not at all. Firefox takes seconds to open a large file.
+ */
+const NATIVE_HEAD_START_MS = 1000;
+
 export interface EmbeddedMediaOptions {
   signal: AbortSignal;
   /** The sound that `play` started has failed. The picture goes on. */
@@ -110,16 +116,38 @@ export class EmbeddedMedia {
     return this.fragments !== null;
   }
 
+  /** Whether the browser says that it can play the picture piece by piece. */
+  private get canStream(): boolean {
+    return !!this.picture?.mp4 && canPlayFragments(this.streamType());
+  }
+
+  /**
+   * Whether the browser has no decoder for the picture, so that no copy of it in another container
+   * can play either. H.264 never counts: every browser has one, and files can name a wrong level.
+   */
+  private get isUndecodable(): boolean {
+    return !!this.picture?.mp4 && this.picture.codec !== 'h264' && !this.canStream &&
+      // An empty answer is about the codec only if the container alone is accepted.
+      !this.video.canPlayType(this.streamType()) && !!this.video.canPlayType('video/mp4');
+  }
+
+  /** Ends a check whether the browser plays the file itself, when its answer is no longer worth a wait. */
+  limitProbe(probe: AbortController): void {
+    if (this.canStream || this.isUndecodable) setTimeout(() => probe.abort(), NATIVE_HEAD_START_MS);
+  }
+
   /**
    * Gives the element the file piece by piece, for a browser that can decode the picture but
    * cannot read the file. The sound comes from the browser where it can decode that as well,
    * and from here otherwise.
    *
    * Resolves to the audio track that plays, or -1 when none can. `undefined` means that the
-   * browser shows no picture this way, or that `track` cannot be played.
+   * browser shows no picture this way, or that `track` cannot be played. Without `track`, it throws
+   * when the browser cannot decode the picture, as converting the file copies that as it is.
    */
   async stream(track?: number, from?: number): Promise<number | undefined> {
-    if (!this.picture?.mp4 || !canPlayFragments(this.streamType())) return undefined;
+    if (track === undefined && this.isUndecodable) throw new PlaybackError('video_codec', 'decode', 'mkv');
+    if (!this.canStream) return undefined;
     const fits = (index: number) => !!this.audio[index]?.mp4 && canPlayFragments(this.streamType(index));
     const plays = (stream: AudioStreamInfo, index: number) => stream.decodable || fits(index);
     if (track === undefined) {

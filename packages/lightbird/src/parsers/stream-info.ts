@@ -73,3 +73,10 @@ export function parseStreamInfo(logs: string): {
 
   return { videoTracks, audioTracks, subtitleTracks };
 }
+
+/** Whether FFmpeg's log about a file lists audio and no video. */
+export function hasOnlyAudio(logs: string): boolean {
+  const { audioTracks, videoTracks } = parseStreamInfo(logs);
+  const hasVideoHeader = /^[ \t]*Stream #\d+:\d+[^\r\n]*?:[ \t]*Video:/im.test(firstInputDescription(logs));
+  return audioTracks.length > 0 && !videoTracks.length && !hasVideoHeader;
+}

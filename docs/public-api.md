@@ -18,6 +18,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Frame capture and export | `captureVideoThumbnail`, `captureFrameAt`, `exportVideoFrame`, `downloadDataUrl`, `frameExportFilename`, `ExportFrameOptions` |
 | `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
+| `@lightbird/core/captions` | Caption settings (experimental) | `CaptionSettings`, `CaptionView`, `CaptionLook`, `CaptionMedia`, `CaptionPosition`, `CaptionPreferences`, `CaptionState`, `CaptionTrack`, `describeCaptionOffset`, `captionCss`, `CAPTION_LOOKS`, `CAPTION_OFFSET`, `CAPTION_SIZE`, `CAPTIONS_DRAWN` |
 | `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
 | `@lightbird/core/load-state` | Load state (experimental) | `LoadStateTracker`, `LoadState`, `LoadStage`, `LOAD_STAGE_TEXT`, `DEFAULT_LOADING_DELAY` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
@@ -49,8 +50,8 @@ The `VideoPlayer` interface defines initialization, teardown, and track selectio
 The players of streams, `HLSPlayer` and `DashPlayer`, also have its optional methods for quality selection and
 the live window. Other engine-specific capabilities, such as MKV cancellation, are exposed on the
 corresponding player classes. Subtitle search runtime exports
-live in `@lightbird/core/search` to keep them outside the base bundle, and so does
-`@lightbird/core/diagnostics`.
+live in `@lightbird/core/search` to keep them outside the base bundle, and so do
+`@lightbird/core/captions` and `@lightbird/core/diagnostics`.
 
 ## React
 
@@ -109,7 +110,7 @@ Importing the package registers `<lightbird-player>` in a browser. `register(tag
   `LightBirdEventDetail`. It includes a playback snapshot and an optional error
   message. See the [element README](../packages/web-component/README.md) for usage.
 
-The files `lightbird-player.js`, `lightbird-player.global.js` and `core.js` in `dist/embed`, the folder `engine`
+The files `lightbird-player.js`, `lightbird-player.global.js`, `core.js` and `captions.js` in `dist/embed`, the folder `engine`
 next to them, the global `LightBird` with `register` and `LightBirdPlayerElement`, and
 `@lightbird/player/custom-elements.json` are stable too. The other file names there change with each build.
 
@@ -152,6 +153,41 @@ browser are not checked.
 
 The React player shows warnings as toasts. The custom element shows them in a
 dismissible message over the video, which can be styled with `::part(notice)`.
+
+### Caption settings
+
+`@lightbird/core/captions` is experimental. Both players use it for the Subtitle settings in their
+Subtitles menu. For a custom layout, give the same `CaptionSettings` to `SubtitleOverlay` as `settings`
+and to `PlayerControls` as `captionSettings`, and call its `setMedia` and `setTrack`. Both props are optional.
+
+- **Timing** is in seconds. Positive is later, negative is earlier. It goes up to 300 seconds either
+  way in steps of 0.1. The cues keep their own times: the player looks up those that are due at
+  `currentTime` minus the timing. `UniversalSubtitleManager.setOffset` is older, rewrites the
+  file, and adds up with it.
+- **What is kept.** Look, size, position and the choice to replace styles are one preference for every
+  video, in `localStorage` under `lightbird-captions`. The timing is kept for one subtitle of one
+  video, for the last 200 of them, under `lightbird-caption-timing`. The video and subtitle are stored
+  as a hash, so no file name and no signed address is in there.
+- **Which video it is.** A file is known by its name and size, and a stream by its whole address. An
+  address that is signed anew on each visit is another video, unless the page names it with
+  `media-id` or the `id` of a playlist entry (`<lightbird-player>`). The timing for a `blob:` address
+  lasts until another video opens.
+- **Position** is in percent of the free room, so captions stay inside the video at each size, zoom and
+  rotation. Without one, a cue goes where its WebVTT settings say.
+
+How a subtitle's own style and the viewer's compose:
+
+| Subtitle | Timing | Look, size, position |
+| --- | --- | --- |
+| WebVTT, SRT and plain text inside a file | Applies | Apply. Bold, italic and underline stay. |
+| ASS and SSA inside a file | Applies | Only after the viewer chooses "Replace the style of this subtitle". It then shows as plain text. |
+| HLS and DASH subtitles | Applies | Apply |
+| HLS that the browser plays itself, as on an iPhone | Not available | Not available. The menu points to the caption settings of the device. |
+| Pictures (PGS, VobSub) | The player cannot show these yet. Timing and position are meant to apply, look and size cannot. | |
+
+The browser draws captions itself in picture-in-picture and in the fullscreen video of an iPhone. There
+they have its look and their own times. After a seek in a stream with a later timing, a cue from before
+the new position can be missing, because a stream only loads subtitles from there on.
 
 ### Load state
 

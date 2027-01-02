@@ -1,5 +1,6 @@
 import type { CompiledASS, Dialogue } from 'ass-compiler';
 import { compileScript, drawDialogues, pictureIn } from './ass-drawing';
+import { watchCues } from './caption-clock';
 
 interface StyledEvent {
   dialogue: Dialogue;
@@ -17,6 +18,8 @@ export class StyledSubtitles {
   private readonly compiled = new Map<string, StyledEvent>();
   private readonly ctx: CanvasRenderingContext2D;
   private readonly resized: ResizeObserver | undefined;
+  private readonly unwatch: () => void;
+  private cues: TextTrackCue[] = [];
   private frame = 0;
 
   /**
@@ -26,7 +29,7 @@ export class StyledSubtitles {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly video: HTMLVideoElement,
-    private readonly track: TextTrack,
+    track: TextTrack,
     header: string,
     private readonly events: ReadonlyMap<TextTrackCue, ReadonlySet<string>>,
   ) {
@@ -36,7 +39,10 @@ export class StyledSubtitles {
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
     this.styles = compileScript(this.script);
-    track.addEventListener('cuechange', this.refresh);
+    this.unwatch = watchCues(video, track, (cues) => {
+      this.cues = cues;
+      this.refresh();
+    });
     video.addEventListener('resize', this.refresh);
     if (typeof ResizeObserver !== 'undefined') {
       this.resized = new ResizeObserver(this.refresh);
@@ -55,7 +61,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
   destroy(): void {
     cancelAnimationFrame(this.frame);
-    this.track.removeEventListener('cuechange', this.refresh);
+    this.unwatch();
     this.video.removeEventListener('resize', this.refresh);
     this.resized?.disconnect();
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -63,14 +69,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   }
 
   private draw(): void {
-    const { canvas, ctx, video } = this;
+    const { canvas, ctx, video, cues } = this;
     const ratio = window.devicePixelRatio || 1;
     const width = Math.round(video.clientWidth * ratio);
     const height = Math.round(video.clientHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     ctx.clearRect(0, 0, width, height);
 
-    const cues = Array.from(this.track.activeCues ?? []);
     const active = this.compile(cues.flatMap((cue) => [...this.events.get(cue) ?? []]));
     drawDialogues(ctx, this.styles, active.map(({ dialogue }) => dialogue), pictureIn(video, width, height));
     this.describe(cues.map((cue) => (cue as VTTCue).text.replace(/<[^>]+>/g, '')).join('\n'));

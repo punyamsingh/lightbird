@@ -98,6 +98,14 @@ it may take is described under
 [Addresses that expire](https://github.com/punyamsingh/lightbird/blob/release/packages/lightbird/README.md#addresses-that-expire)
 in the core README.
 
+### Subtitle settings
+
+**Subtitle settings** in the Subtitles menu changes the timing, style, size and position of subtitles.
+Viewers can also drag subtitles on the video. The timing is kept for one subtitle of one video, and the
+rest for every video. ASS subtitles keep their own style until the viewer replaces it. For a custom layout,
+give one `CaptionSettings` to `SubtitleOverlay` (`settings`) and `PlayerControls` (`captionSettings`). See
+[Caption settings](../../docs/public-api.md#caption-settings).
+
 ### Opening and closing videos
 
 - **Open video** and **Open URL** on the empty state open a file picker and the

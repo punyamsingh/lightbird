@@ -83,6 +83,23 @@ async function checkMkvIncremental(browser, appURL, url) {
   await withRefusedMkv(browser, `${appURL}/playground`, null, { watch }, async page => {
     await checkElement((run, ...args) => page.evaluate(([code, values]) => (0, eval)(`(${code})`)(...values), [String(run), args]), url);
   });
+
+  // A browser that does not answer is not waited for. Opening the page is part of this time.
+  const started = Date.now();
+  await withRefusedMkv(browser, appURL, `${url}/range/tracks.mkv`, { silent: true, watch }, async (page, video) => {
+    assert(await video.evaluate(element => element.videoWidth > 0), 'the picture should show');
+  });
+  assert(Date.now() - started < 15000, 'a slow answer of the browser should not hold up the video');
+
+  // Chromium has no HEVC decoder, and another container would not give it one.
+  await withRefusedMkv(browser, appURL, null, { watch }, async page => {
+    await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+    const response = await fetch(`${url}/range/hevc.mkv`);
+    await page.getByLabel('Open video files').setInputFiles({
+      name: 'hevc.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from(await response.arrayBuffer()),
+    });
+    await page.getByText('This MKV could not display video. Try a version encoded as H.264 MP4.').first().waitFor();
+  });
   assert.deepEqual(converted, [], 'no file should be converted');
   console.log('MKV files played piece by piece in the React player and in the element');
 }

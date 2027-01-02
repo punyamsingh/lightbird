@@ -18,6 +18,13 @@
 .lb-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 .lb-controls[aria-disabled="true"] { visibility: hidden; }
 .lb-controls[data-visible="false"] { pointer-events: none; }
+/* Captions stay above the control bar while it shows. */
+.lb-captions { z-index: 10; --_captions-bottom: 1rem; }
+.lb-video-surface:hover .lb-captions, .lb-video-surface:has(.lb-controls[data-visible="true"]) .lb-captions { --_captions-bottom: min(7rem, 50%); }
+.lb-captions > div { transition: bottom .3s ease-in-out; }
+/* The same captions as the browser draws them, while the player draws them instead. */
+video.lb-captions-drawn::cue { visibility: hidden; color: transparent; background: transparent; text-shadow: none; }
+video.lb-captions-drawn::-webkit-media-text-track-container { display: none; }
 /* Focus keeps the bar on screen after the surface has gone idle, so the pointer shows over it. */
 .lb-controls:focus-within { pointer-events: auto; cursor: auto; }
 .lb-controls button { min-width: 44px; min-height: 44px; }

@@ -22,6 +22,7 @@ test('generated playback corpus', async t => {
         'audio-only.mkv': [['aac', 'LC']],
         'audio-with-unsupported-video.mkv': [['mpeg4', 'Simple Profile'], ['aac', 'LC']],
         'video-only.mkv': [['h264', 'Main']],
+        'hevc.mkv': [['hevc', 'Main'], ['aac', 'LC']],
         'legacy.avi': [['mpeg4', 'Simple Profile']],
         'tracks.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'],
           ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],

@@ -183,6 +183,13 @@ async function checkReactPlayer(browser, failures) {
   await opened(subtitles);
   await subtitles.getByRole('radio', { name: /captions/ }).click();
   failures.push(...await scan(page, '/ (React player, Subtitles open)'));
+  await subtitles.getByRole('button', { name: 'Subtitle settings' }).press('Enter');
+  await waitForFocus('Back to subtitles');
+  failures.push(...await scan(page, '/ (React player, subtitle settings)'));
+  await page.keyboard.press('Enter');
+  const settingsButton = subtitles.getByRole('button', { name: 'Subtitle settings' });
+  await settingsButton.waitFor();
+  await page.waitForFunction((button) => document.activeElement === button, await settingsButton.elementHandle());
   await page.keyboard.press('Escape');
   await subtitles.waitFor({ state: 'hidden' });
   await video.evaluate((el) => { el.currentTime = 1; });
@@ -354,6 +361,25 @@ async function checkDocsAndPlayground(browser, failures) {
   }
   assert(await isFocused(seek), 'Keyboard seeking keeps focus on the seek slider');
   console.log('PASS Web Component keyboard seek and value text');
+
+  await player.evaluate((element) => {
+    element.subtitles = [{ src: 'data:text/vtt,WEBVTT%0A%0A00:00.000 --> 00:07.000%0AHello', label: 'English', srclang: 'en' }];
+  });
+  const subtitles = player.getByRole('button', { name: 'Subtitles', exact: true });
+  await subtitles.press('Enter');
+  await player.getByRole('button', { name: 'English', exact: true }).press('Enter');
+  await subtitles.press('Enter');
+  const subtitleMenu = player.getByRole('dialog', { name: 'Subtitles' });
+  await subtitleMenu.getByRole('button', { name: 'Subtitle settings' }).press('Enter');
+  const back = subtitleMenu.getByRole('button', { name: 'Back to subtitles' });
+  assert(await isFocused(back), 'The subtitle settings take the focus');
+  await page.keyboard.press('Shift+Tab');
+  assert(await isFocused(subtitleMenu.getByRole('button', { name: 'Reset style and position' })), 'Shift+Tab wraps in the subtitle settings');
+  failures.push(...await scan(page, '/playground (Web Component subtitle settings)'));
+  await page.keyboard.press('Escape');
+  await subtitleMenu.waitFor({ state: 'hidden' });
+  assert(await isFocused(subtitles), 'Escape returns focus to Subtitles');
+  console.log('PASS Web Component subtitle settings');
   await page.close();
 }
 

@@ -15,6 +15,7 @@ export default defineConfig({
     'react-dom',
     '@lightbird/core',
     '@lightbird/core/react',
+    '@lightbird/core/captions',
     '@lightbird/core/diagnostics',
     '@lightbird/core/load-state',
   ],
