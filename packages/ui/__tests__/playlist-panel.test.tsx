@@ -220,6 +220,16 @@ describe('PlaylistPanel', () => {
     expect(screen.getByRole('button', { name: /open folder/i })).toBeInTheDocument();
   });
 
+  it('adds every kind of video in a folder, in order, and leaves other files out', () => {
+    const onFolderFilesAdded = jest.fn();
+    const { container } = render(<PlaylistPanel {...defaultProps} onFolderFilesAdded={onFolderFilesAdded} />);
+    const videos = ['1.mp4', '2.m4v', '3.mov', '4.mkv', '5.webm', '6.avi', '7.wmv', '8.flv', '9.ts',
+      '10.MTS', '11.m2ts', '12.mpg', '13.mpeg', '14.VOB'];
+    const files = ['notes.txt', 'cover.jpg', 'film.srt', ...[...videos].reverse()].map((name) => new File(['x'], name));
+    fireEvent.change(container.querySelector('input[webkitdirectory]')!, { target: { files } });
+    expect(onFolderFilesAdded.mock.calls[0][0].map(({ name }: File) => name)).toEqual(videos);
+  });
+
   it('shows sort control when playlist has more than 1 item', () => {
     render(<PlaylistPanel {...defaultProps} playlist={mockPlaylist} />);
     expect(screen.getByRole('combobox', { name: /sort playlist/i })).toBeInTheDocument();
