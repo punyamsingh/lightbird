@@ -236,6 +236,43 @@ async function main() {
     assert.equal((await failure(page, 'live')).code, 'unavailable');
   });
 
+  check('a live stream that is refused asks for nothing more', async context => {
+    const access = expiring(() => false);
+    const src = address('live.mpd', async () => !access.isExpired());
+    const page = await open(context, { live: { src } });
+    await isLive(page);
+    access.expire();
+    assert.equal((await failure(page, 'live')).code, 'authorization');
+    // Its manifest asks to be loaded again every second.
+    await page.waitForTimeout(1500);
+    const asked = askedFor(src);
+    await page.waitForTimeout(5000);
+    assert.equal(askedFor(src), asked);
+  });
+
+  check('a live stream under a request policy goes on after an error page without CORS headers', async context => {
+    let away = false;
+    let refused = 0;
+    const src = address('live.mpd', async (name, from, response) => {
+      if (away) {
+        refused++;
+        response.removeHeader('Access-Control-Allow-Origin');
+        response.writeHead(502).end();
+      }
+      return !away;
+    });
+    const requests = { rules: [{ origins: [media.url], headers: { 'X-Access': 'private-pass' } }] };
+    const page = await open(context, { live: { src, setup: { properties: { requests } } } });
+    await isLive(page);
+    away = true;
+    await until(() => refused > 1, 'refusing requests');
+    await page.waitForTimeout(3000);
+    away = false;
+    const { time } = await state(page, 'live');
+    await page.waitForFunction(start => window.players.live.video.currentTime > start + 3, time);
+    await clean(page, 'live');
+  });
+
   check('an address without an extension plays with a hint or the type of the response', async context => {
     const page = await open(context, {
       hint: { src: address('unnamed'), setup: { attributes: { 'source-type': 'dash' } } },

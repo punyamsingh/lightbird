@@ -10,8 +10,17 @@ type Cue = shaka.text.Cue;
 const elementTracks = new WeakMap<HTMLVideoElement, Map<string, TextTrack>>();
 
 /** Does not change with the manifest or its address, unlike the numbers that Shaka gives. */
-const trackId = ({ language, label, kind, forced, roles }: EngineTextTrack): string =>
+const describe = ({ language, label, kind, forced, roles }: EngineTextTrack): string =>
   'dash:' + encodeURIComponent(JSON.stringify([language, label ?? '', kind ?? '', forced, roles]));
+
+/** Tells tracks with the same description apart by their order in the manifest. */
+function distinct(track: EngineTextTrack, all: EngineTextTrack[], description: (track: EngineTextTrack) => string): string {
+  const own = description(track);
+  const index = all.filter(other => description(other) === own).findIndex(({ id }) => id === track.id);
+  return index > 0 ? `${own}:${index + 1}` : own;
+}
+
+const trackId = (track: EngineTextTrack, all: EngineTextTrack[]): string => distinct(track, all, describe);
 
 const isCaption = ({ kind }: EngineTextTrack): boolean => kind === 'caption' || kind === 'captions';
 
@@ -83,8 +92,8 @@ export class DashSubtitles {
   }
 
   list(): Subtitle[] {
-    return this.player.getTextTracks().map(track => ({
-      id: trackId(track),
+    return this.player.getTextTracks().map((track, _index, tracks) => ({
+      id: trackId(track, tracks),
       name: trackName(track),
       lang: track.language && track.language !== 'und' ? track.language : 'unknown',
       type: 'embedded' as const,
@@ -100,7 +109,7 @@ export class DashSubtitles {
   get activeId(): string {
     const { active } = this;
     if (!active) return '-1';
-    const id = trackId(active);
+    const id = trackId(active, this.player.getTextTracks());
     return active.forced && id !== this.choice ? '-1' : id;
   }
 
@@ -124,11 +133,11 @@ export class DashSubtitles {
   /** Applies the choice to the tracks there are now. Another address, period or audio track can change them. */
   update(): void {
     const tracks = this.player.getTextTracks();
-    const wanted = tracks.find(track => trackId(track) === this.choice) ?? this.forcedTrack;
+    const wanted = tracks.find(track => trackId(track, tracks) === this.choice) ?? this.forcedTrack;
     const { active } = this;
-    const shown = wanted ? this.browserTrack(wanted) : null;
+    const shown = wanted ? this.browserTrack(wanted, tracks) : null;
     // All of them, for the menu of the browser.
-    tracks.forEach(track => this.browserTrack(track));
+    tracks.forEach(track => this.browserTrack(track, tracks));
     if (this.shown !== shown) {
       this.clear();
       this.shown = shown;
@@ -137,10 +146,11 @@ export class DashSubtitles {
     if (wanted?.id !== active?.id) this.player.selectTextTrack(wanted ?? null);
   }
 
-  private browserTrack(track: EngineTextTrack): TextTrack {
-    const kind = isCaption(track) ? 'captions' : 'subtitles';
+  private browserTrack(track: EngineTextTrack, all: EngineTextTrack[]): TextTrack {
+    const kindOf = (other: EngineTextTrack) => isCaption(other) ? 'captions' : 'subtitles';
+    const kind = kindOf(track);
     const name = trackName(track);
-    const key = JSON.stringify([kind, name, track.language, track.forced]);
+    const key = distinct(track, all, other => JSON.stringify([kindOf(other), trackName(other), other.language, other.forced]));
     let result = this.tracks.get(key);
     if (!result) {
       result = this.video.addTextTrack(kind, name, track.language);
@@ -152,9 +162,10 @@ export class DashSubtitles {
 
   /** The viewer can also pick a subtitle in the menu of the browser. */
   private onBrowserChoice = (): void => {
-    const showing = this.player.getTextTracks().filter(track => this.browserTrack(track).mode === 'showing');
-    const other = showing.find(track => this.browserTrack(track) !== this.shown);
-    if (other) this.select(trackId(other), true);
+    const tracks = this.player.getTextTracks();
+    const showing = tracks.filter(track => this.browserTrack(track, tracks).mode === 'showing');
+    const other = showing.find(track => this.browserTrack(track, tracks) !== this.shown);
+    if (other) this.select(trackId(other, tracks), true);
     else if (this.shown?.mode === 'disabled') this.select('-1', this.allowForced);
   };
 

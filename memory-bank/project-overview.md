@@ -243,7 +243,13 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
   `dash-subtitles.ts` shows the cues in text tracks that the next stream of the element uses again.
 - Shaka calls failures of a live stream recoverable and repeats them for ever. The session ends them after 20
   seconds without a segment, and at once when the manifest is refused, so that a new address can be asked for.
-- Track ids are made from what the manifest says about a track, so they survive a new address.
+  A manifest that loads ends an outage of the manifest only. Under a policy, a `cors` failure of a stream that has
+  played is an outage too, because error pages of proxies often lack CORS headers.
+- After a reported failure, a request filter stops every request until the next address. Shaka's manifest timer goes
+  on, and `unload` would lose the picture and the place.
+- Shaka's `MediaSource` polyfill is installed once, for `SourceBuffer.abort()` in Safari 13 to 15. Not tested there.
+- Track ids are made from what the manifest says about a track, so they survive a new address. Subtitles that it
+  describes the same also get their number in the manifest.
 - The types of Shaka declare the fields of its errors as `any`. `readDashError` checks them.
 - Not included: DRM (#197), and anything but fragmented MP4 and WebVTT in the tests.
 - `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by

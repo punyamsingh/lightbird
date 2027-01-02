@@ -7,6 +7,7 @@ import shaka from 'shaka-player/dist/shaka-player.dash-es2021.js';
 import { DashPlayer } from '../src/players/dash-player';
 import { detachableVideo } from '../src/players/detachable-video';
 import type { MediaRenewalOptions } from '../src/source';
+import { PlaybackError } from '../src/utils/playback-error';
 import { createVideoPlayer } from '../src/video-processor';
 import { FakePlayer } from '../test-utils/fake-shaka';
 
@@ -40,10 +41,11 @@ class FakeTextTrack extends EventTarget implements TextTrack {
 
 async function start(options: MediaRenewalOptions = {}) {
   const video = document.createElement('video');
-  const state = { paused: false };
+  const state = { paused: false, readyState: 4, played: 1 };
   Object.defineProperties(video, {
     paused: { get: () => state.paused },
-    played: { get: () => ({ length: 1 }) },
+    played: { get: () => ({ length: state.played }) },
+    readyState: { get: () => state.readyState },
   });
   video.load = jest.fn();
   video.pause = jest.fn();
@@ -230,6 +232,23 @@ describe('subtitles', () => {
     expect([cues, showing()]).toEqual([[], []]);
   });
 
+  it('tells two that are described the same apart', async () => {
+    const { player, engine, added, showing } = await start();
+    const twins = (first: number) => [0, 1].map(index => ({ ...TEXT, id: first + index, language: 'en', forced: false, active: false }));
+    engine.text = twins(4);
+    engine.emit('trackschanged');
+    const [full, simple] = player.getSubtitles();
+    expect(simple.id).not.toBe(full.id);
+    await player.switchSubtitle(simple.id);
+    expect([player.getActiveSubtitleTrackId(), engine.text.map(({ active }) => active)]).toEqual([simple.id, [false, true]]);
+    expect(showing()).toHaveLength(1);
+    expect(showing()[0]).not.toBe(added[0]);
+    // Shaka numbers them anew at another address.
+    engine.text = twins(20);
+    engine.emit('trackschanged');
+    expect(engine.text.map(({ active }) => active)).toEqual([false, true]);
+  });
+
   it('uses the text tracks of the element again for the next stream', async () => {
     const { player, added, video } = await start();
     const count = added.length;
@@ -287,6 +306,58 @@ describe('live', () => {
   });
 });
 
+describe('outages of a live stream', () => {
+  const refusal = (code: 'cors' | 'authorization', type = RequestType.MANIFEST, severity = Severity.RECOVERABLE) =>
+    new shaka.util.Error(severity, Category.NETWORK, Code.HTTP_ERROR, OLD, new PlaybackError(code, 'source', 'dash'), type);
+  let now: jest.SpyInstance<number, []>;
+  beforeEach(() => { now = jest.spyOn(performance, 'now').mockReturnValue(1000); });
+  afterEach(() => now.mockRestore());
+
+  it('tells two short ones apart while it is paused, when no segments load', async () => {
+    const { engine, report } = await start();
+    engine.live = 'live';
+    engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    engine.ask(RequestType.MANIFEST);
+    now.mockReturnValue(60_000);
+    engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('ends when its segments stay away, although the manifest loads', async () => {
+    const { engine, report } = await start();
+    engine.live = 'live';
+    engine.emit('error', http(503, RequestType.SEGMENT));
+    engine.ask(RequestType.MANIFEST);
+    now.mockReturnValue(22_000);
+    engine.emit('error', http(503, RequestType.SEGMENT));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'unavailable' }));
+  });
+
+  it('waits when an error page lacks CORS headers, but not for ever', async () => {
+    const { engine, report } = await start();
+    engine.live = 'live';
+    engine.emit('error', refusal('cors'));
+    engine.emit('error', refusal('cors', RequestType.SEGMENT, Severity.CRITICAL));
+    expect(engine.retryStreaming).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+    now.mockReturnValue(22_000);
+    engine.emit('error', refusal('cors'));
+    expect(report.mock.calls).toEqual([[expect.objectContaining({ code: 'cors' })]]);
+  });
+
+  it('ends at once when the server refuses, or when CORS fails before it has played', async () => {
+    const refused = await start();
+    refused.engine.live = 'live';
+    refused.engine.emit('error', refusal('authorization'));
+    expect(refused.report).toHaveBeenCalledWith(expect.objectContaining({ code: 'authorization' }));
+    const unplayed = await start();
+    unplayed.engine.live = 'live';
+    unplayed.state.played = 0;
+    unplayed.engine.emit('error', refusal('cors', RequestType.SEGMENT, Severity.CRITICAL));
+    expect(unplayed.report).toHaveBeenCalledWith(expect.objectContaining({ code: 'cors' }));
+  });
+});
+
 describe('errors', () => {
   const error = (category: shaka.util.Error.Category, code: shaka.util.Error.Code, severity = Severity.CRITICAL) =>
     new shaka.util.Error(severity, category, code);
@@ -315,6 +386,18 @@ describe('errors', () => {
     player.destroy();
     engine.emit('error', error(Category.MEDIA, Code.VIDEO_ERROR));
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it('asks for nothing more after it, until there is another address', async () => {
+    const { engine, player, report } = await start();
+    engine.live = 'live';
+    engine.ask(RequestType.MANIFEST);
+    engine.emit('error', http(403, RequestType.MANIFEST, Severity.RECOVERABLE));
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(() => engine.ask(RequestType.MANIFEST)).toThrow();
+    await player.renew(NEW);
+    await flush();
+    expect(() => engine.ask(RequestType.MANIFEST)).not.toThrow();
   });
 
   it('reports a manifest that does not load', async () => {
@@ -357,6 +440,27 @@ describe('another address', () => {
     video.currentTime = 125;
     video.dispatchEvent(new Event('playing'));
     expect(video.currentTime).toBe(134);
+  });
+
+  it('goes on at the live edge when the first new address is refused too', async () => {
+    const renewSource = jest.fn().mockResolvedValueOnce('https://media.example.com/refused.mpd').mockResolvedValueOnce(NEW);
+    const { engine, video, state } = await start({ renewSource });
+    engine.live = 'live';
+    engine.range = { start: 100, end: 130 };
+    video.currentTime = 127.5;
+    video.dispatchEvent(new Event('timeupdate'));
+    engine.unload.mockImplementation(async () => {
+      engine.live = 'no';
+      state.readyState = 0;
+      video.currentTime = 0;
+      video.dispatchEvent(new Event('timeupdate'));
+    });
+    engine.load.mockRejectedValueOnce(http(403, RequestType.MANIFEST));
+    engine.emit('error', http(403, RequestType.MANIFEST, Severity.RECOVERABLE));
+    await flush();
+    await flush();
+    expect(renewSource).toHaveBeenCalledTimes(2);
+    expect(engine.load).toHaveBeenLastCalledWith(NEW, null, 'application/dash+xml');
   });
 
   it('leaves a viewer who has gone back in a live stream where they are', async () => {

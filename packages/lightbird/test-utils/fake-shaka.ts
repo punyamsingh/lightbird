@@ -20,6 +20,7 @@ export class FakePlayer {
   range = { start: 0, end: 60 };
   config: shaka.extern.PlayerConfiguration[] = [];
   filters: shaka.extern.RequestFilter[] = [];
+  responseFilters: shaka.extern.ResponseFilter[] = [];
   private readonly listeners = new Map<string, Set<(event: Event) => void>>();
 
   attach = jest.fn().mockResolvedValue(undefined);
@@ -43,7 +44,15 @@ export class FakePlayer {
   isInProgress = () => this.live === 'event';
   seekRange = () => this.range;
   getStats = () => ({ maxSegmentDuration: 2 });
-  getNetworkingEngine = () => ({ registerRequestFilter: (filter: shaka.extern.RequestFilter) => this.filters.push(filter) });
+  getNetworkingEngine = () => ({
+    registerRequestFilter: (filter: shaka.extern.RequestFilter) => this.filters.push(filter),
+    registerResponseFilter: (filter: shaka.extern.ResponseFilter) => this.responseFilters.push(filter),
+  });
+  /** A request that the server answers. Throws when a filter does not let it out. */
+  ask(type: shaka.net.NetworkingEngine.RequestType) {
+    this.filters.forEach(filter => filter(type, stub<shaka.extern.Request>({})));
+    this.responseFilters.forEach(filter => filter(type, stub<shaka.extern.Response>({})));
+  }
   /** What Shaka starts with, or changes to, when it asks the quality manager. */
   chosen() {
     const abr = this.config[0].abrFactory();

@@ -10,6 +10,9 @@ import { detachableVideo } from './detachable-video';
 import { seekInWindow, type LiveWindow } from '../utils/live-window';
 import { parseHlsCodec } from '../utils/stream-codec';
 
+// Safari 13 to 15 can lose part of a segment after SourceBuffer.abort(). It may only be installed once.
+shaka.polyfill.MediaSource.install();
+
 /** A request is tried as often as with hls.js. */
 const RETRIES = { maxAttempts: 4, baseDelay: 400, backoffFactor: 2, timeout: 30_000 };
 /** How long a live stream waits for a server that is away. */
@@ -79,8 +82,10 @@ export class DashSession {
   private renewal: SourceRenewal | null = null;
   /** Set by a failure that ends playback, until the next address. */
   private failed = false;
-  /** When the requests of a live stream began to fail, until a segment arrives. */
-  private awaySince: number | null = null;
+  /** The failure was reported. Nothing is requested until the next address. */
+  private ended = false;
+  /** When the requests of a live stream began to fail: `true` for its manifest, `false` for the rest. */
+  private readonly awaySince = new Map<boolean, number>();
   /** The quality that the viewer picked. */
   private level: VideoTrack | undefined;
   private position = 0;
@@ -118,13 +123,24 @@ export class DashSession {
       // Another address may not have the quality that was picked. Before this, Shaka still chooses the first one.
       if (this.level && this.requestedLevel < 0) this.adapt();
     });
-    player.addEventListener('segmentappended', () => { this.awaySince = null; });
+    player.addEventListener('segmentappended', () => this.awaySince.clear());
+    const network = player.getNetworkingEngine();
+    // A paused stream with a full buffer loads no segments. Shaka's own event also comes after a failed update.
+    network?.registerResponseFilter(type => {
+      if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST) this.awaySince.delete(true);
+    });
+    // Shaka would go on asking for a live manifest. Unloading it would lose the picture and the place.
+    network?.registerRequestFilter(() => {
+      if (this.ended) throw new Error('The stream has ended with an error.');
+    });
     CHANGES.forEach(name => player.addEventListener(name, () => {
       if (this.events.signal.aborted) return;
       this.subtitles.update();
       host.changed();
     }));
     video.addEventListener('timeupdate', () => {
+      // Emptied for another address, which says nothing about the viewer.
+      if (!video.readyState) return;
       const live = this.liveWindow;
       this.followsLive = !!live && video.currentTime >= live.target - this.segmentSeconds;
     }, { signal: this.events.signal });
@@ -149,19 +165,26 @@ export class DashSession {
     this.failed = true;
     const detail = describeDashError(failure, error);
     if (this.renewal) this.renewal.handle(detail);
-    else this.host.report(detail);
+    else this.report(detail);
   }
+
+  private report = (error: PlaybackErrorDetail): void => {
+    this.ended = true;
+    this.host.report(error);
+  };
 
   /** Whether playback goes on in spite of the error. */
   private survives(failure: DashFailure): boolean {
     if (INTERRUPTIONS.includes(failure.code)) return true;
+    // The error page of a proxy often lacks CORS headers. In a live stream that has played, that is an outage.
+    const outage = failure.policy?.code === 'cors' && this.player.isDynamic() && this.video.played.length > 0;
     // Going on by itself does not help a live manifest whose address has expired.
-    if (isAccessError(failure) && (failure.manifest || !failure.recoverable)) return false;
+    if (!outage && isAccessError(failure) && (failure.manifest || !failure.recoverable)) return false;
     if (failure.category !== shaka.util.Error.Category.NETWORK || !this.player.isDynamic()) return failure.recoverable;
     // A server that is away for a moment does not end a live stream. Shaka would wait for it for ever.
     const now = performance.now();
-    this.awaySince ??= now;
-    if (now - this.awaySince > LIVE_OUTAGE_MS) return false;
+    if (!this.awaySince.has(failure.manifest)) this.awaySince.set(failure.manifest, now);
+    if (now - Math.min(...this.awaySince.values()) > LIVE_OUTAGE_MS) return false;
     if (!failure.recoverable) this.player.retryStreaming(1);
     return true;
   }
@@ -170,7 +193,7 @@ export class DashSession {
     return this.renewal ??= new SourceRenewal(this.video, this.options, {
       url: () => this.url,
       open: this.open,
-      report: this.host.report,
+      report: this.report,
     });
   }
 
@@ -193,7 +216,8 @@ export class DashSession {
     this.position = video.currentTime || this.position;
     this.url = url;
     this.failed = false;
-    this.awaySince = null;
+    this.ended = false;
+    this.awaySince.clear();
     await renewal.reopen(() => player.unload(), 0);
     // Another address may have come in the meantime.
     if (this.events.signal.aborted || this.url !== url) return;
