@@ -10,6 +10,7 @@
 
 const assert = require('node:assert/strict');
 const { dashFile, LICENSE_URL } = require('./dash-streams.cjs');
+const { openApp } = require('./open-app.cjs');
 const { expiring, readRecording } = require('./stream-server.cjs');
 const { appURL, asks, failure, openPlayers, reaches, record, startSession } = require('./stream-players.cjs');
 
@@ -52,19 +53,18 @@ const isLive = (page, name = 'live') => page.waitForFunction(key => {
 /** The button that shows once the viewer is behind the live edge. */
 const goLive = (page, name = 'live') => page.evaluateHandle(key => window.players[key].player.shadowRoot.querySelector('.lb-go-live'), name);
 
-/** Opens the React player of the web app. */
+/** Opens the React player of the web app, and starts the stream as soon as it can: a live one that starts later is behind. */
 async function openReact(context, url) {
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
-  await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+  await openApp(page, appURL);
+  await page.locator('video').evaluate(element => { element.muted = element.autoplay = true; });
   await page.getByRole('button', { name: 'Open URL', exact: true }).click();
   await page.getByRole('textbox', { name: 'Video URL' }).fill(url);
   await page.getByRole('button', { name: 'Add video URL' }).click();
-  await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
-  await page.evaluate(async () => {
+  await page.waitForFunction(() => {
     const element = document.querySelector('video');
-    element.muted = true;
-    await element.play();
+    return element.readyState >= 2 && !element.paused;
   });
   return page;
 }
@@ -459,13 +459,18 @@ async function main() {
     const button = page.getByRole('button', { name: 'Go Live' });
     await page.locator('video').hover();
     await seek.waitFor();
-    assert.equal(await button.count(), 0, 'it starts live');
+    // A slow start leaves it up to two seconds behind, and then the button shows as well. The start of
+    // the window moves on, so Shaka goes back to a place that is three seconds behind or more.
+    const slider = await seek.elementHandle();
+    const nearEdge = live => page.waitForFunction(([{ max, valueAsNumber }, expected]) => max - valueAsNumber < 2.5 === expected, [slider, live]);
+    await nearEdge(true);
     await seek.focus();
     await page.keyboard.press('Home');
+    await nearEdge(false);
     await button.waitFor();
     await page.waitForFunction(() => document.querySelector('video').readyState >= 3);
     await button.click();
-    await button.waitFor({ state: 'detached' });
+    await nearEdge(true);
   });
 
   await session.run(checks);

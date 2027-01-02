@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { readFile } = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
+const { openApp } = require('../../scripts/open-app.cjs');
 
 /** How far the recorder may be from a second clock on the same events, in milliseconds. */
 const TOLERANCE_MS = 50;
@@ -32,8 +33,7 @@ async function saveDiagnostics(page, timeout = 30000, recordingTimeout = timeout
 async function openPlayer(browser, appURL) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(30000);
-  await page.goto(appURL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+  await openApp(page, appURL);
   return page;
 }
 

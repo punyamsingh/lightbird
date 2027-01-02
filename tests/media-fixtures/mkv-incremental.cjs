@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { playerReady } = require('../../scripts/open-app.cjs');
 const { withRefusedMkv } = require('./mkv-remux.cjs');
 const { playerControls } = require('./safari.cjs');
 
@@ -93,7 +94,7 @@ async function checkMkvIncremental(browser, appURL, url) {
 
   // Chromium has no HEVC decoder, and another container would not give it one.
   await withRefusedMkv(browser, appURL, null, { watch }, async page => {
-    await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+    await playerReady(page);
     const response = await fetch(`${url}/range/hevc.mkv`);
     await page.getByLabel('Open video files').setInputFiles({
       name: 'hevc.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from(await response.arrayBuffer()),
