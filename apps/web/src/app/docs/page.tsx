@@ -111,7 +111,7 @@ const BUNDLE_SIZES = [
   ["@lightbird/player-react", "~47 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
-    "~19 KB",
+    "~20 KB",
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [
@@ -244,6 +244,15 @@ export default function DocsPage() {
               waits for, and to keep short waits from flashing on the screen.
             </p>
             <ApiEntries entryPoint="@lightbird/core/load-state" />
+          </div>
+
+          <div id="api-fullscreen" className="mt-12">
+            <ApiHeading id="api-fullscreen-heading" title="Fullscreen" entryPoint="@lightbird/core/fullscreen" />
+            <p className={noteClasses}>
+              Experimental: it can change in a minor release. Both LightBird players use it, and ask your page before
+              they enter or leave fullscreen. You only need this entry for a player of your own.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/fullscreen" />
           </div>
 
           <div id="api-diagnostics" className="mt-12">

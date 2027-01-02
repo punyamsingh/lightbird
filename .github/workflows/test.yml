@@ -46,6 +46,9 @@ jobs:
       - name: Player without a bundler
         run: node scripts/check-embed.cjs
 
+      - name: Look, content and fullscreen of a page
+        run: node scripts/check-host-ui.cjs
+
       - name: Public package exports
         run: |
           node apps/web/scripts/check-public-api.mjs

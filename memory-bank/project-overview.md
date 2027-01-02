@@ -305,6 +305,20 @@ has no room for a code of its own.
 - The fixture, the evaluation and its results are in `tests/smooth-streaming`. They are not part of CI.
 - Look at it again when somebody has Smooth streams without an HLS or DASH address.
 
+### LCEVC enhancement (issue #141)
+
+Evaluated and not included. Streams with LCEVC play from their base layer, and LightBird asks for no decoder and no
+enhancement track. No code changed.
+
+- Tested: Shaka Player 5.4.0 with V-Nova's `lcevc_dec.js` 1.3.0, in Edge and Firefox.
+- The enhanced picture is sharper, but took five times the CPU of plain 1080p in Edge and twice in Firefox, lost frames,
+  and was off for seconds after a seek.
+- Its worker loads `mp4box` from a public CDN with no option for the address, and a missing WASM file stops playback.
+- The decoder needs the real video element, and `detachableVideo` gives Shaka a stand-in. Keep this in mind for anything
+  else in Shaka that draws from the video.
+- The BSD-3-Clause-Clear license of the decoder grants no patent rights, and V-Nova licenses services that distribute LCEVC.
+- The evaluation and its results are in `tests/lcevc`. They are not part of CI.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
@@ -506,6 +520,28 @@ It has an entry of its own because the base entry is at its size limit. Decision
 The timers are tested in `load-state.test.ts` of each package. `pnpm test:load-state` keeps a trace of every frame in
 Chromium, for both players: MP4, slow MP4, cold MKV, HLS recovery, slow seeks, a quick change of source, and errors.
 The standalone file of the element grew from 15.4 to 17.2 KB with gzip.
+
+### Look, content and fullscreen of the page (issue #187)
+
+A page can style the parts of both players, show its own content while a video loads or fails, replace icons, and do
+fullscreen itself. `docs/public-api.md` compares the two. Decisions that later work must keep:
+
+- The load state stays the only source of truth. Slots (`loading`, `error`) and `renderLoading`/`renderError` show exactly
+  when the player's own screens would. `loadstatechange` of the element only tells that `loadState` has changed.
+- The player keeps its live regions and only hides their words on screen when the page has content, so a wait or an error is
+  read out once. Focus on content that goes away moves to the player.
+- `FullscreenController` in `@lightbird/core/fullscreen` (experimental) has every route: the browser's, the video of an
+  iPhone, and what the page reports. Its state comes from what happened, never from what was asked, so a refused request needs no undo.
+- `fullscreenrequest` / `onFullscreenRequest` can be prevented. The page then reports with `reportFullscreen()` or the
+  `fullscreen` prop. Escape is handled by the player only while the page has reported fullscreen. Removing the player sends no request.
+- Every button of the element has the parts `button` and `NAME-button`, and an icon slot `icon-NAME`. The React player has the
+  classes `lb-button` and `lb-NAME-button`. `element-metadata.mjs` fails the build when a part, slot, event or CSS
+  property has no description, and a test compares them with the README.
+- `--lb-caption-*` fall back to `revert`, so captions that the browser draws keep the settings of the device. A look that the viewer
+  chose comes first.
+
+`scripts/check-host-ui.cjs` checks both players in Chromium: native, refused, iPhone and page fullscreen, own content, removal
+during a wait, and `examples/custom-ui.html`. The standalone file grew by about 1.3 KB to 19.6 KB with gzip, and its limit to 20 KB.
 
 ### Playback diagnostics (issue #193)
 

@@ -12,7 +12,7 @@ const cancel = () => find<HTMLButtonElement>('[part="cancel"]');
 const retry = () => find<HTMLButtonElement>('[part="retry"]');
 const error = () => find('[part="error"]');
 const status = () => find('.lb-loading [role="status"]').textContent;
-const spins = () => !find('.lb-spinner').hidden;
+const spins = () => !find('slot[name="loading"]').hidden;
 /** Lets promises and dynamic imports settle, which fake timers do not hold up. */
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(process.nextTick); };
 const wait = async (ms: number) => { await settle(); jest.advanceTimersByTime(ms); await settle(); };

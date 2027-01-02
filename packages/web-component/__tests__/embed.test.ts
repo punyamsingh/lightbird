@@ -51,14 +51,27 @@ describe('the custom elements manifest', () => {
     expect(field('play')).toMatchObject({ kind: 'method', return: { type: { text: 'Promise<void>' } } });
     expect(field('shadow')).toBeUndefined();
     expect(element.attributes.find(({ name }: { name: string }) => name === 'asset-base')).toMatchObject({ fieldName: 'assetBase' });
-    expect(element.cssParts.map(({ name }: { name: string }) => name)).toEqual(['video', 'controls', 'loading', 'cancel', 'error', 'retry', 'notice']);
+    expect(element.cssParts.map(({ name }: { name: string }) => name)).toEqual([
+      'video', 'controls', 'button', 'previous-button', 'play-button', 'next-button', 'volume-button', 'live-button', 'audio-button', 'quality-button',
+      'subtitles-button', 'pip-button', 'settings-button', 'playlist-button', 'fullscreen-button', 'timeline', 'volume', 'time', 'menu',
+      'loading', 'spinner', 'cancel', 'error', 'retry', 'notice',
+    ]);
+    expect(element.slots.map(({ name }: { name: string }) => name)).toEqual(expect.arrayContaining(['loading', 'error', 'icon-play', 'icon-exit-fullscreen']));
+    expect(element.events.map(({ name }: { name: string }) => name)).toEqual(expect.arrayContaining(['loadstatechange', 'fullscreenrequest']));
   });
 
   it('has every attribute that the README lists', () => {
-    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    const readme = readFileSync(join(root, 'README.md'), 'utf8').split('\n## ').find(section => section.startsWith('Attributes'))!;
     const listed = [...readme.matchAll(/^\| `([a-z-]+)`([^|]*)\| /gm)]
       .filter(([, , note]) => !note.includes('property only')).map(([, name]) => name);
     expect(element.attributes.map(({ name }: { name: string }) => name).sort()).toEqual(listed.sort());
+  });
+
+  it('has every part, property and slot that the README lists', () => {
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    const styling = readme.slice(readme.indexOf('## Styling'), readme.indexOf('## Framework examples'));
+    for (const kind of ['cssParts', 'cssProperties', 'slots'] as const)
+      for (const { name } of element[kind]) expect(styling).toContain(`\`${name}\``);
   });
 });
 
@@ -68,7 +81,7 @@ it('names one exact version in the CDN addresses of the docs, which the release 
   const script = readFileSync(join(repository, 'scripts/update-versions.sh'), 'utf8');
   const { plugins } = JSON.parse(readFileSync(join(repository, '.releaserc.json'), 'utf8'));
   const committed = plugins.flatMap((plugin: [string, { assets?: string[] }] | string) => Array.isArray(plugin) ? plugin[1].assets ?? [] : []);
-  const versions = ['README.md', 'examples/script-tag.html'].flatMap(file => {
+  const versions = ['README.md', 'examples/script-tag.html', 'examples/custom-ui.html'].flatMap(file => {
     const path = `packages/web-component/${file}`;
     expect(script).toContain(`'${path}'`);
     expect(committed).toContain(path);

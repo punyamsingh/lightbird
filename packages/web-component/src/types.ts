@@ -47,4 +47,6 @@ export interface LightBirdEventDetail {
   /** Present only on the `error` event. */
   error?: string;
   playbackError?: PlaybackErrorDetail;
+  /** Present only on the `fullscreenrequest` event: `true` to enter, `false` to leave. */
+  fullscreen?: boolean;
 }

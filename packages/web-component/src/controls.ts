@@ -1,4 +1,5 @@
 import type { LiveWindow } from '@lightbird/core';
+import type { FullscreenController } from '@lightbird/core/fullscreen';
 import type { Captions } from './captions';
 import { paintRange } from './range';
 
@@ -182,7 +183,8 @@ export const CONTROL_STYLES = `
   }
   .lb-btn:hover { background: rgba(255,255,255,.15); }
   .lb-btn:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: 1px; }
-  .lb-btn svg { width: 20px; height: 20px; fill: currentColor; }
+  .lb-btn svg, .lb-btn ::slotted(*) { width: var(--lb-icon-size, 20px); height: var(--lb-icon-size, 20px); }
+  .lb-btn svg { fill: currentColor; }
   .lb-btn[hidden] { display: none; }
   .lb-go-live { width: auto; padding-inline: 0.5rem; gap: 0.25rem; white-space: nowrap; }
 
@@ -203,18 +205,24 @@ export const CONTROL_STYLES = `
     appearance: none;
     width: 12px; height: 12px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--_thumb, #fff);
     border: 0;
   }
   .lb-range::-moz-range-thumb {
     width: 12px; height: 12px;
     border: 0;
     border-radius: 50%;
-    background: #fff;
+    background: var(--_thumb, #fff);
   }
   .lb-range:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: 2px; }
 
-  .lb-seek { width: 100%; }
+  .lb-seek {
+    width: 100%;
+    height: var(--lb-timeline-height, 4px);
+    --_fill: var(--lb-timeline-color, var(--lb-accent));
+    --_track: var(--lb-timeline-track, rgba(255,255,255,.25));
+    --_thumb: var(--lb-timeline-thumb, #fff);
+  }
   .lb-volume { width: 80px; }
 
   /* Pop-up menus (subtitles, settings) */
@@ -286,21 +294,29 @@ export const CONTROL_STYLES = `
   .lb-reset:hover { background: rgba(255,255,255,.1); }
 `;
 
+const TRIANGLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54A.48.48 0 0014.4 2h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87a.49.49 0 00.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></svg>';
+/** By the name of the slot that replaces it, after `icon-`. */
 const ICONS = {
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  play: TRIANGLE,
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+  previous: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>',
   volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z"/></svg>',
   muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13 .41L14.59 8 12 10.59 9.41 8 8 9.41 10.59 12 8 14.59 9.41 16 12 13.41 14.59 16 16 14.59 13.41 12 16 9.41z"/></svg>',
-  cc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4H5a2 2 0 00-2 2v12a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-4a1 1 0 011-1h3a1 1 0 011 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 01-1 1h-3a1 1 0 01-1-1v-4a1 1 0 011-1h3a1 1 0 011 1v1z"/></svg>',
+  live: TRIANGLE,
   audio: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1014 17V7h4V3h-6z"/></svg>',
-  prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>',
-  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>',
-  playlist: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11v2H3v-2zm0-4h11v2H3V6zm0 8h7v2H3v-2zm13-1v6l5-3-5-3z"/></svg>',
+  quality: GEAR,
+  subtitles: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4H5a2 2 0 00-2 2v12a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-4a1 1 0 011-1h3a1 1 0 011 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 01-1 1h-3a1 1 0 01-1-1v-4a1 1 0 011-1h3a1 1 0 011 1v1z"/></svg>',
   pip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7h-8v6h8V7zm2-4H3a2 2 0 00-2 2v14a2 2 0 002 2h18a2 2 0 002-2V5a2 2 0 00-2-2zm0 16.01H3V4.98h18v14.03z"/></svg>',
-  settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54A.48.48 0 0014.4 2h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 00-.59.22L2.74 8.87a.49.49 0 00.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></svg>',
-  enterFs: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
-  exitFs: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>',
+  settings: GEAR,
+  playlist: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11v2H3v-2zm0-4h11v2H3V6zm0 8h7v2H3v-2zm13-1v6l5-3-5-3z"/></svg>',
+  fullscreen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
+  'exit-fullscreen': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>',
 };
+
+/** An icon that the page can replace with an element of its own. */
+const icon = (name: keyof typeof ICONS): string => `<slot name="icon-${name}">${ICONS[name]}</slot>`;
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -342,12 +358,14 @@ function formatBitrate(bitsPerSecond: number): string {
   return mbps >= 10 ? `${Math.round(mbps)} Mbps` : `${Math.round(mbps * 10) / 10} Mbps`;
 }
 
-function makeButton(cls: string, label: string, icon: string): HTMLButtonElement {
+/** The name is that of its icon and, with `-button`, of its CSS part. */
+function makeButton(name: keyof typeof ICONS, label: string, cls: string = name): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `lb-btn ${cls}`;
+  btn.className = `lb-btn lb-${cls}`;
+  btn.setAttribute('part', `button ${name}-button`);
   btn.setAttribute('aria-label', label);
-  btn.innerHTML = icon;
+  btn.innerHTML = icon(name);
   return btn;
 }
 
@@ -365,7 +383,8 @@ function pipSupported(video: HTMLVideoElement): boolean {
  * Build the control bar for a media element.
  *
  * @param video     The `<video>` the controls drive.
- * @param host      The element to fullscreen (the custom element host).
+ * @param host      The custom element.
+ * @param fullscreen  Enters and leaves fullscreen. Call `update()` when that has happened.
  * @param features  Allow-list of features to render. Defaults to all.
  * @param onSubtitles  Called when the Subtitles menu has something to choose, also again.
  */
@@ -384,6 +403,7 @@ export function noteStreamTextTracks(video: HTMLVideoElement): void {
 export function createControlBar(
   video: HTMLVideoElement,
   host: HTMLElement,
+  fullscreen: Pick<FullscreenController, 'isFullscreen' | 'toggle'>,
   features: Set<ControlFeature> = new Set(ALL_FEATURES),
   onSubtitles?: () => void,
 ): ControlBar {
@@ -402,17 +422,18 @@ export function createControlBar(
   seek.step = 'any';
   seek.value = '0';
   seek.setAttribute('aria-label', 'Seek');
+  seek.setAttribute('part', 'timeline');
 
   // ── Bottom row ────────────────────────────────────────────────────────
   const row = document.createElement('div');
   row.className = 'lb-row';
 
-  const prevBtn = makeButton('lb-prev', 'Previous', ICONS.prev);
+  const prevBtn = makeButton('previous', 'Previous', 'prev');
   prevBtn.hidden = true;
-  const playBtn = makeButton('lb-play', 'Play', ICONS.play);
-  const nextBtn = makeButton('lb-next', 'Next', ICONS.next);
+  const playBtn = makeButton('play', 'Play');
+  const nextBtn = makeButton('next', 'Next');
   nextBtn.hidden = true;
-  const muteBtn = makeButton('lb-mute', 'Mute', ICONS.volume);
+  const muteBtn = makeButton('volume', 'Mute', 'mute');
 
   const volume = document.createElement('input');
   volume.type = 'range';
@@ -422,10 +443,12 @@ export function createControlBar(
   volume.step = '0.05';
   volume.value = String(video.volume);
   volume.setAttribute('aria-label', 'Volume');
+  volume.setAttribute('part', 'volume');
 
   const time = document.createElement('span');
   let liveControls: Parameters<ControlBar['setLiveControls']>[0] = null;
-  const goLive = makeButton('lb-go-live', 'Go Live', ICONS.play + '<span>Go Live</span>');
+  const goLive = makeButton('live', 'Go Live', 'go-live');
+  goLive.append(Object.assign(document.createElement('span'), { textContent: 'Go Live' }));
   goLive.hidden = true;
   goLive.addEventListener('click', () => liveControls?.seek());
   const setLiveControls: ControlBar['setLiveControls'] = controls => {
@@ -433,23 +456,24 @@ export function createControlBar(
     syncTime();
   };
   time.className = 'lb-time';
+  time.setAttribute('part', 'time');
   time.textContent = '0:00 / 0:00';
 
   const spacer = document.createElement('span');
   spacer.className = 'lb-spacer';
 
-  const audioBtn = makeButton('lb-audio', 'Audio track', ICONS.audio);
+  const audioBtn = makeButton('audio', 'Audio track');
   audioBtn.hidden = true;
-  const qualityBtn = makeButton('lb-quality', 'Quality', ICONS.settings);
+  const qualityBtn = makeButton('quality', 'Quality');
   qualityBtn.hidden = true;
-  const ccBtn = makeButton('lb-cc', 'Subtitles', ICONS.cc);
+  const ccBtn = makeButton('subtitles', 'Subtitles', 'cc');
   ccBtn.hidden = true;
-  const pipBtn = makeButton('lb-pip', 'Picture in picture', ICONS.pip);
+  const pipBtn = makeButton('pip', 'Picture in picture');
   pipBtn.hidden = !pipSupported(video);
-  const settingsBtn = makeButton('lb-settings', 'Settings', ICONS.settings);
-  const playlistBtn = makeButton('lb-playlist', 'Playlist', ICONS.playlist);
+  const settingsBtn = makeButton('settings', 'Settings');
+  const playlistBtn = makeButton('playlist', 'Playlist');
   playlistBtn.hidden = true;
-  const fsBtn = makeButton('lb-fs', 'Fullscreen', ICONS.enterFs);
+  const fsBtn = makeButton('fullscreen', 'Fullscreen', 'fs');
 
   // Append only the affordances enabled by the feature allow-list. The dynamic
   // controls (audio/subtitles/pip/playlist) also guard their show-logic on `has()`.
@@ -489,6 +513,7 @@ export function createControlBar(
   const triggers = [audioBtn, qualityBtn, ccBtn, settingsBtn, playlistBtn];
   menus.forEach((menu, i) => {
     menu.setAttribute('role', 'dialog');
+    menu.setAttribute('part', 'menu');
     menu.setAttribute('aria-label', triggers[i].getAttribute('aria-label')!);
     triggers[i].setAttribute('aria-haspopup', 'dialog');
     triggers[i].setAttribute('aria-expanded', 'false');
@@ -506,7 +531,6 @@ export function createControlBar(
     hue: 0,
   };
 
-  const isFullscreen = (): boolean => document.fullscreenElement === host;
   // Tracked from the video's own events. `document.pictureInPictureElement`
   // reports the host for a video inside a shadow root, so it never equals it.
   let pipActive = false;
@@ -588,14 +612,14 @@ export function createControlBar(
 
   // ── Sync functions ────────────────────────────────────────────────────
   const syncPlay = (): void => {
-    playBtn.innerHTML = video.paused ? ICONS.play : ICONS.pause;
+    playBtn.innerHTML = icon(video.paused ? 'play' : 'pause');
     playBtn.setAttribute('aria-label', video.paused ? 'Play' : 'Pause');
     refreshShow();
   };
 
   const syncVolume = (): void => {
     const muted = video.muted || video.volume === 0;
-    muteBtn.innerHTML = muted ? ICONS.muted : ICONS.volume;
+    muteBtn.innerHTML = icon(muted ? 'muted' : 'volume');
     muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
     volume.value = String(muted ? 0 : video.volume);
     volume.setAttribute('aria-valuetext', `${Math.round(Number(volume.value) * 100)}%`);
@@ -1025,7 +1049,14 @@ export function createControlBar(
 
   buildSettingsMenu();
 
+  const syncFullscreen = (): void => {
+    const { isFullscreen } = fullscreen;
+    fsBtn.innerHTML = icon(isFullscreen ? 'exit-fullscreen' : 'fullscreen');
+    fsBtn.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Fullscreen');
+  };
+
   const update = (): void => {
+    syncFullscreen();
     syncPlay();
     syncVolume();
     syncTime();
@@ -1041,10 +1072,6 @@ export function createControlBar(
   const onDuration = syncTime;
   const onVol = syncVolume;
   const onRate = syncSettings;
-  const onFsChange = (): void => {
-    fsBtn.innerHTML = isFullscreen() ? ICONS.exitFs : ICONS.enterFs;
-    fsBtn.setAttribute('aria-label', isFullscreen() ? 'Exit fullscreen' : 'Fullscreen');
-  };
   const onEnterPip = (): void => {
     pipActive = true;
     syncPip();
@@ -1065,7 +1092,6 @@ export function createControlBar(
   video.addEventListener('ratechange', onRate);
   video.addEventListener('enterpictureinpicture', onEnterPip);
   video.addEventListener('leavepictureinpicture', onLeavePip);
-  document.addEventListener('fullscreenchange', onFsChange);
 
   const trackList = video.textTracks;
   trackList.addEventListener?.('addtrack', syncCc);
@@ -1175,10 +1201,7 @@ export function createControlBar(
     if (isPip()) void (document as Document).exitPictureInPicture?.();
     else void video.requestPictureInPicture?.();
   };
-  const onFsClick = (): void => {
-    if (isFullscreen()) void document.exitFullscreen?.();
-    else void host.requestFullscreen?.();
-  };
+  const onFsClick = (): void => fullscreen.toggle();
 
   playBtn.addEventListener('click', onPlayClick);
   muteBtn.addEventListener('click', onMuteClick);
@@ -1198,7 +1221,6 @@ export function createControlBar(
   fsBtn.addEventListener('click', onFsClick);
 
   update();
-  onFsChange();
 
   const destroy = (): void => {
     video.removeEventListener('play', onPlay);
@@ -1212,7 +1234,6 @@ export function createControlBar(
     video.removeEventListener('ratechange', onRate);
     video.removeEventListener('enterpictureinpicture', onEnterPip);
     video.removeEventListener('leavepictureinpicture', onLeavePip);
-    document.removeEventListener('fullscreenchange', onFsChange);
     document.removeEventListener('pointerdown', onDocPointerDown, true);
     trackList.removeEventListener?.('addtrack', syncCc);
     trackList.removeEventListener?.('removetrack', syncCc);

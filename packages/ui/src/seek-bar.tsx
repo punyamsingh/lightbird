@@ -151,17 +151,17 @@ export const SeekBar = React.memo(function SeekBar({
         onPointerUp={() => setIsScrubbing(false)}
         onLostPointerCapture={() => setIsScrubbing(false)}
         onPointerCancel={() => setIsScrubbing(false)}
-        className="w-full"
+        className="lb-timeline w-full"
         trackClassName={cn(
-          "rounded-none transition-[height] duration-150 ease-out",
+          "lb-timeline-track rounded-none min-h-[var(--lb-timeline-height,0px)] bg-[color:var(--lb-timeline-track,hsl(var(--secondary)))] transition-[height] duration-150 ease-out",
           active ? "h-1.5" : "h-[3px]"
         )}
         rangeClassName={cn(
-          "rounded-none",
+          "lb-timeline-range rounded-none bg-[color:var(--lb-timeline-color,hsl(var(--primary)))]",
           active && "shadow-[0_0_6px_hsl(var(--primary)/0.6)]"
         )}
         thumbClassName={cn(
-          "h-3 w-3 border transition-[transform,opacity] duration-150 focus-visible:scale-100 focus-visible:opacity-100",
+          "lb-timeline-thumb h-3 w-3 border bg-[color:var(--lb-timeline-thumb,hsl(var(--background)))] transition-[transform,opacity] duration-150 focus-visible:scale-100 focus-visible:opacity-100",
           active ? "scale-100 opacity-100" : "scale-0 opacity-0",
           isScrubbing && "scale-125"
         )}

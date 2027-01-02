@@ -14,7 +14,7 @@ function open(live: LiveWindow, place: Partial<Place> = {}): void {
   video = document.createElement('video');
   move({ currentTime: 0, readyState: 0, ...place });
   const host = document.createElement('div');
-  bar = createControlBar(video, host);
+  bar = createControlBar(video, host, { isFullscreen: false, toggle: async () => {} });
   host.append(bar.element);
   document.body.append(host);
   bar.setLiveControls({ read: () => live, seek: () => {} });

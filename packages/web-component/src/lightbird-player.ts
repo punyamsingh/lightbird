@@ -3,7 +3,8 @@ import {
   fetchMediaResource, inferMediaSourceType, resolveMediaSourceType,
   type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
 } from '@lightbird/core/source';
-import { DEFAULT_LOADING_DELAY, LOAD_STAGE_TEXT, LoadStateTracker } from '@lightbird/core/load-state';
+import { FullscreenController } from '@lightbird/core/fullscreen';
+import { DEFAULT_LOADING_DELAY, LOAD_STAGE_TEXT, LoadStateTracker, type LoadState } from '@lightbird/core/load-state';
 import type { Captions } from './captions';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import { loadCaptions, loadCore, loadWarnings, type ElementCore } from './load-core';
@@ -50,6 +51,12 @@ const SHADOW_STYLES = `
     width: 100%;
     height: 100%;
   }
+  /* Without a colour of the page, captions stay as the browser and the settings of the device have them. */
+  video::cue {
+    color: var(--lb-caption-color, revert);
+    background-color: var(--lb-caption-background, revert);
+    font-family: var(--lb-caption-font, revert);
+  }
   .lb-styled-subtitles {
     position: absolute;
     inset: 0;
@@ -74,7 +81,16 @@ const SHADOW_STYLES = `
   }
   .lb-status p { margin: 0; max-width: 480px; }
   .lb-status p:not(:empty) { padding: 6px 12px; border-radius: 8px; background: rgba(20, 20, 20, 0.92); }
+  .lb-status .lb-unseen:not(:empty) {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .lb-status [hidden] { display: none; }
+  .lb-status ::slotted(*) { pointer-events: auto; }
   .lb-loading { display: contents; }
   .lb-spinner {
     width: 40px; height: 40px;
@@ -236,14 +252,59 @@ let pendingAssetBase = '';
  * @fires volumechange - The volume has changed, or the sound was turned on or off.
  * @fires durationchange - The duration has changed.
  * @fires error - Playback has failed. `detail` has the reason in `error` and `playbackError`.
+ * @fires loadstatechange - What the video waits for has changed. See `loadState`.
+ * @fires fullscreenrequest - The viewer wants to enter or leave fullscreen, as `detail.fullscreen` says. `preventDefault()` leaves it to the page, which then calls `reportFullscreen()`.
+ * @slot loading - Takes the place of the spinner and its text while the video loads or waits.
+ * @slot error - Takes the place of the error message.
+ * @slot icon-play - Icon of the Play button.
+ * @slot icon-pause - Icon of the Pause button.
+ * @slot icon-previous - Icon of the Previous button.
+ * @slot icon-next - Icon of the Next button.
+ * @slot icon-volume - Icon of the Mute button.
+ * @slot icon-muted - Icon of the Unmute button.
+ * @slot icon-live - Icon of the Go Live button.
+ * @slot icon-audio - Icon of the Audio track button.
+ * @slot icon-quality - Icon of the Quality button.
+ * @slot icon-subtitles - Icon of the Subtitles button.
+ * @slot icon-pip - Icon of the Picture in picture button.
+ * @slot icon-settings - Icon of the Settings button.
+ * @slot icon-playlist - Icon of the Playlist button.
+ * @slot icon-fullscreen - Icon of the Fullscreen button.
+ * @slot icon-exit-fullscreen - Icon of the Exit fullscreen button.
  * @csspart video - The video element.
  * @csspart controls - The control bar.
+ * @csspart button - Every button of the control bar.
+ * @csspart previous-button - The Previous button.
+ * @csspart play-button - The Play and Pause button.
+ * @csspart next-button - The Next button.
+ * @csspart volume-button - The Mute and Unmute button.
+ * @csspart live-button - The Go Live button.
+ * @csspart audio-button - The Audio track button.
+ * @csspart quality-button - The Quality button.
+ * @csspart subtitles-button - The Subtitles button.
+ * @csspart pip-button - The Picture in picture button.
+ * @csspart settings-button - The Settings button.
+ * @csspart playlist-button - The Playlist button.
+ * @csspart fullscreen-button - The Fullscreen button.
+ * @csspart timeline - The seek slider.
+ * @csspart volume - The volume slider.
+ * @csspart time - The position and the duration.
+ * @csspart menu - The menus that the buttons open.
  * @csspart loading - The spinner, the text and the Cancel button of a wait. `display: none` hides them.
+ * @csspart spinner - The spinner.
  * @csspart cancel - The button that stops a slow load.
  * @csspart error - The error message.
  * @csspart retry - The button that tries again after an error or a stopped load.
  * @csspart notice - A message about a problem that leaves the video playing.
  * @cssprop {color} --lb-accent - Colour of sliders, selected entries and focus rings.
+ * @cssprop {length} --lb-icon-size - Width and height of the icons, 20px by default.
+ * @cssprop {length} --lb-timeline-height - Thickness of the seek slider, 4px by default.
+ * @cssprop {color} --lb-timeline-color - Its played part. `--lb-accent` by default.
+ * @cssprop {color} --lb-timeline-track - The rest of it.
+ * @cssprop {color} --lb-timeline-thumb - Its handle.
+ * @cssprop {color} --lb-caption-color - Text colour of captions, until the viewer chooses a style.
+ * @cssprop {color} --lb-caption-background - Colour behind the text of captions, until the viewer chooses a style.
+ * @cssprop {font-family} --lb-caption-font - Font of captions.
  */
 export class LightBirdPlayerElement extends HTMLElementBase {
   static readonly tagName = 'lightbird-player';
@@ -272,14 +333,17 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   private captions: Captions | null = null;
   private captionsLoad: Promise<unknown> | null = null;
   /** What the video waits for. The engines report to it, and `renderLoadState` draws it. */
-  private readonly loadState = new LoadStateTracker();
+  private readonly loadTracker = new LoadStateTracker();
   private stopLoadState: (() => void) | null = null;
   private loadStopped = false;
+  private fullscreenControl: FullscreenController | null = null;
   private posterTimer: ReturnType<typeof setTimeout> | undefined;
   /** The poster waits for `poster-delay`, or has lost to the first picture. */
   private posterHeld = false;
   private readonly status: HTMLDivElement;
   private readonly spinner: HTMLDivElement;
+  private readonly loadingSlot: HTMLSlotElement;
+  private readonly errorSlot: HTMLSlotElement;
   private readonly loadingText: HTMLParagraphElement;
   private readonly cancelButton: HTMLButtonElement;
   private readonly errorMessage: HTMLParagraphElement;
@@ -336,7 +400,18 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
     this.spinner = document.createElement('div');
     this.spinner.className = 'lb-spinner';
-    this.spinner.hidden = true;
+    this.spinner.setAttribute('part', 'spinner');
+    const makeSlot = (name: string) => {
+      const slot = document.createElement('slot');
+      slot.name = name;
+      slot.hidden = true;
+      // The page can also add or remove its content while it shows.
+      slot.addEventListener('slotchange', () => this.renderLoadState());
+      return slot;
+    };
+    this.loadingSlot = makeSlot('loading');
+    this.loadingSlot.append(this.spinner);
+    this.errorSlot = makeSlot('error');
     // Always rendered, and empty while there is nothing to say: a live region that appears with its text may not be read out.
     this.loadingText = document.createElement('p');
     this.loadingText.setAttribute('role', 'status');
@@ -345,11 +420,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.cancelButton.textContent = 'Cancel';
     this.cancelButton.setAttribute('part', 'cancel');
     this.cancelButton.hidden = true;
-    this.cancelButton.addEventListener('click', () => this.stopLoading());
+    this.cancelButton.addEventListener('click', () => this.cancelLoad());
     const loading = document.createElement('div');
     loading.className = 'lb-loading';
     loading.setAttribute('part', 'loading');
-    loading.append(this.spinner, this.loadingText, this.cancelButton);
+    loading.append(this.loadingSlot, this.loadingText, this.cancelButton);
 
     this.errorMessage = document.createElement('p');
     this.errorMessage.setAttribute('part', 'error');
@@ -360,7 +435,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.retryButton.textContent = 'Retry playback';
     this.retryButton.setAttribute('part', 'retry');
     this.retryButton.hidden = true;
-    this.retryButton.addEventListener('click', () => this.loadSource(true));
+    this.retryButton.addEventListener('click', () => this.retry());
 
     this.notice = document.createElement('div');
     this.notice.className = 'lb-notice';
@@ -380,7 +455,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.status.className = 'lb-status';
     // Takes the focus of a button that goes away when there are no controls to give it to.
     this.status.tabIndex = -1;
-    this.status.append(loading, this.errorMessage, this.retryButton);
+    this.status.append(loading, this.errorSlot, this.errorMessage, this.retryButton);
     root.append(style, this.video, this.subtitleCanvas, this.status, noticeRegion);
 
     this.forwardEvent = (event: Event): void => {
@@ -401,8 +476,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       if (event.type === 'loadeddata') {
         this.hideError();
       }
-      const detail: LightBirdEventDetail = this.snapshot();
-      this.dispatchEvent(new CustomEvent(event.type, { detail, composed: true }));
+      this.emit(event.type);
     };
 
     this.onEnded = (): void => {
@@ -432,10 +506,19 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       this.video.addEventListener(type, this.forwardEvent);
     }
 
-    const stopWatching = this.loadState.observe(this.video);
-    const unsubscribe = this.loadState.subscribe(() => this.renderLoadState());
+    const stopWatching = this.loadTracker.observe(this.video);
+    const unsubscribe = this.loadTracker.subscribe(() => {
+      this.renderLoadState();
+      this.emit('loadstatechange');
+    });
     this.stopLoadState = () => { stopWatching(); unsubscribe(); };
-    this.loadState.delay = this.loadingDelay;
+    this.loadTracker.delay = this.loadingDelay;
+    this.fullscreenControl = new FullscreenController({
+      container: this,
+      video: this.video,
+      onRequest: (fullscreen) => !this.emit('fullscreenrequest', { fullscreen }, true),
+      onChange: () => this.controlBar?.update(),
+    });
 
     if (this.subtitleSources.length === 0 && this.hasAttribute('subtitles')) {
       this.subtitleSources = parseSubtitlesAttribute(this.getAttribute('subtitles'));
@@ -447,10 +530,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.syncControlBar();
     this.syncPlaylist(false);
     this.renderSubtitleTracks();
-    this.loadSource();
-
     // Auto-advance to the next playlist entry when the current one ends.
     this.video.addEventListener('ended', this.onEnded);
+    this.loadSource();
   }
 
   disconnectedCallback(): void {
@@ -461,9 +543,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
     this.video.removeEventListener('ended', this.onEnded);
 
-    this.loadState.reset();
+    this.loadTracker.reset();
     this.stopLoadState?.();
     clearTimeout(this.posterTimer);
+    this.fullscreenControl?.destroy();
+    this.fullscreenControl = null;
     this.teardownControlBar();
     this.teardownCorePlayer();
     this.video.removeAttribute('src');
@@ -502,7 +586,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         this.renderLoadState();
         break;
       case 'loading-delay':
-        this.loadState.delay = this.loadingDelay;
+        this.loadTracker.delay = this.loadingDelay;
         break;
       default:
         this.syncMediaAttributes();
@@ -680,6 +764,20 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     return this.video;
   }
 
+  /**
+   * What the video waits for, and why it failed. Content in the slots `loading` and `error` can
+   * show it. The event `loadstatechange` tells when it changes.
+   * @experimental
+   */
+  get loadState(): LoadState {
+    return this.loadTracker.state;
+  }
+
+  /** Whether the player fills the screen, in the fullscreen of the browser or in one that the page reports. */
+  get fullscreen(): boolean {
+    return this.fullscreenControl?.isFullscreen ?? false;
+  }
+
   /* ------------------------------ methods ------------------------------ */
 
   /** Start playback, returning the browser's playback promise. */
@@ -692,7 +790,35 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.video.pause();
   }
 
+  /** Opens the source again, as the Retry button does, and plays it. */
+  retry(): void {
+    if (this.isSetUp) this.loadSource(true);
+  }
+
+  /** Stops a video that is still being opened, as the Cancel button does. `retry()` opens it again. */
+  cancelLoad(): void {
+    if (this.isOpening()) this.stopLoading();
+  }
+
+  /**
+   * Tells the player that the page has made it fill the screen, or that this is over. For a page
+   * that answers `fullscreenrequest` itself.
+   */
+  reportFullscreen(fullscreen: boolean): void {
+    this.fullscreenControl?.report(fullscreen);
+  }
+
   /* ------------------------------ internals ---------------------------- */
+
+  /** Returns false when the page has prevented the default. */
+  private emit(type: string, more?: Partial<LightBirdEventDetail>, cancelable = false): boolean {
+    return this.dispatchEvent(new CustomEvent(type, { detail: { ...this.snapshot(), ...more }, composed: true, cancelable }));
+  }
+
+  private isOpening(): boolean {
+    const { stage } = this.loadTracker.state;
+    return stage === 'opening' || stage === 'processing';
+  }
 
   private snapshot(): LightBirdEventDetail {
     const v = this.video;
@@ -728,7 +854,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         this.teardownControlBar();
         this.controlsValue = featureValue;
         this.controlBar = createControlBar(
-          this.video, this, parseControlFeatures(featureValue), () => this.addCaptionSettings(),
+          this.video, this, this.fullscreenControl!, parseControlFeatures(featureValue), () => this.addCaptionSettings(),
         );
         this.shadow.appendChild(this.controlBar.element);
         // A core player may already be loaded — backfill its audio tracks and quality levels.
@@ -823,16 +949,19 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private loadSource(autoplay = false): void {
-    this.sourceGeneration += 1;
+    const generation = ++this.sourceGeneration;
     this.loadStopped = false;
     const { src, id, type } = this.effectiveSource();
     this.opened = { id, src, type };
     this.nameCaptionMedia();
     this.sourceType = undefined;
     this.teardownCorePlayer();
-    if (src) this.loadState.start();
-    else this.loadState.reset();
+    // First, so that the focus does not move to a Retry button that is about to go.
     this.hideError();
+    if (src) this.loadTracker.start();
+    else this.loadTracker.reset();
+    // The page hears of it at once, and can cancel, open something else or take the player away.
+    if (generation !== this.sourceGeneration || !this.isSetUp) return;
     this.holdPoster();
 
     if (!src) {
@@ -875,7 +1004,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   }
 
   private sourceAttached(): void {
-    this.loadState.attached();
+    this.loadTracker.attached();
     // The controls of the browser take over, which is no change of the state.
     this.renderLoadState();
   }
@@ -889,7 +1018,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.video.load();
     this.loadStopped = true;
     this.retryButton.hidden = false;
-    this.loadState.reset();
+    this.loadTracker.reset();
   }
 
   private hideError(): void {
@@ -900,22 +1029,34 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   /** Draws what the video waits for. An error has its own text, which `emitPlaybackError` sets. */
   private renderLoadState(): void {
-    const { stage, visible } = this.loadState.state;
+    const { stage, visible } = this.loadTracker.state;
     // The controls of the browser have a spinner, once it has something to load.
     const show = visible && stage !== 'failed' && !(this.video.controls && this.video.hasAttribute('src'));
     const text = show ? LOAD_STAGE_TEXT[stage] ?? '' : this.loadStopped ? 'Loading stopped.' : '';
-    const focused = this.shadow.activeElement;
-    this.spinner.hidden = !show;
+    const { loadingSlot, errorSlot } = this;
+    const findFocus = () => this.shadow.activeElement ?? (this.getRootNode() as Document).activeElement;
+    const focused = findFocus();
+    /** The part with the focus that can go away: a button, or content of the page. */
+    const surface = [this.cancelButton, this.retryButton].find((button) => button === focused)
+      ?? [loadingSlot, errorSlot].find((slot) => slot.assignedElements().some((element) => element.contains(focused)));
+    loadingSlot.hidden = !show;
+    errorSlot.hidden = stage !== 'failed';
+    // Content of the page replaces the words on the screen. They are still read out, once.
+    const hideWords = (words: HTMLElement, slot: HTMLSlotElement) =>
+      words.classList.toggle('lb-unseen', !slot.hidden && slot.assignedElements().length > 0);
+    hideWords(this.loadingText, loadingSlot);
+    hideWords(this.errorMessage, errorSlot);
     if (this.loadingText.textContent !== text) this.loadingText.textContent = text;
-    this.cancelButton.hidden = !show || (stage !== 'opening' && stage !== 'processing');
-    // The button in use has gone. Focus stays in the player.
-    if ((focused === this.cancelButton || focused === this.retryButton) && (focused as HTMLButtonElement).hidden) {
+    this.cancelButton.hidden = !show || !this.isOpening();
+    // What was in use has gone. Focus stays in the player.
+    if (surface?.hidden) {
+      const ownButtons = errorSlot.hidden ? [] : errorSlot.assignedElements().flatMap((element) => [...element.querySelectorAll('button')]);
       const controls = this.controlBar?.element.querySelectorAll('button') ?? [];
-      for (const next of [this.retryButton, this.cancelButton, ...controls, this.status]) {
+      for (const next of [...ownButtons, this.retryButton, this.cancelButton, ...controls, this.status]) {
         if (next.hidden) continue;
         next.focus({ preventScroll: true });
-        // A button inside a closed menu does not take it.
-        if (this.shadow.activeElement === next) break;
+        // A button inside a closed menu does not take it, nor one that the page hides.
+        if (findFocus() === next) break;
       }
     }
   }
@@ -928,7 +1069,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.syncPoster();
     if (!this.posterHeld || !(delay < 2 ** 31)) return;
     this.posterTimer = setTimeout(() => {
-      if (this.loadState.state.stage === 'ready' && this.video.readyState >= 2) return;
+      if (this.loadTracker.state.stage === 'ready' && this.video.readyState >= 2) return;
       this.posterHeld = false;
       this.syncPoster();
     }, delay);
@@ -1039,6 +1180,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       await player.initialize(this.video);
       if (signal.aborted) return;
       this.sourceAttached();
+      if (signal.aborted) return;
       void this.syncAudioTracks(signal);
       this.syncQualityLevels();
       this.syncStreamSubtitles();
@@ -1087,10 +1229,11 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       ) ?? tracks[0]?.id ?? '0';
     this.controlBar?.setAudioTracks(tracks, active, (id) => {
       if (signal.aborted) return;
-      this.loadState.start('switching');
       const request = ++this.audioSwitch;
+      this.loadTracker.start('switching');
+      if (signal.aborted || request !== this.audioSwitch) return;
       void player.switchAudioTrack(id).finally(() => {
-        if (!signal.aborted && request === this.audioSwitch) this.loadState.attached();
+        if (!signal.aborted && request === this.audioSwitch) this.loadTracker.attached();
       }).then(() => {
         if (!signal.aborted) this.selectedAudioTrackId = id;
       }).catch((error) => {
@@ -1270,11 +1413,8 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.errorMessage.textContent = error.message;
     this.retryButton.hidden = !offerRetry || !error.retryable;
     // Without a retry it is about one track. The video goes on.
-    if (offerRetry) this.loadState.fail(error);
-    this.dispatchEvent(new CustomEvent('error', {
-      detail: { ...this.snapshot(), error: error.message, playbackError: error },
-      composed: true,
-    }));
+    if (offerRetry) this.loadTracker.fail(error);
+    this.emit('error', { error: error.message, playbackError: error });
   }
 
   /** Shows a problem that leaves the video playing. The core player reports `null` once it is gone. */
@@ -1285,12 +1425,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private emitError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
-    this.dispatchEvent(
-      new CustomEvent('error', {
-        detail: { ...this.snapshot(), error: message },
-        composed: true,
-      }),
-    );
+    this.emit('error', { error: message });
   }
 
   private teardownCorePlayer(): void {

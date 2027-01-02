@@ -1,5 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
-import { useFullscreen } from "../../src/react/use-fullscreen";
+import { useFullscreen, type FullscreenRequest } from "../../src/react/use-fullscreen";
 
 describe("useFullscreen", () => {
   const originalFullscreenElement = Object.getOwnPropertyDescriptor(
@@ -130,4 +130,56 @@ describe("useFullscreen", () => {
     expect(nativeFullscreen).toHaveBeenCalledTimes(1);
   });
 
+  it("lets the page take a request over, and follows what it sets", () => {
+    const div = document.createElement("div");
+    div.requestFullscreen = jest.fn().mockResolvedValue(undefined);
+    const ref = { current: div };
+    const onRequest = jest.fn((request: FullscreenRequest) => request.preventDefault());
+    const { result, rerender } = renderHook(({ fullscreen }) => useFullscreen(ref, { onRequest, fullscreen }), { initialProps: { fullscreen: false } });
+    act(() => result.current.toggle());
+    expect(onRequest).toHaveBeenLastCalledWith(expect.objectContaining({ fullscreen: true }));
+    expect(div.requestFullscreen).not.toHaveBeenCalled();
+    expect(result.current.isFullscreen).toBe(false);
+
+    rerender({ fullscreen: true });
+    expect(result.current.isFullscreen).toBe(true);
+    act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+    expect(onRequest).toHaveBeenLastCalledWith(expect.objectContaining({ fullscreen: false }));
+    rerender({ fullscreen: false });
+    expect(result.current.isFullscreen).toBe(false);
+  });
+
+  it("finds a container that mounts later, and one that takes its place", () => {
+    const make = () => Object.assign(document.createElement("div"), { requestFullscreen: jest.fn().mockResolvedValue(undefined) });
+    const [first, second] = [make(), make()];
+    const ref: { current: HTMLDivElement | null } = { current: null };
+    const { result, rerender } = renderHook(() => useFullscreen(ref, { fullscreen: true }));
+    expect(result.current.isFullscreen).toBe(false);
+    ref.current = first;
+    rerender();
+    expect([result.current.isSupported, result.current.isFullscreen]).toEqual([true, true]);
+    ref.current = null;
+    rerender();
+    expect([result.current.isSupported, result.current.isFullscreen]).toEqual([false, false]);
+
+    const later = renderHook(() => useFullscreen(ref));
+    ref.current = second;
+    act(() => later.result.current.toggle());
+    expect(second.requestFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the browser when the page only listens", () => {
+    const div = document.createElement("div");
+    div.requestFullscreen = jest.fn().mockResolvedValue(undefined);
+    const onRequest = jest.fn();
+    const { result } = renderHook(() => useFullscreen({ current: div }, { onRequest }));
+    act(() => result.current.toggle());
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(div.requestFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the button for a fullscreen of the page where the browser has none", () => {
+    const { result } = renderHook(() => useFullscreen({ current: document.createElement("div") }, { onRequest: () => {} }));
+    expect(result.current.isSupported).toBe(true);
+  });
 });

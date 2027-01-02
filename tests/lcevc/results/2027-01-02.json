@@ -1,0 +1,1250 @@
+{
+  "date": "2027-01-02",
+  "machine": "Windows 11, AMD Ryzen 7 4800H, pictures drawn by its Radeon graphics, browsers without a window",
+  "shaka": "5.4.0",
+  "decoder": "1.3.0",
+  "msedge": {
+    "version": "159.0.4402.78",
+    "playback": {
+      "base": {
+        "median": {
+          "firstFrame": 249,
+          "cpuPercentOfCore": 20.5,
+          "gpu3dPercent": 4.8,
+          "gpuDecodePercent": 0,
+          "frames": 180,
+          "dropped": 0,
+          "decoderDropped": 0
+        },
+        "runs": [
+          {
+            "firstFrame": 204,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 11.4,
+            "gpu3dPercent": 4.8,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.01
+          },
+          {
+            "firstFrame": 249,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 25.3,
+            "gpu3dPercent": 5.5,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 2,
+            "decoderDropped": 0,
+            "playedSeconds": 6
+          },
+          {
+            "firstFrame": 314,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 20.5,
+            "gpu3dPercent": 3.4,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.02
+          }
+        ]
+      },
+      "enhanced": {
+        "median": {
+          "firstFrame": 679,
+          "firstEnhanced": 2869,
+          "cpuPercentOfCore": 116.8,
+          "gpu3dPercent": 41.6,
+          "gpuDecodePercent": 0,
+          "frames": 181,
+          "dropped": 6,
+          "decoderDropped": 8
+        },
+        "runs": [
+          {
+            "firstFrame": 387,
+            "firstEnhanced": 2865,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": true,
+            "cpuPercentOfCore": 124.5,
+            "gpu3dPercent": 42.9,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 20,
+            "decoderDropped": 39,
+            "playedSeconds": 6.04
+          },
+          {
+            "firstFrame": 772,
+            "firstEnhanced": 2941,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": true,
+            "cpuPercentOfCore": 110.1,
+            "gpu3dPercent": 40.9,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 6,
+            "decoderDropped": 8,
+            "playedSeconds": 6.04
+          },
+          {
+            "firstFrame": 679,
+            "firstEnhanced": 2869,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": true,
+            "cpuPercentOfCore": 116.8,
+            "gpu3dPercent": 41.6,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 2,
+            "decoderDropped": 3,
+            "playedSeconds": 6.02
+          }
+        ]
+      },
+      "plain1080": {
+        "median": {
+          "firstFrame": 238,
+          "cpuPercentOfCore": 22.6,
+          "gpu3dPercent": 1.5,
+          "gpuDecodePercent": 0,
+          "frames": 180,
+          "dropped": 0,
+          "decoderDropped": 0
+        },
+        "runs": [
+          {
+            "firstFrame": 419,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 28.3,
+            "gpu3dPercent": 6,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.02
+          },
+          {
+            "firstFrame": 238,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 22.6,
+            "gpu3dPercent": 1.5,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.01
+          },
+          {
+            "firstFrame": 205,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 13.7,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.02
+          }
+        ]
+      }
+    },
+    "failures": {
+      "nothingWrong": {
+        "firstFrame": 3106,
+        "firstEnhanced": 3982,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": true,
+        "onTop": "CANVAS",
+        "canvasShown": true,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": [
+          "https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"
+        ]
+      },
+      "noScript": {
+        "firstFrame": 338,
+        "firstEnhanced": null,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": []
+      },
+      "noWasm": {
+        "firstFrame": null,
+        "firstEnhanced": null,
+        "decoded": "0x0",
+        "errors": [
+          "TypeError: Cannot read properties of null (reading '_malloc')"
+        ],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": false,
+        "picture": false,
+        "thrown": [],
+        "outside": []
+      },
+      "noWebGL": {
+        "firstFrame": 178,
+        "firstEnhanced": null,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": []
+      },
+      "noCdn": {
+        "firstFrame": 424,
+        "firstEnhanced": null,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": true,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [
+          "Cannot read properties of null (reading 'appendBuffer')",
+          "Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js' failed to l"
+        ],
+        "outside": [
+          "https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"
+        ]
+      }
+    },
+    "lightbird": {
+      "embedded": {
+        "plays": true,
+        "decoded": "960x540",
+        "errors": [],
+        "decoderRequests": 0,
+        "enhancementSegments": []
+      },
+      "dual": {
+        "plays": true,
+        "decoded": "960x540",
+        "errors": [],
+        "decoderRequests": 0,
+        "enhancementSegments": [
+          "video=2535488"
+        ]
+      }
+    },
+    "quality": {
+      "plain576": {
+        "decoded": "1024x576",
+        "errors": [],
+        "enhancedPictures": [],
+        "psnr": 38.92,
+        "ssim": 0.9554,
+        "detail": 0.46,
+        "frames": [
+          {
+            "psnr": 29.29,
+            "ssim": 0.8119,
+            "detail": 0.18,
+            "offset": 0
+          },
+          {
+            "psnr": 39.38,
+            "ssim": 0.9902,
+            "detail": 0.6,
+            "offset": 0
+          },
+          {
+            "psnr": 33.74,
+            "ssim": 0.9603,
+            "detail": 0.44,
+            "offset": 0
+          },
+          {
+            "psnr": 38.51,
+            "ssim": 0.968,
+            "detail": 0.46,
+            "offset": 0
+          },
+          {
+            "psnr": 43.17,
+            "ssim": 0.9761,
+            "detail": 0.3,
+            "offset": 0
+          },
+          {
+            "psnr": 45.5,
+            "ssim": 0.9884,
+            "detail": 0.6,
+            "offset": 0
+          },
+          {
+            "psnr": 41.03,
+            "ssim": 0.9779,
+            "detail": 0.54,
+            "offset": 0
+          },
+          {
+            "psnr": 40.72,
+            "ssim": 0.9706,
+            "detail": 0.45,
+            "offset": 0
+          }
+        ]
+      },
+      "base": {
+        "decoded": "960x540",
+        "errors": [],
+        "enhancedPictures": [],
+        "psnr": 34.25,
+        "ssim": 0.9542,
+        "detail": 0.58,
+        "frames": [
+          {
+            "psnr": 30.38,
+            "ssim": 0.865,
+            "detail": 0.29,
+            "offset": -1
+          },
+          {
+            "psnr": 33.57,
+            "ssim": 0.9781,
+            "detail": 0.68,
+            "offset": -2
+          },
+          {
+            "psnr": 32.75,
+            "ssim": 0.9573,
+            "detail": 0.52,
+            "offset": -2
+          },
+          {
+            "psnr": 32.2,
+            "ssim": 0.9579,
+            "detail": 0.58,
+            "offset": -2
+          },
+          {
+            "psnr": 36.34,
+            "ssim": 0.9757,
+            "detail": 0.36,
+            "offset": -1
+          },
+          {
+            "psnr": 26.41,
+            "ssim": 0.943,
+            "detail": 0.68,
+            "offset": -1
+          },
+          {
+            "psnr": 43.14,
+            "ssim": 0.9852,
+            "detail": 0.63,
+            "offset": -2
+          },
+          {
+            "psnr": 39.24,
+            "ssim": 0.9715,
+            "detail": 0.5,
+            "offset": -2
+          }
+        ]
+      },
+      "plain720": {
+        "decoded": "1280x720",
+        "errors": [],
+        "enhancedPictures": [],
+        "psnr": 41.05,
+        "ssim": 0.9703,
+        "detail": 0.56,
+        "frames": [
+          {
+            "psnr": 30.82,
+            "ssim": 0.8703,
+            "detail": 0.28,
+            "offset": 0
+          },
+          {
+            "psnr": 42.17,
+            "ssim": 0.9945,
+            "detail": 0.68,
+            "offset": 0
+          },
+          {
+            "psnr": 35.91,
+            "ssim": 0.9751,
+            "detail": 0.54,
+            "offset": 0
+          },
+          {
+            "psnr": 40.94,
+            "ssim": 0.9808,
+            "detail": 0.56,
+            "offset": 0
+          },
+          {
+            "psnr": 44.83,
+            "ssim": 0.9827,
+            "detail": 0.38,
+            "offset": 0
+          },
+          {
+            "psnr": 47.75,
+            "ssim": 0.9925,
+            "detail": 0.67,
+            "offset": 0
+          },
+          {
+            "psnr": 43.57,
+            "ssim": 0.9866,
+            "detail": 0.62,
+            "offset": 0
+          },
+          {
+            "psnr": 42.42,
+            "ssim": 0.98,
+            "detail": 0.53,
+            "offset": 0
+          }
+        ]
+      },
+      "plain1080": {
+        "decoded": "1920x1080",
+        "errors": [],
+        "enhancedPictures": [],
+        "psnr": 46.4,
+        "ssim": 0.9882,
+        "detail": 0.92,
+        "frames": [
+          {
+            "psnr": 34.98,
+            "ssim": 0.95,
+            "detail": 0.64,
+            "offset": 0
+          },
+          {
+            "psnr": 51.1,
+            "ssim": 0.9982,
+            "detail": 0.97,
+            "offset": 0
+          },
+          {
+            "psnr": 43.39,
+            "ssim": 0.9915,
+            "detail": 0.92,
+            "offset": 0
+          },
+          {
+            "psnr": 47.02,
+            "ssim": 0.9925,
+            "detail": 0.89,
+            "offset": 0
+          },
+          {
+            "psnr": 48.26,
+            "ssim": 0.9912,
+            "detail": 0.81,
+            "offset": 0
+          },
+          {
+            "psnr": 50.5,
+            "ssim": 0.9953,
+            "detail": 1.06,
+            "offset": 0
+          },
+          {
+            "psnr": 47.81,
+            "ssim": 0.9933,
+            "detail": 0.98,
+            "offset": 0
+          },
+          {
+            "psnr": 48.14,
+            "ssim": 0.9935,
+            "detail": 0.91,
+            "offset": 0
+          }
+        ]
+      },
+      "enhanced": {
+        "decoded": "960x540",
+        "errors": [],
+        "enhancedPictures": [
+          false,
+          false,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true
+        ],
+        "psnr": 33.91,
+        "ssim": 0.9427,
+        "detail": 2.05,
+        "frames": [
+          {
+            "psnr": 29.92,
+            "ssim": 0.8566,
+            "detail": 0.31,
+            "offset": -1
+          },
+          {
+            "psnr": 33.08,
+            "ssim": 0.9747,
+            "detail": 0.77,
+            "offset": -2
+          },
+          {
+            "psnr": 34.28,
+            "ssim": 0.9509,
+            "detail": 2.08,
+            "offset": -1
+          },
+          {
+            "psnr": 31.99,
+            "ssim": 0.9459,
+            "detail": 1.39,
+            "offset": -2
+          },
+          {
+            "psnr": 36.12,
+            "ssim": 0.9726,
+            "detail": 0.41,
+            "offset": -1
+          },
+          {
+            "psnr": 26.32,
+            "ssim": 0.9205,
+            "detail": 2.42,
+            "offset": -1
+          },
+          {
+            "psnr": 41.33,
+            "ssim": 0.9671,
+            "detail": 2.05,
+            "offset": -2
+          },
+          {
+            "psnr": 38.25,
+            "ssim": 0.9532,
+            "detail": 3.03,
+            "offset": -1
+          }
+        ]
+      },
+      "enhancedAfterSeek": {
+        "decoded": "960x540",
+        "errors": [],
+        "enhancedPictures": [],
+        "psnr": 33.73,
+        "ssim": 0.949,
+        "detail": 0.68,
+        "frames": [
+          {
+            "psnr": 30.14,
+            "ssim": 0.8714,
+            "detail": 0.68,
+            "offset": -1
+          },
+          {
+            "psnr": 33.41,
+            "ssim": 0.9567,
+            "detail": 2.7,
+            "offset": -2
+          },
+          {
+            "psnr": 32.15,
+            "ssim": 0.9513,
+            "detail": 0.56,
+            "offset": -2
+          },
+          {
+            "psnr": 31.91,
+            "ssim": 0.9514,
+            "detail": 0.63,
+            "offset": -2
+          },
+          {
+            "psnr": 36.12,
+            "ssim": 0.9726,
+            "detail": 0.41,
+            "offset": -1
+          },
+          {
+            "psnr": 26.39,
+            "ssim": 0.9392,
+            "detail": 0.86,
+            "offset": -1
+          },
+          {
+            "psnr": 40.93,
+            "ssim": 0.9802,
+            "detail": 0.72,
+            "offset": -2
+          },
+          {
+            "psnr": 38.77,
+            "ssim": 0.969,
+            "detail": 0.58,
+            "offset": -2
+          }
+        ]
+      }
+    },
+    "seeking": {
+      "dual": {
+        "loaded": [
+          0,
+          0.9
+        ],
+        "notLoaded": [
+          3.9,
+          5.8,
+          7.9,
+          8
+        ]
+      },
+      "embedded": {
+        "loaded": [
+          0,
+          0
+        ],
+        "notLoaded": [
+          3.4,
+          2,
+          1.6,
+          1.6
+        ]
+      }
+    }
+  },
+  "firefox": {
+    "version": "153.0",
+    "playback": {
+      "base": {
+        "median": {
+          "firstFrame": 345,
+          "cpuPercentOfCore": 95.4,
+          "gpu3dPercent": 0,
+          "gpuDecodePercent": 0,
+          "frames": 181,
+          "dropped": 0,
+          "decoderDropped": 0
+        },
+        "runs": [
+          {
+            "firstFrame": 345,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 109.2,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.01
+          },
+          {
+            "firstFrame": 439,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 83.2,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 182,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.05
+          },
+          {
+            "firstFrame": 301,
+            "firstEnhanced": null,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 95.4,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.01
+          }
+        ]
+      },
+      "enhanced": {
+        "median": {
+          "firstFrame": 2000,
+          "firstEnhanced": 5169,
+          "cpuPercentOfCore": 307.6,
+          "gpu3dPercent": 18.8,
+          "gpuDecodePercent": 0,
+          "frames": 181,
+          "dropped": 0,
+          "decoderDropped": 77
+        },
+        "runs": [
+          {
+            "firstFrame": 2870,
+            "firstEnhanced": 5770,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 2,
+            "enhanced": false,
+            "cpuPercentOfCore": 307.6,
+            "gpu3dPercent": 18.8,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 4,
+            "decoderDropped": 83,
+            "playedSeconds": 6.01
+          },
+          {
+            "firstFrame": 2000,
+            "firstEnhanced": 5169,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 1,
+            "enhanced": true,
+            "cpuPercentOfCore": 318.7,
+            "gpu3dPercent": 20,
+            "gpuDecodePercent": 0,
+            "frames": 185,
+            "dropped": 0,
+            "decoderDropped": 67,
+            "playedSeconds": 6.17
+          },
+          {
+            "firstFrame": 1129,
+            "firstEnhanced": 3531,
+            "decoded": "960x540",
+            "errors": [],
+            "scaled": 2,
+            "enhanced": false,
+            "cpuPercentOfCore": 237.3,
+            "gpu3dPercent": 15.9,
+            "gpuDecodePercent": 0,
+            "frames": 180,
+            "dropped": 0,
+            "decoderDropped": 77,
+            "playedSeconds": 6.04
+          }
+        ]
+      },
+      "plain1080": {
+        "median": {
+          "firstFrame": 603,
+          "cpuPercentOfCore": 150.5,
+          "gpu3dPercent": 0,
+          "gpuDecodePercent": 0,
+          "frames": 181,
+          "dropped": 0,
+          "decoderDropped": 0
+        },
+        "runs": [
+          {
+            "firstFrame": 603,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 150.5,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6
+          },
+          {
+            "firstFrame": 621,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 170.6,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.02
+          },
+          {
+            "firstFrame": 274,
+            "firstEnhanced": null,
+            "decoded": "1920x1080",
+            "errors": [],
+            "scaled": 0,
+            "enhanced": false,
+            "cpuPercentOfCore": 132.5,
+            "gpu3dPercent": 0,
+            "gpuDecodePercent": 0,
+            "frames": 181,
+            "dropped": 0,
+            "decoderDropped": 0,
+            "playedSeconds": 6.02
+          }
+        ]
+      }
+    },
+    "failures": {
+      "nothingWrong": {
+        "firstFrame": 4449,
+        "firstEnhanced": 6603,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": true,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": []
+      },
+      "noScript": {
+        "firstFrame": 752,
+        "firstEnhanced": null,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": []
+      },
+      "noWasm": {
+        "firstFrame": null,
+        "firstEnhanced": null,
+        "decoded": "0x0",
+        "errors": [
+          "TypeError: can't access property \"_malloc\", e is null"
+        ],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": false,
+        "picture": false,
+        "thrown": [],
+        "outside": []
+      },
+      "noWebGL": {
+        "firstFrame": 593,
+        "firstEnhanced": null,
+        "decoded": "960x540",
+        "errors": [],
+        "enhanced": false,
+        "onTop": "CANVAS",
+        "canvasShown": false,
+        "canvasClass": "",
+        "plays": true,
+        "picture": true,
+        "thrown": [],
+        "outside": []
+      }
+    },
+    "lightbird": {
+      "embedded": {
+        "plays": true,
+        "decoded": "960x540",
+        "errors": [],
+        "decoderRequests": 0,
+        "enhancementSegments": []
+      },
+      "dual": {
+        "plays": true,
+        "decoded": "960x540",
+        "errors": [],
+        "decoderRequests": 0,
+        "enhancementSegments": [
+          "video=2535488"
+        ]
+      }
+    },
+    "seeking": {
+      "dual": {
+        "loaded": [
+          7.1,
+          6.9
+        ],
+        "notLoaded": [
+          8,
+          8,
+          6,
+          7.9
+        ]
+      }
+    }
+  },
+  "testPatterns": {
+    "embedded": {
+      "decoder": "1.3.0",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 6,
+        "percentOfPicture": [
+          21.6,
+          8.7,
+          1.6,
+          0.8,
+          0.8,
+          0.8,
+          11,
+          28.7,
+          5.9,
+          0.8
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 7,
+        "percentOfPicture": [
+          32.4,
+          9.9,
+          0.8,
+          7.3,
+          0.8,
+          30.4,
+          19.4,
+          20.7,
+          3.8,
+          0.8
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 7,
+        "percentOfPicture": [
+          8.2,
+          1.6,
+          0.8,
+          17.4,
+          0.8,
+          6.8,
+          35.6,
+          35.5,
+          11.6,
+          0.8
+        ]
+      }
+    },
+    "embeddedOlderDecoder": {
+      "decoder": "1.2.1",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 6,
+        "percentOfPicture": [
+          32.4,
+          5.2,
+          19.2,
+          34.4,
+          9.3,
+          0.8,
+          0.8,
+          0.8,
+          0.8,
+          8.5
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 7,
+        "percentOfPicture": [
+          32.4,
+          9.9,
+          0.8,
+          7.3,
+          0.8,
+          30.4,
+          19.4,
+          20.7,
+          3.8,
+          0.8
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 8,
+        "percentOfPicture": [
+          4.5,
+          1.6,
+          0.8,
+          17.3,
+          1.8,
+          6,
+          35.6,
+          34.2,
+          12.4,
+          0.8
+        ]
+      }
+    },
+    "embeddedOldestDecoder": {
+      "decoder": "1.1.5",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 8,
+        "percentOfPicture": [
+          21.9,
+          44.7,
+          10.4,
+          26.3,
+          1.6,
+          0.8,
+          1.7,
+          1.6,
+          0.8,
+          3.9
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 7,
+        "percentOfPicture": [
+          32.4,
+          9.9,
+          0.8,
+          7.3,
+          0.8,
+          30.4,
+          19.4,
+          20.7,
+          3.8,
+          0.8
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 6,
+        "percentOfPicture": [
+          3.8,
+          0.8,
+          0.8,
+          17.3,
+          0.8,
+          6.8,
+          35.6,
+          35.5,
+          11.7,
+          0.8
+        ]
+      }
+    },
+    "dual": {
+      "decoder": "1.3.0",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0.6,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "dualPatterns": {
+      "decoder": "1.3.0",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 10,
+        "percentOfPicture": [
+          17,
+          16.6,
+          10.6,
+          17.3,
+          23.2,
+          12.2,
+          21.7,
+          4,
+          14.4,
+          20.1
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 6,
+        "percentOfPicture": [
+          2.4,
+          17.3,
+          16.8,
+          2.4,
+          11,
+          2.4,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 6,
+        "percentOfPicture": [
+          15.8,
+          17.3,
+          20.1,
+          12.9,
+          17.8,
+          13.6,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "hevc": {
+      "decoder": "1.3.0",
+      "playedOn": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "afterSeek": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "afterSeekAndPlay": {
+        "pictures": 10,
+        "marked": 0,
+        "percentOfPicture": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.7,
+          0
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LightBird with the look of a page</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; }
+      #stage { max-width: 720px; aspect-ratio: 16 / 9; margin: 2rem auto; }
+      /* The fullscreen of this page: it fills the window, and the address bar stays. */
+      #stage.wide { position: fixed; inset: 0; z-index: 10; max-width: none; margin: 0; aspect-ratio: auto; }
+
+      lightbird-player {
+        display: block;
+        height: 100%;
+        --lb-accent: #ffb703;
+        --lb-icon-size: 22px;
+        --lb-timeline-height: 6px;
+        --lb-timeline-track: rgb(255 255 255 / 0.35);
+        --lb-caption-color: #ffb703;
+        --lb-caption-background: rgb(2 48 71 / 0.9);
+      }
+      lightbird-player::part(button) { border-radius: 50%; }
+      lightbird-player::part(play-button) { background: #ffb703; color: #023047; }
+
+      .card { display: grid; gap: 0.75rem; justify-items: center; padding: 1.5rem; border-radius: 1rem; background: #023047; color: #fff; }
+      .card p { margin: 0; }
+      .card button { padding: 0.5rem 1rem; border: 0; border-radius: 0.5rem; background: #ffb703; font: inherit; cursor: pointer; }
+      .card button[hidden] { display: none; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.27.0/dist/embed/lightbird-player.global.js"></script>
+  </head>
+  <body>
+    <div id="stage">
+      <lightbird-player src="https://media.w3.org/2010/05/sintel/trailer.mp4" controls>
+        <!-- In place of the spinner and its text. The player announces the wait itself, so no role here. -->
+        <div slot="loading" class="card"><p id="loading-text">One moment</p></div>
+
+        <!-- In place of the error message. The player announces that one too. -->
+        <div slot="error" class="card">
+          <p id="error-text"></p>
+          <button id="retry" type="button">Try again</button>
+        </div>
+
+        <!-- Icons are decoration. The names of the buttons stay. -->
+        <svg slot="icon-play" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 3l15 9-15 9z" /></svg>
+      </lightbird-player>
+    </div>
+
+    <script>
+      const player = document.querySelector('lightbird-player');
+      const stage = document.querySelector('#stage');
+      const find = (id) => document.getElementById(id);
+
+      const LOADING = { opening: 'Fetching your film', processing: 'Preparing your film', seeking: 'Jumping there', buffering: 'Waiting for more' };
+      const ERRORS = { authorization: 'Please sign in again.', unavailable: 'We cannot reach this film right now.' };
+
+      function showState() {
+        const { stage: step, error } = player.loadState;
+        find('loading-text').textContent = LOADING[step] ?? 'One moment';
+        find('error-text').textContent = error ? ERRORS[error.code] ?? 'This film does not play here.' : '';
+        find('retry').hidden = !error?.retryable;
+      }
+      player.addEventListener('loadstatechange', showState);
+      // The player has started before this script.
+      showState();
+      find('retry').addEventListener('click', () => player.retry());
+
+      // The page does fullscreen itself, and tells the player when it has.
+      player.addEventListener('fullscreenrequest', (event) => {
+        event.preventDefault();
+        stage.classList.toggle('wide', event.detail.fullscreen);
+        player.reportFullscreen(event.detail.fullscreen);
+      });
+    </script>
+  </body>
+</html>

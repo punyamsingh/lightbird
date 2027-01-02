@@ -57,6 +57,7 @@ describe('PlayerControls while a live stream opens', () => {
     const { move } = open(live, { readyState: 1 });
     expectLive();
     expect(slider()).toHaveValue(String(live.target));
+    expect(slider()).toHaveStyle({ '--_played': `${(live.target - live.start) / (live.edge - live.start) * 100}%` });
     move({ currentTime: live.target, readyState: 4 }, 'loadeddata');
     expectLive();
   });

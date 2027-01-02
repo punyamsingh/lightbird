@@ -40,7 +40,7 @@ import '@lightbird/player';
 One script from a CDN is enough:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.26.1/dist/embed/lightbird-player.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.27.0/dist/embed/lightbird-player.global.js"></script>
 
 <lightbird-player src="https://example.com/video.mp4" controls></lightbird-player>
 ```
@@ -48,7 +48,7 @@ One script from a CDN is enough:
 Or as a module:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.26.1/dist/embed/lightbird-player.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.27.0/dist/embed/lightbird-player.js"></script>
 ```
 
 See [Standalone files](#standalone-files) for what else loads, hosting them yourself, and a
@@ -93,17 +93,11 @@ ASS or SSA keep their position, colours and fonts, as far as the page or the dev
 font. Fonts attached to the file are not loaded, and animations stand still. Subtitles
 inside an MP4, and subtitles stored as pictures, are not listed.
 
-The styled control bar is themeable via the `--lb-accent` CSS custom property
-and exposes a `controls` CSS part, e.g.:
+The control bar, the captions and what shows during a wait can look like your page. See [Styling](#styling).
 
-```css
-lightbird-player { --lb-accent: #e91e63; }
-lightbird-player::part(controls) { padding-bottom: 16px; }
-```
-
-Read-only / live properties: `duration`, `paused`, `ended`. Read-write:
+Read-only / live properties: `duration`, `paused`, `ended`, `fullscreen`, `loadState`. Read-write:
 `currentTime`, `volume`, `playbackRate`. `mediaElement` exposes the underlying
-`<video>`. Methods: `play()`, `pause()`.
+`<video>`. Methods: `play()`, `pause()`, `retry()`, `cancelLoad()`, `reportFullscreen()`.
 
 ## Loading and errors
 
@@ -117,11 +111,106 @@ A slow load has a **Cancel** button. It stops the download and leaves a button t
 `poster-delay` keeps the poster from flashing before a video that loads at once. Such a video shows its first
 picture and no poster, also while it is paused, so it suits videos with `autoplay`.
 
-Style the parts `loading`, `cancel`, `error` and `retry`. To show waits in your own way, hide the part:
+### Your own content
 
-```css
-lightbird-player::part(loading) { display: none; }
+Put it in the slots `loading` and `error`. [`examples/custom-ui.html`](./examples/custom-ui.html) has both.
+
+```html
+<lightbird-player src="https://example.com/video.mp4" controls>
+  <div slot="loading">One moment</div>
+  <div slot="error"><p></p><button>Try again</button></div>
+</lightbird-player>
 ```
+
+```js
+const player = document.querySelector('lightbird-player');
+player.addEventListener('loadstatechange', () => {
+  const { error } = player.loadState;
+  player.querySelector('[slot=error] button').hidden = !error?.retryable;
+  if (!error) return;
+  player.querySelector('[slot=error] p').textContent = error.code === 'authorization' ? 'Please sign in again.' : error.message;
+});
+player.querySelector('[slot=error] button').addEventListener('click', () => player.retry());
+```
+
+- **`loading`** replaces the spinner and its text. It shows once a wait has outlasted `loading-delay`, and goes with
+  the first picture, a failure, or `cancelLoad()`. The Cancel button stays next to it.
+- **`error`** replaces the error message. It shows from a failure until the video is opened again. The Retry button
+  stays next to it. When only another audio track fails, the video plays on and the player shows its own message.
+- **The content is yours.** It stays in the page all the time, and the player only shows and hides it. You can add,
+  change or remove it at any time. Without it, the player shows its own.
+- **The player announces** each wait and each error to screen readers, in its own words. Do not give your content
+  `role="status"`, `role="alert"` or `aria-live`, or it is read twice.
+- **Focus** on a control of yours that goes away moves to the next button of the player.
+- Hide the buttons of the player with `::part(cancel)` and `::part(retry)` when you have your own.
+
+`loadstatechange` fires when `player.loadState` has changed. `stage` is `idle`, `opening`, `processing`, `ready`,
+`seeking`, `buffering`, `switching` or `failed`, and more can be added. `visible` tells whether it shows, and `progress`
+how far a conversion is, if that is known. See [Load state](../../docs/public-api.md#load-state). It is experimental.
+
+### Error details
+
+`loadState.error`, and `detail.playbackError` of the `error` event, have these fields. They never contain an address.
+
+| Field | What it says |
+|---|---|
+| `code` | What went wrong. See below. |
+| `message` | The text that the player shows, in English. |
+| `retryable` | Whether opening the same address again can help. |
+| `stage` | Where it happened: `source`, `manifest`, `worker`, `decode` or `playback`. |
+| `backend` | What played it: `native`, `hls`, `dash` or `mkv`. |
+| `httpStatus` | The answer of the server, when the player saw one. |
+| `asset` | The file of the media engine that is missing or does not fit, with `worker_asset`. |
+
+| `code` | Meaning |
+|---|---|
+| `unavailable`, `unreadable` | The media cannot be reached. Retrying can help. |
+| `authorization` | The server refused access, or the address has expired. |
+| `cors`, `redirect_blocked`, `headers_unsupported` | The server or the browser does not allow the request that the page wants. |
+| `unsupported`, `video_codec`, `audio_codec` | The browser cannot play this format. |
+| `corrupt`, `decode` | The file is damaged, or the browser failed to decode it. |
+| `worker_asset` | The media engine could not load. |
+| `aborted`, `unknown` | The load was stopped, or nothing more is known. |
+
+New codes can come in a minor version, so keep a default text.
+
+## Fullscreen
+
+The Fullscreen button uses the fullscreen of the browser for the element, or that of the video on an iPhone. Before it
+enters or leaves, the element fires `fullscreenrequest` with `detail.fullscreen`. Call `preventDefault()` to do it in
+your page, and tell the player once it is done:
+
+```js
+player.addEventListener('fullscreenrequest', (event) => {
+  event.preventDefault();
+  stage.classList.toggle('wide', event.detail.fullscreen);
+  player.reportFullscreen(event.detail.fullscreen);
+});
+```
+
+- The player changes its button only when you report. If you cannot do it, report nothing.
+- Report every other way out as well, such as your own Close button. While you have reported fullscreen, Escape fires
+  `fullscreenrequest` with `false`, unless something in the page has handled the key.
+- To put a larger part of your page in the browser's fullscreen, report what the browser says:
+
+```js
+player.addEventListener('fullscreenrequest', (event) => {
+  event.preventDefault();
+  if (event.detail.fullscreen) stage.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
+});
+document.addEventListener('fullscreenchange', () => player.reportFullscreen(document.fullscreenElement === stage));
+```
+
+- When the browser refuses, as in a frame without `allow="fullscreen"`, nothing changes, the focus stays, and the
+  console says why. The browser also fires its own `fullscreenerror` event.
+- The focus returns to where it was when fullscreen ends and nothing else has it.
+- Change the size of the player with CSS, such as `height: 100%` in a box that fills the window. Moving it in the document opens the video again.
+- When a route takes the player out of the page, the browser ends its fullscreen, and the player forgets what you
+  reported. It fires no `fullscreenrequest` then, so leave a fullscreen of your own yourself.
+- With `nativecontrols`, the browser's button does not ask.
+
+`player.fullscreen` is `true` in all of these cases.
 
 ## Standalone files
 
@@ -137,7 +226,7 @@ the files of one version belong together.
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
-The first file is about 18 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
+The first file is about 20 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
 compare it with other ways to load a player.
 
 The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.
@@ -173,7 +262,7 @@ The third-party licenses are in `THIRD_PARTY_LICENSES.txt`, and those of the eng
 ## Editor support
 
 The package has a [custom elements manifest](https://github.com/webcomponents/custom-elements-manifest) with the
-attributes, properties, events and CSS parts, at `@lightbird/player/custom-elements.json`.
+attributes, properties, events, slots and CSS parts, at `@lightbird/player/custom-elements.json`.
 
 ## Headers and credentials
 
@@ -225,7 +314,8 @@ in the core README.
 The element re-dispatches the standard media events as `CustomEvent`s:
 `loadedmetadata`, `loadeddata`, `canplay`, `play`, `playing`, `pause`, `timeupdate`,
 `seeking`, `seeked`, `waiting`, `ended`, `ratechange`, `volumechange`,
-`durationchange`, and `error`.
+`durationchange`, and `error`. It also fires `loadstatechange` (see [Your own content](#your-own-content)) and
+`fullscreenrequest`, which can be canceled (see [Fullscreen](#fullscreen)).
 
 Each event's `detail` carries a snapshot: `{ currentTime, duration, paused,
 volume, muted, playbackRate }`. The `error` event additionally includes an
@@ -240,23 +330,53 @@ player.addEventListener('timeupdate', (e) => {
 
 ## Styling
 
-The player uses Shadow DOM for style encapsulation. Style the inner video via
-the `video` part:
+The player uses Shadow DOM, so the styles of your page do not reach it. These names do:
 
 ```css
-lightbird-player::part(video) {
-  border-radius: 12px;
+lightbird-player {
+  --lb-accent: #ffb703;
+  --lb-timeline-height: 6px;
+  --lb-caption-color: #ffb703;
 }
+lightbird-player::part(button) { border-radius: 50%; }
+lightbird-player::part(play-button) { background: #ffb703; color: #023047; }
 ```
 
-If the browser cannot decode a file's audio, or the device or connection is too
-slow, the element shows a dismissible message over the video. Style it via the
-`notice` part.
+**Parts**, for `::part()`:
+
+| Part | What it is |
+|---|---|
+| `video` | The video element. |
+| `controls` | The control bar. |
+| `button` | Every button of the control bar. Each one also has a part of its own: `previous-button`, `play-button`, `next-button`, `volume-button`, `live-button`, `audio-button`, `quality-button`, `subtitles-button`, `pip-button`, `settings-button`, `playlist-button`, `fullscreen-button`. |
+| `timeline`, `volume` | The sliders. |
+| `time` | The position and the duration. |
+| `menu` | The menus that buttons open. |
+| `loading`, `spinner`, `cancel` | What shows during a wait: the box, the spinner in it, and the Cancel button. |
+| `error`, `retry` | The error message and the Retry button. |
+| `notice` | A message that playback goes on with a problem, such as sound that the browser cannot decode. |
+
+**CSS properties**, on the element or anything around it:
+
+| Property | What it sets |
+|---|---|
+| `--lb-accent` | Colour of sliders, selected entries and focus rings. |
+| `--lb-icon-size` | Width and height of the icons. Default: `20px`. |
+| `--lb-timeline-height` | Thickness of the seek slider. Default: `4px`. |
+| `--lb-timeline-color`, `--lb-timeline-track`, `--lb-timeline-thumb` | Its played part, the rest of it, and its handle. |
+| `--lb-caption-color`, `--lb-caption-background`, `--lb-caption-font` | Captions, whether the browser or the player draws them. A style that the viewer chooses in the subtitle settings comes first, and ASS subtitles keep their own. |
+
+**Slots** for content of your own:
+
+| Slot | What it replaces |
+|---|---|
+| `loading`, `error` | What shows during a wait and after a failure. See [Your own content](#your-own-content). |
+| `icon-play`, `icon-pause`, `icon-previous`, `icon-next`, `icon-volume`, `icon-muted`, `icon-live`, `icon-audio`, `icon-quality`, `icon-subtitles`, `icon-pip`, `icon-settings`, `icon-playlist`, `icon-fullscreen`, `icon-exit-fullscreen` | The icon of a button. It is decoration: the button keeps its name. An icon that follows `currentColor` changes with the button. |
 
 ## Framework examples
 
-Working examples live in [`examples/`](./examples): a script tag, an MKV with the files on
-your own server, plain HTML with an import map, Vue, and Svelte. Custom elements are first-class in every modern framework — bind
+Working examples live in [`examples/`](./examples): a script tag, your own look with loading, error and fullscreen of your page,
+an MKV with the files on your own server, plain HTML with an import map, Vue, and Svelte. Custom elements are first-class in every modern framework — bind
 attributes and listen for events exactly as you would for a `<video>`.
 
 ## Stability & Versioning

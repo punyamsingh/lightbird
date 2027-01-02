@@ -18,17 +18,20 @@ const LOOKS: Record<Exclude<CaptionLook, 'default'>, Css> = {
   'white-outline': { color: '#fff', 'text-shadow': OUTLINE },
   'yellow-outline': { color: '#ff0', 'text-shadow': OUTLINE },
 };
-/** What captions look like before anything is chosen: as the React player draws them, or as browsers do. */
+/**
+ * What captions look like before anything is chosen: as the React player draws them, or as browsers do.
+ * The page can set another colour, background and font. What the viewer chooses replaces them.
+ */
 const USUAL = {
   player: {
-    font: { 'font-family': '"Netflix Sans", "Helvetica Neue", Helvetica, Arial, sans-serif', 'font-weight': 'bolder' },
+    font: { 'font-family': 'var(--lb-caption-font, "Netflix Sans", "Helvetica Neue", Helvetica, Arial, sans-serif)', 'font-weight': 'bolder' },
     size: 'clamp(1em, 5cqi, 2em)',
-    look: { color: '#fff', 'text-shadow': '#000 0 0 7px' },
+    look: { color: 'var(--lb-caption-color, #fff)', 'background-color': 'var(--lb-caption-background, transparent)', 'text-shadow': '#000 0 0 7px' },
   },
   browser: {
-    font: { 'font-family': 'sans-serif' },
+    font: { 'font-family': 'var(--lb-caption-font, sans-serif)' },
     size: 'max(0.8em, 5cqmin)',
-    look: { color: '#fff', 'background-color': 'rgba(0, 0, 0, 0.8)' },
+    look: { color: 'var(--lb-caption-color, #fff)', 'background-color': 'var(--lb-caption-background, rgba(0, 0, 0, 0.8))' },
   },
 } as const;
 
