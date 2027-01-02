@@ -463,6 +463,7 @@ playback starts. Unknown is never reported as unsupported.
 - The custom element plays plain files without the core. It loads `watchPlaybackWarnings` from
   `@lightbird/core/diagnostics` once the video waits for data or has lost 30 frames.
   The helper is in that entry because the base entry has a few bytes left of its budget.
+  The standalone files have it in `warnings.js`, so that the first file stays small.
 - Shaka jumps ahead when a live stream falls behind. Such a seek out of a wait for
   data does not clear what was measured, or a much too slow stream would never be reported.
 - A torrent never reports `network_slow`: its speed has its own display.

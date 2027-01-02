@@ -4,7 +4,7 @@ import {
   type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
 } from '@lightbird/core/source';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
-import { loadCore, type ElementCore } from './load-core';
+import { loadCore, loadWarnings, type ElementCore } from './load-core';
 import {
   createControlBar,
   noteStreamTextTracks,
@@ -735,7 +735,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       const waits = type === 'waiting' && video.currentTime > 0 && !video.seeking;
       if (!waits && !((video.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0) > LOST_FRAMES)) return;
       stop();
-      void import('@lightbird/core/diagnostics').then(({ watchPlaybackWarnings }) => {
+      void loadWarnings().then(({ watchPlaybackWarnings }) => {
         if (!signal.aborted) watchPlaybackWarnings(video, (warning) => this.showNotice(warning), { network: true, signal });
       }).catch(() => {}); // The video plays on without them.
     };

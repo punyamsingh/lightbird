@@ -107,6 +107,7 @@ the files of one version belong together.
 |---|---|
 | `lightbird-player.global.js` or `lightbird-player.js` | with the page. It is all that an MP4 or WebM needs. |
 | `core.js` and the files it names | with the first MKV, HLS or DASH source, or another feature that needs it |
+| `warnings.js` and the files it names | when an MP4 or WebM has to wait for data or loses frames, to tell the viewer why |
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
