@@ -65,7 +65,7 @@ export default defineConfig([
     entry: { diagnostics: 'src/diagnostics.ts', captions: 'src/captions.ts', 'load-state': 'src/load-state.ts' },
     format: ['esm', 'cjs'],
     dts: true,
-    splitting: false,
+    splitting: true,
     treeshake: true,
     plugins,
     outDir: 'dist',

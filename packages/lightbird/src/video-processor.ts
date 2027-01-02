@@ -1,7 +1,7 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
 import { inferMediaSourceType, type MediaSource, type MediaSourceOptions } from './source/media-kind';
 import type { NativeSession } from './source/native-session';
-import type { PlaybackWarning } from './utils/playback-warnings';
+import { PlaybackWarnings, type PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
 import { HLSPlayer } from './players/hls-player';
@@ -99,6 +99,7 @@ export function createVideoPlayer(
     let video: HTMLVideoElement | undefined;
     let session: NativeSession | undefined;
     const errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
+    const warnings = new PlaybackWarnings();
     const startSession = async () => {
       const element = video;
       const { NativeSession } = await import('./source/native-session');
@@ -111,6 +112,7 @@ export function createVideoPlayer(
     return {
       async initialize(element) {
         video = element;
+        warnings.watch(element, { network: true });
         if (options.requests || options.renewSource) await (await startSession())?.open();
         else element.src = url;
         return { url, qualityLevels: [] };
@@ -118,6 +120,9 @@ export function createVideoPlayer(
       onPlaybackError(callback) {
         errorListeners.add(callback);
         return () => errorListeners.delete(callback);
+      },
+      onPlaybackWarning(callback) {
+        return warnings.subscribe(callback);
       },
       async renew(next) {
         if (!video) url = next;
@@ -131,6 +136,7 @@ export function createVideoPlayer(
       async switchSubtitle() {},
       destroy() {
         errorListeners.clear();
+        warnings.stop();
         if (session) session.destroy();
         else if (video?.getAttribute('src') === url) {
           video.removeAttribute('src');

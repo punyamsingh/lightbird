@@ -31,7 +31,7 @@ pnpm test:payloads
 
 ## Native playback requests
 
-[check-native-requests.cjs](../scripts/check-native-requests.cjs) plays the committed MP4 and WebM clips in Chromium, from a file and from a URL. Each is started, seeked and played to its end. The check fails if the page, at any time since it was opened, requested WASM, started a worker, requested an HLS or DASH manifest, or fetched any asset that has a payload budget. One is allowed: an MP4 that is opened from a file loads the small "MP4 tracks" check, which looks in the file's header for subtitles, and for audio that the browser cannot decode.
+[check-native-requests.cjs](../scripts/check-native-requests.cjs) plays the committed MP4 and WebM clips in Chromium, from a file and from a URL. Each is started, seeked and played to its end. The check fails if the page, at any time since it was opened, requested WASM, started a worker, requested an HLS or DASH manifest, or fetched any asset that has a payload budget. Two small ones are allowed. Once a video plays, the player loads "Playback warnings", which notices when the connection or the device cannot keep up. An MP4 that is opened from a file also loads "MP4 tracks", which looks in the file's header for subtitles, and for audio that the browser cannot decode.
 
 It then opens an HLS URL, a DASH URL and an MKV file, which do need those assets. It fails if any of these goes unnoticed. A script that is part of the page's own bundle is not a separate request. The payload budgets notice when that happens to an asset that has one.
 

@@ -41,9 +41,9 @@ export default defineConfig([
     format: ['iife'],
     globalName: 'LightBird',
   }),
-  // Both load this by its name when a source needs it.
+  // Both load these by their names when a source needs them.
   embed('load-core-module', {
-    entry: { core: 'embed/core.ts' },
+    entry: { core: 'embed/core.ts', warnings: 'embed/warnings.ts' },
     format: ['esm'],
     splitting: true,
   }),

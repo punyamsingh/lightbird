@@ -3,9 +3,11 @@ import type { EmbeddedMedia, EmbeddedMediaOptions } from '../src/engine/embedded
 import { MKVPlayer } from '../src/players/mkv-player';
 import type { ByteSource } from '../src/source/byte-source';
 import { HttpSource } from '../src/source/http-source';
+import { watchPlayback } from '../src/support/watch-playback';
 import { PlaybackError } from '../src/utils/playback-error';
 import { prepareVideoPlayer, type VideoPlayer } from '../src/video-processor';
 
+jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@ffmpeg/ffmpeg', () => ({ FFmpeg: jest.fn() }));
 jest.mock('@ffmpeg/util', () => ({ fetchFile: jest.fn() }));
 // jsdom lacks the fetch classes. These are Node's.
@@ -123,6 +125,43 @@ describe('a server that answers ranges', () => {
     expect(player!.renew).toBeUndefined();
     expect((await player!.initialize(video) as { file: File }).file).toMatchObject({ name: 'Film.mkv', size: 1000 });
     expect(ranges()).toEqual([FIRST]);
+  });
+
+  it('can be too slow, which a file that was downloaded first cannot', async () => {
+    const watched = jest.mocked(watchPlayback);
+    const options = async () => {
+      await open();
+      player!.onPlaybackWarning!(jest.fn());
+      await player!.initialize(video);
+      await player!.tracksReady;
+      watched.mockClear();
+      video.dispatchEvent(new Event('timeupdate'));
+      await turn();
+      return watched.mock.lastCall![1];
+    };
+    expect(await options()).toEqual({ network: true, streams: [] });
+    serve({ size: 1000 });
+    expect((await options()).network).toBeFalsy();
+  });
+
+  it('can still be too slow while the file loads for a track that was then not wanted', async () => {
+    const answers = [0, undefined, 0];
+    engine(async () => answers.shift());
+    serve({ change: (range) => range ? undefined : new Promise<Response>(() => {}) });
+    await open();
+    player!.onPlaybackWarning!(jest.fn());
+    await player!.initialize(video);
+    void player!.switchAudioTrack('1');
+    await turn();
+    expect(ranges().at(-1)).toBeNull();
+    // The stream goes on with the old track until the converted file is there.
+    media.isStreaming = true;
+    await player!.switchAudioTrack('0');
+    const watched = jest.mocked(watchPlayback);
+    watched.mockClear();
+    video.dispatchEvent(new Event('timeupdate'));
+    await turn();
+    expect(watched.mock.lastCall![1].network).toBe(true);
   });
 
   it('stops everything when the player is destroyed', async () => {
