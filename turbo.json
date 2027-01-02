@@ -47,6 +47,18 @@
         "dist/**"
       ]
     },
+    "@lightbird/player#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/wasm/dist/**"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
     "dev": {
       "dependsOn": [
         "build"

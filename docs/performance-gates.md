@@ -6,7 +6,9 @@ Checks that give the same answer on every run hold back pull requests. Timing on
 | --- | --- | --- |
 | Base entry size | Test workflow | `node scripts/check-core-bundle.js` |
 | Deferred payload budgets | Test workflow | `pnpm test:payloads` |
-| Playback in apps built with webpack and Vite | Test workflow | `node scripts/check-consumer-builds.js` |
+| Playback in apps built with webpack, Vite and Next.js | Test workflow | `node scripts/check-consumer-builds.js` |
+| Size and files of the standalone player | Test workflow, and before each publish | `node scripts/check-release-files.cjs` |
+| An MP4 loads one file of the standalone player | Test workflow | `node scripts/check-embed.cjs` |
 | Native playback requests | Test workflow | `pnpm test:native-requests` |
 | First frame, seek and dropped frames | Playback timing workflow, Mondays or by hand | `pnpm benchmark:media`, then `pnpm benchmark:compare` |
 

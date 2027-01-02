@@ -31,11 +31,12 @@ A host hint takes precedence over the filename, then the local MIME type. Ambigu
 cancelable signature probe. Ordinary media URLs with known extensions go directly to the browser. If discovery
 is inconclusive, the browser gets the URL directly. `DashPlayer` plays DASH through Shaka Player, which loads with
 the first such stream. See [MPEG-DASH](../packages/lightbird/README.md#mpeg-dash) for the supported streams.
+Smooth Streaming is recognized and rejected as `unsupported`. See [Smooth Streaming](../packages/lightbird/README.md#smooth-streaming).
 
 The `requests` option is a `MediaRequestPolicy`: headers and credentials by exact origin and request kind.
 `LightBirdPlayer` has it as a prop and `<lightbird-player>` as a property. `resolveMediaSourceType` resolves to
 `native` for a URL it cannot read, but rejects with a `PlaybackError` when a policy covers the URL and access
-fails. `fetchMediaResource` fetches a file that belongs to a video under the same policy. See
+fails, and for Smooth Streaming. `fetchMediaResource` fetches a file that belongs to a video under the same policy. See
 [Headers and credentials](../packages/lightbird/README.md#headers-and-credentials) for the limits.
 
 The `mediaId` and `renewSource` options let a host replace an address that has expired while playback goes on.
@@ -94,11 +95,11 @@ together with the Ctrl, Shift and Alt modifiers held with it.
 Importing the package registers `<lightbird-player>` in a browser. `register(tagName?)` allows registration under another name.
 
 - Attributes include `src`, `source-type`, `media-id`, `sources`, `controls`, `nativecontrols`, `autoplay`,
-  `muted`, `poster`, and `subtitles`. The `sources` attribute accepts JSON playlist
+  `muted`, `poster`, `subtitles`, and `asset-base`. The `sources` attribute accepts JSON playlist
   entries and `subtitles` accepts JSON subtitle tracks. Set `source-type="hls"` for a bare URL
   or `type: "hls"` on a playlist entry to skip discovery.
 - Read/write properties include `src`, `controls`, `nativeControls`, `autoplay`,
-  `muted`, `poster`, `subtitles`, `requests`, `mediaId`, `renewSource`, `currentTime`, `volume`, and `playbackRate`.
+  `muted`, `poster`, `subtitles`, `requests`, `mediaId`, `renewSource`, `assetBase`, `currentTime`, `volume`, and `playbackRate`.
   `duration`, `paused`, `ended`, and `mediaElement` are read-only. `play()` returns
   a `Promise<void>` and `pause()` returns `void`.
 - Events include `loadedmetadata`, `loadeddata`, `canplay`, `play`, `playing`,
@@ -106,6 +107,10 @@ Importing the package registers `<lightbird-player>` in a browser. `register(tag
   `volumechange`, `durationchange`, and `error`. Each `CustomEvent` carries
   `LightBirdEventDetail`. It includes a playback snapshot and an optional error
   message. See the [element README](../packages/web-component/README.md) for usage.
+
+The files `lightbird-player.js`, `lightbird-player.global.js` and `core.js` in `dist/embed`, the folder `engine`
+next to them, the global `LightBird` with `register` and `LightBirdPlayerElement`, and
+`@lightbird/player/custom-elements.json` are stable too. The other file names there change with each build.
 
 ## Audit notes
 

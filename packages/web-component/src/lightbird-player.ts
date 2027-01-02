@@ -4,6 +4,7 @@ import {
   type MediaRequestPolicy, type MediaSourceOptions, type MediaSourceType, type RenewMediaSource,
 } from '@lightbird/core/source';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
+import { loadCore, type ElementCore } from './load-core';
 import {
   createControlBar,
   noteStreamTextTracks,
@@ -148,9 +149,48 @@ const HTMLElementBase: typeof HTMLElement =
     : (class {} as unknown as typeof HTMLElement);
 
 /**
+ * The last `asset-base` of an opened video that the core has not been told about. An MP4 does not load
+ * the core, but its setting counts for the other players of the page too.
+ */
+let pendingAssetBase = '';
+
+/**
  * `<lightbird-player>` — a framework-agnostic custom element wrapping
  * `@lightbird/core`. Plays MP4/WebM natively; HLS, DASH and MKV sources lazy-load
  * the core engine (and FFmpeg.wasm, for MKV) only when first encountered.
+ *
+ * @attr {string} src - Media URL.
+ * @attr {'native' | 'hls' | 'dash' | 'mkv'} source-type - Format of `src`, for an address that does not show it.
+ * @attr {string} media-id - Names the media. A new `src` with the same ID goes on at the same place.
+ * @attr {string} sources - Playlist, as a JSON array of `PlaylistItem`. It takes the place of `src`.
+ * @attr {boolean | string} controls - Shows the control bar. A value lists the controls to show, such as `play seek volume`.
+ * @attr {boolean} nativecontrols - With `controls`, shows those of the browser.
+ * @attr {boolean} autoplay - Starts when ready. Browsers often require `muted` too.
+ * @attr {boolean} muted - Starts without sound.
+ * @attr {string} poster - Picture to show before playback.
+ * @attr {string} subtitles - Subtitle files, as a JSON array of `SubtitleSource`.
+ * @attr {string} asset-base - Folder with the files of the media engine, for the whole page.
+ * @fires loadedmetadata - The duration and size are known.
+ * @fires loadeddata - The first picture is there.
+ * @fires canplay - Playback can start.
+ * @fires play - Playback was asked for.
+ * @fires playing - Playback has started, or goes on after it waited.
+ * @fires pause - Playback has paused.
+ * @fires timeupdate - The position has changed.
+ * @fires seeking - A seek has begun.
+ * @fires seeked - A seek has ended.
+ * @fires waiting - Playback waits for data.
+ * @fires ended - The end was reached.
+ * @fires ratechange - The speed has changed.
+ * @fires volumechange - The volume has changed, or the sound was turned on or off.
+ * @fires durationchange - The duration has changed.
+ * @fires error - Playback has failed. `detail` has the reason in `error` and `playbackError`.
+ * @csspart video - The video element.
+ * @csspart controls - The control bar.
+ * @csspart error - The error message.
+ * @csspart retry - The button that tries again after an error.
+ * @csspart notice - A message about a problem that leaves the video playing.
+ * @cssprop {color} --lb-accent - Colour of sliders, selected entries and focus rings.
  */
 export class LightBirdPlayerElement extends HTMLElementBase {
   static readonly tagName = 'lightbird-player';
@@ -258,7 +298,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         if (error.code === 1 || this.streamPlayer) return;
         const generation = this.sourceGeneration;
         const backend = this.sourceType === 'mkv' ? 'mkv' : 'native';
-        void import('@lightbird/core').then(core => {
+        void loadCore().then(core => {
           if (generation !== this.sourceGeneration || !this.isSetUp) return;
           this.emitPlaybackError(core.describeNativePlaybackError(error, backend));
         }).catch(() => {
@@ -290,7 +330,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.isSetUp = true;
 
     // Set before the element was defined, a property hides its setter.
-    for (const name of ['requests', 'renewSource', 'mediaId'] as const) {
+    for (const name of ['requests', 'renewSource', 'mediaId', 'assetBase'] as const) {
       if (!Object.prototype.hasOwnProperty.call(this, name)) continue;
       const value = this[name];
       delete (this as Partial<Record<typeof name, unknown>>)[name];
@@ -451,6 +491,18 @@ export class LightBirdPlayerElement extends HTMLElementBase {
   set mediaId(value: string) {
     if (value) this.setAttribute('media-id', value);
     else this.removeAttribute('media-id');
+  }
+
+  /**
+   * Folder with the files of the media engine and, if the page needs it, the FFmpeg core. A path
+   * or a URL. It counts for the whole page, from the next video that is opened.
+   */
+  get assetBase(): string {
+    return this.getAttribute('asset-base') ?? '';
+  }
+  set assetBase(value: string) {
+    if (value) this.setAttribute('asset-base', value);
+    else this.removeAttribute('asset-base');
   }
 
   /**
@@ -626,6 +678,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       return;
     }
 
+    pendingAssetBase = this.assetBase || pendingAssetBase;
     const inferred = inferMediaSourceType(src, type);
     const requests = this.livePolicy();
     const options: MediaSourceOptions = {
@@ -650,7 +703,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     if (inferred) route(inferred);
     else {
       void resolveMediaSourceType(src, { signal: load.signal, requests }).then(route, async (error) => {
-        const core = await import('@lightbird/core').catch(() => null);
+        const core = await loadCore().catch(() => null);
         if (load.signal.aborted) return;
         if (core) this.emitPlaybackError(core.describePlaybackError(error, 'source', 'native'));
         else this.emitError('The playback engine could not load.');
@@ -741,11 +794,14 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     autoplay: boolean,
     options: MediaSourceOptions,
   ): Promise<void> {
-    let core: typeof import('@lightbird/core') | undefined;
+    let core: ElementCore | undefined;
     this.sourceType = backend;
     try {
-      core = await import('@lightbird/core');
+      core = await loadCore();
       if (signal.aborted) return;
+      const assetBase = this.assetBase || pendingAssetBase;
+      pendingAssetBase = '';
+      if (assetBase) core.configureLightBird({ assetBase });
 
       const player = backend === 'mkv'
         ? await core.prepareVideoPlayer(src, { ...options, type: backend, signal })
@@ -815,7 +871,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
         if (!signal.aborted) this.selectedAudioTrackId = id;
       }).catch((error) => {
         if (!signal.aborted) {
-          void import("@lightbird/core").then(core => {
+          void loadCore().then(core => {
             if (!signal.aborted) this.emitPlaybackError(core.describePlaybackError(error, "decode", "mkv"), false);
           });
         }
@@ -959,7 +1015,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     try {
       const requests = this.livePolicy();
       const [core, response] = await Promise.all([
-        isSrtSource(src) ? import('@lightbird/core') : null,
+        isSrtSource(src) ? loadCore() : null,
         requests ? fetchMediaResource({ url: src, kind: 'text', signal: load.signal }, requests) : fetch(src),
       ]);
       if (!response.ok) {

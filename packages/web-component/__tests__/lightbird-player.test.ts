@@ -1,6 +1,7 @@
 import { runInThisContext } from 'node:vm';
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
+  configureLightBird,
   createdPlayers,
   DashPlayer,
   HLSPlayer,
@@ -100,6 +101,21 @@ describe('source discovery', () => {
     const menu = element.shadowRoot!.querySelector('.lb-controls')!.textContent;
     expect(menu).toContain('Of the video');
     expect(menu).not.toContain('Of the stream');
+  });
+
+  it('explains that Smooth Streaming does not play, and where to go instead', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new TypeError('CORS'));
+    const element = document.createElement('lightbird-player');
+    const onError = jest.fn();
+    element.addEventListener('error', onError);
+    element.setAttribute('src', 'https://media.example.com/film.ism/Manifest');
+    document.body.append(element);
+    await flush();
+    await flush();
+    expect(onError.mock.calls.map(([{ detail }]) => detail.playbackError)).toEqual([expect.objectContaining({
+      code: 'unsupported', message: expect.stringMatching(/Smooth Streaming.*HLS or DASH/),
+    })]);
+    expect(createdPlayers).toHaveLength(0);
   });
 
   it('cancels discovery on source replacement and keeps the new native URL', async () => {
@@ -1631,5 +1647,36 @@ describe('playback warnings', () => {
     player.emitWarning(WARNING);
     notice.querySelector('button')!.click();
     expect(notice.hidden).toBe(true);
+  });
+});
+
+describe('asset-base', () => {
+  const open = async (attributes: Record<string, string>) => {
+    configureLightBird.mockClear();
+    const el = document.createElement('lightbird-player');
+    Object.entries({ src: 'https://cdn.example.com/live.m3u8', ...attributes }).forEach(([name, value]) => el.setAttribute(name, value));
+    document.body.append(el);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    el.remove();
+    return { el, calls: configureLightBird.mock.calls };
+  };
+
+  it('sets the folder of the engine before a source that needs it', async () => {
+    const { el, calls } = await open({ 'asset-base': '/player/engine' });
+    expect(calls).toEqual([[{ assetBase: '/player/engine' }]]);
+    expect(el.assetBase).toBe('/player/engine');
+    el.assetBase = '';
+    expect(el.hasAttribute('asset-base')).toBe(false);
+  });
+
+  it('counts for the next player that needs the engine when it was set on an MP4', async () => {
+    expect((await open({ src: 'https://cdn.example.com/a.mp4', 'asset-base': '/player/engine' })).calls).toEqual([]);
+    expect((await open({})).calls).toEqual([[{ assetBase: '/player/engine' }]]);
+    // Only once: what the page sets itself afterwards has to stay.
+    expect((await open({})).calls).toEqual([]);
+  });
+
+  it('leaves the setting of the page alone without it', async () => {
+    expect((await open({})).calls).toEqual([]);
   });
 });

@@ -169,7 +169,7 @@ route a URL without loading the engines.
 - A remote MKV is read by the page (issue #144 below), not by the video element.
   React gives it to the video element when the server does not let the page read
   it, and the element reports an error.
-- DASH goes to `DashPlayer` (#139).
+- DASH goes to `DashPlayer` (#139). Smooth Streaming is rejected (#140).
 
 ### Request policy (issue #137)
 
@@ -262,6 +262,46 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
 - `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by
   `scripts/dash-streams.cjs`, in both players. It runs in Chromium in CI. Safari and Firefox are untested.
 
+### Standalone embed (issue #188)
+
+`packages/web-component/dist/embed` holds `@lightbird/player` for pages without a bundler: a module and a classic
+script, 45 KB each, that load `core.js` and then the rest when a source needs it.
+
+- `src/load-core.ts` is the one place where the element gets the core. The standalone builds replace it. The list of
+  what the element uses is a type, and `embed/load-core-module.ts` does not compile when `embed/core.ts` lacks some.
+- It is built from the source of the core, without the torrent client, the feature flags and React.
+- Each entry is one file. With shared chunks the module entry loaded five files, one after another, before an MP4.
+- The classic script finds its folder with `document.currentScript`. In a script from another origin, `import()` of a
+  relative path has no base.
+- `embed/start-worker.ts` starts a worker of another origin through a `blob:` script that imports it. `worker-src` has
+  to allow the CDN as well as `blob:`, because Chromium checks the imports of a worker against it.
+- The media engine is in the folder, so it always has the version of the script. The FFmpeg core is not (GPL, 32 MB).
+- `unpkg` and `jsdelivr` are not set in `package.json`: at the short address the script could not find its folder.
+- `element-metadata.mjs` writes `dist/custom-elements.json` from the class and its doc comment, and fails when the
+  attributes, events or CSS names there differ from the code.
+- `scripts/check-embed.cjs` plays MP4, MKV, HLS and DASH with page, files and media on three origins, under the content
+  security policy of the README, and with missing files. CI runs it in Chromium. Safari and Firefox are untested.
+- The release updates the version in the CDN addresses (`scripts/update-versions.sh`).
+- `scripts/check-release-files.cjs` packs the three packages and checks their files, versions, README instructions and
+  types, and the size of the entries. CI runs it, and `publish-packages.sh` before it publishes. Only then do the CDN
+  addresses have to name the version of the package: on a branch they can be a release behind.
+- `tests/media-benchmark/embed.cjs` compares the start of an MP4 with Movi 0.4.1. At 10 Mbit/s the first frame came after
+  0.23 s with the classic script, 1.7 s with Movi slim when the browser plays first, and 3.8 to 4.3 s with its defaults.
+  Conditions and limits: `tests/media-benchmark/results/embed.md`.
+
+### Smooth Streaming (issue #140)
+
+Evaluated and not included. `resolveMediaSourceType` recognizes a manifest and rejects with `unsupported` and a
+message that asks for the HLS or DASH address. Both players show it. The text loads on demand, because the base entry
+has no room for a code of its own.
+
+- dash.js 5.3.0 with its MSS plugin is the only maintained engine. Shaka Player removed its parser in 5.0.
+- It plays H.264 and AAC, recorded and live, in Edge and Firefox. Against it: 277 KB gzip next to Shaka, 132 MB in every
+  install of core, added headers that follow a redirect, and profiles that fail without any error.
+- A rejection and not a `MediaSourceType`: a type would promise an engine.
+- The fixture, the evaluation and its results are in `tests/smooth-streaming`. They are not part of CI.
+- Look at it again when somebody has Smooth streams without an HLS or DASH address.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
@@ -296,8 +336,11 @@ followed by one GET without the range.
 - Another size, `Last-Modified` or, without one, `ETag` means another file, and ends playback. Tags can differ
   between the machines of one service, so the date counts first.
 - The worker's `ByteCache` holds 64 MiB for such files, in place of 16.
-- On one machine with Edge, a 31 MB file at 50 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1 to
-  4.6 MB in 4 requests. The full download took 7.6 s. A comparison with Movi has not been made.
+- On one machine with Edge, a 31 MB file at about 33 Mbit/s showed its first frame after 0.7 to 1.6 s and 3.1
+  to 4.6 MB in 4 requests. The full download took 7.6 s.
+- Against Movi 0.4.1, the first frame came sooner on three files, after about a third of the media on the two
+  larger ones. Movi was faster at seeking in a 205 MB file of about 100 Mbit/s. The numbers are in
+  [a comment on #144](https://github.com/punyamsingh/lightbird/issues/144#issuecomment-8300113370).
 - `tests/media-fixtures/remote-mkv.cjs` checks all of this against a server that records its requests, as part
   of `pnpm test:media`.
 - Servers without ranges still need the full download. Playing those from the start is #148.
@@ -822,12 +865,17 @@ file. The web app did not show it, because it compiles the packages from source.
 
 The web app compiles the packages from source with its own webpack settings, so it
 does not show when the published package needs configuration that its users do not have.
-`scripts/check-consumer-builds.js` packs `@lightbird/core`, installs it in a temporary
-app and builds the main and `react` entries with webpack 5 (`import` and `require`) and
-Vite 5, 7 and 8, all on default settings. CI runs it after the package build. The webpack
+`scripts/check-consumer-builds.js` packs `@lightbird/core` and `@lightbird/player`, installs them in a
+temporary app and builds the main and `react` entries and the element with webpack 5 (the core also
+with `require`) and Vite 5, 7 and 8, all on default settings. Next.js 15 builds and prerenders a page with the
+element, and Node loads the package without a browser. CI runs it after the package build. The webpack
 and Vite 8 builds then play an MKV in Chromium without cross-origin isolation, with the asset
 folder in another place, and with missing and mismatched files
-(`scripts/check-consumer-playback.cjs`). `KEEP_CONSUMER_APP=1` keeps the app.
+(`scripts/check-consumer-playback.cjs`). The element plays an MP4 without loading the core, and an MKV, in
+the webpack, Vite 8 and Next.js builds. `KEEP_CONSUMER_APP=1` keeps the app.
+
+In a server build, `@ffmpeg/ffmpeg` is a stub with `FFmpeg` alone. Next.js compiles the workers for the server too, so
+another name imported from it breaks every Next.js app. The web app only shows a warning, because it compiles the source.
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for

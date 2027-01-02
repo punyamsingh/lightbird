@@ -1,0 +1,3807 @@
+{
+ "environment": {
+  "date": "2027-01-02",
+  "browser": "Chromium 151.0.7922.34",
+  "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+  "os": "win32 10.0.26300",
+  "versions": "@lightbird/player 3.22.0 at 9e5f30f, movi-player 0.4.1",
+  "samples": 5,
+  "videoBytes": 19788
+ },
+ "lanes": [
+  {
+   "name": "lightbird-script",
+   "title": "LightBird, classic script",
+   "tag": "lightbird-player",
+   "entry": "/lightbird/lightbird-player.global.js",
+   "attributes": "",
+   "files": [
+    {
+     "path": "/lightbird/lightbird-player.global.js",
+     "raw": 46930,
+     "packed": 15315
+    }
+   ]
+  },
+  {
+   "name": "lightbird-module",
+   "title": "LightBird, module",
+   "tag": "lightbird-player",
+   "entry": "/lightbird/lightbird-player.js",
+   "module": true,
+   "attributes": "",
+   "files": [
+    {
+     "path": "/lightbird/lightbird-player.js",
+     "raw": 46458,
+     "packed": 15105
+    }
+   ]
+  },
+  {
+   "name": "lightbird-package",
+   "title": "LightBird package with a bundler",
+   "tag": "lightbird-player",
+   "entry": "/app/app.js",
+   "module": true,
+   "attributes": "",
+   "files": [
+    {
+     "path": "/app/app.js",
+     "raw": 42067,
+     "packed": 13332
+    },
+    {
+     "path": "/app/chunk-EK7ODJWE.js",
+     "raw": 544,
+     "packed": 338
+    }
+   ]
+  },
+  {
+   "name": "movi-full-script",
+   "title": "Movi full, classic script",
+   "tag": "movi-player",
+   "entry": "/movi/element.global.js",
+   "attributes": "",
+   "files": [
+    {
+     "path": "/movi/element.global.js",
+     "raw": 12347071,
+     "packed": 3653835
+    }
+   ]
+  },
+  {
+   "name": "movi-full-module",
+   "title": "Movi full, module",
+   "tag": "movi-player",
+   "entry": "/movi/element.js",
+   "module": true,
+   "attributes": "",
+   "files": [
+    {
+     "path": "/movi/element.js",
+     "raw": 12191947,
+     "packed": 3646718
+    }
+   ]
+  },
+  {
+   "name": "movi-slim-script",
+   "title": "Movi slim, classic script",
+   "tag": "movi-player",
+   "entry": "/movi/element.slim.global.js",
+   "module": false,
+   "attributes": "wasmurl=\"/movi/movi.wasm\"",
+   "files": [
+    {
+     "path": "/movi/element.slim.global.js",
+     "raw": 5081314,
+     "packed": 1211370
+    },
+    {
+     "path": "/movi/movi.wasm",
+     "raw": 5647290,
+     "packed": 2244210
+    }
+   ]
+  },
+  {
+   "name": "movi-slim-module",
+   "title": "Movi slim, module",
+   "tag": "movi-player",
+   "entry": "/movi/element.slim.js",
+   "module": true,
+   "attributes": "wasmurl=\"/movi/movi.wasm\"",
+   "files": [
+    {
+     "path": "/movi/element.slim.js",
+     "raw": 4925999,
+     "packed": 1204020
+    },
+    {
+     "path": "/movi/movi.wasm",
+     "raw": 5647290,
+     "packed": 2244210
+    }
+   ]
+  },
+  {
+   "name": "movi-full-native",
+   "title": "Movi full, browser first",
+   "tag": "movi-player",
+   "entry": "/movi/element.global.js",
+   "module": false,
+   "attributes": "engine=\"native wasm\"",
+   "files": [
+    {
+     "path": "/movi/element.global.js",
+     "raw": 12347071,
+     "packed": 3653835
+    }
+   ]
+  },
+  {
+   "name": "movi-slim-native",
+   "title": "Movi slim, browser first",
+   "tag": "movi-player",
+   "entry": "/movi/element.slim.global.js",
+   "module": false,
+   "attributes": "engine=\"native wasm\" wasmurl=\"/movi/movi.wasm\"",
+   "files": [
+    {
+     "path": "/movi/element.slim.global.js",
+     "raw": 5081314,
+     "packed": 1211370
+    }
+   ]
+  }
+ ],
+ "results": {
+  "lightbird-script": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 246.6,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 65.85699995048344
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 72.64899997971952,
+       "end": 145.0070000719279
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 174.97800011187792,
+       "end": 242.34300013631582
+      }
+     ]
+    },
+    {
+     "firstFrame": 217.3,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 60.289999935775995
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 65.4279999434948,
+       "end": 134.29299998097122
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 151.07699995860457,
+       "end": 215.2099998202175
+      }
+     ]
+    },
+    {
+     "firstFrame": 236,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 60.10899995453656
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 64.23999997787178,
+       "end": 139.49199998751283
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 162.34300006181002,
+       "end": 232.99100017175078
+      }
+     ]
+    },
+    {
+     "firstFrame": 232.7,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 72.72300007753074
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 76.68100018054247,
+       "end": 151.32499998435378
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 168.34700014442205,
+       "end": 230.4430000949651
+      }
+     ]
+    },
+    {
+     "firstFrame": 218.6,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 58.108999859541655
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 62.36499990336597,
+       "end": 137.68799998797476
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 156.0869999229908,
+       "end": 216.04999992996454
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 83.2,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 4.243000177666545
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 12.28300016373396,
+       "end": 21.9460001681
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 73.92700016498566,
+       "end": 78.47300008870661
+      }
+     ]
+    },
+    {
+     "firstFrame": 45.4,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 6.131000118330121
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 12.643000110983849,
+       "end": 18.62400001846254
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 38.4980000089854,
+       "end": 40.45199998654425
+      }
+     ]
+    },
+    {
+     "firstFrame": 63.2,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 3.803999861702323
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 10.007999837398529,
+       "end": 19.297000020742416
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 57.51299997791648,
+       "end": 60.23599999025464
+      }
+     ]
+    },
+    {
+     "firstFrame": 41,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 2.268000040203333
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 5.692000035196543,
+       "end": 10.53999993018806
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 27.566999895498157,
+       "end": 29.10899999551475
+      }
+     ]
+    },
+    {
+     "firstFrame": 48.3,
+     "requests": [
+      {
+       "path": "/lightbird-script.html",
+       "method": "GET",
+       "bytes": 412,
+       "start": 0,
+       "end": 2.5309999473392963
+      },
+      {
+       "path": "/lightbird/lightbird-player.global.js",
+       "method": "GET",
+       "bytes": 15521,
+       "start": 7.130999816581607,
+       "end": 14.183999970555305
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 33.37999992072582,
+       "end": 35.10899981483817
+      }
+     ]
+    }
+   ]
+  },
+  "lightbird-module": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 260.5,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 71.25500007532537
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 78.76599999144673,
+       "end": 149.22100002877414
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 188.3779999334365,
+       "end": 257.21599999815226
+      }
+     ]
+    },
+    {
+     "firstFrame": 261.2,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 68.86700005270541
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 77.67900009639561,
+       "end": 147.33800012618303
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 186.00400001741946,
+       "end": 256.39700004830956
+      }
+     ]
+    },
+    {
+     "firstFrame": 250.2,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 60.05400000140071
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 65.76399994082749,
+       "end": 139.02699993923306
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 159.0379998087883,
+       "end": 246.89799989573658
+      }
+     ]
+    },
+    {
+     "firstFrame": 224.2,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 63.9019999653101
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 67.95100006274879,
+       "end": 143.17800011485815
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 152.69599994644523,
+       "end": 221.9640000257641
+      }
+     ]
+    },
+    {
+     "firstFrame": 235.2,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 60.129000106826425
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 64.03300003148615,
+       "end": 140.66700008697808
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 160.61399993486702,
+       "end": 233.1459999550134
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 59.4,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 3.0449999030679464
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 8.874000050127506,
+       "end": 18.336999928578734
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 45.1859999448061,
+       "end": 47.49000002630055
+      }
+     ]
+    },
+    {
+     "firstFrame": 105.9,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 5.883999867364764
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 13.88799981214106,
+       "end": 27.67199999652803
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 92.88299991749227,
+       "end": 98.67300000041723
+      }
+     ]
+    },
+    {
+     "firstFrame": 48.3,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 3.0879999976605177
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 8.689000038430095,
+       "end": 14.84300009906292
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 42.895000195130706,
+       "end": 45.18999997526407
+      }
+     ]
+    },
+    {
+     "firstFrame": 41.1,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 2.3049998562783003
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 6.093999836593866,
+       "end": 11.781999841332436
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 30.664999969303608,
+       "end": 32.107000006362796
+      }
+     ]
+    },
+    {
+     "firstFrame": 47,
+     "requests": [
+      {
+       "path": "/lightbird-module.html",
+       "method": "GET",
+       "bytes": 419,
+       "start": 0,
+       "end": 2.257999964058399
+      },
+      {
+       "path": "/lightbird/lightbird-player.js",
+       "method": "GET",
+       "bytes": 15311,
+       "start": 6.6559999249875546,
+       "end": 12.898999964818358
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 36.001999862492085,
+       "end": 38.24099991470575
+      }
+     ]
+    }
+   ]
+  },
+  "lightbird-package": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 334,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 67.68600014038384
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 80.47399995848536,
+       "end": 161.57800005748868
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 165.1380001567304,
+       "end": 237.93500009924173
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 255.90300001204014,
+       "end": 330.40800015442073
+      }
+     ]
+    },
+    {
+     "firstFrame": 303.6,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 68.67199996486306
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 75.11300011537969,
+       "end": 143.81900010630488
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 145.7630000077188,
+       "end": 205.49999992363155
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 237.32200008817017,
+       "end": 299.2799999192357
+      }
+     ]
+    },
+    {
+     "firstFrame": 293.3,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 66.81800005026162
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 74.75500018335879,
+       "end": 146.85200015082955
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 149.2270000744611,
+       "end": 208.5260001476854
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 226.04200011119246,
+       "end": 291.02600016631186
+      }
+     ]
+    },
+    {
+     "firstFrame": 289.2,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 68.15199996344745
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 71.76800002343953,
+       "end": 147.0019998960197
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 148.84199993684888,
+       "end": 208.50099995732307
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 217.331999912858,
+       "end": 286.9100000243634
+      }
+     ]
+    },
+    {
+     "firstFrame": 294.3,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 70.07799996063113
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 75.03900001756847,
+       "end": 148.42800004407763
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 150.8760000579059,
+       "end": 210.64099995419383
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 221.28900000825524,
+       "end": 291.800000006333
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 146.1,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 4.9130001571029425
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 17.193000065162778,
+       "end": 55.0800000783056
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 81.26700017601252,
+       "end": 85.64000017940998
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 130.81900007091463,
+       "end": 137.1740000322461
+      }
+     ]
+    },
+    {
+     "firstFrame": 87,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 4.83600003644824
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 13.928000116720796,
+       "end": 24.667999939993024
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 30.6039999704808,
+       "end": 35.27499991469085
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 77.32699997723103,
+       "end": 81.49700006470084
+      }
+     ]
+    },
+    {
+     "firstFrame": 46.1,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 3.5279998555779457
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 8.40799999423325,
+       "end": 14.814999885857105
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 17.244999995455146,
+       "end": 19.579000072553754
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 36.23700002208352,
+       "end": 37.96699992381036
+      }
+     ]
+    },
+    {
+     "firstFrame": 46,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 2.1979999728500843
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 6.35599996894598,
+       "end": 11.29099982790649
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 13.844999950379133,
+       "end": 15.34799998626113
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 33.7419998832047,
+       "end": 35.5549999512732
+      }
+     ]
+    },
+    {
+     "firstFrame": 56,
+     "requests": [
+      {
+       "path": "/lightbird-package.html",
+       "method": "GET",
+       "bytes": 400,
+       "start": 0,
+       "end": 2.7719999197870493
+      },
+      {
+       "path": "/app/app.js",
+       "method": "GET",
+       "bytes": 13538,
+       "start": 7.647000020369887,
+       "end": 12.089999858289957
+      },
+      {
+       "path": "/app/chunk-EK7ODJWE.js",
+       "method": "GET",
+       "bytes": 542,
+       "start": 15.959999989718199,
+       "end": 18.198000034317374
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 48.476999858394265,
+       "end": 50.5109999794513
+      }
+     ]
+    }
+   ]
+  },
+  "movi-full-script": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 4458.700000047684,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 74.07300011254847
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 83.70300009846687,
+       "end": 3211.1969999969006
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 4033.8679999113083,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 4067.8669998887926,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 4139.251000015065,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4670.599999904633,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 63.62099992111325
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 70.93599997460842,
+       "end": 3193.405000027269
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 4137.17700005509,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 4169.109999900684,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 4243.361999979243,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4094.7000000476837,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 59.45000005885959
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 63.150000059977174,
+       "end": 3122.80200002715
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3717.0029999688268,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3738.167000003159,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3801.6419999767095,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4303.599999904633,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 69.70599992200732
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 79.06199991703033,
+       "end": 3178.4260000567883
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3868.4930000454187,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3895.6500000786036,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3964.990000007674,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4216.299999952316,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 59.17700007557869
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 64.55000001005828,
+       "end": 3155.155000044033
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3810.61500008218,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3835.7359999790788,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3911.7900000419468,
+       "end": null
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1246.0999999046326,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 4.674000199884176
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 11.730000143870711,
+       "end": 142.96600013040006
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 924.9400000553578,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 954.5990000478923,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 964.3080001696944,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1571.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 5.3530000150203705
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 14.649999793618917,
+       "end": 190.91799994930625
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1176.5829999931157,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 1214.0979999676347,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1227.3759997915477,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1093.3000001907349,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 2.222000155597925
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 7.370000006631017,
+       "end": 117.13100015185773
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 837.5520000699908,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 861.2040001899004,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 867.0650001149625,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1330,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 2.6839999482035637
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 8.938000071793795,
+       "end": 118.26199991628528
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1021.2129999417812,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 1049.7190000023693,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1058.6900000926107,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1169.6000001430511,
+     "requests": [
+      {
+       "path": "/movi-full-script.html",
+       "method": "GET",
+       "bytes": 388,
+       "start": 0,
+       "end": 3.6200000904500484
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 8.735999930649996,
+       "end": 124.36300003901124
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 887.936000013724,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 919.4400000851601,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 928.9090000092983,
+       "end": null
+      }
+     ]
+    }
+   ]
+  },
+  "movi-full-module": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 4178.299999952316,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 67.15900008566678
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 72.84200005233288,
+       "end": 3156.3440000172704
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3739.7819999605417,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3762.786000035703,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3836.4780000410974,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4042.5,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 69.4660001900047
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 76.3420001603663,
+       "end": 3159.203000133857
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3660.3840000461787,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3684.419000055641,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3759.3480001669377,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3978.0999999046326,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 68.50500009022653
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 73.8970001693815,
+       "end": 3154.4000001158565
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3604.973000008613,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3624.929000157863,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3701.7440001945943,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3923.0999999046326,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 62.45499989017844
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 67.58800009265542,
+       "end": 3138.4119999129325
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3537.919000023976,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3558.089999947697,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3622.10899987258,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3822,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 72.5180001463741
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 76.40799996443093,
+       "end": 3139.1030000522733
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3516.0850000102073,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3534.45400018245,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3595.8780001383275,
+       "end": null
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1114.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 4.283999791368842
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 11.32499985396862,
+       "end": 138.7969998177141
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 766.6579999495298,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 791.3269998971373,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 802.4789998307824,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1228.6000001430511,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 3.5979999229311943
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 9.753999998793006,
+       "end": 124.37199987471104
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 767.2299998812377,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 800.5739999935031,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 812.3639998957515,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 885.7999999523163,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 3.1950001139193773
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 8.574000094085932,
+       "end": 127.76300008408725
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 646.5450001414865,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 667.3650001175702,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 675.8179999887943,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 825.5999999046326,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 4.773000022396445
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 12.463000137358904,
+       "end": 149.48899997398257
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 632.8249999787658,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 653.9479999337345,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 660.1820001378655,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 696.1000001430511,
+     "requests": [
+      {
+       "path": "/movi-full-module.html",
+       "method": "GET",
+       "bytes": 395,
+       "start": 0,
+       "end": 1.8710000440478325
+      },
+      {
+       "path": "/movi/element.js",
+       "method": "GET",
+       "bytes": 3646926,
+       "start": 5.07299997843802,
+       "end": 93.77099992707372
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 504.89600002765656,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 522.9750000871718,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 528.0289999209344,
+       "end": null
+      }
+     ]
+    }
+   ]
+  },
+  "movi-slim-script": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 4363.700000047684,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 63.03499988280237
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 70.31799992546439,
+       "end": 1148.6740000545979
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1769.8530000634491,
+       "end": 3688.043999951333
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1778.059999924153,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3744.0110000316054,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3826.6910000238568,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 4220.700000047684,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 62.14600009843707
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 70.46800013631582,
+       "end": 1133.9070000685751
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1775.78300004825,
+       "end": 3712.4350001104176
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1784.118999959901,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3747.9220000095665,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3816.9879999477416,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3925.699999809265,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 68.66199988871813
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 73.88599985279143,
+       "end": 1157.7159999869764
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1598.4359998255968,
+       "end": 3523.536999942735
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1603.7399999331683,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3549.7309998609126,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3627.7309998404235,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3830,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 63.234000001102686
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 67.43600009940565,
+       "end": 1141.4840000215918
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1602.271000156179,
+       "end": 3505.159000167623
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1607.829000102356,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3526.1650001630187,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3587.428000057116,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3844.7999999523163,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 74.12700005806983
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 77.72199995815754,
+       "end": 1142.0460001099855
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1546.4959999080747,
+       "end": 3468.9819999039173
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1553.1669999472797,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3492.9599999450147,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3567.5210000481457,
+       "end": null
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1412.3999998569489,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 3.003000048920512
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 11.832999996840954,
+       "end": 90.94000002369285
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 938.4610000997782,
+       "end": 994.5859999861568
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 948.4039999078959,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 1050.260999938473,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1060.617000097409,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 924.9000000953674,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 4.271999932825565
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 12.027999851852655,
+       "end": 88.45499996095896
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 632.052999921143,
+       "end": 665.1800000108778
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 638.7529999483377,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 694.342999951914,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 700.1399998553097,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 816.0999999046326,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 2.455000067129731
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 7.744000060483813,
+       "end": 63.39400005526841
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 528.5920000169426,
+       "end": 560.2929999586195
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 533.9170000515878,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 590.7159999478608,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 596.4919999241829,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 693.9000000953674,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 2.401999896392226
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 5.930999992415309,
+       "end": 48.99700009264052
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 460.6309998780489,
+       "end": 499.32399997487664
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 465.8200000412762,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 519.5659999735653,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 524.5360000990331,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 1006.5,
+     "requests": [
+      {
+       "path": "/movi-slim-script.html",
+       "method": "GET",
+       "bytes": 418,
+       "start": 0,
+       "end": 3.6180000752210617
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 9.058000054210424,
+       "end": 71.0249999538064
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 655.1640001125634,
+       "end": 698.4320001211017
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 662.9860000684857,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 734.3780000228435,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 741.9660000596195,
+       "end": null
+      }
+     ]
+    }
+   ]
+  },
+  "movi-slim-module": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 4082.5999999046326,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 71.72599993646145
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 80.13099990785122,
+       "end": 1137.398999882862
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1572.8050000034273,
+       "end": 3502.3959998507053
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1587.5789998099208,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3541.038000024855,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3621.091000037268,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3781.399999856949,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 72.47100002132356
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 80.42499981820583,
+       "end": 1132.0799998939037
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1433.8399998378009,
+       "end": 3358.4259999915957
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1446.4249999728054,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3381.955999881029,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3461.2239999696612,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3969.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 66.2929997779429
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 71.48899999447167,
+       "end": 1142.6019999198616
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1413.5489999316633,
+       "end": 3320.3609997872263
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1423.8119998481125,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3358.1129999365658,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3447.266999864951,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3634.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 63.10299993492663
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 67.40399985574186,
+       "end": 1130.246999906376
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1392.7209998946637,
+       "end": 3290.203999960795
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1401.8609998747706,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3310.730000026524,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3373.2019998133183,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 3784.2999999523163,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 58.52600000798702
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 63.805999932810664,
+       "end": 1133.2620000466704
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 1516.330000013113,
+       "end": 3430.947999935597
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1526.5279999002814,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 3456.046999897808,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3528.3979999367148,
+       "end": null
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1457.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 5.785999819636345
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 17.92000001296401,
+       "end": 129.29599988274276
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 877.3699998855591,
+       "end": 941.4949999190867
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 895.9349999204278,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 999.199999962002,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1012.3049998655915,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 591.3999998569489,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 2.607000060379505
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 6.4199999906122684,
+       "end": 58.94500017166138
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 359.94300013408065,
+       "end": 392.42799999192357
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 369.01600006967783,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 416.84800013899803,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 421.8910001218319,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 878.9000000953674,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 4.812000086531043
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 10.29000012204051,
+       "end": 80.48600004985929
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 470.14900017529726,
+       "end": 512.5810001045465
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 482.4560000561178,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 555.4880001582205,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 568.1390000972897,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 850.2000000476837,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 2.694999799132347
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 7.138999877497554,
+       "end": 72.51699990592897
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 441.44999980926514,
+       "end": 492.76899988763034
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 456.387999933213,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 537.5259998254478,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 546.9070000108331,
+       "end": null
+      }
+     ]
+    },
+    {
+     "firstFrame": 719,
+     "requests": [
+      {
+       "path": "/movi-slim-module.html",
+       "method": "GET",
+       "bytes": 425,
+       "start": 0,
+       "end": 2.5279999244958162
+      },
+      {
+       "path": "/movi/element.slim.js",
+       "method": "GET",
+       "bytes": 1204228,
+       "start": 7.027999963611364,
+       "end": 67.48700002208352
+      },
+      {
+       "path": "/movi/movi.wasm",
+       "method": "GET",
+       "bytes": 2244419,
+       "start": 423.07100002653897,
+       "end": 462.80000009573996
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 435.0360000971705,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "HEAD",
+       "bytes": 0,
+       "failed": true,
+       "start": 495.9640000015497,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 501.8150000832975,
+       "end": null
+      }
+     ]
+    }
+   ]
+  },
+  "movi-full-native": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 4055.1,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 62.162999995052814
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 68.85599996894598,
+       "end": 3170.466999989003
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3931.0669999103993,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 3965.84099996835,
+       "end": 4049.557999940589
+      }
+     ]
+    },
+    {
+     "firstFrame": 3694.7,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 70.16999996267259
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 74.64899984188378,
+       "end": 3146.946999942884
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3606.995000038296,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 3627.3829999845475,
+       "end": 3692.7579999901354
+      }
+     ]
+    },
+    {
+     "firstFrame": 4472.3,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 65.75000006705523
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 71.81200012564659,
+       "end": 3160.9889999963343
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 4314.498000079766,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 4384.501000167802,
+       "end": 4465.360000031069
+      }
+     ]
+    },
+    {
+     "firstFrame": 3765.9,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 62.79400014318526
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 68.86200001463294,
+       "end": 3152.9270000755787
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3660.280999960378,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 3684.019000036642,
+       "end": 3763.534000143409
+      }
+     ]
+    },
+    {
+     "firstFrame": 3782.7,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 73.23400001041591
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 78.50399985909462,
+       "end": 3172.571999952197
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 3679.804999846965,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 3707.401999970898,
+       "end": 3780.168999917805
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1127.2,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 6.480999989435077
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 16.241000033915043,
+       "end": 193.69000010192394
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1064.6220000926405,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1095.1330000534654,
+       "end": 1098.8090001046658
+      }
+     ]
+    },
+    {
+     "firstFrame": 645.4,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 2.101000165566802
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 5.771000171080232,
+       "end": 104.57800002768636
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 609.2150001786649,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 630.2620000205934,
+       "end": 632.3969999793917
+      }
+     ]
+    },
+    {
+     "firstFrame": 1204.3,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 6.660999963060021
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 16.04399993084371,
+       "end": 212.78599998913705
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1156.1159999109805,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1188.7339998502284,
+       "end": 1191.0309998784214
+      }
+     ]
+    },
+    {
+     "firstFrame": 730.2,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 2.1410000044852495
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 5.760999862104654,
+       "end": 128.7219999358058
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 689.3399998079985,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 712.5089999753982,
+       "end": 714.7309998981655
+      }
+     ]
+    },
+    {
+     "firstFrame": 710,
+     "requests": [
+      {
+       "path": "/movi-full-native.html",
+       "method": "GET",
+       "bytes": 408,
+       "start": 0,
+       "end": 2.1929999347776175
+      },
+      {
+       "path": "/movi/element.global.js",
+       "method": "GET",
+       "bytes": 3654043,
+       "start": 6.3050000462681055,
+       "end": 103.04800001904368
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 668.8200000207871,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 695.1620001345873,
+       "end": 698.276000097394
+      }
+     ]
+    }
+   ]
+  },
+  "movi-slim-native": {
+   "10 Mbit/s, 40 ms": [
+    {
+     "firstFrame": 1882.2,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 63.91800008714199
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 73.64100008271635,
+       "end": 1144.5780000649393
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1773.3630000147969,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1799.737999914214,
+       "end": 1877.7630000840873
+      }
+     ]
+    },
+    {
+     "firstFrame": 1607.1,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 67.99300014972687
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 72.20500009134412,
+       "end": 1136.4250001497567
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1516.8880000710487,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1533.5640001576394,
+       "end": 1604.3209999334067
+      }
+     ]
+    },
+    {
+     "firstFrame": 1800.3,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 63.59499995596707
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 74.1629998665303,
+       "end": 1155.013999901712
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1706.1949998605996,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1728.7419999483973,
+       "end": 1796.834999928251
+      }
+     ]
+    },
+    {
+     "firstFrame": 1678.3,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 67.28700012899935
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 72.13500002399087,
+       "end": 1133.4290001541376
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1573.0370001401752,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1603.7930001039058,
+       "end": 1674.6890000067651
+      }
+     ]
+    },
+    {
+     "firstFrame": 1685.4,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 63.8389999512583
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 68.03399999625981,
+       "end": 1137.0659999083728
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1601.0569999925792,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1618.4010000433773,
+       "end": 1682.4329998344183
+      }
+     ]
+    }
+   ],
+   "loopback": [
+    {
+     "firstFrame": 1115.2,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 7.333999965339899
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 17.57299993187189,
+       "end": 127.85200006328523
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 1037.9600001033396,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 1074.470000108704,
+       "end": 1077.3869999684393
+      }
+     ]
+    },
+    {
+     "firstFrame": 525.5,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 2.1039999555796385
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 5.612999899312854,
+       "end": 52.41200001910329
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 495.6149999052286,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 512.3240000102669,
+       "end": 514.8399998433888
+      }
+     ]
+    },
+    {
+     "firstFrame": 673.7,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 3.6419997923076153
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 8.474999805912375,
+       "end": 73.12099984847009
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 627.0299998577684,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 657.6779999304563,
+       "end": 660.1099998224527
+      }
+     ]
+    },
+    {
+     "firstFrame": 504.8,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 2.1840000990778208
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 5.778999999165535,
+       "end": 52.20700008794665
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 475.7129999343306,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 491.63000006228685,
+       "end": 493.78499994054437
+      }
+     ]
+    },
+    {
+     "firstFrame": 603.3,
+     "requests": [
+      {
+       "path": "/movi-slim-native.html",
+       "method": "GET",
+       "bytes": 439,
+       "start": 0,
+       "end": 3.8399999029934406
+      },
+      {
+       "path": "/movi/element.slim.global.js",
+       "method": "GET",
+       "bytes": 1211578,
+       "start": 9.586999891325831,
+       "end": 70.62599994242191
+      },
+      {
+       "path": "https://fonts.googleapis.com/css2",
+       "method": "GET",
+       "bytes": 0,
+       "failed": true,
+       "start": 567.2869998961687,
+       "end": null
+      },
+      {
+       "path": "/clip.mp4",
+       "method": "GET",
+       "bytes": 20035,
+       "start": 587.7229999750853,
+       "end": 589.6979998797178
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "scripts": {
+  "lightbird-script": [
+   {
+    "compile": 2.646,
+    "run": 1.547
+   },
+   {
+    "compile": 1.331,
+    "run": 0.718
+   },
+   {
+    "compile": 1.443,
+    "run": 0.946
+   },
+   {
+    "compile": 1.609,
+    "run": 1.41
+   },
+   {
+    "compile": 1.277,
+    "run": 0.732
+   }
+  ],
+  "lightbird-module": [
+   {
+    "compile": 2.0740000000000003,
+    "run": 6.712
+   },
+   {
+    "compile": 1.476,
+    "run": 6.091
+   },
+   {
+    "compile": 1.484,
+    "run": 6.076
+   },
+   {
+    "compile": 1.4080000000000001,
+    "run": 4.978
+   },
+   {
+    "compile": 1.4440000000000002,
+    "run": 5.329
+   }
+  ],
+  "lightbird-package": [
+   {
+    "compile": 2.28,
+    "run": 7.588
+   },
+   {
+    "compile": 1.586,
+    "run": 5.29
+   },
+   {
+    "compile": 1.769,
+    "run": 5.496
+   },
+   {
+    "compile": 1.393,
+    "run": 5.25
+   },
+   {
+    "compile": 1.3969999999999998,
+    "run": 4.836
+   }
+  ],
+  "movi-full-script": [
+   {
+    "compile": 216.76600000000002,
+    "run": 432.198
+   },
+   {
+    "compile": 181.05399999999997,
+    "run": 355.472
+   },
+   {
+    "compile": 161.095,
+    "run": 345.639
+   },
+   {
+    "compile": 160.085,
+    "run": 374.362
+   },
+   {
+    "compile": 159.148,
+    "run": 316.793
+   }
+  ],
+  "movi-full-module": [
+   {
+    "compile": 186.03300000000002,
+    "run": 370.589
+   },
+   {
+    "compile": 182.096,
+    "run": 280.715
+   },
+   {
+    "compile": 164.96900000000002,
+    "run": 320.383
+   },
+   {
+    "compile": 155.377,
+    "run": 346.105
+   },
+   {
+    "compile": 166.734,
+    "run": 338.129
+   }
+  ],
+  "movi-slim-script": [
+   {
+    "compile": 96.00399999999999,
+    "run": 285.797
+   },
+   {
+    "compile": 99.432,
+    "run": 284.443
+   },
+   {
+    "compile": 97.952,
+    "run": 229.773
+   },
+   {
+    "compile": 91.063,
+    "run": 275.27
+   },
+   {
+    "compile": 130.323,
+    "run": 294.899
+   }
+  ],
+  "movi-slim-module": [
+   {
+    "compile": 99.028,
+    "run": 246.633
+   },
+   {
+    "compile": 92.781,
+    "run": 260.222
+   },
+   {
+    "compile": 85.942,
+    "run": 241.23
+   },
+   {
+    "compile": 95.608,
+    "run": 278.005
+   },
+   {
+    "compile": 84.28899999999999,
+    "run": 236.39
+   }
+  ],
+  "movi-full-native": [
+   {
+    "compile": 213.946,
+    "run": 411.202
+   },
+   {
+    "compile": 182.155,
+    "run": 413.113
+   },
+   {
+    "compile": 165.85500000000002,
+    "run": 393.244
+   },
+   {
+    "compile": 166.602,
+    "run": 345.595
+   },
+   {
+    "compile": 163.356,
+    "run": 323.075
+   }
+  ],
+  "movi-slim-native": [
+   {
+    "compile": 94.35000000000001,
+    "run": 275.433
+   },
+   {
+    "compile": 98.093,
+    "run": 258.824
+   },
+   {
+    "compile": 95.375,
+    "run": 272.967
+   },
+   {
+    "compile": 104.372,
+    "run": 244.435
+   },
+   {
+    "compile": 88.497,
+    "run": 225.683
+   }
+  ]
+ }
+}

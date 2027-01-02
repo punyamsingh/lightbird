@@ -18,4 +18,10 @@ for (const pkg of ['packages/lightbird/package.json', 'packages/ui/package.json'
   fs.writeFileSync(pkg, JSON.stringify(json, null, 2) + '\n');
   console.log('Updated', pkg, 'to', '$VERSION');
 }
+// The CDN addresses in the docs name an exact version.
+for (const file of ['packages/web-component/README.md', 'packages/web-component/examples/script-tag.html']) {
+  const text = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, text.replace(/(npm\/@lightbird\/player@)[^/]+/g, (_, start) => start + '$VERSION'));
+  console.log('Updated', file, 'to', '$VERSION');
+}
 "

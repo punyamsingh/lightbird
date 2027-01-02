@@ -9,6 +9,7 @@
  * - `short.mpd`: the same with too small a window to seek in.
  * - `protected.mpd`: a stream that needs a key. `licensed.mpd`: it also says where the key is, at `LICENSE_URL`. `broken.mpd`: not a manifest.
  * - `stream` and `unnamed`: `vod.mpd` without an extension. Only `stream` has the type of a manifest.
+ * - `smooth`: a manifest of Smooth Streaming, which LightBird recognizes and does not play.
  */
 
 const { readRecording } = require('./stream-server.cjs');
@@ -111,6 +112,7 @@ const manifests = {
   'broken.mpd': () => 'not a manifest',
   stream: () => manifests['vod.mpd'](),
   unnamed: () => manifests['vod.mpd'](),
+  smooth: () => Buffer.from('\uFEFF<?xml version="1.0" encoding="utf-16"?>\n<SmoothStreamingMedia MajorVersion="2" MinorVersion="2"/>', 'utf16le'),
 };
 
 /** The content of a file of these streams. */
