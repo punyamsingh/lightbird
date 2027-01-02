@@ -39,15 +39,20 @@ export function describeElement(directory = root) {
   const events = tags('fires').map((event) => ({ ...event, type: { text: 'CustomEvent<LightBirdEventDetail>' } }));
   const cssParts = tags('csspart');
   const cssProperties = tags('cssprop');
+  const slots = tags('slot');
 
   const code = readdirSync(join(directory, 'src')).map((file) => readFileSync(join(directory, 'src', file), 'utf8')).join('\n');
   const all = (pattern) => [...new Set([...code.matchAll(pattern)].map(([, name]) => name))];
   const list = (pattern) => [...pattern.exec(code)[1].matchAll(/'([\w-]+)'/g)].map(([, name]) => name);
   const observed = list(/get observedAttributes\(\)[^{]*\{\s*return \[([^\]]*)\]/);
   sameNames('attributes', attributes, [...new Set([...observed, ...all(/this\.(?:get|has)Attribute\('([\w-]+)'\)/g)])]);
-  sameNames('events', events, list(/const FORWARDED_EVENTS = \[([^\]]*)\]/));
-  sameNames('CSS parts', cssParts, all(/setAttribute\('part', '([\w-]+)'\)/g));
-  sameNames('CSS properties', cssProperties, all(/(--lb-[\w-]+):/g));
+  sameNames('events', events, [...new Set([...list(/const FORWARDED_EVENTS = \[([^\]]*)\]/), ...all(/this\.emit\('([\w-]+)'/g)])]);
+  // Every button of the control bar has a part and a slot that are named after its icon.
+  const buttons = all(/makeButton\('([\w-]+)'/g).map((name) => `${name}-button`);
+  sameNames('CSS parts', cssParts, ['button', ...buttons, ...all(/setAttribute\('part', '([\w-]+)'\)/g)]);
+  sameNames('CSS properties', cssProperties, all(/(--lb-[\w-]+)(?=[:,)])/g));
+  const icons = [.../const ICONS = \{([\s\S]*?)\n\};/.exec(code)[1].matchAll(/^ {2}'?([\w-]+)'?:/gm)].map(([, name]) => `icon-${name}`);
+  sameNames('slots', slots, [...all(/makeSlot\('([\w-]+)'\)/g), ...icons]);
 
   const print = (type) => checker.typeToString(type, element, ts.TypeFormatFlags.NoTruncation);
   const members = element.members
@@ -80,7 +85,7 @@ export function describeElement(directory = root) {
         kind: 'class', name: ELEMENT, customElement: true, tagName: 'lightbird-player',
         description: text(symbol.getDocumentationComment(checker)),
         superclass: { name: 'HTMLElement' },
-        attributes, members, events, cssParts, cssProperties,
+        attributes, members, events, slots, cssParts, cssProperties,
       }],
       exports: [
         { kind: 'js', name: ELEMENT, declaration },

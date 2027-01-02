@@ -56,6 +56,16 @@
         "default": "./dist/diagnostics.cjs"
       }
     },
+    "./fullscreen": {
+      "import": {
+        "types": "./dist/fullscreen.d.ts",
+        "default": "./dist/fullscreen.js"
+      },
+      "require": {
+        "types": "./dist/fullscreen.d.cts",
+        "default": "./dist/fullscreen.cjs"
+      }
+    },
     "./load-state": {
       "import": {
         "types": "./dist/load-state.d.ts",

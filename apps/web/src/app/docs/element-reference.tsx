@@ -1,6 +1,7 @@
 import { SubHeading } from "@/components/docs/section";
 import { Cell, ColumnHeader, RowHeader, TableCard, TableRow } from "@/components/docs/table-card";
 import { WEB_COMPONENT_FEATURES } from "@/lib/playground-snippet";
+import { inlineLinkClasses } from "@/components/inline-link";
 import { ReferenceCode, ReferenceLink } from "./api-reference";
 
 const attributes = [
@@ -40,6 +41,11 @@ const propertiesAndMethods = [
   ["paused", "readonly boolean", "Check whether playback is paused.", "console.log(player.paused);"],
   ["ended", "readonly boolean", "Check whether playback has finished.", "console.log(player.ended);"],
   ["mediaElement", "readonly HTMLVideoElement", "Access the video element in the shadow root.", "console.log(player.mediaElement.videoWidth);"],
+  ["loadState", "readonly LoadState", "What the video waits for, and why it failed. Experimental.", "console.log(player.loadState.stage);"],
+  ["fullscreen", "readonly boolean", "Check whether the player fills the screen, in any way.", "console.log(player.fullscreen);"],
+  ["reportFullscreen()", "void", "Tell the player that your page has entered or left its own fullscreen.", "player.reportFullscreen(true);"],
+  ["retry()", "void", "Open the source again and play it, as the Retry button does.", "player.retry();"],
+  ["cancelLoad()", "void", "Stop a video that is still being opened, as the Cancel button does.", "player.cancelLoad();"],
   ["play()", "Promise<void>", "Start playback and await the browser's playback promise.", "await player.play();"],
   ["pause()", "void", "Pause playback.", "player.pause();"],
 ] as const;
@@ -60,6 +66,19 @@ const events = [
   ["volumechange", "Volume or mute state changes."],
   ["durationchange", "Media duration changes."],
   ["error", "Playback fails. Read the error message from detail.error."],
+  ["loadstatechange", "What the video waits for changes. Read it from player.loadState."],
+  ["fullscreenrequest", "The viewer wants to enter or leave fullscreen, as detail.fullscreen says. Call preventDefault() to do it in your page."],
+] as const;
+
+const surfaces = [
+  ["::part(button)", "CSS part", "Every button of the control bar. Each one also has a part of its own, such as play-button or fullscreen-button.", "lightbird-player::part(play-button) { background: gold; }"],
+  ["::part(timeline)", "CSS part", "The seek slider. volume, time, menu, controls and video are parts as well.", "lightbird-player::part(timeline) { margin-block: 4px; }"],
+  ["--lb-timeline-height", "CSS property", "Thickness of the seek slider. --lb-timeline-color, --lb-timeline-track and --lb-timeline-thumb set its colours.", "lightbird-player { --lb-timeline-height: 6px; }"],
+  ["--lb-caption-color", "CSS property", "Text colour of captions. --lb-caption-background and --lb-caption-font go with it. The choice of the viewer comes first.", "lightbird-player { --lb-caption-color: gold; }"],
+  ["--lb-icon-size", "CSS property", "Width and height of the icons.", "lightbird-player { --lb-icon-size: 24px; }"],
+  ["loading", "slot", "Takes the place of the spinner and its text. The player announces the wait.", '<div slot="loading">One moment</div>'],
+  ["error", "slot", "Takes the place of the error message. The player announces it.", '<div slot="error">Please try later</div>'],
+  ["icon-play", "slot", "Icon of a button. There is one for each icon, such as icon-pause or icon-exit-fullscreen.", '<svg slot="icon-play">…</svg>'],
 ] as const;
 
 const exampleClasses = "mt-1 block text-foreground [overflow-wrap:anywhere]";
@@ -114,6 +133,14 @@ export function ElementReference() {
       <SubHeading id="web-component-properties" className="pt-8">Properties and methods</SubHeading>
       <ReferenceCode label="Example">{`const player = document.querySelector('lightbird-player')!;`}</ReferenceCode>
       <MemberTable rows={propertiesAndMethods} label="Web Component properties and methods" member="Member" />
+
+      <SubHeading id="web-component-styling" className="pt-8">Parts, properties and slots</SubHeading>
+      <MemberTable rows={surfaces} label="Web Component parts, CSS properties and slots" member="Name" />
+      <p>
+        The{" "}
+        <a className={inlineLinkClasses} href="https://github.com/punyamsingh/lightbird/tree/release/packages/web-component#styling">README</a>{" "}
+        lists all of them, with when content in a slot shows and what an error tells.
+      </p>
 
       <SubHeading id="web-component-events" className="pt-8">Events</SubHeading>
       <p>

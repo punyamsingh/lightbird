@@ -16,6 +16,7 @@ export const toc: readonly TocEntry[] = [
       { id: "api-search", label: "Subtitle Search" },
       { id: "api-captions", label: "Caption Settings" },
       { id: "api-loading", label: "Load State" },
+      { id: "api-fullscreen", label: "Fullscreen" },
       { id: "api-diagnostics", label: "Diagnostics" },
       { id: "api-hooks", label: "React Hooks" },
       { id: "api-ui", label: "UI Components" },

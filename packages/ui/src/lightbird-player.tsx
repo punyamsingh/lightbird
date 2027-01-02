@@ -24,7 +24,7 @@ import {
 } from "@lightbird/core/source";
 import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import { CaptionSettings } from "@lightbird/core/captions";
-import { LOAD_STAGE_TEXT } from "@lightbird/core/load-state";
+import { LOAD_STAGE_TEXT, type LoadState } from "@lightbird/core/load-state";
 import {
   useVideoPlayback,
   useVideoFilters,
@@ -44,6 +44,7 @@ import {
   useHlsQuality,
   useLoadState,
   useSubtitleSearch,
+  type FullscreenRequest,
   type ShortcutHandlers,
   type SubtitleSearchRequest,
 } from "@lightbird/core/react";
@@ -69,6 +70,7 @@ import { useAnnouncer, spokenTime } from "./hooks/use-announcer";
 import { useFileDrop } from "./hooks/use-file-drop";
 import { useLatestRef } from "./hooks/use-latest-ref";
 import { NowPlaying } from "./now-playing";
+import type { PlayerIcons } from "./player-icons";
 import { OverlayContainer } from "./primitives/overlay-container";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./primitives/dialog";
 import { Film, ListVideo, FilePlus, Link as LinkIcon, X } from "lucide-react";
@@ -94,6 +96,28 @@ const NOBODY_REACHABLE = {
   title: "Nobody reachable yet",
   description: "Still looking. A browser only reaches people who share through WebTorrent, so many links made for desktop apps find nobody here.",
 };
+
+/** What `renderLoading` can show. */
+export interface LoadingContent {
+  /** What the video waits for, and how far a conversion is. */
+  state: LoadState;
+  /** The words of the player for it. It announces them itself. */
+  text: string;
+  /** Stops a video that is being opened, and closes it. Not there for a wait during playback. */
+  cancel?: () => void;
+}
+
+/** What `renderError` can show. */
+export interface ErrorContent {
+  /** The player announces its `message` itself. */
+  error: PlaybackErrorDetail;
+  /** Opens the video again. Not there when that cannot help. */
+  retry?: () => void;
+  /** Goes on with the next video of the playlist. Not there without one. */
+  skip?: () => void;
+  /** Takes the error away. */
+  dismiss: () => void;
+}
 
 /** Props of the drop-in player. Every one is optional. */
 export interface LightBirdPlayerProps {
@@ -140,6 +164,26 @@ export interface LightBirdPlayerProps {
    */
   loadingDelay?: number;
   /**
+   * Takes the place of the loading screen and of the notice during playback. It is mounted while a
+   * wait shows, in a box over the video. During playback that box lets the pointer through. Magnet
+   * links keep their own screen. Do not make the content a live region: the player announces each wait.
+   */
+  renderLoading?: (content: LoadingContent) => React.ReactNode;
+  /** Takes the place of the error screen, from a failure until the viewer retries, skips or dismisses it. */
+  renderError?: (content: ErrorContent) => React.ReactNode;
+  /** Icons of your own for the control bar, by name. */
+  icons?: PlayerIcons;
+  /**
+   * Called when the viewer wants to enter or leave fullscreen. `preventDefault()` keeps the browser's
+   * fullscreen out of it. The page then does it in its own way, and sets `fullscreen`.
+   */
+  onFullscreenRequest?: (request: FullscreenRequest) => void;
+  /**
+   * Whether the page makes the player fill the screen right now. The player then shows Exit
+   * fullscreen, and Escape asks to leave. Leave it out for the browser's fullscreen.
+   */
+  fullscreen?: boolean;
+  /**
    * Called when the current playlist item changes: a video starts loading,
    * another one is selected, or the video is closed (`null`). Removing the
    * current item from the playlist closes it too. Not called on mount.
@@ -164,6 +208,11 @@ const LightBirdPlayer = ({
   requests: requestPolicy,
   renewSource,
   loadingDelay,
+  renderLoading,
+  renderError,
+  icons,
+  onFullscreenRequest,
+  fullscreen: pageFullscreen,
   onCurrentItemChange,
   diagnostics,
 }: LightBirdPlayerProps = {}) => {
@@ -253,7 +302,7 @@ const LightBirdPlayer = ({
     onError: (msg) => toast({ title: msg, variant: "destructive" }),
     onSuccess: (msg) => toast({ title: msg }),
   });
-  const fullscreen = useFullscreen(containerRef);
+  const fullscreen = useFullscreen(containerRef, { onRequest: onFullscreenRequest, fullscreen: pageFullscreen });
   const pip = usePictureInPicture(videoRef);
   const seekPreview = useSeekPreview(videoRef);
   const abLoop = useABLoop(videoRef);
@@ -408,6 +457,12 @@ const LightBirdPlayer = ({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seekTo, playback.setVolume, playback.toggleMute, playback.frameStep, playback.toggleLoop, playback.loop, fullscreen.toggle, chapters, currentChapter, announce]);
+
+  const handleFullscreenButton = useCallback(() => {
+    // Its new name says it. A shortcut before it may have been refused.
+    announceFullscreenRef.current = false;
+    fullscreen.toggle();
+  }, [fullscreen.toggle]);
 
   const hasVideo = Boolean(playlist.currentItem);
   const activeShortcutHandlers = useMemo<ShortcutHandlers>(() => {
@@ -1471,9 +1526,13 @@ const LightBirdPlayer = ({
     surfaceHadFocusRef.current = false;
     // The empty state takes the focus itself.
     if (showEmptyState) return;
-    (loadSurfaceRef.current?.querySelector("button")
-      ?? containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON))?.focus();
-  }, [showLoading, playerError, showEmptyState]);
+    const play = containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON);
+    for (const next of [...(loadSurfaceRef.current?.querySelectorAll("button") ?? []), play]) {
+      // A disabled or hidden button of the page does not take it.
+      next?.focus();
+      if (next && document.activeElement === next) break;
+    }
+  }, [showLoading, showBuffering, playerError, showEmptyState]);
   useEffect(() => {
     if (!showEmptyState || !focusOpenVideoRef.current) return;
     focusOpenVideoRef.current = false;
@@ -1742,7 +1801,16 @@ const LightBirdPlayer = ({
           onFocus={(event) => { surfaceHadFocusRef.current = event.target.matches(":focus-visible"); }}
           onBlur={() => { surfaceHadFocusRef.current = false; }}
         >
-          <VideoOverlay
+          {renderLoading && (showLoading || showBuffering) && (
+            <div className={cn("lb-loading absolute inset-0 z-10", showBuffering && "pointer-events-none")}>
+              {renderLoading({
+                state: loadState,
+                text: LOAD_STAGE_TEXT[loadState.stage] ?? "",
+                cancel: showLoading && isOpening ? handleCloseVideo : undefined,
+              })}
+            </div>
+          )}
+          {!renderLoading && <VideoOverlay
             isLoading={showLoading}
             loadingMessage={showLoading ? LOAD_STAGE_TEXT[loadState.stage] ?? "" : ""}
             processingProgress={loadState.progress ?? (mayProcess ? null : undefined)}
@@ -1752,8 +1820,19 @@ const LightBirdPlayer = ({
             // Cancel closes the video. Left as the current item, it would put
             // its name over an empty picture, or over the video it replaced.
             onCancel={isOpening ? handleCloseVideo : undefined}
-          />
-          {playerError && (
+          />}
+          {playerError && renderError && (
+            <div className="lb-error absolute inset-0 z-10">
+              <p role="alert" className="sr-only">{playerError.message}</p>
+              {renderError({
+                error: playerError,
+                retry: playerError.retryable ? handleRetry : undefined,
+                skip: playlist.playlist.length > 1 ? handleSkipToNext : undefined,
+                dismiss: handleDismissError,
+              })}
+            </div>
+          )}
+          {playerError && !renderError && (
             <PlayerErrorDisplay
               error={playerError}
               onRetry={playerError.retryable ? handleRetry : undefined}
@@ -1776,7 +1855,7 @@ const LightBirdPlayer = ({
             onCancel={handleCloseVideo}
           />
         )}
-        {showBuffering && (
+        {showBuffering && !renderLoading && (
           <BufferingIndicator
             text={LOAD_STAGE_TEXT[loadState.stage] ?? ""}
             detail={!torrentOpen ? undefined : torrentStatus.numPeers === 0 ? "No peers right now" : formatSpeed(torrentStatus.downloadSpeed)}
@@ -1861,7 +1940,8 @@ const LightBirdPlayer = ({
             onMuteToggle={playback.toggleMute}
             onPlaybackRateChange={playback.setPlaybackRate}
             onLoopToggle={playback.toggleLoop}
-            onFullScreenToggle={fullscreen.toggle}
+            onFullScreenToggle={handleFullscreenButton}
+            icons={icons}
             onFrameStep={playback.frameStep}
             onScreenshot={captureScreenshot}
             onNext={handleNext}

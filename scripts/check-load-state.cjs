@@ -11,8 +11,8 @@
 
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { createRequire } = require('node:module');
 const { join } = require('node:path');
+const { buildReactPage } = require('./react-page.cjs');
 const { openApp } = require('./open-app.cjs');
 const { readRecording } = require('./stream-server.cjs');
 const { appURL, openPlayers, startSession } = require('./stream-players.cjs');
@@ -33,37 +33,17 @@ const files = {
   ...Object.fromEntries(video.segments.map((bytes, i) => [`${i}.m4s`, bytes])),
 };
 
-/**
- * A page with the React player of the built packages, for the props that the site does not set. It
- * comes from the server of this check: the site has no such page.
- */
-async function buildReactPage() {
-  const ui = join(__dirname, '../packages/ui');
-  const fromUI = createRequire(join(ui, 'package.json'));
-  const { build } = createRequire(fromUI.resolve('tsup'))('esbuild');
-  const { outputFiles: [script] } = await build({
-    stdin: {
-      contents: `
-        import { createElement } from 'react';
-        import { createRoot } from 'react-dom/client';
-        import { FeatureFlagsProvider, LightBirdPlayer } from './dist/index.js';
-        const delay = new URLSearchParams(location.search).get('loading-delay');
-        createRoot(document.querySelector('main'))
-          .render(createElement(FeatureFlagsProvider, null, createElement(LightBirdPlayer, { loadingDelay: Number(delay) })));`,
-      resolveDir: ui,
-    },
-    bundle: true,
-    write: false,
-    format: 'esm',
-    target: 'es2022',
-    define: { 'process.env': '{"NODE_ENV":"production"}' },
-    // For magnet links, which are not opened here.
-    external: ['webtorrent'],
-    logLevel: 'error',
-  });
-  const style = readFileSync(join(ui, 'dist/styles.css'), 'utf8');
+/** The React player with a prop that the site does not set. It comes from the server of this check. */
+async function buildDelayPage() {
+  const { script, style } = await buildReactPage(`
+    import { createElement } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { FeatureFlagsProvider, LightBirdPlayer } from './dist/index.js';
+    const delay = new URLSearchParams(location.search).get('loading-delay');
+    createRoot(document.querySelector('main'))
+      .render(createElement(FeatureFlagsProvider, null, createElement(LightBirdPlayer, { loadingDelay: Number(delay) })));`);
   return {
-    'page.js': script.text,
+    'page.js': script,
     'page.html': `<!doctype html><html lang="en"><meta charset="utf-8"><title>React player</title><style>${style} main { height: 100vh }</style>
       <main></main><script type="module" src="page.js"></script></html>`,
   };
@@ -161,7 +141,7 @@ const players = {
 /** Runs in the page: the video element of either player. */
 const findVideo = () => (document.querySelector('lightbird-player')?.shadowRoot ?? document).querySelector('video');
 async function main() {
-  Object.assign(files, await buildReactPage());
+  Object.assign(files, await buildDelayPage());
   const session = await startSession(name => files[name]);
   const { address } = session;
   players['React player'].page = address('page.html');

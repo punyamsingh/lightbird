@@ -48,6 +48,11 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 | `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way while no video is open. With an empty playlist the sidebar takes up no space and the "Playlist" button of a narrow player is not shown; "Open URL" still opens it. Opening a video brings the sidebar in. Closing the video folds it to its strip, and removing the last item hides it again. |
 | `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too, and so does Cancel while a file loads. Not called on mount. |
 | `loadingDelay` | `number` | `500` | Milliseconds that loading, seeking or buffering takes before the player shows it. Shorter waits pass without a word. `0` shows them at once, `Infinity` never. Errors always show at once. |
+| `renderLoading` | `(content: LoadingContent) => ReactNode` | The loading screen | Your own content while a video loads or waits. See [Your own look](#your-own-look). |
+| `renderError` | `(content: ErrorContent) => ReactNode` | The error screen | Your own content after a failure. |
+| `icons` | `PlayerIcons` | LightBird's icons | Icons of your own for the control bar, by name. |
+| `onFullscreenRequest` | `(request: FullscreenRequest) => void` | None | Called when the viewer wants to enter or leave fullscreen. `request.preventDefault()` leaves it to your page. |
+| `fullscreen` | `boolean` | None | Whether your page makes the player fill the screen right now. |
 | `diagnostics` | `PlaybackDiagnostics` | None | Experimental. Records how playback goes, and adds the numbers and a "Save diagnostics" button to "Video information". Create it once for each player with `new PlaybackDiagnostics()` from `@lightbird/core/diagnostics`. Nothing leaves the page unless you send it from its `onEvent` option. |
 
 ```tsx
@@ -58,6 +63,62 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
   onCurrentItemChange={(item) => console.log(item ? item.name : 'closed')}
 />
 ```
+
+### Your own look
+
+```tsx
+<LightBirdPlayer
+  icons={{ play: <MyPlayIcon />, pause: <MyPauseIcon /> }}
+  renderLoading={({ text, cancel }) => (
+    <div className="my-card">{text}{cancel && <button onClick={cancel}>Cancel</button>}</div>
+  )}
+  renderError={({ error, retry, dismiss }) => (
+    <div className="my-card">
+      {error.code === 'authorization' ? 'Please sign in again.' : error.message}
+      {retry && <button onClick={retry}>Try again</button>}
+      <button onClick={dismiss}>Close</button>
+    </div>
+  )}
+/>
+```
+
+- `renderLoading` is mounted once a wait has outlasted `loadingDelay`, and unmounted with the first picture, a failure
+  or Cancel. It also replaces the notice during playback, where there is no `cancel` and its box lets the pointer
+  through. `state` is the [load state](../../docs/public-api.md#load-state). Magnet links keep their own screen.
+- `renderError` is mounted from a failure until the viewer retries, skips or dismisses it. `retry` is missing when
+  it cannot help, and `skip` when there is no other video. `error` has the fields under
+  [Error details](../web-component/README.md#error-details).
+- The player announces each wait and error itself. Do not give your content `role="status"`, `role="alert"` or
+  `aria-live`, or it is read twice. Focus on a control that goes away moves to the player.
+- Icon names: `play`, `pause`, `previous`, `next`, `volume`, `muted`, `audio`, `quality`, `subtitles`, `pip`, `settings`,
+  `chapters`, `more`, `playlist`, `fullscreen`, `exit-fullscreen`. The buttons keep their names.
+
+These class names are stable, next to `lb-player` and `lb-controls`: `lb-button` on every button, and one for each, such as
+`lb-play-button`, `lb-volume-button`, `lb-settings-button` and `lb-fullscreen-button`; `lb-timeline` with `lb-timeline-track`,
+`lb-timeline-range` and `lb-timeline-thumb`; `lb-loading` and `lb-error` around your own content. The CSS properties are those of
+[the custom element](../web-component/README.md#styling), except `--lb-accent`: here the theme colours do that.
+
+```css
+.lb-player { --lb-icon-size: 1.25rem; --lb-timeline-height: 6px; --lb-caption-color: gold; }
+.lb-player .lb-play-button { border-radius: 50%; }
+```
+
+For a fullscreen of your page, take the request over and set `fullscreen`. The player changes its button once the prop
+changes, and Escape asks to leave:
+
+```tsx
+const [wide, setWide] = useState(false);
+
+<div className={wide ? 'fixed inset-0 z-50' : 'h-96'}>
+  <LightBirdPlayer
+    fullscreen={wide}
+    onFullscreenRequest={(request) => { request.preventDefault(); setWide(request.fullscreen); }}
+  />
+</div>
+```
+
+Without `preventDefault()` the browser's fullscreen is used. When the browser refuses, nothing changes. When a route
+unmounts the player, leave a fullscreen of your own yourself.
 
 ### Headers and credentials
 

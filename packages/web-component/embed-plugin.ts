@@ -22,7 +22,7 @@ export const standalone = (loader: 'load-core-module' | 'load-core-script') => (
   name: 'standalone',
   setup(build: Build) {
     build.onResolve({ filter: /^\.\/load-core$/ }, () => ({ path: resolve(`embed/${loader}.ts`) }))
-    build.onResolve({ filter: /^@lightbird\/core\/(source|captions|load-state)$/ }, ({ path }) => ({ path: join(CORE, `${path.split('/').pop()}.ts`) }))
+    build.onResolve({ filter: /^@lightbird\/core\/(source|captions|fullscreen|load-state)$/ }, ({ path }) => ({ path: join(CORE, `${path.split('/').pop()}.ts`) }))
     for (const { filter, worker } of STARTERS) {
       build.onLoad({ filter }, ({ path }) => {
         const source = readFileSync(path, 'utf8')

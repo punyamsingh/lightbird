@@ -132,6 +132,7 @@ describe("the documentation page", () => {
       "Subtitle Search @lightbird/core/search",
       "Caption Settings @lightbird/core/captions",
       "Load State @lightbird/core/load-state",
+      "Fullscreen @lightbird/core/fullscreen",
       "Playback Diagnostics @lightbird/core/diagnostics",
       "React Hooks @lightbird/core/react",
       "UI Components @lightbird/player-react",
@@ -357,7 +358,7 @@ describe("reference content in the server markup", () => {
   it("has a row for every documented export", () => {
     const rows = opening(markup, "details").map(({ id }) => id);
     expect(rows).toHaveLength(documented.length);
-    expect(rows.every((id) => /^(api-(core|source|search|captions|loading|diagnostics|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
+    expect(rows.every((id) => /^(api-(core|source|search|captions|loading|fullscreen|diagnostics|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
   });
 
   it("starts with every export closed", () => {
@@ -378,6 +379,7 @@ describe("reference content in the server markup", () => {
       ["Player features", "0"],
       ["Web Component attributes", "0"],
       ["Web Component properties and methods", "0"],
+      ["Web Component parts, CSS properties and slots", "0"],
       ["Package bundle sizes", "0"],
       ["Browser support matrix", "0"],
     ]);

@@ -18,10 +18,32 @@
 .lb-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 .lb-controls[aria-disabled="true"] { visibility: hidden; }
 .lb-controls[data-visible="false"] { pointer-events: none; }
+/* The timeline of a live stream is a native slider. It looks like the one of a recording. */
+@media not (forced-colors: active) {
+  .lb-controls input.lb-timeline {
+    -webkit-appearance: none; appearance: none; height: 1rem; background: transparent;
+    --_height: var(--lb-timeline-height, 3px);
+    --_thumb: var(--lb-timeline-thumb, hsl(var(--background)));
+    --_line: linear-gradient(to right, var(--lb-timeline-color, hsl(var(--primary))) var(--_played), var(--lb-timeline-track, hsl(var(--secondary))) var(--_played));
+  }
+  .lb-controls input.lb-timeline::-webkit-slider-runnable-track { height: var(--_height); background: var(--_line); }
+  .lb-controls input.lb-timeline::-moz-range-track { height: var(--_height); background: var(--_line); }
+  .lb-controls input.lb-timeline::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: calc((var(--_height) - 12px) / 2);
+    border: 1px solid hsl(var(--primary)); border-radius: 50%; background: var(--_thumb);
+  }
+  .lb-controls input.lb-timeline::-moz-range-thumb {
+    box-sizing: border-box; width: 12px; height: 12px; border: 1px solid hsl(var(--primary)); border-radius: 50%; background: var(--_thumb);
+  }
+}
 /* Captions stay above the control bar while it shows. */
 .lb-captions { z-index: 10; --_captions-bottom: 1rem; }
 .lb-video-surface:hover .lb-captions, .lb-video-surface:has(.lb-controls[data-visible="true"]) .lb-captions { --_captions-bottom: min(7rem, 50%); }
 .lb-captions > div { transition: bottom .3s ease-in-out; }
+/* Captions that the browser draws. Without a colour of the page they stay as the browser has them. */
+:where(.lb-player) video::cue {
+  color: var(--lb-caption-color, revert); background-color: var(--lb-caption-background, revert); font-family: var(--lb-caption-font, revert);
+}
 /* The same captions as the browser draws them, while the player draws them instead. */
 video.lb-captions-drawn::cue { visibility: hidden; color: transparent; background: transparent; text-shadow: none; }
 video.lb-captions-drawn::-webkit-media-text-track-container { display: none; }

@@ -56,6 +56,7 @@ const nextConfig: NextConfig = {
       '@lightbird/core/captions': path.resolve(__dirname, '../../packages/lightbird/src/captions.ts'),
       '@lightbird/core/diagnostics': path.resolve(__dirname, '../../packages/lightbird/src/diagnostics.ts'),
       '@lightbird/core/react': path.resolve(__dirname, '../../packages/lightbird/src/react/index.ts'),
+      '@lightbird/core/fullscreen': path.resolve(__dirname, '../../packages/lightbird/src/fullscreen.ts'),
       '@lightbird/core/load-state': path.resolve(__dirname, '../../packages/lightbird/src/load-state.ts'),
       '@lightbird/core/source': path.resolve(__dirname, '../../packages/lightbird/src/source.ts'),
       '@lightbird/core/search': path.resolve(__dirname, '../../packages/lightbird/src/search.ts'),
