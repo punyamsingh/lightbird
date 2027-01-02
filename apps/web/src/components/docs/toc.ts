@@ -23,6 +23,7 @@ export const toc: readonly TocEntry[] = [
     ],
   },
   { id: "web-component", label: "Web Component" },
+  { id: "private-media", label: "Private Media" },
   { id: "bundle-size", label: "Bundle Size" },
   { id: "browser-support", label: "Browser Support" },
 ];

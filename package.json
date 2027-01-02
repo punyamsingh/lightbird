@@ -15,6 +15,7 @@
     "test:native-requests": "node scripts/check-native-requests.cjs",
     "test:media-requests": "node scripts/check-media-requests.cjs",
     "test:source-renewal": "node scripts/check-source-renewal.cjs",
+    "test:private-media": "node scripts/check-private-media.cjs",
     "test:dash": "node scripts/check-dash.cjs",
     "test:playback-warnings": "node scripts/check-playback-warnings.cjs",
     "test:load-state": "node scripts/check-load-state.cjs",

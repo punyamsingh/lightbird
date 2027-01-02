@@ -211,14 +211,14 @@ describe("DocsNav", () => {
       const scrolled = jest.fn();
       Object.defineProperty(nav(), "scrollTop", { configurable: true, get: () => 0, set: scrolled });
 
-      page.scrollTo(112 + 16000 - SCROLL_PADDING);
+      page.scrollTo(112 + 17000 - SCROLL_PADDING);
       expect(current()).toEqual(["Browser Support"]);
       expect(scrolled).not.toHaveBeenCalled();
     });
 
     it("opens the narrow-screen list at the section being read", () => {
-      // Opened at #bundle-size, the sixteenth link.
-      layOutSections(112 + 15000 - SCROLL_PADDING);
+      // Opened at #bundle-size, the seventeenth link.
+      layOutSections(112 + 16000 - SCROLL_PADDING);
       render(<DocsNav />);
       layOutScroller(list(), { top: 300, height: 200, contentHeight: 810 });
       layOutLinks(list(), 300);
@@ -226,7 +226,7 @@ describe("DocsNav", () => {
 
       click(toggle());
       expect(current()).toEqual(["Bundle Size"]);
-      expect(list().scrollTop).toBe(30 + 15 * 46 + 44 + 44 - 200);
+      expect(list().scrollTop).toBe(30 + 16 * 46 + 44 + 44 - 200);
     });
   });
 
@@ -325,12 +325,12 @@ describe("DocsNav", () => {
       click(toggle());
       expect(isParked()).toBe(false);
 
-      // The last section starts at 112 + 16000 and is 900 tall.
-      page.scrollTo(112 + 16000 + 900 - VIEWPORT_HEIGHT + 1);
+      // The last section starts at 112 + 17000 and is 900 tall.
+      page.scrollTo(112 + 17000 + 900 - VIEWPORT_HEIGHT + 1);
       expect(isParked()).toBe(true);
       expect(isOpen()).toBe(false);
 
-      page.scrollTo(112 + 16000 + 900 - VIEWPORT_HEIGHT - 1);
+      page.scrollTo(112 + 17000 + 900 - VIEWPORT_HEIGHT - 1);
       expect(isParked()).toBe(false);
       expect(isOpen()).toBe(false);
     });

@@ -14,6 +14,7 @@ pnpm turbo test
 packages/lightbird/   — @lightbird/core (framework-agnostic engine)
 packages/ui/          — @lightbird/player-react (React components)
 apps/web/             — lightbird.app
+examples/             — runnable examples that are not published
 ```
 
 ## Commit Messages

@@ -80,6 +80,7 @@ describe("the documentation page", () => {
       ["all-features-heading", "All Features"],
       ["api-heading", "API Reference"],
       ["web-component-heading", "Web Component @lightbird/player"],
+      ["private-media-heading", "Private Media"],
       ["bundle-size-heading", "Bundle Size"],
       ["browser-support-heading", "Browser Support"],
     ]);
@@ -302,7 +303,7 @@ describe("installation in the server markup", () => {
 });
 
 describe("the Web Component example in the server markup", () => {
-  const section = markup.slice(markup.indexOf('<section id="web-component"'), markup.indexOf('<section id="bundle-size"'));
+  const section = markup.slice(markup.indexOf('<section id="web-component"'), markup.indexOf('<section id="private-media"'));
   const [example] = all(section, "pre").filter(({ attributes }) => attributes["aria-label"] === "Code example");
 
   it("says what resolves the package name, on the line above the import", () => {
@@ -313,6 +314,45 @@ describe("the Web Component example in the server markup", () => {
       "// A bundler that processes HTML, such as Vite, resolves this import. On a plain page, add an import map first.",
     );
     expect(lines.indexOf('<script type="module">')).toBeLessThan(importLine);
+  });
+});
+
+describe("the guide to private media", () => {
+  const section = markup.slice(markup.indexOf('<section id="private-media"'), markup.indexOf('<section id="bundle-size"'));
+  const example = join(__dirname, "../../../examples/private-media");
+  const samples = all(section, "pre").map(({ text }) => text).join("\n");
+  const read = (file: string) => readFileSync(join(example, file), "utf8");
+
+  it("links only to files that the example has", () => {
+    const folder = "https://github.com/punyamsingh/lightbird/tree/release/examples/private-media";
+    const links = all(section, "a").map(({ attributes }) => attributes.href);
+    expect(links).toHaveLength(5);
+    for (const link of links) {
+      expect(link.startsWith(folder)).toBe(true);
+      const [path, anchor] = link.slice(folder.length).split("#");
+      if (path) expect(read(path)).not.toBe("");
+      if (anchor) expect(read("README.md").toLowerCase().replace(/ /g, "-")).toContain(`-${anchor}\n`);
+    }
+  });
+
+  it("uses the functions, options and outcomes of the example", () => {
+    const server = read("delivery.mjs");
+    const page = read("public/private-player.js");
+    expect(server).toContain("export function createDelivery({ client, bucket, getUser, findMedia, lifetime = 300,");
+    expect(server).toContain("const MIN_LIFETIME = 60;");
+    expect(page).toContain("export function playPrivateMedia(player, show)");
+    for (const option of ["client", "bucket", "getUser", "findMedia"]) expect(samples).toMatch(new RegExp(`^  ${option}: `, "m"));
+    for (const outcome of ["signed_out", "no_access", "unavailable"]) {
+      expect(samples).toContain(`${outcome}: `);
+      expect(page).toContain(`'${outcome}'`);
+    }
+    for (const method of ["open", "resume", "close"]) expect(samples).toContain(`media.${method}(`);
+  });
+
+  it("installs what the example depends on, and starts it by its name", () => {
+    const { name, dependencies } = JSON.parse(read("package.json"));
+    for (const dependency of Object.keys(dependencies)) expect(samples).toContain(dependency);
+    expect(samples).toContain(`pnpm --filter ${name} start`);
   });
 });
 
@@ -380,6 +420,7 @@ describe("reference content in the server markup", () => {
       ["Web Component attributes", "0"],
       ["Web Component properties and methods", "0"],
       ["Web Component parts, CSS properties and slots", "0"],
+      ["What viewers of private media see", "0"],
       ["Package bundle sizes", "0"],
       ["Browser support matrix", "0"],
     ]);

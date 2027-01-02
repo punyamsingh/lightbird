@@ -15,6 +15,7 @@ import { BrowserSupport } from "./browser-support";
 import { DocsNav } from "./docs-nav";
 import { ElementReference } from "./element-reference";
 import { InstallTabs } from "./install-tabs";
+import { PrivateMedia } from "./private-media";
 
 export const metadata = pageMetadata(pages.docs);
 
@@ -314,6 +315,10 @@ export default function DocsPage() {
             <ApiHeading id="web-component-exports" title="Package exports" entryPoint="@lightbird/player" showPackage={false} />
             <ApiEntries entryPoint="@lightbird/player" />
           </div>
+        </DocsSection>
+
+        <DocsSection id="private-media" title="Private Media">
+          <PrivateMedia />
         </DocsSection>
 
         <DocsSection id="bundle-size" title="Bundle Size">
