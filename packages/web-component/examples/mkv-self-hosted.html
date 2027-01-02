@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>An MKV with LightBird's files on your own server</title>
+    <style>
+      lightbird-player { display: block; max-width: 720px; aspect-ratio: 16 / 9; margin: 2rem auto; }
+    </style>
+    <!-- /player is a copy of node_modules/@lightbird/player/dist/embed. -->
+    <script type="module" src="/player/lightbird-player.js"></script>
+  </head>
+  <body>
+    <!-- The media engine loads from /player/engine. Set asset-base if it is in another folder. -->
+    <lightbird-player src="/film.mkv" asset-base="/player/engine" controls></lightbird-player>
+  </body>
+</html>

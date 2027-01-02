@@ -35,6 +35,27 @@ import '@lightbird/player';
 ></lightbird-player>
 ```
 
+### Without a bundler
+
+One script from a CDN is enough:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.20.0/dist/embed/lightbird-player.global.js"></script>
+
+<lightbird-player src="https://example.com/video.mp4" controls></lightbird-player>
+```
+
+Or as a module:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.20.0/dist/embed/lightbird-player.js"></script>
+```
+
+See [Standalone files](#standalone-files) for what else loads, hosting them yourself, and a
+content security policy.
+
+### Sources
+
 The element recognizes `.m3u8`, `.mpd` and `.mkv` URLs. It can discover HLS and DASH at
 an extensionless URL. Set `source-type="hls"` to specify the format without a probe.
 
@@ -52,6 +73,7 @@ an extensionless URL. Set `source-type="hls"` to specify the format without a pr
 | `muted` | `boolean` | Start muted. |
 | `poster` | `string` | Poster image shown before playback. |
 | `subtitles` | `SubtitleSource[]` | Subtitle tracks. As an attribute, pass a JSON array. |
+| `asset-base` (`assetBase`) | `string` | Folder with the files of the media engine, as a path or a URL. It counts for the whole page. Default: `engine` next to the [standalone files](#standalone-files), or `/ffmpeg` with a bundler. |
 | `requests` (property only) | `MediaRequestPolicy` | Headers and credentials for the player's requests, by origin and kind. See [Headers and credentials](#headers-and-credentials). |
 | `renewSource` (property only) | `RenewMediaSource` | Returns a new address when the old one has expired. See [Addresses that expire](#addresses-that-expire). |
 
@@ -74,6 +96,53 @@ lightbird-player::part(controls) { padding-bottom: 16px; }
 Read-only / live properties: `duration`, `paused`, `ended`. Read-write:
 `currentTime`, `volume`, `playbackRate`. `mediaElement` exposes the underlying
 `<video>`. Methods: `play()`, `pause()`.
+
+## Standalone files
+
+`dist/embed` has the player for pages without a bundler. Always name the exact version in a CDN address:
+the files of one version belong together.
+
+| File | When it loads |
+|---|---|
+| `lightbird-player.global.js` or `lightbird-player.js` | with the page. It is all that an MP4 or WebM needs. |
+| `core.js` and the files it names | with the first MKV, HLS or DASH source, or another feature that needs it |
+| `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
+| `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
+
+The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.
+
+**On your own server.** Copy the whole folder `node_modules/@lightbird/player/dist/embed`, for example to
+`/player`, and use `/player/lightbird-player.js`. Use a new folder for each version, so that no cache mixes two.
+
+**From another origin.** The server has to send `Access-Control-Allow-Origin`, as jsDelivr and unpkg do, and
+`.js` files as JavaScript. Such a worker is started through a `blob:` address.
+
+**FFmpeg.** The folder does not include the core of FFmpeg.wasm, which is 32 MB and under the GPL. To convert files
+that the browser cannot play, put `ffmpeg-core.js` and `ffmpeg-core.wasm` from `@ffmpeg/core/dist/esm` next to the
+files in `engine/`. For another folder, copy everything in `engine/` there as well and name it in `asset-base`: the player
+then takes all these files from it.
+
+**Content security policy.** With the files and the media on other origins, a page needs:
+
+```text
+script-src https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval';
+worker-src https://cdn.jsdelivr.net blob:;
+connect-src https://cdn.jsdelivr.net https://media.example.com;
+media-src https://media.example.com blob:;
+style-src 'unsafe-inline'
+```
+
+An MP4 needs only the script, `media-src` without `blob:`, and `style-src`.
+
+**Missing files.** Without `core.js`, a source that needs it ends with an `error` event, and an MP4 still plays. Without
+the engine, an MKV plays as far as the browser can, and the console names the file.
+
+The third-party licenses are in `THIRD_PARTY_LICENSES.txt`, and those of the engine in `engine/`.
+
+## Editor support
+
+The package has a [custom elements manifest](https://github.com/webcomponents/custom-elements-manifest) with the
+attributes, properties, events and CSS parts, at `@lightbird/player/custom-elements.json`.
 
 ## Headers and credentials
 
@@ -155,8 +224,8 @@ slow, the element shows a dismissible message over the video. Style it via the
 
 ## Framework examples
 
-Working examples live in [`examples/`](./examples): plain HTML, Vue, and
-Svelte. Custom elements are first-class in every modern framework — bind
+Working examples live in [`examples/`](./examples): a script tag, an MKV with the files on
+your own server, plain HTML with an import map, Vue, and Svelte. Custom elements are first-class in every modern framework — bind
 attributes and listen for events exactly as you would for a `<video>`.
 
 ## Stability & Versioning

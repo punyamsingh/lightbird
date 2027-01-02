@@ -40,6 +40,9 @@ jobs:
           pnpm exec playwright install --only-shell chromium
           node scripts/check-consumer-builds.js
 
+      - name: Player without a bundler
+        run: node scripts/check-embed.cjs
+
       - name: Public package exports
         run: |
           node apps/web/scripts/check-public-api.mjs

@@ -262,6 +262,28 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
 - `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by
   `scripts/dash-streams.cjs`, in both players. It runs in Chromium in CI. Safari and Firefox are untested.
 
+### Standalone embed (issue #188)
+
+`packages/web-component/dist/embed` holds `@lightbird/player` for pages without a bundler: a module and a classic
+script, 45 KB each, that load `core.js` and then the rest when a source needs it.
+
+- `src/load-core.ts` is the one place where the element gets the core. The standalone builds replace it. The list of
+  what the element uses is a type, and `embed/load-core-module.ts` does not compile when `embed/core.ts` lacks some.
+- It is built from the source of the core, without the torrent client, the feature flags and React.
+- Each entry is one file. With shared chunks the module entry loaded five files, one after another, before an MP4.
+- The classic script finds its folder with `document.currentScript`. In a script from another origin, `import()` of a
+  relative path has no base.
+- `embed/start-worker.ts` starts a worker of another origin through a `blob:` script that imports it. `worker-src` has
+  to allow the CDN as well as `blob:`, because Chromium checks the imports of a worker against it.
+- The media engine is in the folder, so it always has the version of the script. The FFmpeg core is not (GPL, 32 MB).
+- `unpkg` and `jsdelivr` are not set in `package.json`: at the short address the script could not find its folder.
+- `element-metadata.mjs` writes `dist/custom-elements.json` from the class and its doc comment, and fails when the
+  attributes, events or CSS names there differ from the code.
+- `scripts/check-embed.cjs` plays MP4, MKV, HLS and DASH with page, files and media on three origins, under the content
+  security policy of the README, and with missing files. CI runs it in Chromium. Safari and Firefox are untested.
+- The release updates the version in the CDN addresses (`scripts/update-versions.sh`).
+- Not done yet: timings, the comparison with Movi, and consumer builds of `@lightbird/player`.
+
 ### Byte sources (issue #142)
 
 `packages/lightbird/src/source/` reads media in blocks instead of whole files. It
