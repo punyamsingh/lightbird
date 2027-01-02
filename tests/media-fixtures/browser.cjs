@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
+const { openApp } = require('../../scripts/open-app.cjs');
 const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
 const { checkMkvIncremental } = require('./mkv-incremental.cjs');
@@ -23,8 +24,7 @@ async function inPlayer(browser, url, useStream, check, { failure, pausedFrame, 
   });
   try {
     await setup?.(page);
-    await page.goto(appURL, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+    await openApp(page, appURL);
     const video = page.locator('video');
     await video.evaluate(element => {
       element.fixturePlayback = { canplay: false, playing: false, frame: null };
@@ -389,7 +389,7 @@ async function checkManifestError(browser, status, message) {
         body: 'not an HLS manifest',
       });
     });
-    await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+    await openApp(page, appURL);
     await page.getByRole('button', { name: 'Open URL', exact: true }).click();
     await page.getByRole('textbox', { name: 'Video URL' }).fill(manifest);
     await page.getByRole('button', { name: 'Add video URL' }).click();
@@ -461,7 +461,7 @@ async function checkHlsNetworkRecovery(browser, fixtureURL) {
 async function checkBoundedPlaylistFailure(browser) {
   const page = await browser.newPage();
   try {
-    await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+    await openApp(page, appURL);
     const video = page.locator('video');
     await video.evaluate(element => {
       element.fixtureSources = new Set();

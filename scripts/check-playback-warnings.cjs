@@ -13,6 +13,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { dashFile, indexed } = require('./dash-streams.cjs');
+const { playerReady } = require('./open-app.cjs');
 const { readRecording } = require('./stream-server.cjs');
 const { appURL, openPlayers, reaches, startSession } = require('./stream-players.cjs');
 
@@ -96,7 +97,7 @@ async function openApp(context) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.goto(appURL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Open URL', exact: true }).waitFor();
+  await playerReady(page);
   return page;
 }
 const toast = page => page.evaluate(() => document.querySelector('li[data-state=open]')?.textContent ?? '');

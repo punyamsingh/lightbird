@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const { playerReady } = require('../../scripts/open-app.cjs');
 
 /** Opens a page where the browser does not read MKV files, and the fixture in the React player if there is one. */
 async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, silent = false, watch }, check) {
@@ -38,7 +39,7 @@ async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, si
 
     await page.goto(appURL, { waitUntil: 'domcontentloaded' });
     if (!fixtureURL) return await check(page);
-    await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+    await playerReady(page);
     const response = await fetch(fixtureURL);
     assert(response.ok, `Fixture fetch failed: ${fixtureURL}`);
     await page.getByLabel('Open video files').setInputFiles({
