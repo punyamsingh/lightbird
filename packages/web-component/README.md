@@ -110,6 +110,9 @@ the files of one version belong together.
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
+The first file is about 15 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
+compare it with other ways to load a player.
+
 The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.
 
 **On your own server.** Copy the whole folder `node_modules/@lightbird/player/dist/embed`, for example to
