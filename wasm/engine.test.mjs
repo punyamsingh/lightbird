@@ -314,7 +314,9 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv', ...soundFiles]) 
     assert.equal(await media.wait('lb_seek', media.engine, index, start + 2), 0);
     let packet;
     do packet = await media.packet(); while (packet.stream !== undefined && packet.stream !== index);
-    assert.ok(packet.pts > start && packet.pts < start + 2.1, `${packet.pts}`);
+    // WMV and Ogg can only go to some places, up to a second apart in these files.
+    const early = start + 2 - packet.pts;
+    assert.ok(early > -0.001 && early < (['a.wmv', 'a.ogg'].includes(name) ? 1.1 : 0.1), `${early} s too early`);
     media.close();
   });
 }
