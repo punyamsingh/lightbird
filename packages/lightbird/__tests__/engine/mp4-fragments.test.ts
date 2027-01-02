@@ -1,3 +1,4 @@
+import { parseMediaInfo } from '../../src/engine/media-info';
 import { mp4Codec } from '../../src/engine/mp4-codec';
 import { readPixelShapes } from '../../src/engine/pixel-shape';
 import { readFragments } from '../../src/engine/read-fragments';
@@ -32,6 +33,54 @@ describe('codec names', () => {
     ['audio that the engine decodes', audio('ac3')],
     ['audio without a sample rate', audio('aac', [0x11, 0x90], 0)],
   ])('are not given for %s', (_what, codec) => expect(codec).toBeUndefined());
+});
+
+describe('the colours of a picture', () => {
+  const HVCC = [1, 1, 0x60, 0, 0, 0, 0xb0, 0, 0, 0, 0, 0, 90, ...new Array(10).fill(0)];
+  const AV1C = [0x81, 0, 0, 0];
+  const unknown = { primaries: 'unknown', transfer: 'unknown', matrix: 'unknown', range: 'unknown' };
+  /** Primaries, transfer, matrix and the flag for the full range. */
+  const colours = (codec?: { entry: Uint8Array }) => {
+    const at = Buffer.from(codec!.entry).indexOf('colrnclx');
+    return at < 0 ? undefined : [9, 11, 13, 14].map((offset) => codec!.entry[at + offset]);
+  };
+
+  it.each([
+    ['HDR', { primaries: 'bt2020', transfer: 'smpte2084', matrix: 'bt2020nc', range: 'tv' }, [9, 16, 9, 0]],
+    ['the full range', { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', range: 'pc' }, [1, 13, 1, 0x80]],
+    ['a matrix only', { ...unknown, matrix: 'smpte170m' }, [2, 2, 6, 0]],
+    ['RGB', { ...unknown, matrix: 'gbr' }, [2, 2, 0, 0]],
+    ['a name that is not known here', { ...unknown, primaries: 'bt709', transfer: 'new' }, [1, 2, 2, 0]],
+  ])('are those that the file states: %s', (_what, stated, codes) => {
+    expect(colours(video('h264', [...AVCC], stated))).toEqual(codes);
+    expect(colours(video('vp9', [], { profileName: 'Profile 0', ...stated }))).toEqual(codes);
+  });
+
+  it.each([
+    ['h264', [...AVCC], 719, [6, 6, 6, 0]],
+    ['h264', [...AVCC], 720, [1, 1, 1, 0]],
+    ['hevc', HVCC, 480, [6, 6, 6, 0]],
+    ['hevc', HVCC, 1080, [1, 1, 1, 0]],
+    ['vp9', [], 480, undefined],
+    ['av1', AV1C, 480, undefined],
+  ])('are what Chromium takes a file for when it states none: %s %#', (codec, setup, height, codes) => {
+    const source = { height, profileName: 'Profile 0' };
+    expect(colours(video(codec, setup, { ...source, ...unknown }))).toEqual(codes);
+    expect(colours(video(codec, setup, source))).toEqual(codes);
+  });
+
+  it('keep the full range when that is all that the file states', () => {
+    expect(colours(video('h264', [...AVCC], { ...unknown, range: 'pc' }))).toEqual([6, 6, 6, 0x80]);
+  });
+
+  it('come from the description of the engine', () => {
+    const stream = {
+      index: 0, type: 'video', codec: 'h264', width: 1280, height: 720, default: true, forced: false, attachedPicture: false,
+      primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', range: 'unknown', extradata: 0, extradataSize: AVCC.length,
+    };
+    const { streams } = parseMediaInfo(JSON.stringify({ format: 'matroska', streams: [stream], chapters: [] }), AVCC);
+    expect(colours(streams[0].mp4)).toEqual([6, 6, 6, 0]);
+  });
 });
 
 /** Boxes of an MP4 file by path, such as `moof/traf/trun`. */
