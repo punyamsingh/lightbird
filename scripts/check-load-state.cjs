@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { buildReactPage } = require('./react-page.cjs');
+const { openApp } = require('./open-app.cjs');
 const { readRecording } = require('./stream-server.cjs');
 const { appURL, openPlayers, startSession } = require('./stream-players.cjs');
 
@@ -119,7 +120,7 @@ const players = {
     async open(context, src, { 'loading-delay': delay } = {}) {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
-      await page.goto(delay ? `${this.page}?loading-delay=${delay}` : appURL, { waitUntil: 'domcontentloaded' });
+      await openApp(page, delay ? `${this.page}?loading-delay=${delay}` : appURL);
       await page.evaluate(follow);
       await page.getByRole('button', { name: 'Open URL', exact: true }).click();
       await this.add(page, src);
@@ -334,7 +335,7 @@ async function main() {
         await new Promise(resolve => setTimeout(resolve, 1000));
         await route.continue();
       });
-      await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+      await openApp(page, appURL);
       await page.evaluate(follow);
       await page.locator('input[aria-label="Open video files"]').setInputFiles({ name: 'film.mkv', mimeType: 'video/x-matroska', buffer: mkv });
       await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2 && !window.look().wait);

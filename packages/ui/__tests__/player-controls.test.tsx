@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { useCompactLayout } from "../src/hooks/use-compact-layout";
 jest.mock("../src/hooks/use-compact-layout", () => ({ useCompactLayout: jest.fn(() => false) }));
 import PlayerControls from '../src/player-controls';
-import type { VideoFilters, Chapter, QualityLevel } from '@lightbird/core';
+import type { VideoFilters, Chapter, LiveWindow, QualityLevel } from '@lightbird/core';
 
 const defaultFilters: VideoFilters = {
   brightness: 100,
@@ -62,6 +62,29 @@ describe('PlayerControls', () => {
     expect(screen.getByRole('slider', { name: 'Seek' })).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
     expect(container.querySelector('.transition-all')).toBeNull();
+  });
+
+  describe('with a live stream', () => {
+    const liveWindow: LiveWindow = { kind: 'live', start: 100, edge: 110, target: 108, canSeek: true };
+
+    it('says that it is live, without a way to go there', () => {
+      render(<PlayerControls {...defaultProps} liveWindow={liveWindow} progress={107.5} />);
+      expect(screen.getByText('LIVE')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Go Live' })).not.toBeInTheDocument();
+    });
+
+    it('offers to go live once it is behind, until it is there', () => {
+      const onLiveSeek = jest.fn();
+      const controls = (progress: number) => <PlayerControls {...defaultProps} liveWindow={liveWindow} progress={progress} onLiveSeek={onLiveSeek} />;
+      const { rerender } = render(controls(104));
+      const button = screen.getByRole('button', { name: 'Go Live' });
+      expect(button).toHaveTextContent('6s behind');
+      fireEvent.click(button);
+      expect(onLiveSeek).toHaveBeenCalledWith();
+      rerender(controls(108));
+      expect(button).not.toBeInTheDocument();
+      expect(screen.getByText('LIVE')).toBeInTheDocument();
+    });
   });
 
   it('shows 8 speed options when the speed selector is opened', () => {
