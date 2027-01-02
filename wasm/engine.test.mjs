@@ -103,6 +103,38 @@ async function decode(media, stream, { channels = 8, rate = 0, until = Infinity 
   return { ...out, seconds, hz: out.wave.map(({ first, last, waves }) => (waves < 1 ? 0 : Math.round((waves * out.rate) / (last - first)))) };
 }
 
+/** Decodes all pictures of a stream. Each has its time, its size and the samples of its three planes. */
+async function pictures(media, stream) {
+  const { m, engine } = media;
+  const decoder = m._lb_video_open(engine, stream);
+  assert.notEqual(decoder, 0, 'decoder opens');
+  const out = [];
+  const drain = () => {
+    let result;
+    while ((result = m._lb_video_receive(decoder)) === 1) {
+      const [width, height, shapeWidth, shapeHeight] = m.HEAP32.slice((decoder + 8) >> 2, (decoder + 24) >> 2);
+      const planes = [0, 1, 2].map((i) => {
+        const stride = m.HEAP32[(decoder + 28 + i * 4) >> 2];
+        const from = m.HEAP32[(decoder + 40 + i * 4) >> 2];
+        const [w, h] = i ? [(width + 1) >> 1, (height + 1) >> 1] : [width, height];
+        return Buffer.concat(Array.from({ length: h }, (_, y) => m.HEAPU8.slice(from + y * stride, from + y * stride + w)));
+      });
+      out.push({ time: m.HEAPF64[decoder >> 3], width, height, shape: [shapeWidth, shapeHeight], data: Buffer.concat(planes) });
+    }
+    return result;
+  };
+  for (let packet; typeof (packet = await media.packet()) === 'object';) {
+    if (packet.stream !== stream) continue;
+    m.HEAPU8.set(packet.data, m._lb_video_buffer(decoder, packet.data.length));
+    assert.equal(m._lb_video_send(decoder, packet.pts, packet.dts, packet.key ? 1 : 0), 0);
+    assert.equal(drain(), 0);
+  }
+  m._lb_video_end(decoder);
+  assert.equal(drain(), EOF_CODE);
+  m._lb_video_close(decoder);
+  return out;
+}
+
 before(() => {
   writeFileSync(path('en.srt'), '1\n00:00:01,000 --> 00:00:02,000\nHello "there"\n\n2\n00:00:05,000 --> 00:00:06,000\nÜber\n');
   writeFileSync(path('chapters'), ';FFMETADATA1\n' + [['One', 0, 4000], ['Two \\\\ "q"', 4000, 10000]]
@@ -123,6 +155,11 @@ before(() => {
     ['a.avi', ['-c:v', 'mpeg4'], ['-c:a', 'ac3']], ['a.flv', h264, ['-c:a', 'aac']], ['a.wmv', ['-c:v', 'msmpeg4'], ['-c:a', 'ac3']]]) {
     ffmpeg(...picture, ...tone(440), '-t', '3', ...video, ...audio, '-ac', '2', name);
   }
+  for (const name of ['b.avi', 'b.mkv']) {
+    ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '2', '-q:v', '3', '-vf', 'setsar=16/11', '-vtag', 'XVID', name);
+  }
+  ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4v2', '-q:v', '3', 'v2.avi');
+  ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4', '-q:v', '3', 'v3.avi');
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -255,6 +292,38 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
     media.close();
   });
 }
+
+for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3']]) {
+  test(`gives the pictures of ${name} as the ffmpeg program does`, async () => {
+    const media = await open(name);
+    const [video] = media.media.streams;
+    assert.deepEqual([video.codec, video.decodable], [codec, true]);
+    const shown = await pictures(media, 0);
+    media.close();
+    ffmpeg('-i', name, '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-f', 'rawvideo', 'reference.yuv');
+    const reference = readFileSync(path('reference.yuv'));
+    assert.equal(shown.length, 72);
+    assert.equal(reference.length, 72 * 160 * 90 * 1.5);
+    let worst = 0;
+    shown.forEach(({ time, width, height, data }, i) => {
+      assert.deepEqual([width, height], [160, 90]);
+      assert.ok(Math.abs(time - shown[0].time - (i * 1001) / 24000) < 0.002, `picture ${i} at ${time}`);
+      const expected = reference.subarray(i * data.length, (i + 1) * data.length);
+      worst = Math.max(worst, data.reduce((sum, value, at) => sum + Math.abs(value - expected[at]), 0) / data.length);
+    });
+    console.log(`# ${codec}: largest mean difference of a picture ${worst.toFixed(3)} of 255, first at ${shown[0].time}`);
+    assert.ok(worst < 1, `${worst}`);
+    if (codec === 'mpeg4') assert.deepEqual(shown[0].shape, [16, 11]);
+  });
+}
+
+test('opens no video decoder for what it cannot decode', async () => {
+  const media = await open('tracks.mkv');
+  assert.equal(media.media.streams[0].decodable, false);
+  assert.equal(media.m._lb_video_open(media.engine, 0), 0);
+  assert.equal(media.m._lb_video_open(media.engine, 1), 0);
+  media.close();
+});
 
 test('plays what a cut file still holds', async () => {
   const media = await open('cut.mkv');
