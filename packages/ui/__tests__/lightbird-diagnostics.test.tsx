@@ -12,7 +12,7 @@ jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => fa
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
-  createVideoPlayer: jest.fn(),
+  createVideoPlayer: jest.fn((...args: unknown[]) => jest.requireActual('../test-utils/plain-url-player').plainUrlPlayer(...args)),
   prepareVideoPlayer: jest.fn(),
   downloadDataUrl: jest.fn(),
 }));

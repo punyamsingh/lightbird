@@ -367,7 +367,7 @@ export class MKVPlayer {
     if (!media || track === undefined) return false;
     this._useMedia(media);
     if (track >= 0) this.playerFile.activeAudioTrack = String(track);
-    this._watchStream(media);
+    this.watchStream(media);
     this.onProgress?.(1);
     return true;
   }
@@ -432,8 +432,8 @@ export class MKVPlayer {
     this._setTracks(toTrackInfo(media.audio), toTrackInfo(media.subtitles));
   }
 
-  private _watchStream(media: EmbeddedMedia): void {
-    this.warnings.watch(this.videoElement!, media.isPlaying ? {} : { streams: media.descriptions });
+  protected watchStream(media: EmbeddedMedia, network?: boolean): void {
+    this.warnings.watch(this.videoElement!, { network, streams: media.isPlaying ? undefined : media.descriptions });
   }
 
   private _playEmbeddedAudio(track: number): void {
@@ -449,7 +449,7 @@ export class MKVPlayer {
     const { media, videoElement } = this;
     if (!media || !videoElement) return;
     media.stop();
-    this.warnings.watch(videoElement, { streams: media.descriptions });
+    this.watchStream(media);
   }
 
   private async _requestTrackLogs(): Promise<string> {
@@ -565,7 +565,7 @@ export class MKVPlayer {
     if (this.media?.isStreaming && await this.media.stream(trackIndex, currentTime) !== undefined) {
       if (signal.aborted) return;
       this.playerFile.activeAudioTrack = trackId;
-      this._watchStream(this.media);
+      this.watchStream(this.media);
       return;
     }
 

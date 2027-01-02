@@ -7,7 +7,7 @@ import { FullscreenController } from '@lightbird/core/fullscreen';
 import { DEFAULT_LOADING_DELAY, LOAD_STAGE_TEXT, LoadStateTracker, type LoadState } from '@lightbird/core/load-state';
 import type { Captions } from './captions';
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
-import { loadCaptions, loadCore, type ElementCore } from './load-core';
+import { loadCaptions, loadCore, loadWarnings, type ElementCore } from './load-core';
 import {
   createControlBar,
   noteStreamTextTracks,
@@ -34,6 +34,9 @@ const FORWARDED_EVENTS = [
   'durationchange',
   'error',
 ] as const;
+
+/** Every video loses a few frames, such as when the window changes its size. */
+const LOST_FRAMES = 30;
 
 const SHADOW_STYLES = `
   :host {
@@ -1079,8 +1082,28 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private loadNative(src: string, autoplay: boolean): void {
     this.video.src = src;
+    this.watchNative();
     this.sourceAttached();
     if (autoplay) void this.video.play().catch(() => {});
+  }
+
+  /**
+   * The checks for slow playback are in the core, which a video that plays smoothly does without.
+   * They load when it has to wait for data, or has lost some frames.
+   */
+  private watchNative(): void {
+    const { video } = this;
+    const { signal } = this.sourceLoad ??= new AbortController();
+    let loads = false;
+    const check = ({ type }: Event): void => {
+      const waits = type === 'waiting' && video.currentTime > 0 && !video.seeking;
+      if (loads || !(waits || (video.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0) > LOST_FRAMES)) return;
+      loads = true;
+      void loadWarnings().then(({ watchPlaybackWarnings }) => {
+        if (!signal.aborted) watchPlaybackWarnings(video, (warning) => this.showNotice(warning), { network: true, signal });
+      }).catch(() => {}); // The video plays on without them.
+    };
+    for (const type of ['waiting', 'timeupdate']) video.addEventListener(type, check, { signal });
   }
 
   /** Re-parse the `sources` attribute and refresh the playlist UI/playback. */

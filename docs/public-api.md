@@ -19,7 +19,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Keyboard preferences and dispatch | `loadShortcuts`, `saveShortcuts`, `matchesShortcut`, `isInteractiveElement`, `formatShortcutKey`, `DEFAULT_SHORTCUTS`, `ShortcutBinding`, `ShortcutAction` |
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
 | `@lightbird/core/captions` | Caption settings (experimental) | `CaptionSettings`, `CaptionView`, `CaptionLook`, `CaptionMedia`, `CaptionPosition`, `CaptionPreferences`, `CaptionState`, `CaptionTrack`, `describeCaptionOffset`, `captionCss`, `CAPTION_LOOKS`, `CAPTION_OFFSET`, `CAPTION_SIZE`, `CAPTIONS_DRAWN` |
-| `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
+| `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason`, `watchPlaybackWarnings`, `PlaybackWarning` |
 | `@lightbird/core/fullscreen` | Fullscreen (experimental) | `FullscreenController`, `FullscreenControllerOptions` |
 | `@lightbird/core/load-state` | Load state (experimental) | `LoadStateTracker`, `LoadState`, `LoadStage`, `LOAD_STAGE_TEXT`, `DEFAULT_LOADING_DELAY` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
@@ -145,15 +145,30 @@ app display the message and offer retry when the failure allows it.
 A `PlaybackWarning` describes a problem that leaves the video playing. Subscribe
 via `VideoPlayer.onPlaybackWarning` before initialization. The callback receives
 `null` once the problem is gone, for example after switching to another audio
-track, and when the player is destroyed. `MKVPlayer` reports audio that neither
-the browser nor LightBird's media engine can decode (`audio_unsupported`, with the
-codec when it is known) and a device that is too slow (`decoder_slow`). `HLSPlayer` reports
-`decoder_slow` and `network_slow`. The checks load after playback has started,
-and only for a player with a subscriber. Files that `SimplePlayer` hands to the
-browser are not checked.
+track, and when the player is destroyed. The checks load after playback has started,
+and only for a player with a subscriber.
+
+| Code | Reported when | By |
+| --- | --- | --- |
+| `audio_unsupported` | Neither the browser nor LightBird's media engine decodes the sound. `codec` names it when it is known. | `MKVPlayer`, and `SimplePlayer` for MP4 files |
+| `decoder_slow` | The device does not decode the picture in time. | Every player |
+| `network_slow` | Playback keeps stopping for data. | The players of HLS, DASH, remote MKV and direct addresses |
+
+A slow picture or connection is reported after about five bad seconds out of ten, so one
+short wait is not. The start of playback and a seek get ten seconds more.
+
+To watch a `<video>` that no LightBird player opened, use the experimental
+`watchPlaybackWarnings` from `@lightbird/core/diagnostics`. It ends with its `signal`:
+
+```ts
+const closed = new AbortController();
+watchPlaybackWarnings(video, warning => show(warning?.message), { network: true, signal: closed.signal });
+```
 
 The React player shows warnings as toasts. The custom element shows them in a
-dismissible message over the video, which can be styled with `::part(notice)`.
+dismissible message over the video, which can be styled with `::part(notice)`. For a file
+that the browser plays by itself, the element loads the checks only once the video has to
+wait or has lost 30 frames.
 
 ### Caption settings
 

@@ -29,7 +29,10 @@ export interface TrackSupport {
   stream: StreamDescription;
   status: DecodeStatus;
   evidence: DecodeEvidence[];
-  /** What MediaCapabilities predicts, or `null` when the browser does not say. */
+  /**
+   * What MediaCapabilities predicts, or `null` when the browser does not say. Chromium goes by what
+   * was played before, and says `smooth` about anything until then. Do not warn or advise on it.
+   */
   smooth: boolean | null;
   powerEfficient: boolean | null;
   /**

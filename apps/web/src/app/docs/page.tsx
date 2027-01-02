@@ -111,7 +111,7 @@ const BUNDLE_SIZES = [
   ["@lightbird/player-react", "~47 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
-    "~19 KB",
+    "~20 KB",
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [

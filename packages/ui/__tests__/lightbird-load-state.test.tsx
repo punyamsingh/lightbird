@@ -9,7 +9,10 @@ let mockPanel: any;
 jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
 jest.mock('../src/hooks/use-toast', () => ({ useToast: () => ({ toast: jest.fn() }) }));
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
-jest.mock('@lightbird/core', () => ({ ...jest.requireActual('@lightbird/core'), createVideoPlayer: jest.fn() }));
+jest.mock('@lightbird/core', () => ({
+  ...jest.requireActual('@lightbird/core'),
+  createVideoPlayer: jest.fn((...args: unknown[]) => jest.requireActual('../test-utils/plain-url-player').plainUrlPlayer(...args)),
+}));
 jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),
   usePlaylist: () => jest.requireActual('../test-utils/playlist').usePlaylistWithInstantFiles(),

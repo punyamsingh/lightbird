@@ -472,6 +472,13 @@
     ]
   },
   "@lightbird/core/diagnostics": {
+    "PlaybackWarning": [
+      "A problem that leaves the video playing, with a code and a text for the viewer."
+    ],
+    "watchPlaybackWarnings": [
+      "Watch a video element that no LightBird player opened, and hear when its connection or device is too slow. Experimental.",
+      "const closed = new AbortController();\nwatchPlaybackWarnings(video, warning => console.log(warning?.message), { network: true, signal: closed.signal });"
+    ],
     "PlaybackDiagnostics": [
       "Record how playback goes in one player, and export it as plain data without addresses or file names. Experimental.",
       "const diagnostics = new PlaybackDiagnostics({ onEvent: event => console.log(event.type) });\ndiagnostics.start(video, { player, backend: 'mkv' });\nawait player.initialize(video);\nconst report = JSON.stringify(diagnostics.export());"

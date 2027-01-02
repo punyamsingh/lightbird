@@ -3,6 +3,9 @@ import { EmbeddedMedia } from '../../src/engine/embedded-media';
 import { openMissingTracks } from '../../src/engine/mp4-tracks';
 import type { DecodeStatus } from '../../src/support/decode-support';
 import { SimplePlayer } from '../../src/players/simple-player';
+import { watchPlayback } from '../../src/support/watch-playback';
+
+jest.mock('../../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
 
 const text = (value: string) => Uint8Array.from(value, (char) => char.charCodeAt(0));
 function box(type: string, content: Uint8Array, large = false): Uint8Array {
@@ -23,7 +26,7 @@ const mp4With = (entries: string[], before: Uint8Array[]) =>
     box('mvhd', filler),
     ...entries.map((entry) => box('trak', join(
       box('tkhd', filler),
-      box('mdia', box('minf', box('stbl', join(box('stsd', text(`${'\0'.repeat(20)}${entry}${'\0'.repeat(20)}`)), box('stsz', filler))))),
+      box('mdia', box('minf', join(box(/^(avc1|tx3g)/.test(entry) ? 'vmhd' : 'smhd', new Uint8Array(8)), box('stbl', join(box('stsd', text(`${'\0'.repeat(12)}${entry}${'\0'.repeat(28)}`)), box('stsz', filler)))))),
     ))),
     // A name that is also that of a format.
     box('udta', text('tx3g ac-3')),
@@ -38,13 +41,15 @@ let media: {
   showSubtitle: jest.Mock; hideSubtitle: jest.Mock;
 };
 let controller: AbortController;
+let onSilent: jest.Mock;
 const video = document.createElement('video');
-const run = (file: File, silent = true) => openMissingTracks(video, file, controller.signal, silent);
+const run = (file: File, silent = true) => openMissingTracks(video, file, controller.signal, silent, onSilent);
 const SUBTITLE = { type: 'subtitle', codec: 'mov_text', language: 'eng', text: true };
 const support = (...statuses: DecodeStatus[]) => media.browserSupport.mockResolvedValue(statuses);
 
 beforeEach(() => {
   controller = new AbortController();
+  onSilent = jest.fn();
   media = {
     preferredTrack: 0, subtitles: [], browserSupport: jest.fn(async () => ['unsupported']), play: jest.fn(), stop: jest.fn(), close: jest.fn(),
     showSubtitle: jest.fn(async () => {}), hideSubtitle: jest.fn(),
@@ -60,6 +65,7 @@ it.each([
 ])('plays %s that the browser cannot decode', async (_name, entry) => {
   await run(mp4(entry));
   expect(media.play).toHaveBeenCalledWith(0);
+  expect(onSilent).not.toHaveBeenCalled();
   expect(media.close).not.toHaveBeenCalled();
   controller.abort();
   expect(media.close).toHaveBeenCalled();
@@ -93,10 +99,34 @@ it('leaves the sound to a browser that can or may decode a track', async () => {
   expect(media.close).toHaveBeenCalledTimes(4);
 });
 
+it.each([
+  ['ac-3', 'ac3'], ['ec-3', 'eac3'], ['dtsl', 'dts'], ['mlpa', 'truehd'], ['fLaC', 'flac'], ['Opus', 'opus'], ['sowt', 'pcm'],
+  ['mp4a', 'aac'], [mp4a('\x40'), 'aac'], [mp4a('\xa5'), 'ac3'], [mp4a('\x6b'), 'mp3'], ['abcd', 'abcd'],
+])('names the audio that is left to the browser: %j', async (entry, codec) => {
+  open.mockRejectedValue(new Error('no engine'));
+  await run(mp4(['avc1', entry])).catch(() => {});
+  expect(onSilent.mock.calls).toEqual([[[expect.objectContaining({ type: 'audio', codec })]]]);
+});
+
+it('reads how many channels and samples the audio has', async () => {
+  const entry = `mp4a${'\0'.repeat(16)}\0\x06\0\x10\0\0\0\0\xbb\x80\0\0`;
+  await run(mp4(entry));
+  expect(onSilent).toHaveBeenCalledWith([{ type: 'audio', codec: 'aac', channels: 6, sampleRate: 48000 }]);
+});
+
+it('says nothing about sound that plays, a file without any, and a file that was closed', async () => {
+  await run(mp4(['avc1', 'mp4a']), false);
+  await run(mp4('avc1'));
+  controller.abort();
+  await run(mp4('mp4a'));
+  expect(onSilent).not.toHaveBeenCalled();
+});
+
 it('stays silent after the sound has failed or the video has gone', async () => {
   await run(mp4('ac-3'));
   open.mock.calls[0][2].onAudioError(new Error('broken'));
   expect(media.stop).toHaveBeenCalled();
+  expect(onSilent).toHaveBeenCalledWith([expect.objectContaining({ codec: 'ac3' })]);
   media.play.mockClear();
   media.browserSupport.mockImplementation(async () => { controller.abort(); return ['unsupported']; });
   await run(mp4('ac-3'));
@@ -185,6 +215,58 @@ describe('SimplePlayer', () => {
     await player.switchSubtitle('0');
     expect(media.hideSubtitle).toHaveBeenCalled();
     expect(media.showSubtitle).toHaveBeenCalledTimes(1);
+  });
+
+  describe('warnings', () => {
+    const watched = jest.mocked(watchPlayback);
+    const streams = [expect.objectContaining({ codec: 'ac3' })];
+    const progress = async () => {
+      element.dispatchEvent(new Event('timeupdate'));
+      await settle();
+    };
+    beforeEach(() => { watched.mockClear(); });
+
+    it('watches any file once it plays, for somebody who listens', async () => {
+      await start(4096, 'film.webm');
+      await progress();
+      expect(watched).not.toHaveBeenCalled();
+
+      const report = jest.fn();
+      player.onPlaybackWarning(report);
+      await player.initialize(element);
+      expect(watched).not.toHaveBeenCalled();
+      await progress();
+      expect(watched).toHaveBeenCalledWith(element, {}, expect.any(AbortSignal), expect.any(Function));
+      const warning = { code: 'decoder_slow', message: 'Slow.' } as const;
+      watched.mock.lastCall![3](warning);
+      player.destroy();
+      expect(report.mock.calls).toEqual([[warning], [null]]);
+      expect(watched.mock.lastCall![2].aborted).toBe(true);
+    });
+
+    it('judges the sound that neither the browser nor the engine plays', async () => {
+      open.mockRejectedValue(new Error('no engine'));
+      await start(0);
+      player.onPlaybackWarning(jest.fn());
+      await player.initialize(element);
+      element.dispatchEvent(new Event('canplay'));
+      await settle();
+      await progress();
+      expect(watched.mock.calls.map(([, options]) => options)).toEqual([{ streams }]);
+    });
+
+    it('does not judge the sound that the engine plays, until that fails', async () => {
+      await start(0);
+      player.onPlaybackWarning(jest.fn());
+      await player.initialize(element);
+      element.dispatchEvent(new Event('canplay'));
+      await settle();
+      await progress();
+      expect(watched.mock.calls.map(([, options]) => options)).toEqual([{}]);
+      open.mock.calls[0][2].onAudioError(new Error('broken'));
+      await progress();
+      expect(watched.mock.lastCall![1]).toEqual({ streams });
+    });
   });
 
   it('does nothing once destroyed', async () => {

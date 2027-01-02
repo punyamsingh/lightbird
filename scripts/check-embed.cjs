@@ -165,6 +165,22 @@ async function main() {
       assert.deepEqual(asked(`native-${kind}`), [file]);
       await page.close();
     });
+    check(`${kind}: an MP4 that loses frames gets the checks for slow playback, and not the engines`, async () => {
+      const page = await open(`/strict/slow-${kind}/${kind}`, { src: `${media.url}/clip.mp4`, controls: '' });
+      await page.evaluate(() => {
+        const video = window.player.mediaElement;
+        video.getVideoPlaybackQuality = () => ({ totalVideoFrames: 200, droppedVideoFrames: 100, corruptedVideoFrames: 0, creationTime: 0 });
+      });
+      // warnings.js loads the checks themselves from a file of their own.
+      const loaded = page.waitForResponse(response => response.url().includes('/watch-playback') && response.ok());
+      await plays(page);
+      await loaded;
+      const requested = asked(`slow-${kind}`);
+      assert.deepEqual(requested.slice(0, 2), [file, 'warnings.js']);
+      assert(!requested.includes('core.js'), 'the engines are not needed');
+      assert.deepEqual(page.violations, []);
+      await page.close();
+    });
     check(`${kind}: an MKV plays with its Dolby sound under a strict policy`, async () => {
       const page = await open(`/strict/mkv-${kind}/${kind}`, { src: `${media.url}/film.mkv`, controls: '' });
       await plays(page);
