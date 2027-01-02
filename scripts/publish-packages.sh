@@ -19,6 +19,12 @@ fi
 echo "Building packages..."
 pnpm turbo build --filter=@lightbird/core --filter=@lightbird/player-react --filter=@lightbird/player
 
+# A tag from before this check does not have it.
+if [[ -f scripts/check-release-files.cjs ]]; then
+  echo "Checking what will be published..."
+  node scripts/check-release-files.cjs --release
+fi
+
 pack_dir=$(mktemp -d)
 trap 'rm -f -- "$pack_dir"/*.tgz; rmdir -- "$pack_dir"' EXIT
 
