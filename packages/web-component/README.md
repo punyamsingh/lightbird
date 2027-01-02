@@ -40,7 +40,7 @@ import '@lightbird/player';
 One script from a CDN is enough:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.28.1/dist/embed/lightbird-player.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.29.0/dist/embed/lightbird-player.global.js"></script>
 
 <lightbird-player src="https://example.com/video.mp4" controls></lightbird-player>
 ```
@@ -48,7 +48,7 @@ One script from a CDN is enough:
 Or as a module:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.28.1/dist/embed/lightbird-player.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@lightbird/player@3.29.0/dist/embed/lightbird-player.js"></script>
 ```
 
 See [Standalone files](#standalone-files) for what else loads, hosting them yourself, and a
