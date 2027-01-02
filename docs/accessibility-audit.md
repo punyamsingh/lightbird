@@ -102,7 +102,7 @@ Focus stays on a control when its state changes. Unit tests cover play to pause 
 Three React player controls remove themselves when used, so each one passes focus on. Unit tests cover all three:
 
 - **Close video** disappears with the video. Focus moves to Open video, the first action of the empty state.
-- **Cancel** on the loading screen disappears with the file it cancels. Focus moves to Open video and the status region says "Video closed", as with Close video.
+- **Cancel** on the loading screen disappears with the file it cancels. Focus moves to Open video and the status region says "Video closed", as with Close video. When the video loads or fails instead, focus moves to the play button or to Retry. In the Web Component, Cancel gives its focus to Retry playback.
 - **Collapse Playlist**, with `hideEmptyPlaylist` set and the playlist still empty, hides the whole sidebar. Focus returns to Open URL, the button that opened it. The hidden sidebar is `inert` and `aria-hidden`, so it holds no Tab stop and is not read.
 
 Open URL moves focus to the URL field of the playlist it opens, each time it is pressed, also when the sidebar is already open. The sidebar also opens on its own: when playback pauses, when Close video ends playback, and when the first item is added under `hideEmptyPlaylist`. It does not take focus then. Unit tests cover all three, and a narrow player that grows wide after its playlist sheet was dismissed.
@@ -122,6 +122,7 @@ While a video is current, a bar at the top of the video shows its name and the C
 - **Stopping a torrent is announced.** Closing a video that is streamed from a magnet link stops the torrent and removes its files from the playlist. The status region says "Video closed. Torrent stopped." Removing the last file of a torrent while another video is open says "Torrent stopped".
 - **Closing leaves picture-in-picture.** The floating window would otherwise stay open on an empty video, with the player's own control for it out of reach.
 - **Removing the current video closes it.** Remove from playlist on the video that is open returns to the empty state and says "Video closed" as well. Focus is not moved, because the playlist is still in use. In a narrow player the playlist is a modal dialog and the status region is outside it, so the message is not read there.
+- **Waits are announced when they show.** The status region says what the player waits for, such as "Loading video..." or "Buffering...", once the wait has outlasted its delay of half a second. It says "Video ready" when a loading screen goes away. A shorter wait is neither shown nor announced.
 - **Dropping files is announced.** Files dropped on the player are added the same way as files from Open video, and the status region says how many videos were added, for example "Added 2 videos". A drop that cannot be used is explained in a notification. Files chosen in the file picker are not announced. An accepted drop releases focus held by a link or button outside the player, so Space and the arrow keys act on the dropped video.
 - **Dragging is never required.** Open video adds the same files, and Add in the Subtitles menu adds subtitle files. The "Drop to play" overlay is decoration: it is hidden from assistive technology and takes no pointer events.
 
@@ -162,7 +163,7 @@ The checks found two defects, both fixed: the Play button was silent under Voice
 - **Quality and audio-track radio groups.** They need a stream with several qualities or audio tracks. They use the same radio group component as Playback speed and Subtitles.
 - **Close video and dropped files.** The screen reader checks do not press Close video or drop a file, so "Video closed" and "Added 2 videos" have not been heard under NVDA or VoiceOver.
 - **Contrast of the title over the picture.** The title sits on a dark gradient that is sized to keep it readable over a white frame. axe cannot measure text over video, and the figure has not been measured in a browser.
-- **The Web Component's Play button under VoiceOver.** The component has no status region, so it likely says nothing when pressed, as the React player did before the fix.
+- **The Web Component's Play button under VoiceOver.** The component's status region reports only loading and buffering, so it likely says nothing when pressed, as the React player did before the fix.
 - **Safari.** WebKit stands in for it, as with captions.
 - **A person's judgment.** The checks confirm what is said. They do not judge whether it is easy to follow.
 

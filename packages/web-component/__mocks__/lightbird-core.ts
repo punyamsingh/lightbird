@@ -8,6 +8,7 @@
 import type { Subtitle } from '../../lightbird/src/types';
 import { prepareRemoteSource } from '../../lightbird/src/source/prepare-remote-source';
 import { inferMediaSourceType, type MediaSourceOptions } from '../../lightbird/src/source';
+import type { PlaybackErrorDetail } from '../../lightbird/src/utils/playback-error';
 import type { PlaybackWarning } from '../../lightbird/src/utils/playback-warnings';
 
 /** Audio tracks the next-created mock player will report. Set in a test. */
@@ -51,6 +52,8 @@ export class MockVideoPlayer {
   tracksReady: Promise<void> = Promise.resolve();
   /** Reports a warning, or that it is gone, to the element. */
   emitWarning: (warning: PlaybackWarning | null) => void = () => {};
+  /** Reports a failure that ends playback to the element. */
+  reportError: (error: PlaybackErrorDetail) => void = () => {};
   readonly switchAudioTrackCalls: string[] = [];
   /** Addresses that the element moved this player to. */
   readonly renewedWith: string[] = [];
@@ -69,6 +72,11 @@ export class MockVideoPlayer {
       videoElement.src = this.source;
     }
     return { url: typeof this.source === 'string' ? this.source : 'blob:mock-mkv' };
+  }
+
+  onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
+    this.reportError = callback;
+    return () => {};
   }
 
   onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void {

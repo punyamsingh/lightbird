@@ -461,6 +461,28 @@ playback starts. Unknown is never reported as unsupported.
 Not covered: files played by `SimplePlayer`, direct stream URLs, and the comparison of
 these estimates with the media benchmark.
 
+### Load state (issue #180)
+
+`LoadStateTracker` in `@lightbird/core/load-state` (experimental) is the one place that decides what a player waits
+for and whether to show it. `LightBirdPlayer` gets it through `useLoadState`, and the custom element uses it directly.
+It has an entry of its own because the base entry is at its size limit. Decisions that later work must keep:
+
+- The stages are `idle`, `opening`, `processing`, `ready`, `seeking`, `buffering`, `switching` and `failed`. A player
+  reports only what the video element cannot know. `opening` lasts until the first picture, because the HLS, DASH and
+  torrent players return from `initialize()` as soon as they are attached.
+- A wait shows after 500 ms (`loadingDelay`, `loading-delay`), a failure at once. The stage itself changes without a
+  delay, so code that needs the truth reads `stage`, and a screen reads `visible`.
+- Progress is `null` unless a conversion reports a value between 0 and 1. A download has no progress bar.
+- The small seeks that hls.js makes to get a stuck video going stay `buffering`.
+- Live regions say the words that are on screen, and only once they are. The React player says "Video ready" after a
+  wait that was shown. Focus on Cancel or Retry moves to what replaces the button.
+- Cancel in the React player closes the video. In the element, which has no empty state, it leaves a button to retry.
+- `poster-delay` of the element is 0 unless a page sets it. The React player has no poster.
+
+The timers are tested in `load-state.test.ts` of each package. `pnpm test:load-state` keeps a trace of every frame in
+Chromium, for both players: MP4, slow MP4, cold MKV, HLS recovery, slow seeks, a quick change of source, and errors.
+The standalone file of the element grew from 15.4 to 17.2 KB with gzip.
+
 ### Playback diagnostics (issue #193)
 
 `@lightbird/core/diagnostics` (experimental) exports `PlaybackDiagnostics`. It listens to a
@@ -637,8 +659,8 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   the browser plays the sound itself, and `.ass` subtitle files.
 - The wait is shown on the video surface: `TorrentLoading` (connecting → file
   list → buffering, a notice after 12 s without peers, failures),
-  `TorrentBuffering` when playback runs dry, `TorrentStats` in the top bar.
-  `use-stream-buffering.ts` reads the last two states from the video element.
+  `BufferingIndicator` when playback runs dry, `TorrentStats` in the top bar.
+  The last two states come from the [load state](#load-state-issue-180).
   A torrent is never made to seek for a picture: the artwork is taken in passing
   at 5 s, and the seek bar has no previews until the file is complete.
   With another video open, only the playlist panel shows the progress. Browsers

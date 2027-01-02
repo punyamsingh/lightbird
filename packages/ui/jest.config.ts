@@ -21,6 +21,7 @@ const config: Config = {
     // From source: Jest cannot run the chunks that the built file loads on demand.
     '^@lightbird/core/source$': '<rootDir>/../lightbird/src/source.ts',
     '^@lightbird/core/diagnostics$': '<rootDir>/../lightbird/dist/diagnostics.cjs',
+    '^@lightbird/core/load-state$': '<rootDir>/../lightbird/dist/load-state.cjs',
     '^@lightbird/core/react$': '<rootDir>/../lightbird/dist/react/index.cjs',
     '\\.css$': 'identity-obj-proxy',
     '^lucide-react$': '<rootDir>/__mocks__/lucide-react.ts',

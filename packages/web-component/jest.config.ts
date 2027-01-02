@@ -20,6 +20,7 @@ const config: Config = {
     '^@lightbird/core$': '<rootDir>/__mocks__/lightbird-core.ts',
     // From source: Jest cannot run the chunks that the built file loads on demand.
     '^@lightbird/core/source$': '<rootDir>/../lightbird/src/source.ts',
+    '^@lightbird/core/load-state$': '<rootDir>/../lightbird/src/load-state.ts',
   },
   setupFilesAfterEnv: ['../../jest.setup.ts'],
 };

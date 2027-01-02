@@ -46,6 +46,16 @@
         "default": "./dist/diagnostics.cjs"
       }
     },
+    "./load-state": {
+      "import": {
+        "types": "./dist/load-state.d.ts",
+        "default": "./dist/load-state.js"
+      },
+      "require": {
+        "types": "./dist/load-state.d.cts",
+        "default": "./dist/load-state.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react/index.d.ts",

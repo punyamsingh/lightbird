@@ -51,7 +51,7 @@ describe('the custom elements manifest', () => {
     expect(field('play')).toMatchObject({ kind: 'method', return: { type: { text: 'Promise<void>' } } });
     expect(field('shadow')).toBeUndefined();
     expect(element.attributes.find(({ name }: { name: string }) => name === 'asset-base')).toMatchObject({ fieldName: 'assetBase' });
-    expect(element.cssParts.map(({ name }: { name: string }) => name)).toEqual(['video', 'controls', 'error', 'retry', 'notice']);
+    expect(element.cssParts.map(({ name }: { name: string }) => name)).toEqual(['video', 'controls', 'loading', 'cancel', 'error', 'retry', 'notice']);
   });
 
   it('has every attribute that the README lists', () => {

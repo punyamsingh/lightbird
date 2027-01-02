@@ -107,11 +107,11 @@ const BUNDLE_SIZES = [
     "~21 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
-  ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
+  ["@lightbird/core/react", "~23 KB", `Optional subpath: ${hookCount} headless React hooks.`],
   ["@lightbird/player-react", "~44 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
-    "~16 KB",
+    "~17 KB",
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [
@@ -226,6 +226,15 @@ export default function DocsPage() {
           <div id="api-search" className="mt-12">
             <ApiHeading id="api-search-heading" title="Subtitle Search" entryPoint="@lightbird/core/search" />
             <ApiEntries entryPoint="@lightbird/core/search" />
+          </div>
+
+          <div id="api-loading" className="mt-12">
+            <ApiHeading id="api-loading-heading" title="Load State" entryPoint="@lightbird/core/load-state" />
+            <p className={noteClasses}>
+              Experimental: these can change in a minor release. Both LightBird players use them to show what a video
+              waits for, and to keep short waits from flashing on the screen.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/load-state" />
           </div>
 
           <div id="api-diagnostics" className="mt-12">

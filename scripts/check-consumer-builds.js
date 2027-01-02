@@ -37,12 +37,14 @@ const SOURCES = {
   'import.js': `import * as core from '@lightbird/core'
 import * as hooks from '@lightbird/core/react'
 import * as diagnostics from '@lightbird/core/diagnostics'
-globalThis.lightbird = { core, hooks, diagnostics }
+import * as loadState from '@lightbird/core/load-state'
+globalThis.lightbird = { core, hooks, diagnostics, loadState }
 `,
   'require.cjs': `globalThis.lightbird = {
   core: require('@lightbird/core'),
   hooks: require('@lightbird/core/react'),
   diagnostics: require('@lightbird/core/diagnostics'),
+  loadState: require('@lightbird/core/load-state'),
 }
 `,
   'index.html': '<!doctype html><script type="module" src="./import.js"></script>\n',

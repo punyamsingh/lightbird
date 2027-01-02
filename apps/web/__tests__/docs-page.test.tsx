@@ -129,6 +129,7 @@ describe("the documentation page", () => {
       "Core @lightbird/core",
       "Source Discovery @lightbird/core/source",
       "Subtitle Search @lightbird/core/search",
+      "Load State @lightbird/core/load-state",
       "Playback Diagnostics @lightbird/core/diagnostics",
       "React Hooks @lightbird/core/react",
       "UI Components @lightbird/player-react",
@@ -354,7 +355,7 @@ describe("reference content in the server markup", () => {
   it("has a row for every documented export", () => {
     const rows = opening(markup, "details").map(({ id }) => id);
     expect(rows).toHaveLength(documented.length);
-    expect(rows.every((id) => /^(api-(core|source|search|diagnostics|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
+    expect(rows.every((id) => /^(api-(core|source|search|loading|diagnostics|hooks|ui)|web-component)-\w+$/.test(id))).toBe(true);
   });
 
   it("starts with every export closed", () => {

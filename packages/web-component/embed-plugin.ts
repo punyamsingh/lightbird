@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 
 /** The part of esbuild's plugin API in use here. tsup does not pass its types on. */
 interface Build {
-  onResolve(options: { filter: RegExp }, callback: () => { path: string }): void
+  onResolve(options: { filter: RegExp }, callback: (args: { path: string }) => { path: string }): void
   onLoad(options: { filter: RegExp }, callback: (args: { path: string }) => { contents: string; loader: 'ts' | 'js'; resolveDir: string }): void
   onEnd(callback: (result: { metafile?: { inputs: Record<string, unknown> } }) => void): void
 }
@@ -22,7 +22,7 @@ export const standalone = (loader: 'load-core-module' | 'load-core-script') => (
   name: 'standalone',
   setup(build: Build) {
     build.onResolve({ filter: /^\.\/load-core$/ }, () => ({ path: resolve(`embed/${loader}.ts`) }))
-    build.onResolve({ filter: /^@lightbird\/core\/source$/ }, () => ({ path: join(CORE, 'source.ts') }))
+    build.onResolve({ filter: /^@lightbird\/core\/(source|load-state)$/ }, ({ path }) => ({ path: join(CORE, `${path.split('/').pop()}.ts`) }))
     for (const { filter, worker } of STARTERS) {
       build.onLoad({ filter }, ({ path }) => {
         const source = readFileSync(path, 'utf8')

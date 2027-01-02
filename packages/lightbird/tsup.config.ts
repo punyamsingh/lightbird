@@ -58,9 +58,10 @@ export default defineConfig([
       '@ffmpeg/util',
     ],
   },
-  // Playback diagnostics subpath. Opt-in, so pages that do not measure playback never load it.
+  // Playback diagnostics, opt-in, so pages that do not measure playback never load it. Load state is
+  // apart from the base entry because the custom element starts with it and loads the engines later.
   {
-    entry: { diagnostics: 'src/diagnostics.ts' },
+    entry: { diagnostics: 'src/diagnostics.ts', 'load-state': 'src/load-state.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     splitting: false,

@@ -16,6 +16,7 @@
     "test:media-requests": "node scripts/check-media-requests.cjs",
     "test:source-renewal": "node scripts/check-source-renewal.cjs",
     "test:dash": "node scripts/check-dash.cjs",
+    "test:load-state": "node scripts/check-load-state.cjs",
     "test:media": "node --test tests/media-fixtures/fixtures.test.cjs && node tests/media-fixtures/browser.cjs",
     "test:responsive": "node scripts/check-responsive-ui.cjs",
     "test:seo": "node scripts/check-seo.cjs",

@@ -100,6 +100,31 @@ import { useVideoPlayback, useSubtitles } from '@lightbird/core/react'
 const { isPlaying, togglePlay, seek } = useVideoPlayback(videoRef)
 ```
 
+### Load state
+
+`LoadStateTracker` from `@lightbird/core/load-state` tells what a video waits for. It is what both LightBird
+players use. Short waits stay hidden, so a loading screen does not flash:
+
+```ts
+import { LOAD_STAGE_TEXT, LoadStateTracker } from '@lightbird/core/load-state';
+
+const tracker = new LoadStateTracker();
+tracker.observe(video);
+tracker.subscribe(({ stage, visible, progress, error }) => {
+  status.textContent = error ? error.message : visible ? LOAD_STAGE_TEXT[stage] ?? '' : '';
+});
+
+tracker.start();
+const player = createVideoPlayer(file, [], (progress) => tracker.setProgress(progress));
+player.initialize(video).then(
+  () => tracker.attached(),
+  (error) => tracker.fail(describePlaybackError(error, 'decode', 'mkv')),
+);
+```
+
+In React, `useLoadState(videoRef, { delay })` returns the `state` and the `tracker`. Both are experimental. See the
+[public API](https://github.com/punyamsingh/lightbird/blob/release/docs/public-api.md#load-state).
+
 ### Playback diagnostics
 
 Opt-in and experimental. `PlaybackDiagnostics` records startup, stalls, seeks, dropped frames, quality and
