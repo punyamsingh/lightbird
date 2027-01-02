@@ -30,6 +30,8 @@ export interface HealthOptions {
   audio?: DecodeStatus;
   /** True for media that is still being downloaded while it plays. */
   network?: boolean;
+  /** True for a video that has played before, so that its first wait is not taken for the start. */
+  started?: boolean;
 }
 
 const WINDOW = 10;
@@ -47,9 +49,11 @@ export class PlaybackHealth {
   private slow: PlaybackWarningCode | null = null;
   private silentSamples = 0;
   /** Samples left in which playback that has not moved yet may still be starting up. */
-  private startup = WINDOW;
+  private startup: number;
 
-  constructor(private readonly options: HealthOptions) {}
+  constructor(private readonly options: HealthOptions) {
+    this.startup = options.started ? 0 : WINDOW;
+  }
 
   /** Playback started, resumed or moved: the wait that follows is expected. */
   settle(): void {
@@ -131,6 +135,8 @@ export function watchHealth(
   let last: { at: number; time: number; frames?: number; dropped?: number } | null = null;
   /** What was buffered when the current wait began, or `null` while there is none. */
   let waitedWith: number | null = null;
+  /** Whether that wait goes on. `waitedWith` outlives it, until the next sample. */
+  let waiting = false;
 
   const report = () => {
     if (health.current === reported) return;
@@ -176,20 +182,25 @@ export function watchHealth(
 
   const restart = () => {
     last = waitedWith = null;
+    waiting = false;
     health.settle();
   };
 
-  listen(video, ['waiting'], () => { waitedWith ??= secondsBuffered(video); });
+  listen(video, ['waiting'], () => {
+    waiting = true;
+    waitedWith ??= secondsBuffered(video);
+  });
+  listen(video, ['playing'], () => { waiting = false; });
   listen(video, ['play'], restart);
   listen(video, ['seeking'], () => {
     // Stream players jump ahead when a live stream gets too far behind, so a
     // seek out of a wait for data does not clear what led to it.
-    if (waitedWith !== null && waitedWith < 1) last = null;
+    if (waiting && waitedWith !== null && waitedWith < 1) last = null;
     else restart();
   });
   listen(document, ['visibilitychange'], restart);
   listen(video, ['ratechange'], () => { restart(); health.forgetSlowness(); report(); });
-  listen(video, ['emptied'], () => { restart(); health = new PlaybackHealth(options); report(); });
+  listen(video, ['emptied'], () => { restart(); health = new PlaybackHealth({ ...options, started: false }); report(); });
   const timer = setInterval(sample, 1000);
   signal.addEventListener('abort', () => clearInterval(timer), { once: true });
 }

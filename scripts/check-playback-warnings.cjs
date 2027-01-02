@@ -76,12 +76,20 @@ const notice = page => page.evaluate(() => {
   return element.hidden ? '' : element.textContent;
 });
 async function shows(page, read, pattern, timeout = 30000) {
-  let text = '';
-  for (const deadline = Date.now() + timeout; !pattern.test(text); await delay(100)) {
+  const deadline = Date.now() + timeout;
+  for (let text = await read(page); !pattern.test(text); text = await read(page)) {
     assert(Date.now() < deadline, `expected ${pattern}, and the last message was "${text}"`);
-    text = await read(page);
+    await delay(100);
   }
 }
+/** Keeps what the web component tells the viewer from now on, as a message can go away again. */
+const recordNotices = page => page.evaluate(() => {
+  const element = window.players.film.player.shadowRoot.querySelector('.lb-notice');
+  window.notices = [];
+  new MutationObserver(() => { if (!element.hidden) window.notices.push(element.textContent); })
+    .observe(element, { attributes: true, childList: true, characterData: true, subtree: true });
+});
+const notices = page => page.evaluate(() => window.notices);
 
 /** Opens the player of the app. Its messages are toasts. */
 async function openApp(context) {
@@ -148,9 +156,9 @@ async function main() {
     assert.equal(await toast(page), '');
   });
 
-  check('element: an address that loads too slowly', async context => {
+  for (const [what, rate] of [['loads too slowly', SECOND * 0.4], ['stops loading', 0]]) check(`element: an address that ${what}`, async context => {
     // With `autoplay` the browser would wait until the rest can be played without a stop.
-    const page = await openElement(context, address('film.mp4', paced(SECOND * 0.4)), { autoplay: false });
+    const page = await openElement(context, address('film.mp4', paced(rate)), { autoplay: false });
     await page.waitForFunction(() => window.players.film.video.readyState >= 2);
     await page.evaluate(() => window.players.film.video.play());
     await shows(page, notice, NETWORK);
@@ -164,12 +172,13 @@ async function main() {
 
   check('element: an address that plays smoothly needs nothing of the core', async context => {
     const page = await openElement(context, address('film.mp4'), { autoplay: false });
+    await recordNotices(page);
     await delay(500);
     const loaded = scripts(page);
     await page.evaluate(() => window.players.film.video.play());
     await page.waitForFunction(() => window.players.film.video.ended, null, { timeout: 30000 });
     assert.deepEqual(loaded, []);
-    assert.equal(await notice(page), '');
+    assert.deepEqual(await notices(page), []);
   });
 
   check('element: one short wait and a seek are not reported', async context => {
@@ -181,11 +190,12 @@ async function main() {
       }
       return true;
     }));
+    await recordNotices(page);
     await reaches(page, 'film', 5);
     assert(held);
     await page.evaluate(() => { window.players.film.video.currentTime = 1; });
     await page.waitForFunction(() => window.players.film.video.ended, null, { timeout: 30000 });
-    assert.equal(await notice(page), '');
+    assert.deepEqual(await notices(page), []);
   });
 
   check('element: a DASH stream that loads too slowly, until the connection is better', async context => {

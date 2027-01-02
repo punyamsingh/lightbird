@@ -178,12 +178,27 @@ describe('watchPlaybackWarnings', () => {
     const controller = new AbortController();
     const report = jest.fn();
     watchPlaybackWarnings(video, report, { signal: controller.signal, network: true });
+    await flush();
+    expect(watched).not.toHaveBeenCalled();
     await progress();
-    expect(watched).toHaveBeenCalledWith(video, { network: true }, expect.any(AbortSignal), expect.any(Function));
+    expect(watched).toHaveBeenCalledWith(video, { network: true, started: false }, expect.any(AbortSignal), expect.any(Function));
     watched.mock.lastCall![3]({ code: 'network_slow', message: 'Slow.' });
     controller.abort();
     expect(report.mock.calls.map(([warning]) => warning?.code)).toEqual(['network_slow', undefined]);
     await progress();
     expect(watched).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts at once for a video that has played, as one that waits makes no progress', async () => {
+    Object.defineProperty(video, 'played', { value: { length: 1, start: () => 0, end: () => 5 } });
+    watchPlaybackWarnings(video, jest.fn(), { signal: new AbortController().signal, network: true });
+    await flush();
+    expect(watched).toHaveBeenCalledWith(video, { network: true, started: true }, expect.any(AbortSignal), expect.any(Function));
+  });
+
+  it('does nothing with a signal that has aborted', async () => {
+    watchPlaybackWarnings(video, jest.fn(), { signal: AbortSignal.abort(), network: true });
+    await progress();
+    expect(watched).not.toHaveBeenCalled();
   });
 });

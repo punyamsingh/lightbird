@@ -24,6 +24,8 @@ export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv)
     private source: HttpSource | undefined;
     private url: string;
     private whole: Promise<File> | undefined;
+    /** Whether what plays is read from the server. It still is while `whole` loads for another audio track. */
+    private readsServer = false;
     private readonly errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
 
     constructor() {
@@ -37,6 +39,7 @@ export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv)
     }
 
     async initialize(video: HTMLVideoElement): Promise<MKVPlayerFile> {
+      this.readsServer = !this.whole;
       if (this.whole) return super.initialize(video);
       const signal = this.begin(video);
       const source = this.source = new HttpSource(remote.media, remote.options);
@@ -53,6 +56,7 @@ export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv)
         if (source.error) throw source.error;
         void discard();
         await this.downloadFile(signal);
+        this.readsServer = false;
       } catch (error) {
         void discard();
         this.checkActive(signal);
@@ -74,7 +78,7 @@ export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv)
     }
 
     protected watchStream(media: EmbeddedMedia): void {
-      super.watchStream(media, !this.whole);
+      super.watchStream(media, this.readsServer);
     }
 
     private async downloadFile(signal: AbortSignal): Promise<void> {

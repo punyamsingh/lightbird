@@ -144,6 +144,26 @@ describe('a server that answers ranges', () => {
     expect((await options()).network).toBeFalsy();
   });
 
+  it('can still be too slow while the file loads for a track that was then not wanted', async () => {
+    const answers = [0, undefined, 0];
+    engine(async () => answers.shift());
+    serve({ change: (range) => range ? undefined : new Promise<Response>(() => {}) });
+    await open();
+    player!.onPlaybackWarning!(jest.fn());
+    await player!.initialize(video);
+    void player!.switchAudioTrack('1');
+    await turn();
+    expect(ranges().at(-1)).toBeNull();
+    // The stream goes on with the old track until the converted file is there.
+    media.isStreaming = true;
+    await player!.switchAudioTrack('0');
+    const watched = jest.mocked(watchPlayback);
+    watched.mockClear();
+    video.dispatchEvent(new Event('timeupdate'));
+    await turn();
+    expect(watched.mock.lastCall![1].network).toBe(true);
+  });
+
   it('stops everything when the player is destroyed', async () => {
     await open();
     await player!.initialize(video);

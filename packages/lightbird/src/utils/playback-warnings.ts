@@ -23,6 +23,8 @@ export interface WatchOptions {
   streams?: StreamDescription[];
   /** True for media that is downloaded while it plays. */
   network?: boolean;
+  /** True for a video that has played before, and may be waiting for data now. Its checks start at once. */
+  started?: boolean;
   /** Called when the browser plays no sound. Returns whether another decoder took over. */
   replaceAudio?: () => boolean;
 }
@@ -46,14 +48,16 @@ export class PlaybackWarnings {
     this.stop();
     if (!this.wanted && !options.replaceAudio) return;
     const { signal } = this.watching = new AbortController();
-    // The first progress of playback, so that nothing here delays the first frame.
-    video.addEventListener('timeupdate', () => {
+    const start = () => {
       void import('../support/watch-playback').then(({ watchPlayback }) =>
         watchPlayback(video, options, signal, warning => {
           if (warning?.code !== 'audio_unsupported' || !options.replaceAudio?.()) this.emit(warning);
         }),
       ).catch(() => {});
-    }, { once: true, signal });
+    };
+    if (options.started) start();
+    // The first progress of playback, so that nothing here delays the first frame.
+    else video.addEventListener('timeupdate', start, { once: true, signal });
   }
 
   stop(): void {
@@ -69,7 +73,7 @@ export class PlaybackWarnings {
 }
 
 /**
- * Reports the warnings of a video that no LightBird player opened, from its next progress until the
+ * Reports the warnings of a video that no LightBird player opened, from when it plays until the
  * signal aborts. `network` is for media that is downloaded while it plays.
  *
  * @experimental
@@ -79,8 +83,9 @@ export function watchPlaybackWarnings(
   onWarning: (warning: PlaybackWarning | null) => void,
   { signal, network }: { signal: AbortSignal; network?: boolean },
 ): void {
+  if (signal.aborted) return;
   const warnings = new PlaybackWarnings();
   warnings.subscribe(onWarning);
-  warnings.watch(video, { network });
+  warnings.watch(video, { network, started: video.played.length > 0 });
   signal.addEventListener('abort', () => warnings.stop(), { once: true });
 }

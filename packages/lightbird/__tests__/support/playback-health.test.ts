@@ -216,6 +216,41 @@ describe('watchHealth', () => {
     expect(onChange.mock.calls).toEqual([['network_slow']]);
   });
 
+  it('gives a seek its time once the video plays again after a wait', () => {
+    watch({ network: true });
+    advance(3);
+    nothingLoaded();
+    video.dispatchEvent(new Event('waiting'));
+    state.readyState = 2;
+    jest.advanceTimersByTime(4000);
+    state.readyState = 4;
+    video.dispatchEvent(new Event('playing'));
+    // Before the next sample.
+    seek(9);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, 6], [false, 16]])('counts a wait that goes on when it starts, for a video that has played: %s', (started, seconds) => {
+    nothingLoaded();
+    Object.assign(state, { currentTime: 20, readyState: 2 });
+    watch({ network: true, started });
+    jest.advanceTimersByTime((seconds - 1) * 1000);
+    expect(onChange).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1000);
+    expect(onChange.mock.calls).toEqual([['network_slow']]);
+  });
+
+  it('gives the next source of such a video time to start', () => {
+    watch({ network: true, started: true });
+    advance(3);
+    nothingLoaded();
+    Object.assign(state, { currentTime: 0, readyState: 1 });
+    video.dispatchEvent(new Event('emptied'));
+    video.dispatchEvent(new Event('waiting'));
+    jest.advanceTimersByTime(10_000);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('gives the wait of a seek time, but not for ever', () => {
     watch({ network: true });
     advance(3);
