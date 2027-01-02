@@ -93,6 +93,21 @@ test('signs the files of a playlist and leads to other playlists through the sit
   assert.match(list.text, /",BYTERANGE="10@0"\n/);
 });
 
+test('finds other playlists by their tag, whatever they are called, and sends nothing else through the site', async () => {
+  const ask = setUp();
+  playlists['accounts/ana/talk/main.m3u8'] = ['#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=1', '# a comment', 'video/list', '#EXT-X-STREAM-INF:BANDWIDTH=2', 'video/high.m3u',
+    '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI="frames"', '#EXT-X-SESSION-KEY:METHOD=AES-128,URI="key.m3u8"'].join('\n');
+  playlists['accounts/ana/talk/video/list'] = '#EXTM3U\n#EXTINF:1,\n0.ts';
+  playlists['accounts/ana/talk/notes.txt'] = 'private notes';
+  const lines = (await ask('/api/media/talk/playlist/main.m3u8')).text.split('\n');
+  const route = '/api/media/talk/playlist/';
+  assert.deepEqual([lines[3], lines[5]], [`${route}video/list`, `${route}video/high.m3u`]);
+  assert.match(lines[6], /URI="\/api\/media\/talk\/playlist\/frames"$/);
+  assert.match(lines[7], /URI="https:.*X-Amz-Signature/);
+  assert.match((await ask(`${route}video/list`)).text, /\nhttps:.*\/video\/0\.ts\?.*X-Amz-Signature/);
+  assert.equal((await ask(`${route}notes.txt`)).status, 502);
+});
+
 test('does not sign what a playlist names outside its folder', async () => {
   const ask = setUp();
   const references = ['../../ben/garden/film.mp4', '/accounts/ben/garden/film.mp4', 'https://elsewhere.test/1.ts', '//elsewhere.test/1.ts',

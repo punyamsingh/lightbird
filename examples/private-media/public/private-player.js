@@ -24,6 +24,9 @@ export function playPrivateMedia(player, show) {
     }
   };
 
+  // A new address or the Retry button of the player has helped, so what was wrong before is over.
+  player.addEventListener('loadeddata', () => show(null));
+
   async function open(id) {
     const request = current = { id };
     show(null);

@@ -95,16 +95,18 @@ media.close();  // when the viewer signs out
 
 - **Bucket:** private, with S3 Block Public Access on. Put `bucket-cors.json` on it, with the exact origin of your site and
   never `*`. Refuse requests without TLS (`aws:SecureTransport`).
-- **Folders:** keep each video with its playlists in a folder of its own. A playlist can only name files in its folder.
+- **Folders:** the first playlist of a stream has to end in `.m3u8`. Keep each video with its playlists in a folder of its own. A playlist can only name files in its folder.
   Otherwise whoever can upload a playlist could have any file in the bucket signed.
 - **Permissions:** the server signs with a role that may only `s3:GetObject` the media. A signed address can do what
   its signer may do. It also ends with the credentials of the role, even when its own lifetime is longer.
 - **Sign-in:** a cookie with `HttpOnly`, `Secure` and `SameSite=Lax`, on HTTPS. The playlists are on your site, so the
   browser sends the cookie along, also in Safari, which plays HLS without letting a page add headers.
-- **Cookies and the bucket:** when your media is on a subdomain, cookies for `.example.com` would go there too with an MP4.
-  The policy in `private-player.js` (`credentials: 'omit'`) stops that.
+- **Cookies and the bucket:** set the session cookie without `Domain`, so that it is for the host of your site only. A cookie for
+  `example.com` would also go to media on `media.example.com`. The policy in `private-player.js` (`credentials: 'omit'`) stops that
+  for files, and for HLS in most browsers. It cannot where the browser plays HLS itself, as on iPhones before iOS 17.1.
 - **Caches:** every answer says `private, no-store`, those of the bucket too. A CDN in front must not ignore the query when it
-  looks up a file, or it gives the file of one user to the next without a signature.
+  looks up a file, or it gives the file of one user to the next without a signature. It also has to respect `no-store`, which in
+  CloudFront needs a minimum TTL of 0, or check signatures itself. Otherwise it goes on serving an address that has expired.
 - **Page:** `Referrer-Policy: no-referrer`, and a content security policy that names the bucket in `connect-src` and
   `media-src`. `demo/site.mjs` has one.
 - **Limits:** limit how often a user can ask, as for any route that needs a sign-in.

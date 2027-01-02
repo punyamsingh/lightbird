@@ -135,7 +135,7 @@ export function PrivateMedia() {
           A signed address works for whoever has it until it expires, also after the user has lost access. Change
           this time with <code>lifetime</code>, in seconds. The minimum is 60.
         </li>
-        <li>Use HTTPS, and a session cookie with <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite=Lax</code>.</li>
+        <li>Use HTTPS, and a session cookie with <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite=Lax</code>, and without <code>Domain</code>.</li>
         <li>
           Long streams with many viewers at once are better served by a CDN with signed cookies. The{" "}
           <ExampleLink path="#how-many-viewers">README</ExampleLink> says when, and what else to set up.

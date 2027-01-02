@@ -233,18 +233,59 @@ async function main() {
     assert.equal(site.store.requests.length, 0);
   });
 
+  check('a message goes once the video loads again', async ({ page, site }) => {
+    await start(page, 'Lecture (stream)');
+    let fail = true;
+    await page.route('**/address', route => fail ? route.fulfill({ status: 502, body: '{}' }) : route.continue());
+    site.expireAddresses();
+    await jump(page, FAR);
+    await says(page, 'cannot be opened right now');
+    await failed(page);
+    fail = false;
+    await page.evaluate(() => window.player.retry());
+    await page.waitForFunction(() => !document.getElementById('message').textContent && window.video.readyState >= 3);
+  });
+
+  check('a late answer about the last account changes nothing', async ({ page }) => {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    let count = 0;
+    await page.route('**/api/library', async route => {
+      const response = await route.fetch();
+      if (++count === 1) await held;
+      await route.fulfill({ response });
+    });
+    await button(page, 'Sign in as Ana').click();
+    await page.waitForResponse(response => response.url().endsWith('/demo/sign-in/ana'));
+    while (!count) await page.waitForTimeout(20);
+    await signIn(page, 'Ben');
+    await button(page, 'Garden (one file)').click();
+    await plays(page, 0);
+    const late = page.waitForResponse('**/api/library');
+    release();
+    await late;
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#account').textContent(), 'Signed in as ben');
+    assert(await page.evaluate(() => window.player.getAttribute('src')), 'the video stays open');
+  });
+
   check('a page of another site can read neither the site nor the bucket', async ({ page, site, context }) => {
     const signed = page.waitForRequest(request => request.url().startsWith(site.store.url));
     await start(page, 'Lecture (stream)');
-    const addressOf = async () => (await signed).url();
     const elsewhere = createServer((_, response) => response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><title>Elsewhere</title>'));
     await new Promise(resolve => { elsewhere.listen(0, '127.0.0.1', resolve); });
     try {
       const other = await context.newPage();
       await other.goto(`http://127.0.0.1:${elsewhere.address().port}`);
-      const reads = url => other.evaluate(address => fetch(address, { credentials: 'include' }).then(() => true, () => false), url);
-      assert.equal(await reads(await addressOf()), false, 'the bucket');
-      assert.equal(await reads(`${site.url}/api/media/lecture/address`), false, 'the site');
+      const reads = (from, url) => from.evaluate(async address => {
+        const read = credentials => fetch(address, { credentials }).then(() => true, () => false);
+        return [await read('omit'), await read('include')];
+      }, url);
+      const address = (await signed).url();
+      // The site can read the bucket without cookies, so the check can tell.
+      assert.deepEqual(await reads(page, address), [true, false], 'the bucket, from the site');
+      assert.deepEqual(await reads(other, address), [false, false], 'the bucket');
+      assert.deepEqual(await reads(other, `${site.url}/api/media/lecture/address`), [false, false], 'the site');
     } finally {
       elsewhere.closeAllConnections();
       await new Promise(resolve => { elsewhere.close(resolve); });

@@ -3,7 +3,7 @@
  * bucket. It takes the ID of a video, never an address or the name of a file in the bucket.
  *
  *   GET /api/media/<id>/address              { url, mediaOrigin }
- *   GET /api/media/<id>/playlist/<file>.m3u8  an HLS playlist whose files are signed
+ *   GET /api/media/<id>/playlist/<file>      an HLS playlist whose files are signed
  */
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -45,12 +45,26 @@ export function resolveKey(folder, from, reference) {
   return key;
 }
 
-/** Replaces every address in a playlist, those of segments and those in tags, such as keys and other playlists. */
+/** Tags whose address is another playlist. The name of a file does not have to show it. */
+const NAMES_PLAYLIST = /^#EXT-X-(MEDIA|I-FRAME-STREAM-INF|RENDITION-REPORT):/;
+
+/**
+ * Replaces every address in a playlist, those on a line of their own and those in tags. `replace` gets
+ * the address, and whether it leads to another playlist.
+ */
 export async function rewritePlaylist(text, replace) {
-  const lines = text.split(/\r?\n/).map(async line => {
-    if (!line.startsWith('#')) return line.trim() ? replace(line.trim()) : line;
+  let variant = false;
+  const lines = text.split(/\r?\n/).map(line => {
+    if (!line.startsWith('#')) {
+      if (!line.trim()) return line;
+      const toPlaylist = variant;
+      variant = false;
+      return replace(line.trim(), toPlaylist);
+    }
+    if (line.startsWith('#EXT-X-STREAM-INF:')) variant = true;
     const [, before, address, after] = /^(#EXT.*?[:,]URI=")([^"]*)(".*)$/.exec(line) ?? [];
-    return address === undefined ? line : before + await replace(address) + after;
+    if (address === undefined) return line;
+    return Promise.resolve(replace(address, NAMES_PLAYLIST.test(line))).then(next => before + next + after);
   });
   return (await Promise.all(lines)).join('\n');
 }
@@ -84,9 +98,12 @@ export function createDelivery({ client, bucket, getUser, findMedia, lifetime = 
   async function playlist(id, mediaKey, file) {
     const folder = folderOf(mediaKey);
     const key = resolveKey(folder, mediaKey, file);
-    const text = await rewritePlaylist(await readPlaylist(key), reference => {
+    const original = await readPlaylist(key);
+    // The address can name any file of the video. Only playlists are for the site to send.
+    if (!/^\uFEFF?#EXTM3U/.test(original)) throw new Error('Not a playlist');
+    const text = await rewritePlaylist(original, async (reference, toPlaylist) => {
       const target = resolveKey(folder, key, reference);
-      if (!isPlaylist(target)) return sign(target);
+      if (!toPlaylist) return sign(target);
       return `${PATH}${encodeURIComponent(id)}/playlist/${target.slice(folder.length).split('/').map(encodeURIComponent).join('/')}`;
     });
     return new Response(text, { headers: { ...PRIVATE, 'Content-Type': PLAYLIST_TYPE } });
@@ -104,7 +121,7 @@ export function createDelivery({ client, bucket, getUser, findMedia, lifetime = 
   return async request => {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith(PATH)) return undefined;
-    const [, encodedId, action, file] = /^([^/]+)\/(?:(address)|playlist\/(.+\.m3u8))$/i.exec(pathname.slice(PATH.length)) ?? [];
+    const [, encodedId, action, file] = /^([^/]+)\/(?:(address)|playlist\/(.+))$/.exec(pathname.slice(PATH.length)) ?? [];
     if (!encodedId) return json(404, { error: 'not_found' });
     if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' });
     const kind = action ? 'address' : 'playlist';

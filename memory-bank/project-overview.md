@@ -230,6 +230,8 @@ changed, and there is no relay or hosted service.
 - `delivery.mjs` checks the user and signs addresses in a private S3 bucket with the AWS SDK. It takes IDs only. HLS playlists go
   through the site, which signs each file they name, as long as it is in the folder of the video. Media never goes through the site.
 - `private-player.js` sets `credentials: 'omit'` for the bucket. Without it, the video element sends the bucket the cookies of its site.
+  It has no effect on the segments when the browser plays HLS itself, because the rule is looked up for the playlist. So the session
+  cookie has to be for the host of the site only.
 - The lifetime is at least 60 seconds, because `SourceRenewal` gives up after two addresses that did not last 30 seconds.
 - The element ignores a `src` that it already has for the same media, so each answer for a playlist has an address of its own.
 - A refused file is `unavailable` to the video element. The page shows the reason that its own server gave.

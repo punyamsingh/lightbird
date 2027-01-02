@@ -13,9 +13,13 @@ const show = outcome => {
 };
 const media = playPrivateMedia(player, show);
 let account = null;
+let asked = 0;
 
+/** Returns the user, or nothing when somebody else has signed in or out in the meantime. */
 async function showLibrary() {
+  const turn = ++asked;
   const { user, media: videos } = await (await fetch('/api/library')).json();
+  if (turn !== asked) return undefined;
   // Nothing of one account may stay on the page for the next.
   if (user && account && user !== account) media.close();
   account = user ?? account;
@@ -35,7 +39,8 @@ for (const button of document.querySelectorAll('[data-sign-in]')) {
   button.addEventListener('click', async () => {
     await fetch(`/demo/sign-in/${button.dataset.signIn}`, { method: 'POST' });
     const before = account;
-    if (await showLibrary() === before) await media.resume();
+    const user = await showLibrary();
+    if (user && user === before) await media.resume();
   });
 }
 find('sign-out').addEventListener('click', async () => {
