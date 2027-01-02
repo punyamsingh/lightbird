@@ -118,7 +118,10 @@ export class CaptionView {
     private readonly video: HTMLVideoElement,
     private readonly settings?: CaptionSettings,
   ) {
-    apply(layer, { position: 'absolute', inset: '0', 'container-type': 'size', 'pointer-events': 'none' });
+    apply(layer, {
+      position: 'absolute', inset: '0', 'container-type': 'size', 'pointer-events': 'none',
+      'user-select': 'none', '-webkit-user-select': 'none',
+    });
     apply(this.area, { position: 'absolute', inset: '1em 1em var(--_captions-bottom, 1em)' });
     layer.replaceChildren(this.area);
     const { signal } = this.events;

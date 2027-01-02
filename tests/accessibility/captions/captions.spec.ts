@@ -195,6 +195,24 @@ test('React player moves captions by dragging, and still pauses on a click there
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
 });
 
+test('React player never selects the text of captions', async ({ page }) => {
+  const { video, cue } = await openReactSettings(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Subtitles' })).toBeHidden();
+  await seek(video, 2);
+  const text = await box(cue(first));
+  const selected = () => page.evaluate(() => String(getSelection()));
+  // A press next to the caption that moves across it.
+  await page.mouse.move(text.x - 60, text.y - 40);
+  await page.mouse.down();
+  await page.mouse.move(text.x + text.width + 60, text.y + text.height + 5, { steps: 8 });
+  expect(await selected()).not.toContain(first);
+  await page.mouse.up();
+  await page.keyboard.press('ControlOrMeta+a');
+  expect(await selected()).not.toContain(first);
+  await expect(cue(first)).toBeVisible();
+});
+
 test('<lightbird-player> takes over the captions of the browser when the viewer changes them', async ({ page }) => {
   await page.route('**/lightbird-test/english.vtt', (route) => route.fulfill({ contentType: 'text/vtt', body: vtt }));
   const player = await openWebComponent(page);

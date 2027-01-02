@@ -97,6 +97,11 @@ describe('text', () => {
     show(own);
   };
 
+  it('cannot be selected', () => {
+    start();
+    expect(getComputedStyle(layer).getPropertyValue('user-select')).toBe('none');
+  });
+
   it('keeps simple markup, and never becomes markup of the page', () => {
     draw(cue(0, 1, '<v Ann>Hi <b>there</b> <i>you</v></i>\n<img src=x onerror=alert(1)>&lt;b&gt; &amp; 1 < 2'));
     expect(text().innerHTML).toBe('Hi <b>there</b> <i>you</i>\n&lt;b&gt; &amp; 1 &lt; 2');
