@@ -59,8 +59,9 @@ export default defineConfig([
     ],
   },
   // Playback diagnostics subpath. Opt-in, so pages that do not measure playback never load it.
+  // The caption settings of the players stay out of the base entry for the same budget.
   {
-    entry: { diagnostics: 'src/diagnostics.ts' },
+    entry: { diagnostics: 'src/diagnostics.ts', captions: 'src/captions.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     splitting: false,

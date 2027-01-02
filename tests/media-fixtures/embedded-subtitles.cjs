@@ -86,6 +86,35 @@ async function checkReactMkv(page, video, choose) {
   await waitForDrawing(canvas, isEmpty);
   await choose(/^Styled/);
   await checkPlaces(canvas);
+
+  // Two seconds later, the cues from 1 to 3 seconds show from 3 to 5. They keep their own style.
+  const dialog = page.getByRole('dialog', { name: 'Subtitles' });
+  const openSettings = async () => {
+    await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Subtitle settings' }).click();
+  };
+  const closeSettings = async () => {
+    await page.keyboard.press('Escape');
+    // A toast takes the first Escape.
+    await dialog.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => page.keyboard.press('Escape'));
+    await dialog.waitFor({ state: 'hidden' });
+  };
+  await openSettings();
+  await dialog.getByRole('spinbutton', { name: 'Timing in seconds' }).fill('2');
+  await closeSettings();
+  await waitForDrawing(canvas, isEmpty);
+  await pauseAt(video, 3.5);
+  await checkPlaces(canvas);
+  // The viewer can have their text in the same style as that of other subtitles.
+  await openSettings();
+  await dialog.getByRole('checkbox', { name: /Replace the style/ }).click();
+  await waitForDrawing(canvas, isEmpty);
+  await page.locator('.lb-captions').getByText('Fixture line').waitFor();
+  await dialog.getByRole('button', { name: 'Reset style and position' }).click();
+  await dialog.getByRole('button', { name: 'Reset timing' }).click();
+  await closeSettings();
+  await pauseAt(video, 1.5);
+  await checkPlaces(canvas);
 }
 
 async function checkReactMp4(page, video, choose) {
@@ -135,7 +164,7 @@ async function checkElementMkv(browser, appURL, url) {
     await button.click();
     // Each track once, and none that is stored as pictures.
     assert.deepEqual(await player.locator('.lb-subtitle-menu button').allTextContents(),
-      ['Off', 'Plain - [English]', 'Styled - [Japanese]']);
+      ['Off', 'Plain - [English]', 'Styled - [Japanese]', 'Subtitle settings']);
     await button.click();
     await choose(/^Plain/);
     await waitForShowing(['Fixture plain']);
@@ -148,6 +177,19 @@ async function checkElementMkv(browser, appURL, url) {
     await checkPlaces(canvas);
     await choose(/^Plain/);
     await waitForDrawing(canvas, isEmpty);
+    await waitForShowing(['Fixture plain']);
+
+    // A new timing has the element draw them, at their own place in time.
+    const layer = player.locator('.lb-captions').getByText('Fixture plain', { exact: true });
+    await button.click();
+    await player.getByRole('button', { name: 'Subtitle settings' }).click();
+    await player.getByRole('spinbutton', { name: 'Timing in seconds' }).fill('2');
+    await pauseAt(video, 3.5);
+    await layer.waitFor();
+    await pauseAt(video, 1.5);
+    await layer.waitFor({ state: 'detached' });
+    await player.getByRole('button', { name: 'Reset timing' }).click();
+    await page.keyboard.press('Escape');
     await waitForShowing(['Fixture plain']);
     await choose('Off');
     await waitForShowing([]);

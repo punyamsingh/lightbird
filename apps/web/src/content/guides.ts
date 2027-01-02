@@ -52,7 +52,7 @@ export const guides: readonly Guide[] = [
       {
         heading: "Subtitles, audio tracks, and chapters",
         paragraphs: [
-          "When those tracks are present and supported, LightBird exposes audio selection, subtitle selection, and chapter navigation. You can also add an external subtitle and adjust playback speed. Available options depend on the file and browser, rather than the .mkv extension alone.",
+          "When those tracks are present and supported, LightBird exposes audio selection, subtitle selection, and chapter navigation. You can also add an external subtitle, and change when subtitles show, how they look and where they sit. You can adjust playback speed too. Available options depend on the file and browser, rather than the .mkv extension alone.",
         ],
       },
     ],

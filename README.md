@@ -20,8 +20,8 @@ network separately.
 - **MP4 and WebM** — native playback when the browser supports the file's codecs.
 - **[HLS / M3U8 player](https://lightbird.app/hls-player)** — accessible
   streams, with quality selection when multiple renditions are available.
-- **Subtitles and controls** — SRT, VTT, ASS/SSA, playback speed, keyboard shortcuts,
-  fullscreen, video adjustments, and screenshots, subject to browser support.
+- **Subtitles and controls** — SRT, VTT, ASS/SSA, subtitle timing, style and
+  position, playback speed, keyboard shortcuts, fullscreen, video adjustments, and screenshots, subject to browser support.
 - **Responsive playlist** — local files, stream URLs, playlist import/export, and
   controls that adapt to phones, tablets, and desktop screens.
 

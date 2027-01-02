@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore } from "react";
 import type { PlaylistItem, AudioTrack, Subtitle, SubtitleSearchResult } from "@lightbird/core";
 import { cn } from "./utils/cn";
 import PlayerControls from "./player-controls";
@@ -23,6 +23,7 @@ import {
   type MediaRenewalOptions, type MediaRequestPolicy, type MediaSourceType, type RenewMediaSource,
 } from "@lightbird/core/source";
 import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
+import { CaptionSettings } from "@lightbird/core/captions";
 import {
   useVideoPlayback,
   useVideoFilters,
@@ -158,6 +159,15 @@ const LightBirdPlayer = ({
 }: LightBirdPlayerProps = {}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const subtitleCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [captionSettings] = useState(() => new CaptionSettings());
+  /** Whether the viewer's caption style replaces the one that a subtitle brings. */
+  const restyle = useSyncExternalStore(
+    captionSettings.subscribe, () => captionSettings.getState().preferences.restyle, () => false,
+  );
+  /** Where the player draws styled subtitles, unless their text is shown like that of others. */
+  const styledCanvas = useCallback(
+    () => captionSettings.getState().preferences.restyle ? null : subtitleCanvasRef.current, [captionSettings],
+  );
   const diagnosticsRef = useRef(diagnostics);
   useEffect(() => { diagnosticsRef.current = diagnostics; }, [diagnostics]);
   const requestPolicyRef = useLatestRef(requestPolicy);
@@ -557,7 +567,7 @@ const LightBirdPlayer = ({
       });
       playerRef.current = player;
       player.onPlaybackWarning?.(showWarning);
-      player.setSubtitleCanvas?.(subtitleCanvasRef.current);
+      player.setSubtitleCanvas?.(styledCanvas());
       setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
       setLoadingMessage("Loading video...");
@@ -641,7 +651,7 @@ const LightBirdPlayer = ({
       // Without stall detection: a reload would drop what a slow torrent has buffered.
       playerRef.current = torrentPlayer;
       torrentPlayer.onPlaybackWarning?.(showWarning);
-      torrentPlayer.setSubtitleCanvas?.(subtitleCanvasRef.current);
+      torrentPlayer.setSubtitleCanvas?.(styledCanvas());
       const isOpen = () => playerRef.current === torrentPlayer;
       const showTracks = () => {
         if (!isOpen()) return;
@@ -726,7 +736,7 @@ const LightBirdPlayer = ({
       };
       player.onPlaybackError?.(reportError);
       player.onPlaybackWarning?.(showWarning);
-      player.setSubtitleCanvas?.(subtitleCanvasRef.current);
+      player.setSubtitleCanvas?.(styledCanvas());
       // An MKV that had to be downloaded first plays from a file, so the network has no part in its stalls.
       diagnosticsRef.current?.start(el, { player, backend: type, network: type !== "mkv" || !!player.renew });
       player
@@ -1249,6 +1259,24 @@ const LightBirdPlayer = ({
   const styledSubtitle = subtitles.subtitles.some(({ id, type, format }) =>
     id === subtitles.activeSubtitle && type === "embedded" && format === "ass");
 
+  useEffect(() => {
+    playerRef.current?.setSubtitleCanvas?.(styledCanvas());
+  }, [restyle, styledCanvas]);
+
+  // The timing belongs to one subtitle of one video, so the settings have to know both.
+  const captionMedia = playlist.currentItem?.file ?? playlist.currentItem?.url ?? null;
+  useEffect(() => { captionSettings.setMedia(captionMedia); }, [captionSettings, captionMedia]);
+  const streamTrack = streamSubtitles.find(({ id }) => id === activeStreamSubtitle);
+  const captionTracks = streamTrack ? streamSubtitles : subtitles.subtitles;
+  const captionTrack = streamTrack ?? captionTracks.find(({ id }) => id === subtitles.activeSubtitle);
+  // Two subtitles can have the same name.
+  const captionName = captionTrack && [captionTrack.lang, captionTrack.name, captionTracks.filter(({ lang, name }) =>
+    lang === captionTrack.lang && name === captionTrack.name).indexOf(captionTrack)].join("\n");
+  const browserOnly = streamTrack !== undefined && playerRef.current?.getPlaybackPath?.()?.engine === "native-hls";
+  useEffect(() => {
+    captionSettings.setTrack(captionName === undefined ? null : { name: captionName, styled: styledSubtitle, browserOnly });
+  }, [captionSettings, captionName, styledSubtitle, browserOnly]);
+
   const handleSubtitleRemove = useCallback((id: string) => {
     subtitles.removeSubtitle(id);
     if (subtitles.activeSubtitle === id) void handleSubtitleChange("-1");
@@ -1678,7 +1706,7 @@ const LightBirdPlayer = ({
         />
         {/* The player draws styled subtitles here, and gives the canvas their text as its name. */}
         <canvas ref={subtitleCanvasRef} className="lb-styled-subtitles pointer-events-none absolute inset-0 z-10 h-full w-full" />
-        <SubtitleOverlay videoRef={videoRef} activeSubtitle={styledSubtitle ? "-1" : subtitles.activeSubtitle} />
+        <SubtitleOverlay videoRef={videoRef} activeSubtitle={styledSubtitle && !restyle ? "-1" : subtitles.activeSubtitle} settings={captionSettings} />
         <VideoOverlay
           isLoading={isLoading}
           loadingMessage={loadingMessage}
@@ -1806,6 +1834,7 @@ const LightBirdPlayer = ({
             onSubtitleUpload={handleSubtitleUpload}
             onSubtitleRemove={handleSubtitleRemove}
             subtitleSearch={subtitleSearchProps}
+            captionSettings={captionSettings}
             onShowInfo={() => setShowInfo((v: boolean) => !v)}
             onOpenShortcuts={() => setShowShortcutsDialog(true)}
             chapters={chapters}

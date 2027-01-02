@@ -1,5 +1,6 @@
 import type { SubtitleSource } from './media-engine';
 import type { EmbeddedCue } from './protocol';
+import { captionOffset, OFFSET_CHANGE } from '../subtitles/caption-clock';
 
 /** Seconds of cues to have ready before playback gets to them. */
 const AHEAD = 60;
@@ -26,25 +27,32 @@ export class SubtitleFeed {
   start(): void {
     this.stop();
     this.video.addEventListener('seeking', this.onSeeking);
+    this.video.addEventListener(OFFSET_CHANGE, this.onSeeking);
     void this.read();
   }
 
   /** Keeps the cues for the next start. */
   stop(): void {
     this.video.removeEventListener('seeking', this.onSeeking);
+    this.video.removeEventListener(OFFSET_CHANGE, this.onSeeking);
     this.reading?.abort();
     this.reading = undefined;
   }
 
+  /** The time in the file of the cues that are due. */
+  private get position(): number {
+    return Math.max(0, this.video.currentTime - captionOffset(this.video));
+  }
+
   private readonly onSeeking = () => {
-    const { currentTime } = this.video;
-    if (currentTime < this.from || currentTime > this.reached) void this.read();
+    const { position } = this;
+    if (position < this.from || position > this.reached) void this.read();
   };
 
   private async read(): Promise<void> {
     this.reading?.abort();
     const { signal } = this.reading = new AbortController();
-    this.from = this.reached = this.video.currentTime;
+    this.from = this.reached = this.position;
     try {
       for await (const cue of this.source.read(this.from, signal)) {
         if (signal.aborted) return;
@@ -76,7 +84,7 @@ export class SubtitleFeed {
 
   private untilNear(time: number, signal: AbortSignal): Promise<void> {
     const { video } = this;
-    const near = () => signal.aborted || time <= video.currentTime + AHEAD;
+    const near = () => signal.aborted || time <= this.position + AHEAD;
     if (near()) return Promise.resolve();
     return new Promise((resolve) => {
       const check = () => {

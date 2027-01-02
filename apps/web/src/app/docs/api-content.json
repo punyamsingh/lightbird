@@ -390,6 +390,58 @@
       "const renewSource: RenewMediaSource = ({ mediaId, signal }) => getSignedUrl(mediaId, signal);"
     ]
   },
+  "@lightbird/core/captions": {
+    "CaptionSettings": [
+      "What a viewer wants of captions. Look, size and position are kept in the browser for every video, and the timing for one subtitle of one video. LightBirdPlayer and <lightbird-player> have their own. Use this for a custom layout. Experimental.",
+      "const settings = new CaptionSettings();\nsettings.setMedia(file);\nsettings.setTrack({ name: 'English' });\nsettings.setOffset(-0.5); // half a second earlier\nsettings.update({ look: 'yellow-on-black', size: 150, position: { x: 50, y: 0 } });"
+    ],
+    "CaptionView": [
+      "Draw the captions of a video as text in an element over it, by the settings of the viewer. Captions that the browser draws stay with it until the viewer changes something. SubtitleOverlay does this for React.",
+      "const view = new CaptionView(layer, video, settings);\nview.show(track); // A hidden text track. Without one, the track that shows counts.\nview.destroy();"
+    ],
+    "CaptionState": [
+      "What a settings menu shows: the preferences, the timing, and the subtitle that is on."
+    ],
+    "CaptionPreferences": [
+      "Look, size, position, and whether they also replace the style that a subtitle brings."
+    ],
+    "CaptionLook": [
+      "The names of the styles. Each one can be read on any picture."
+    ],
+    "CaptionPosition": [
+      "Where captions sit, in percent of the free room, so that they never leave the video."
+    ],
+    "CaptionTrack": [
+      "The subtitle that is on: a name, and whether it has its own style or only the browser can draw it."
+    ],
+    "CaptionMedia": [
+      "A file, an address, or the ID that your page has for the video."
+    ],
+    "describeCaptionOffset": [
+      "Say a timing in words.",
+      "describeCaptionOffset(-0.5); // \"0.5 seconds earlier\""
+    ],
+    "captionCss": [
+      "The CSS of a style, for a sample of it in a menu.",
+      "captionCss('white-on-black'); // { color: '#fff', 'background-color': '#000', … }"
+    ],
+    "CAPTION_LOOKS": [
+      "Every style with its label, in the order of the menus.",
+      "const options = CAPTION_LOOKS.map(({ value, label }) => new Option(label, value));"
+    ],
+    "CAPTION_SIZE": [
+      "The smallest and largest text size, and the step between them, in percent.",
+      "const { min, max, step } = CAPTION_SIZE; // 50, 200, 10"
+    ],
+    "CAPTION_OFFSET": [
+      "How far the timing can move, and the steps of the field and the buttons, in seconds.",
+      "settings.setOffset(settings.getState().offset + CAPTION_OFFSET.nudge); // half a second later"
+    ],
+    "CAPTIONS_DRAWN": [
+      "The class that a video gets while the page draws captions in place of the browser. The style sheets of the players hide the cues of the browser under it.",
+      "const css = `video.${CAPTIONS_DRAWN}::cue { visibility: hidden; }`;"
+    ]
+  },
   "@lightbird/core/diagnostics": {
     "PlaybackDiagnostics": [
       "Record how playback goes in one player, and export it as plain data without addresses or file names. Experimental.",

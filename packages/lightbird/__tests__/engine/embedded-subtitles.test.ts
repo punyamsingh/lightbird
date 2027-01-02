@@ -2,6 +2,7 @@ import { EmbeddedMedia } from '../../src/engine/embedded-media';
 import { MediaEngine } from '../../src/engine/media-engine';
 import type { EmbeddedCue } from '../../src/engine/protocol';
 import { StyledSubtitles } from '../../src/subtitles/styled-subtitles';
+import { setCaptionOffset } from '../../src/subtitles/caption-clock';
 
 jest.mock('../../src/subtitles/styled-subtitles', () => ({
   StyledSubtitles: jest.fn(() => ({ refresh: jest.fn(), destroy: jest.fn() })),
@@ -107,6 +108,18 @@ it('does not read again for a seek to a part that it has', async () => {
   await show(0);
   await moveTo(50, 'seeking');
   expect(reads).toHaveLength(1);
+});
+
+it('reads the part that is due when the viewer moved the subtitles', async () => {
+  video.currentTime = 90;
+  await show(0);
+  setCaptionOffset(video, 70);
+  await flush();
+  expect(reads.map(({ from }) => from)).toEqual([90, 20]);
+  expect(texts('0')).toEqual(['at 100', 'at 200', 'at 30']);
+  setCaptionOffset(video, 300);
+  await flush();
+  expect(reads[2].from).toBe(0);
 });
 
 it('goes by how far the file has been read where there are no cues', async () => {
