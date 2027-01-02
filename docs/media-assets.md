@@ -10,9 +10,10 @@ Bytes, measured on 2027-01-02.
 
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
-| Core entry with its static imports | 66,029 | 21,229 | 18,999 | every page with a player |
-| Media engine worker | 68,352 | 18,858 | 16,712 | tracks inside a file, sound the browser cannot decode, AVI, FLV, MPG and transport stream files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,464,765 | 1,445,083 | 1,137,325 | the same |
+| Core entry with its static imports | 65,969 | 21,230 | 19,015 | every page with a player |
+| Media engine worker | 75,106 | 20,467 | 18,131 | tracks inside a file, sound the browser cannot decode, AVI, WMV, FLV, MPG and transport stream files, and MKV files it does not read |
+| `engine.mjs`, `engine.wasm` | 3,465,323 | 1,445,536 | 1,136,654 | the same |
+| `wmv.mjs`, `wmv.wasm` | 1,341,480 | 471,771 | 360,819 | Windows Media video and sound, and VC-1, in addition to the engine |
 | FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
@@ -33,8 +34,9 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
 | H.264 video in AVI, FLV and MPEG transport streams (`.ts`, `.mts`, `.m2ts`) | yes, piece by piece while it plays | converts the whole file to MP4 first. Used when the piecewise route cannot start |
 | DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3), MPEG-1 and MPEG-2 video, in MKV, AVI, `.mpg`, `.vob` and the files above | yes, decoded while it plays | no |
+| Windows Media Video 7, 8 and 9 and VC-1 video, and Windows Media Audio, in WMV, ASF, MKV and M2TS | yes, decoded while it plays, with the two `wmv` files | no |
 | HEVC video in transport streams | no | converts the whole file to MP4 first, where the browser says that it can decode HEVC |
-| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, Windows Media Video, VC-1, Sorenson Spark, Motion JPEG | no. Except for the first three, the error names the codec | no |
+| Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, Sorenson Spark, Motion JPEG | no. Except for the first three, the error names the codec | no |
 
 The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Other containers are the work in #163.
 
@@ -54,7 +56,9 @@ Measured on 2 January 2027 on Windows 11 with one short local file of each kind:
 | MPG with MPEG-1 or MPEG-2 and MP2, MPEG-2 in VOB, TS, MKV and AVI | decoded here | decoded here | decoded here |
 | MKV with HEVC and AAC | error | plays | error after converting |
 | TS with HEVC and AAC | error | after converting | error after converting |
-| WMV with Windows Media Video 7 or 8 | error names the codec | error names the codec | error names the codec |
+| WMV with Windows Media Video 7, 8 or 9 or VC-1, and Windows Media Audio | decoded here | decoded here | decoded here |
+| MKV and M2TS with VC-1 | decoded here | decoded here | decoded here |
+| MKV with H.264 and Windows Media Audio | in pieces | not tested | in pieces |
 | FLV with Sorenson Spark, AVI with Motion JPEG | error names the codec | error names the codec | error names the codec |
 | MOV with Motion JPEG | sound only | sound only | error |
 
@@ -91,7 +95,7 @@ No browser reads these files, so the engine takes them apart and gives the video
 - **Seeking in a transport stream or MPG file:** these files do not list their key frames. LightBird goes back 2, 10 and then 30 seconds until it finds one, and reads a megabyte or more for that on a server. FLV files without a list of key frames are read up to the chosen time at the first seek.
 - **Limits:** a transport stream with several programmes plays the first. Where a recording jumps back in time, as after joining two of them, playback is not reliable. A live channel without an end is refused with `unsupported`: use its HLS or DASH address.
 - **MPG and VOB** files take the same route, and their video is decoded as below. Encrypted ones do not play. This was tested with files that FFmpeg made, not with a real DVD.
-- **WMV** files need decoders that the engine does not have. The player says at once which codec it is, without loading FFmpeg.wasm or converting the file.
+- **WMV and ASF** files take the same route. See [Windows Media](#windows-media).
 
 ### DivX, Xvid, MPEG-1 and MPEG-2 video
 
@@ -106,6 +110,15 @@ The decoded pictures go to the video element as H.264 that is not compressed, in
 - **Why it was used:** `getPlaybackPath().softwareVideo` has the codec and the reason, and is not set for other files. `engine` is `incremental`.
 - **AVI files** take the same route as MKV, also from a server. They need Media Source Extensions.
 - **License:** the decoders are part of the same FFmpeg build, under the same LGPL. Patent rules for video codecs differ between countries. Check them for where you distribute the files.
+
+### Windows Media
+
+Video in Windows Media Video 7, 8 and 9 and VC-1, and sound in Windows Media Audio 1, 2 and Pro, need decoders that are too large to give to everyone. They are an add-on of the engine: `wmv.mjs` and `wmv.wasm`. The player downloads these two files when a video needs them, and never for other files. All that is said above about DivX also holds here.
+
+- **Serve both files** next to the engine. If they are missing, the error `worker_asset` names the file. If only the sound needs them, the picture plays and the message is on the console.
+- **Older engine files** that an app still serves have no add-on. The player then names the codec in an error, as before.
+- **Limits:** files with copy protection (DRM) do not play, and neither does sound in Windows Media Audio Lossless or Voice. Interlaced video is shown as it is.
+- **Files without display times** can show a picture one frame late. This is rare, and was not tested in a browser.
 
 ### An MKV on a server
 

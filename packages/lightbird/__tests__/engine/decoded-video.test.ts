@@ -146,6 +146,13 @@ describe('a stream that no browser decodes', () => {
     expect(entry.readUInt32BE(entry.indexOf('pasp') + 8)).toBe(11);
   });
 
+  it('is described the same when an add-on decodes it', () => {
+    const describe = (codec: string) => parseMediaInfo(
+      JSON.stringify({ format: 'asf', streams: [{ ...stream, codec, decodable: false }], chapters: [] }), new Uint8Array(), [], (name) => name === 'wmv3');
+    expect(describe('wmv3').streams[0]).toHaveProperty('decoded');
+    expect(describe('flv1').streams[0]).not.toHaveProperty('decoded');
+  });
+
   it.each([['the engine does not decode it either', { decodable: false }], ['it is a cover image', { attachedPicture: true }],
     ['it has no size', { width: 0 }]])('is left alone when %s', (_what, more) => {
     expect(describeStream(more).streams[0]).not.toHaveProperty('decoded');
@@ -192,6 +199,7 @@ function makeDemuxer(packets: FakePacket[], { width = 32, avi = false, waits = t
   };
   const moves: number[] = [];
   const demuxer = {
+    async decodersOf() { return this; },
     info: describeStream({}, avi ? 'avi' : undefined), module, engine: 1,
     async moveTo(_stream: number, time: number) {
       moves.push(time);

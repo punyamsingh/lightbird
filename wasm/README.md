@@ -6,7 +6,13 @@ DTS and TrueHD. It also decodes DivX, Xvid, MPEG-1 and MPEG-2 video, and the pic
 subtitles of Blu-ray, DVD and television. It asks JavaScript
 for the bytes it needs, so a file is never copied whole.
 
+Large decoders that few files need are add-ons: modules of their own, which the player downloads only for
+such files. The first is `wmv`, for Windows Media and VC-1. An add-on has only decoders. The engine still reads the file.
+
 - `engine.c`: the C functions. The comments describe the contract.
+- `decoders.h`: the functions that decode video and audio, which the engine and the add-ons share.
+- `addon.c`: an add-on. `lb_source` takes what `lb_params` of the engine gives for a stream, and returns what the
+  functions of `decoders.h` want in place of an engine.
 - `build.sh`, `versions.env`: the build, with FFmpeg and the compiler pinned.
 - `never-waits.mjs`: run by the build. It lists the functions that never wait for a read, so that they
   get no code for it. That keeps the file smaller and decoding faster.
@@ -28,6 +34,16 @@ Commit `dist/` with the change. Without Docker, open a pull request with the sou
 change: the FFmpeg engine workflow fails because `dist/` is out of date, and its
 `ffmpeg-engine` artifact holds the files to commit. The workflow builds the engine
 again for every change here and fails unless the result matches `dist/` exactly.
+
+## Add an add-on
+
+Measure the decoder inside the engine first. Up to 30 KB gzip goes into the engine, and more into an add-on.
+Put it in an existing one when the same files need it. In `build.sh`, add its decoders and a call of `libraries` and `addon`.
+`manifest.mjs` lists the codecs, and the player finds the add-on by that list. The plan is in
+`memory-bank/plans/15-engine-addons.md`.
+
+`lb_params` gives an FFmpeg struct as it is in memory, so an engine and its add-ons must come from one build. The block begins
+with its size and the version of FFmpeg, and `lb_source` returns 0 for any other.
 
 ## Data layout
 

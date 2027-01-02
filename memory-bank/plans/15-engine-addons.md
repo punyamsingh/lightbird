@@ -1,6 +1,6 @@
 # Plan 15 — Format Add-ons for the Media Engine
 
-**Status:** planned on 2027-01-02, trial done. Step 1, picture subtitles, is **done**. No add-on is built yet.
+**Status:** planned on 2027-01-02, trial done. Step 1, picture subtitles, and step 2, the add-on `wmv`, are **done**. HEVC is not started.
 
 Related: #124, #145, #146, #152, #153, #162, #163, #167.
 
@@ -167,7 +167,16 @@ New functions `lb_subtitle_*` return a screen: its time, the size that it was ma
 
 **Done when** PGS in MKV and M2TS, DVD in MKV and VOB, and DVB in TS show the right picture at the right time, also after seeks and a change of track.
 
-### 2. WMV
+### 2. WMV — DONE
+
+Built on 2027-01-02 as planned here: 472 KB gzip for the two files, and under 1 KB more in the engine. See "Windows Media" in `memory-bank/project-overview.md`.
+Different from the plan, or found on the way:
+
+- **WMA times run ahead.** A packet begins with the rest of a frame from the one before, so its time is 43 to 62 ms too early for that frame.
+  `read-audio.ts` goes on counting samples and only trusts a time that is more than 0.1 s off.
+- **WMA in an MKV** kept Firefox from starting the file at all. The player now gives the element the picture alone, in pieces.
+- **Test files** of WMV 9, VC-1 and WMA Pro come from the encoder of Windows (`tests/media-fixtures/windows`), as FFmpeg cannot make them.
+- **Not tested:** files without display times, such as `buggyDMOdecoding.wmv`, in a browser.
 
 The first add-on, as it is the smaller risk: the decoder is fast, and the way to show the pictures exists.
 

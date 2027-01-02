@@ -22,10 +22,15 @@ const unwrappedVideos = [
   ['mpeg2.avi', false],
   ['disc.mpg', false],
   ['disc.mpg', true],
+  // These two need the add-on for Windows Media.
+  ['media.wmv', true],
+  ['vc1.wmv', false],
+  ['vc1.wmv', true],
+  ['wmv9.wmv', false],
 ];
 
 /** Files that nothing here decodes, and what the player calls their codec. */
-const unplayableVideos = [['media.wmv', 'Windows Media Video 8']];
+const unplayableVideos = [['sorenson.flv', 'Sorenson Spark']];
 
 const FRAME = 1 / 24;
 

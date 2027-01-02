@@ -40,9 +40,12 @@ const TEXT_SUBTITLES = new Set(['subrip', 'srt', 'text', 'ass', 'ssa', 'webvtt',
 
 export const isStyled = (codec: string) => codec === 'ass' || codec === 'ssa';
 
-/** `memory` is that of the engine the JSON comes from. */
-export function parseMediaInfo(json: string, memory: Uint8Array, shapes: Array<PixelShape | undefined> = []): MediaInfo {
+/** `memory` is that of the engine the JSON comes from. `hasAddon` tells whether an add-on decodes what the engine does not. */
+export function parseMediaInfo(
+  json: string, memory: Uint8Array, shapes: Array<PixelShape | undefined> = [], hasAddon: (codec: string) => boolean = () => false,
+): MediaInfo {
   const media = JSON.parse(json) as Description;
+  for (const stream of media.streams) stream.decodable ||= hasAddon(stream.codec);
   const videos = media.streams.filter(({ type }) => type === 'video');
   // Matroska says more than FFmpeg passes on.
   const shape = (stream: Description['streams'][number]) =>

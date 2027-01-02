@@ -1,7 +1,7 @@
 import type { PlaybackErrorDetail } from '../utils/playback-error';
 import type { MediaRequestPolicy } from './request-policy';
 
-/** Override the source type when a filename or MIME type is unreliable. `mkv` also plays AVI, FLV and MPEG transport stream files. */
+/** Override the source type when a filename or MIME type is unreliable. `mkv` also plays AVI, WMV, FLV and MPEG transport stream files. */
 export type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';
 
 /** Asks for a new address of the same media. */
@@ -39,7 +39,7 @@ export function mimeType(value: string): MediaSourceType | undefined {
   const mime = value.split(';', 1)[0].trim().toLowerCase();
   if (/^(application|audio)\/(x-|vnd\.apple\.)?mpegurl$/.test(mime)) return 'hls';
   if (mime === 'application/dash+xml') return 'dash';
-  if (/^(video|audio)\/(x-)?matroska$|^video\/(x-)?(avi|msvideo|flv|mp2t|mpeg)$/.test(mime)) return 'mkv';
+  if (/^(video|audio)\/(x-)?matroska$|^video\/(x-)?(avi|ms.+|flv|mp2t|mpeg)$/.test(mime)) return 'mkv';
   if (/^(video|audio)\//.test(mime)) return 'native';
 }
 
@@ -48,7 +48,7 @@ function nameType(fileName: string): MediaSourceType | undefined {
   const name = fileName.toLowerCase();
   if (name.endsWith('.m3u8')) return 'hls';
   if (name.endsWith('.mpd')) return 'dash';
-  if (/\.(mk[av]|divx|asf|vob|avi|wmv|flv|m?2?ts|mpe?g)$/.test(name)) return 'mkv';
+  if (/\.(mk[av]|divx|vob|avi|wmv|asf|flv|m?2?ts|mpe?g)$/.test(name)) return 'mkv';
   if (/\.(mp[34]|m4[av]|webm|og[gv]|mov|aac|wav|flac|opus)$/.test(name)) {
     return 'native';
   }

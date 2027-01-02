@@ -100,7 +100,7 @@ describe('built @lightbird/core', () => {
 
   it('holds the media engine and its license', () => {
     expect(readdirSync(join(packageDir, 'dist/engine')).sort())
-      .toEqual(['COPYING.LGPLv2.1', 'THIRD_PARTY_NOTICES.txt', 'engine.mjs', 'engine.wasm', 'manifest.json']);
+      .toEqual(['COPYING.LGPLv2.1', 'THIRD_PARTY_NOTICES.txt', 'engine.mjs', 'engine.wasm', 'manifest.json', 'wmv.mjs', 'wmv.wasm']);
   });
 
   it('expects the interface of the engine it ships', () => {

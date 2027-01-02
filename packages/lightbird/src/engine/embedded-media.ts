@@ -33,6 +33,12 @@ export interface EmbeddedMediaOptions {
   onStream?: (url: string) => void;
 }
 
+/** Playback goes on without the file, so nobody else says why something is missing. */
+function warnAboutFile(error: unknown): void {
+  const { detail, message } = error as PlaybackError;
+  if (detail?.code === 'worker_asset') console.warn(`LightBird: ${message}`);
+}
+
 /**
  * The tracks inside a file that a video element plays, and the sound of those that the
  * browser cannot decode. The element keeps showing the picture.
@@ -53,6 +59,8 @@ export class EmbeddedMedia {
   private original: string | undefined;
   /** Whether it had to go back to that. */
   private refused = false;
+  /** The file that `fragments` could not go on without. */
+  private missing: PlaybackError | undefined;
   /** Takes the still picture away. */
   private endStill: (() => void) | undefined;
   private preview: FragmentPlayer | null = null;
@@ -63,9 +71,8 @@ export class EmbeddedMedia {
   private drawing: CueCanvas | null = null;
 
   static async open(video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
-    const engine = await MediaEngine.open(file, { signal: options.signal }).catch((error: PlaybackError) => {
-      // Playback goes on without the engine, so nobody else says why it is missing.
-      if (error.detail?.code === 'worker_asset') console.warn(`LightBird: ${error.message}`);
+    const engine = await MediaEngine.open(file, { signal: options.signal }).catch((error) => {
+      warnAboutFile(error);
       throw error;
     });
     return new EmbeddedMedia(video, engine, options);
@@ -107,7 +114,12 @@ export class EmbeddedMedia {
   /** What the browser says about decoding each audio track. */
   async browserSupport(): Promise<DecodeStatus[]> {
     const support = await Promise.all(this.descriptions.map((stream) => assessStream(stream)));
-    return support.map(({ status }) => status);
+    return support.map(({ status }, track) => (this.isWma(track) ? 'unsupported' : status));
+  }
+
+  /** Windows Media Audio. No browser plays it, and none has a name to ask for it by. */
+  private isWma(track: number): boolean {
+    return this.audio[track].codec.startsWith('wma');
   }
 
   /** Whether the sound comes from here instead of the browser. */
@@ -120,9 +132,22 @@ export class EmbeddedMedia {
    * leaves out, or both would be heard.
    */
   play(track: number): void {
+    // Firefox never starts a file that has this sound in it, so the element gets the picture alone, in pieces.
+    if (this.isWma(track) && this.options.onStream && !this.fragments && !this.refused && this.canStream) {
+      void this.stream(track, this.video.currentTime).then(() => {
+        // It has the file again.
+        if (this.refused && !this.isPlaying && !this.options.signal.aborted) this.play(track);
+      });
+      return;
+    }
     const source = this.engine.audio(this.audio[track].index);
     if (this.output) this.output.setSource(source);
-    else this.output = new AudioOutput(this.video, source, { onError: this.options.onAudioError });
+    else this.output = new AudioOutput(this.video, source, {
+      onError: (error) => {
+        warnAboutFile(error);
+        this.options.onAudioError(error);
+      },
+    });
   }
 
   /** Leaves the sound to the browser again. */
@@ -176,7 +201,8 @@ export class EmbeddedMedia {
    *
    * Resolves to the audio track that plays, or -1 when none can. `undefined` means that the
    * browser shows no picture this way, or that `track` cannot be played. Without `track`, it throws
-   * when the browser cannot decode the picture, as converting the file copies that as it is.
+   * when the browser cannot decode the picture, as converting the file copies that as it is, or when
+   * the files that decode it here are missing.
    *
    * With `from`, the element goes on from there as it did before: at the same speed, and paused or not.
    * Where the browser plays both the old track and the new one, the picture goes on without a break.
@@ -230,6 +256,7 @@ export class EmbeddedMedia {
         this.options.onStream?.(original);
         goOn();
       }
+      if (from === undefined && this.missing) throw this.missing;
     }
     return undefined;
   }
@@ -254,6 +281,7 @@ export class EmbeddedMedia {
     this.stop();
     this.track = track;
     this.browserSound = native;
+    this.missing = undefined;
     const { duration } = engine.info;
     const { decoded } = picture!;
     const sound = native ? track : undefined;
@@ -265,6 +293,7 @@ export class EmbeddedMedia {
       onError: (error) => {
         // Sound with gaps would stop the browser. Played from here, it does not.
         const code = (error as PlaybackError).detail?.code;
+        if (code === 'worker_asset') this.missing = error as PlaybackError;
         if (!native || code !== 'audio_codec' || !this.audio[this.track].decodable || this.fragments !== player) return false;
         this.startStream(this.track, false, video.currentTime);
         return true;

@@ -1,6 +1,6 @@
 import { PlaybackError } from '../utils/playback-error';
 
-/** Video that no browser decodes from any container, and the engine does not either. */
+/** Video that no browser decodes from any container, and the engine does not either. The first four need an add-on. */
 const NAMES: Record<string, string> = {
   wmv1: 'Windows Media Video 7',
   wmv2: 'Windows Media Video 8',

@@ -140,8 +140,8 @@ not delete `dist`.
 
 | Player | Handles | Implementation |
 |---|---|---|
-| `SimplePlayer` | MP4, WebM, MOV, WMV, FLV, OGV | Native HTML5 `<video>` element |
-| `MKVPlayer` | MKV, AVI, FLV, TS, M2TS | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
+| `SimplePlayer` | MP4, WebM, MOV, OGV | Native HTML5 `<video>` element |
+| `MKVPlayer` | MKV, AVI, WMV, FLV, TS, M2TS, MPG | Single-threaded FFmpeg.wasm core in a Web Worker — probes, remuxes to MP4, extracts subtitles. The remux log lists the file up to three times (probe, remux input, remux output); `parsers/ffmpeg-log.ts` keeps the first input listing so tracks and chapters are counted once. Native playback reads the same metadata from a background probe |
 | `HLSPlayer` | HLS `.m3u8` adaptive streams | `hls.js` (lazy dynamic import), or native HLS on Safari |
 | `DashPlayer` | Unencrypted MPEG-DASH `.mpd` streams | Shaka Player (lazy dynamic import) |
 
@@ -477,8 +477,14 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   played without lost frames. WebCodecs was left out: measured on 2027-01-02 it decodes no format that these
   browsers do not also take piece by piece, and less in Firefox, which has HEVC only in the element.
   `getPlaybackPath().softwareVideo` says why this route was used.
+- **Windows Media (issue #163, plan 15):** WMV 7 to 9, VC-1 and WMA are decoded by an add-on of the engine, `wmv.mjs` and
+  `wmv.wasm`, which has its own memory and only decoders. `manifest.json` lists its codecs. `engine-module.ts` loads it when a
+  stream needs it, `Demuxer.decodersOf` gives each stream the engine or the add-on, and both have the same functions
+  (`wasm/decoders.h`). `lb_params` and `lb_source` carry the stream's parameters over. A missing file gives `worker_asset`
+  with its name. WMA counts as undecodable for every browser, and an MKV with it plays in pieces, as Firefox never starts one.
 - **H.264 in TS, FLV and AVI (issue #163):** these go to `MKVPlayer` too, and so do MPG files, whose video is
-  decoded, and WMV files, only to get an error that names their codec (`undecodable.ts`) without a conversion. `packet-form.ts` turns start codes into lengths,
+  decoded, and WMV files (see "Windows Media" below). A codec that nothing decodes gets an error with its name (`undecodable.ts`)
+  without a conversion. `packet-form.ts` turns start codes into lengths,
   builds `avcC` and the AAC header, and removes ADTS headers. `Mp4Codec.form` says which a stream needs. AVI has only
   decoding times: `lb_picture_order` in `engine.c` gives FFmpeg's picture order, and `display-order.ts` hands out the
   times by it. An older engine has no such function, and H.264 in AVI is then converted as before. `Demuxer.zero` moves
@@ -1078,7 +1084,7 @@ the documentation from the `.d.ts` files, which are not changed.
 | HLS | HLS/DASH Adaptive Streaming | In progress ([#48](https://github.com/punyamsingh/lightbird/issues/48)) — HLS-01 `HLSPlayer` **DONE**, HLS-02/03 pending. DASH: issue #139, `DashPlayer` **DONE** for unencrypted streams. Issue #133 (PR #210): `HLSPlayer` reports the requested level apart from the playing one, and the selected audio track, both read from hls.js. `useHlsQuality` exposes `requestedLevel` and `isAuto`. The React and Web Component menus re-sync on manifest, level and audio-track updates, and the Web Component has a quality picker. On native HLS the browser picks the rendition, so the quality menu stays hidden. The audio menu uses the browser's own `audioTracks` list, which Safari has, and `getCapabilities()` reports what the engine in use can select. Not checked on a real device |
 | PG | Interactive Playground | **DONE** ([#55](https://github.com/punyamsingh/lightbird/issues/55)) |
 | 14 | Online Subtitle Download (VLSub-style) | **DONE** ([#79](https://github.com/punyamsingh/lightbird/issues/79)) |
-| 15 | Format Add-ons for the Media Engine | In progress: picture subtitles ([#167](https://github.com/punyamsingh/lightbird/issues/167)) **DONE**, WMV and HEVC not started |
+| 15 | Format Add-ons for the Media Engine | In progress: picture subtitles ([#167](https://github.com/punyamsingh/lightbird/issues/167)) **DONE**, add-on `wmv` ([#163](https://github.com/punyamsingh/lightbird/issues/163)) **DONE**, HEVC not started |
 
 ---
 

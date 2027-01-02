@@ -68,7 +68,7 @@ describe("validateFile", () => {
   });
 
   it("accepts all supported extensions", () => {
-    const exts = ["mp4", "webm", "mkv", "mov", "avi", "wmv", "flv", "m4v", "ogv", "ts", "mts", "m2ts", "mpg", "mpeg", "vob"];
+    const exts = ["mp4", "webm", "mkv", "mov", "avi", "wmv", "asf", "flv", "m4v", "ogv", "ts", "mts", "m2ts", "mpg", "mpeg", "vob"];
     for (const ext of exts) {
       const file = makeFile(`video.${ext}`, 100);
       expect(validateFile(file).valid).toBe(true);

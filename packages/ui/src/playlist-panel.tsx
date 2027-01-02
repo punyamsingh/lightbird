@@ -82,7 +82,7 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-const VIDEO_EXTENSIONS_RE = /\.(mp4|m[ko4]v|webm|vob|avi|wmv|flv|ts|mts|m2ts|mpe?g)$/i;
+const VIDEO_EXTENSIONS_RE = /\.(mp4|m[ko4]v|webm|vob|avi|wmv|asf|flv|ts|mts|m2ts|mpe?g)$/i;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -508,7 +508,7 @@ const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
               ref={fileInputRef}
               className="hidden"
               multiple
-              accept="video/*,.mkv,.avi,.mov,.wmv,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.vob,.webm,.vtt,.srt"
+              accept="video/*,.mkv,.avi,.mov,.wmv,.asf,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.vob,.webm,.vtt,.srt"
               onChange={(e) => e.target.files && onFilesAdded(e.target.files)}
             />
             <input

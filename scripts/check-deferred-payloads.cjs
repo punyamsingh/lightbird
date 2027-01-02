@@ -50,7 +50,7 @@ const BUDGETS = [
   { name: 'Renewed addresses for HLS', import: 'hls-renewal', raw: 7, gzip: 3 },
   { name: 'Native playback with access options', import: 'native-session', raw: 5, gzip: 3 },
   { name: 'Playback warnings', import: 'watch-playback', raw: 10, gzip: 5 },
-  { name: 'MKV tracks and sound', import: 'embedded-media', raw: 38, gzip: 13 },
+  { name: 'MKV tracks and sound', import: 'embedded-media', raw: 39, gzip: 14 },
   { name: 'FFmpeg stream list', import: 'stream-info', raw: 2, gzip: 1 },
   { name: 'MP4 tracks', import: 'mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: 'styled-subtitles', raw: 20, gzip: 9 },
@@ -58,6 +58,8 @@ const BUDGETS = [
   { name: 'Media engine worker', worker: 'open-failed', raw: 44, gzip: 16 },
   { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3463, gzip: 1446 },
+  { name: 'Windows Media add-on JS', file: 'ffmpeg/*/wmv.mjs', raw: 14, gzip: 5 },
+  { name: 'Windows Media add-on WASM', file: 'ffmpeg/*/wmv.wasm', raw: 1363, gzip: 480 },
 ];
 
 /** A module has the same name for every file that imports it, from whichever folder. */
