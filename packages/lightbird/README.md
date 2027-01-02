@@ -30,14 +30,15 @@ LightBird's media engine lists the tracks of an MKV file and plays audio that th
 cannot decode, such as Dolby AC-3 and E-AC-3, DTS and TrueHD, in MKV, MP4 and MOV files.
 An MKV file whose picture the browser cannot play is remuxed by FFmpeg.wasm. Both run in
 web workers that ship with this package, and webpack 5 and Vite bundle them with no extra
-configuration for production. Three things are up to your app:
+configuration for production. They need no cross-origin isolation. Three things are up to
+your app:
 
 - **Serve the media engine.** Copy the files in `node_modules/@lightbird/core/dist/engine`
   to `/ffmpeg` on your own origin, and again after each update of the package. Without
   them, FFmpeg.wasm lists the tracks and reads the subtitles, and audio that the
   browser cannot decode is silent until another track is selected.
-- **Serve the FFmpeg core.** The worker loads `/ffmpeg/ffmpeg-core.js` and
-  `/ffmpeg/ffmpeg-core.wasm` from your own origin. Copy both files from
+- **Serve the FFmpeg core.** Put `ffmpeg-core.js` and `ffmpeg-core.wasm` in the same
+  folder. Copy both files from
   `@ffmpeg/core`: from `dist/umd` with webpack or Next.js, from `dist/esm` with Vite.
 - **Vite 5 to 7, dev server only.** Dependency pre-bundling moves the package away
   from its workers, so leave it out:
@@ -48,6 +49,20 @@ configuration for production. Three things are up to your app:
     optimizeDeps: { exclude: ['@lightbird/core'] },
   }
   ```
+
+To use another folder, set it before a video is opened. With the version in its name,
+browsers can keep the files for good (`Cache-Control: public, max-age=31536000, immutable`):
+
+```ts
+import { configureLightBird } from '@lightbird/core'
+
+configureLightBird({ assetBase: '/player-files/3.18.0' })
+```
+
+A file that is missing, or that does not fit the others or this version of the package, is named
+in `detail.asset` of the `worker_asset` error. When FFmpeg.wasm can take over from the media
+engine, playback goes on and the message goes to the console. Sizes, coverage and licenses of
+all files are in [Media engine files](https://github.com/punyamsingh/lightbird/blob/release/docs/media-assets.md).
 
 ### Magnet links
 

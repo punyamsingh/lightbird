@@ -57,6 +57,14 @@ test('finds each deferred asset once and passes within budget', t => {
   assert.deepEqual(auditPayloads(directory, budgets).failures, []);
 });
 
+test('finds a file in a folder named after its version', t => {
+  const versioned = [{ name: 'core', file: 'ffmpeg/*/core.wasm', raw: 2, gzip: 1 }];
+  const directory = build(t, { 'public/ffmpeg/core.wasm': null, 'public/ffmpeg/1a2b/core.wasm': 'wasm' });
+  const { assets } = findDeferredAssets(directory, versioned);
+  assert.deepEqual(assets[0].files, [join(directory, 'public/ffmpeg/1a2b/core.wasm')]);
+  assert.deepEqual(findDeferredAssets(build(t), versioned).assets[0].files, []);
+});
+
 test('names the asset, its size and its budget when it is too large', t => {
   const compressible = auditPayloads(build(t, { '.next/static/chunks/7.a.js': 'a'.repeat(3072) }), budgets);
   assert.deepEqual(compressible.failures, ['engine is 3.00 KiB raw, over its budget of 2 KiB (.next/static/chunks/7.a.js)']);

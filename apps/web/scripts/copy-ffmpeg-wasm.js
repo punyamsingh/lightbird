@@ -1,26 +1,12 @@
-const { cpSync, mkdirSync, existsSync } = require('fs');
+const { cpSync, rmSync } = require('fs');
 const { join } = require('path');
+const { ASSET_BASE, CORE_DIR, ENGINE_DIR } = require('./asset-version');
 
-const root = join(__dirname, '..'); // apps/web/
-const dest = join(root, 'public', 'ffmpeg');
+const publicDir = join(__dirname, '..', 'public');
+const dest = join(publicDir, ASSET_BASE);
 
-mkdirSync(dest, { recursive: true });
-cpSync(join(root, '..', '..', 'wasm', 'dist'), dest, { recursive: true });
-console.log('Copied the media engine to public/ffmpeg/');
-
-// Search multiple possible locations for @ffmpeg/core in pnpm monorepo
-const candidates = [
-  join(root, 'node_modules', '@ffmpeg', 'core', 'dist', 'umd'),
-  join(root, '..', '..', 'node_modules', '@ffmpeg', 'core', 'dist', 'umd'),
-  join(root, '..', '..', 'packages', 'lightbird', 'node_modules', '@ffmpeg', 'core', 'dist', 'umd'),
-];
-
-const src = candidates.find(p => existsSync(p));
-
-if (!src) {
-  console.warn('Warning: @ffmpeg/core not found. MKV playback will use CDN fallback.');
-  process.exit(0);
-}
-
-cpSync(src, dest, { recursive: true });
-console.log('Copied @ffmpeg/core WASM files to public/ffmpeg/');
+// Folders of earlier versions would be deployed with this one.
+rmSync(join(publicDir, 'ffmpeg'), { recursive: true, force: true });
+cpSync(ENGINE_DIR, dest, { recursive: true });
+cpSync(join(CORE_DIR, 'dist', 'umd'), dest, { recursive: true });
+console.log(`Copied the media engine and @ffmpeg/core to public${ASSET_BASE}/`);

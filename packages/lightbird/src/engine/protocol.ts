@@ -1,5 +1,5 @@
 import type { Chapter, SubtitleCue } from '../types';
-import type { PlaybackErrorCode, PlaybackStage } from '../utils/playback-error';
+import type { PlaybackAsset, PlaybackErrorCode, PlaybackStage } from '../utils/playback-error';
 import type { PcmChunk } from './pcm';
 
 interface StreamBase {
@@ -95,6 +95,7 @@ export type EngineRequest =
 export interface Failure {
   code: PlaybackErrorCode;
   stage: PlaybackStage;
+  asset?: PlaybackAsset;
 }
 
 export type EngineResponse =

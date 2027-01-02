@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 
-const [demuxers, decoders, parsers, emscripten] = process.argv.slice(2);
+const [demuxers, decoders, parsers, emscripten, zlib] = process.argv.slice(2);
 const versions = Object.fromEntries(
   readFileSync(new URL('versions.env', import.meta.url), 'utf8').trim().split('\n').map((line) => {
     const at = line.indexOf('=');
@@ -20,9 +20,18 @@ const files = Object.fromEntries(['engine.mjs', 'engine.wasm'].map((name) => {
   }];
 }));
 const manifest = {
+  // The package refuses an engine with another number. See ENGINE_INTERFACE in engine-module.ts.
+  interface: Number(versions.ENGINE_INTERFACE),
   ffmpeg: { tag: versions.FFMPEG_TAG, commit: versions.FFMPEG_COMMIT, license: 'LGPL-2.1-or-later' },
   emscripten,
   image: versions.EMSDK_IMAGE,
+  // What else is linked in. The texts are in THIRD_PARTY_NOTICES.txt.
+  components: [
+    { name: 'Emscripten runtime', version: emscripten, license: 'MIT OR NCSA' },
+    { name: 'musl', version: `Emscripten ${emscripten}`, license: 'MIT' },
+    { name: 'compiler-rt', version: `Emscripten ${emscripten}`, license: 'Apache-2.0 WITH LLVM-exception' },
+    { name: 'zlib', version: zlib, license: 'Zlib' },
+  ],
   demuxers: demuxers.split(','),
   decoders: decoders.split(','),
   parsers: parsers.split(','),

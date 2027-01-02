@@ -1,0 +1,64 @@
+# Media engine files
+
+LightBird plays MP4 and WebM with the browser alone. Other files can need the media engine, or FFmpeg.wasm, and both are downloaded from the app's own asset folder at that moment. This page records what they weigh, what each covers, how to serve them and under which licenses.
+
+Every release of `@lightbird/core` has the exact numbers for itself in `dist/assets.json`: raw, gzip and Brotli sizes of the core entry and both workers, and the whole manifest of the engine with its formats, compiler, FFmpeg commit, checksums and licenses. The build writes it.
+
+## Sizes
+
+Bytes, measured on 2027-01-02.
+
+| Files | Raw | gzip | Brotli | Downloaded for |
+| --- | --- | --- | --- | --- |
+| Core entry with its static imports | 64,746 | 21,183 | 18,983 | every page with a player |
+| Media engine worker | 34,318 | 9,493 | 8,430 | tracks inside a file, and sound the browser cannot decode |
+| `engine.mjs`, `engine.wasm` | 3,454,847 | 1,453,590 | 1,129,409 | the same |
+| FFmpeg worker | 9,261 | 3,024 | 2,635 | see [Coverage](#coverage) |
+| `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
+
+Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 85% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
+
+[Budgets in CI](performance-gates.md#deferred-payload-budgets) hold these sizes for the site.
+
+## Coverage
+
+| | Media engine | FFmpeg.wasm |
+| --- | --- | --- |
+| Tracks, languages, chapters | yes, reading only the parts it needs | yes, when the engine is not served |
+| Text and ASS subtitles | yes | as plain text |
+| Picture subtitles | listed, not shown | listed, not shown |
+| AC-3, E-AC-3, DTS and TrueHD sound in a file whose picture plays | yes | only after choosing a track, by converting the file |
+| A file whose picture the browser cannot play in MKV | no | converts the container to MP4, without changing the video codec |
+| Another audio track, when the browser decodes at least one of them | no | converts the file |
+| Video codecs that the browser cannot decode | no | no |
+
+The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). The rows that say "no" are the work in issues #147, #152 and #159. They still need the large files.
+
+## Serving
+
+Copy `node_modules/@lightbird/core/dist/engine` and the two files of `@ffmpeg/core` to one folder. The default is `/ffmpeg`. Set another one before a video is opened:
+
+```ts
+import { configureLightBird } from '@lightbird/core'
+
+configureLightBird({ assetBase: '/player-files/3.18.0' })
+```
+
+Both workers use it, also through the React components and the custom element. It can be a URL of another origin that allows the page with CORS.
+
+- **Caching.** Give the folder a new name with each update, such as the version of the package, and serve it with `Cache-Control: public, max-age=31536000, immutable`. The site names its folder after the content of both manifests (`apps/web/scripts/asset-version.js`). Without a version in the path, let browsers revalidate.
+- **Isolation.** Both builds use a single thread. They need neither `SharedArrayBuffer` nor the COOP and COEP headers. CI plays an MKV on a page without them.
+- **Errors.** A `worker_asset` error has `detail.asset` with the file and the problem: `missing`, also when the server answers with an HTML page, or `mismatched`. When only the engine is affected, playback goes on with FFmpeg.wasm and the message goes to the console.
+- **What counts as mismatched.** `engine.mjs` and `engine.wasm` have to match the checksums in the `manifest.json` next to them, and its `interface` has to be the one this version of the package was written for. Checksums need HTTPS or localhost. FFmpeg core files are mismatched when they do not start together, or when the `umd` build is served where the `esm` build is needed.
+
+## Licenses
+
+| Part | License | Source |
+| --- | --- | --- |
+| FFmpeg in `engine.wasm` | LGPL-2.1-or-later | the commit in `wasm/versions.env`, built by `wasm/build.sh` |
+| Emscripten runtime, musl, compiler-rt, zlib in the same file | MIT or NCSA, MIT, Apache-2.0 with LLVM exception, Zlib | the compiler image in `wasm/versions.env` |
+| `@ffmpeg/core` 0.12.10 | GPL-2.0-or-later | [ffmpeg.wasm v0.12.10](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10), its `Dockerfile` |
+
+The license texts for the first two rows are in `dist/engine`. Serve them with the files. The engine can be replaced by a modified build: serve it with its own `manifest.json`.
+
+`@ffmpeg/core` is a separate program that LightBird does not contain: it is an optional dependency, and the app copies it. An app that serves it, as lightbird.app does, distributes it under the GPL. Its build has FFmpeg n5.1.4 with x264, x265 3.4, libvpx 1.13.1, LAME, Ogg 1.3.4, Theora 1.1.1, Opus 1.3.1, Vorbis 1.3.3, zlib 1.2.11, libwebp 1.3.2, FreeType 2.10.4, FriBidi 1.0.9, HarfBuzz 5.2.0, libass 0.15.0 and zimg 3.0.5. x264 and LAME are taken from branches there, not from a fixed version. An app that never needs the "converts" rows above can leave these files out.

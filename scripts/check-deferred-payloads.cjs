@@ -22,7 +22,7 @@ const WEB_DIR = join(__dirname, '..', 'apps', 'web');
  * An asset is found by one of:
  *   import  what a dynamic import() in packages/lightbird/src names
  *   worker  text inside a chunk that is started with `new Worker(new URL(...))`
- *   file    its path in apps/web/public
+ *   file    its path in apps/web/public, where * stands for one folder with a version in its name
  */
 const BUDGETS = [
   { name: 'hls.js', import: 'hls.js', raw: 528, gzip: 161 },
@@ -34,8 +34,8 @@ const BUDGETS = [
   { name: '@ffmpeg/ffmpeg worker', worker: 'createFFmpegCore', raw: 4, gzip: 2 },
   { name: '@ffmpeg/ffmpeg', import: '@ffmpeg/ffmpeg', raw: 5, gzip: 2 },
   { name: '@ffmpeg/util', import: '@ffmpeg/util', raw: 3, gzip: 2 },
-  { name: 'FFmpeg core JS', file: 'ffmpeg/ffmpeg-core.js', raw: 115, gzip: 31 },
-  { name: 'FFmpeg core WASM', file: 'ffmpeg/ffmpeg-core.wasm', raw: 31 * 1024, gzip: 10 * 1024 },
+  { name: 'FFmpeg core JS', file: 'ffmpeg/*/ffmpeg-core.js', raw: 115, gzip: 31 },
+  { name: 'FFmpeg core WASM', file: 'ffmpeg/*/ffmpeg-core.wasm', raw: 31 * 1024, gzip: 10 * 1024 },
   { name: 'Remote MKV', import: './source/prepare-remote-source', raw: 2, gzip: 1 },
   { name: 'Request policy', import: './request-policy', raw: 4, gzip: 2 },
   { name: 'Request policy for HLS', import: './hls-loader', raw: 7, gzip: 4 },
@@ -46,9 +46,9 @@ const BUDGETS = [
   { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
   { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: '../subtitles/styled-subtitles', raw: 20, gzip: 9 },
-  { name: 'Media engine worker', worker: 'open-failed', raw: 20, gzip: 8 },
-  { name: 'Media engine JS', file: 'ffmpeg/engine.mjs', raw: 23, gzip: 8 },
-  { name: 'Media engine WASM', file: 'ffmpeg/engine.wasm', raw: 3520, gzip: 1484 },
+  { name: 'Media engine worker', worker: 'open-failed', raw: 22, gzip: 8 },
+  { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
+  { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3520, gzip: 1484 },
 ];
 
 const slashes = path => path.replace(/\\/g, '/');
@@ -58,6 +58,15 @@ function listFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name);
     return entry.isDirectory() ? listFiles(path) : [path];
+  });
+}
+
+/** Files below `directory` at `pattern`. A folder written as * matches any one folder. */
+function findFiles(directory, pattern) {
+  const wanted = pattern.split('/');
+  return listFiles(directory).filter(path => {
+    const parts = slashes(relative(directory, path)).split('/');
+    return parts.length === wanted.length && wanted.every((part, i) => part === '*' || part === parts[i]);
   });
 }
 
@@ -111,7 +120,7 @@ function findDeferredAssets(webDir = WEB_DIR, budgets = BUDGETS) {
     let files;
     if (budget.import) files = [...owners].filter(([, request]) => request === budget.import).map(([file]) => file);
     else if (budget.worker) files = workers.filter(({ source }) => source.includes(budget.worker)).map(({ path }) => path);
-    else files = [join(publicDir, budget.file)];
+    else files = findFiles(publicDir, budget.file);
     files = files.filter(file => existsSync(file));
     if (!files.length) {
       problems.push(`${budget.name}: no separate file in the build. It is missing, or it was merged into another chunk`);

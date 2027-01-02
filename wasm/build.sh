@@ -49,6 +49,10 @@ emcc engine.c -o dist/engine.mjs $flags -Wall -Werror \
   -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,HEAPU8,HEAP32,HEAPF32,HEAPF64
 
 cp "$work/ffmpeg/COPYING.LGPLv2.1" dist/COPYING.LGPLv2.1
+cp THIRD_PARTY_NOTICES.txt dist/
 # The linker marks the .wasm executable, which git would report as a change.
 chmod 644 dist/*
-node manifest.mjs "$demuxers" "$decoders" "$parsers" "$(emcc -dumpversion)"
+# The version of the zlib that -sUSE_ZLIB downloads is fixed by the image.
+zlib=$(sed -n "s/^VERSION = '\(.*\)'$/\1/p" "$(dirname "$(command -v emcc)")/tools/ports/zlib.py")
+test -n "$zlib"
+node manifest.mjs "$demuxers" "$decoders" "$parsers" "$(emcc -dumpversion)" "$zlib"

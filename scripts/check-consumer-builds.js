@@ -1,14 +1,15 @@
 'use strict';
 
 /**
- * Checks that an app outside the workspace can build the packed `@lightbird/core`.
+ * Checks that an app outside the workspace can build the packed `@lightbird/core`, and that the
+ * result plays an MKV (see check-consumer-playback.cjs).
  *
  * The web app compiles the packages from source with its own bundler settings, so it does not
  * notice when the published package needs settings that its users do not have. This packs the
  * package, installs it in a temporary app and builds that app with every supported bundler,
  * each on its default configuration.
  *
- * Run after building the packages. Needs access to the npm registry. Wired into CI via
+ * Run after building the packages. Needs access to the npm registry and Playwright's Chromium. Wired into CI via
  * `.github/workflows/test.yml`. Set KEEP_CONSUMER_APP=1 to keep the app for a closer look.
  */
 
@@ -17,6 +18,7 @@ const { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { promisify } = require('node:util');
+const { checkPlayback } = require('./check-consumer-playback.cjs');
 
 const run = promisify(execFile);
 /** For pnpm, which is a script rather than an executable on Windows and so needs a shell. */
@@ -76,6 +78,12 @@ const BUILDS = [
   ['vite8', 'import.js'],
 ];
 
+/** One app for each way that a bundler starts the workers. */
+const PLAYED = [
+  { bundler: 'webpack', format: 'umd' },
+  { bundler: 'vite8', format: 'esm' },
+];
+
 async function createApp(app) {
   const packed = join(app, 'packed');
   mkdirSync(packed);
@@ -96,8 +104,8 @@ async function createApp(app) {
 }
 
 /** First lines of what a failed command printed. */
-function describeFailure({ stdout = '', stderr = '', message }) {
-  return (`${stderr}${stdout}`.trim() || message).split('\n').slice(0, 15).join('\n');
+function describeFailure({ stdout = '', stderr = '', message, cause }) {
+  return (`${stderr}${stdout}`.trim() || [message, cause?.message].filter(Boolean).join('\n')).split('\n').slice(0, 15).join('\n');
 }
 
 async function main() {
@@ -114,6 +122,11 @@ async function main() {
         process.exitCode = 1;
       }
     });
+    if (process.exitCode) return;
+
+    writeFileSync(join(app, 'out', 'webpack-import.js', 'index.html'), '<!doctype html><body><script src="main.js"></script>\n');
+    await checkPlayback(app, PLAYED.map(({ bundler, format }) => (
+      { name: bundler, dir: join(app, 'out', `${bundler}-import.js`), format })));
   } finally {
     if (process.env.KEEP_CONSUMER_APP) console.log(`  app kept in ${app}`);
     else rmSync(app, { recursive: true, force: true });

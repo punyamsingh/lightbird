@@ -1,9 +1,10 @@
 import { BlobSource } from '../source/blob-source';
 import { ByteCache } from '../source/byte-cache';
 import { RemoteSource } from '../source/remote-source';
+import { assetError } from '../utils/fetch-asset';
 import { PlaybackError } from '../utils/playback-error';
 import { Demuxer } from './demuxer';
-import { assetError, loadEngine, type CreateEngine } from './engine-module';
+import { loadEngine, type CreateEngine } from './engine-module';
 import { WINDOW, type EngineRequest, type EngineResponse, type Failure, type ReadKind } from './protocol';
 import { readAudio } from './read-audio';
 import { readSubtitles } from './read-subtitles';
@@ -53,8 +54,8 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       try {
         createEngine = await load(baseURL);
         demuxer = await Demuxer.create(createEngine, cache);
-      } catch {
-        throw assetError();
+      } catch (error) {
+        throw error instanceof PlaybackError ? error : assetError();
       }
       await demuxer.use(new AbortController().signal, 'playback');
       idle = demuxer;
@@ -139,6 +140,6 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
 
 function describe(error: unknown): Failure {
   return error instanceof PlaybackError
-    ? { code: error.detail.code, stage: error.detail.stage }
+    ? { code: error.detail.code, stage: error.detail.stage, asset: error.detail.asset }
     : { code: 'unknown', stage: 'worker' };
 }

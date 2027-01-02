@@ -84,7 +84,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "node -e \"const fs = require('node:fs'); fs.rmSync('dist', { recursive: true, force: true }); fs.cpSync('../../wasm/dist', 'dist/engine', { recursive: true })\" && tsup",
+    "build": "node -e \"const fs = require('node:fs'); fs.rmSync('dist', { recursive: true, force: true }); fs.cpSync('../../wasm/dist', 'dist/engine', { recursive: true })\" && tsup && node asset-manifest.mjs",
     "dev": "tsup --watch --silent",
     "test": "jest",
     "typecheck": "tsc --noEmit",

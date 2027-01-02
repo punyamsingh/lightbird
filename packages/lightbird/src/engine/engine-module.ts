@@ -1,4 +1,4 @@
-import { PlaybackError } from '../utils/playback-error';
+import { fetchAsset, fileError } from '../utils/fetch-asset';
 
 /** Returns up to `length` bytes, or none at the end. */
 export type ReadBytes = (id: number, offset: number, length: number) => Promise<Uint8Array>;
@@ -45,18 +45,56 @@ type EmscriptenFactory = (options: {
   ): object;
 }) => Promise<EngineModule>;
 
-async function fetchAsset(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.arrayBuffer();
+/**
+ * The functions and struct offsets that this package expects: ENGINE_INTERFACE in
+ * wasm/versions.env. Raise both when a change to engine.c breaks older callers.
+ */
+export const ENGINE_INTERFACE = 1;
+
+interface EngineManifest {
+  interface?: number;
+  files?: Record<string, { sha256?: string }>;
+}
+
+/**
+ * Downloads the engine and checks that its files belong together and fit this package. The
+ * manifest served next to them decides, so a build of one's own passes with its own manifest.
+ * Without a manifest nothing is checked.
+ */
+export async function fetchEngine(baseURL: string): Promise<{ script: ArrayBuffer; binary: ArrayBuffer }> {
+  const attempt = async (cache: RequestCache) => {
+    const [script, binary, manifest] = await Promise.all([
+      fetchAsset(baseURL, 'engine.mjs', cache),
+      fetchAsset(baseURL, 'engine.wasm', cache),
+      fetch(`${baseURL}/manifest.json`, { cache })
+        .then((response): Promise<EngineManifest> | undefined => (response.ok ? response.json() : undefined))
+        .catch(() => undefined),
+    ]);
+    return { script, binary, mismatched: await findMismatch(script, binary, manifest) };
+  };
+  let engine = await attempt('default');
+  // The browser can still hold one of the files from before an update.
+  if (engine.mismatched) engine = await attempt('reload');
+  if (engine.mismatched) throw fileError(engine.mismatched, 'mismatched');
+  return engine;
+}
+
+async function findMismatch(script: ArrayBuffer, binary: ArrayBuffer, manifest?: EngineManifest) {
+  // Builds from before the number was introduced have the first interface.
+  if ((manifest?.interface ?? 1) !== ENGINE_INTERFACE) return 'engine.wasm';
+  for (const [file, data] of [['engine.mjs', script], ['engine.wasm', binary]] as const) {
+    const expected = manifest?.files?.[file]?.sha256;
+    // Pages served over plain HTTP have no crypto.subtle.
+    if (!expected || !globalThis.crypto?.subtle) continue;
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    if (Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('') !== expected) return file;
+  }
+  return undefined;
 }
 
 /** Loads and compiles the engine once. Each call of the result makes a separate instance. */
 export async function loadEngine(baseURL: string): Promise<CreateEngine> {
-  const [script, binary] = await Promise.all([
-    fetchAsset(`${baseURL}/engine.mjs`),
-    fetchAsset(`${baseURL}/engine.wasm`),
-  ]);
+  const { script, binary } = await fetchEngine(baseURL);
   const wasm = await WebAssembly.compile(binary);
   // From a blob, because many servers do not send .mjs files as JavaScript.
   const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
@@ -77,8 +115,4 @@ export async function loadEngine(baseURL: string): Promise<CreateEngine> {
       },
     }).then(resolve, reject);
   });
-}
-
-export function assetError(): PlaybackError {
-  return new PlaybackError('worker_asset', 'worker', 'mkv');
 }

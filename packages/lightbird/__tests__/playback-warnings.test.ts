@@ -74,7 +74,7 @@ describe('MKVPlayer warnings', () => {
     await flush();
     await progress();
 
-    expect(requests()).toEqual([{ id: expect.any(String), type: 'PROBE', payload: { file } }]);
+    expect(requests()).toEqual([{ id: expect.any(String), type: 'PROBE', payload: { file }, baseURL: 'http://localhost/ffmpeg' }]);
     expect(slice).not.toHaveBeenCalled();
     expect(watched).toHaveBeenCalledWith(video, { logs: undefined }, expect.anything(), expect.anything());
     expect(player.getAudioTracks()).toEqual([{ id: '0', name: 'Default Audio', lang: 'unknown' }]);

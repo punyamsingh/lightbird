@@ -8,6 +8,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
+import { ENGINE_INTERFACE } from '../src/engine/engine-module';
 import { resolveWorkerUrls } from '../worker-url';
 
 const { auditPackageFiles, findRelativeReferences } = require('../../../scripts/check-package-files.js') as {
@@ -99,7 +100,25 @@ describe('built @lightbird/core', () => {
 
   it('holds the media engine and its license', () => {
     expect(readdirSync(join(packageDir, 'dist/engine')).sort())
-      .toEqual(['COPYING.LGPLv2.1', 'engine.mjs', 'engine.wasm', 'manifest.json']);
+      .toEqual(['COPYING.LGPLv2.1', 'THIRD_PARTY_NOTICES.txt', 'engine.mjs', 'engine.wasm', 'manifest.json']);
+  });
+
+  it('expects the interface of the engine it ships', () => {
+    expect(JSON.parse(readDist('engine/manifest.json')).interface).toBe(ENGINE_INTERFACE);
+  });
+
+  it('lists what it downloads, with sizes and licenses', () => {
+    const assets = JSON.parse(readDist('assets.json'));
+    const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
+    expect(assets.version).toBe(version);
+    for (const { files, raw, gzip, brotli } of [assets.core, assets.workers.engine, assets.workers.ffmpeg]) {
+      expect(raw).toBe(files.reduce((sum: number, file: string) => sum + readFileSync(join(packageDir, 'dist', file)).length, 0));
+      expect(gzip).toBeLessThan(raw);
+      expect(brotli).toBeLessThan(gzip);
+    }
+    expect(assets.core.files).toContain('index.js');
+    expect(assets.engine).toEqual(JSON.parse(readDist('engine/manifest.json')));
+    expect(assets.ffmpegCore).toMatchObject({ version: expect.any(String), license: 'GPL-2.0-or-later' });
   });
 
   it('starts the FFmpeg worker from both formats', () => {

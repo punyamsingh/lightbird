@@ -114,6 +114,11 @@ const BUNDLE_SIZES = [
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [
+    "Media engine (deferred)",
+    "~1.5 MB",
+    "Fetched for the tracks inside a file, and for sound the browser cannot decode.",
+  ],
+  [
     "FFmpeg.wasm (deferred)",
     "~10 MB",
     "Fetched only when an MKV actually needs remuxing — never loaded for MP4/WebM playback.",

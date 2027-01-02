@@ -91,5 +91,5 @@ export type {
   HLSPlayerFile,
 } from './types'
 export { PlaybackError, playbackRequestError, describePlaybackError, describeNativePlaybackError } from './utils/playback-error'
-export type { PlaybackErrorCode, PlaybackErrorDetail, PlaybackStage, PlaybackBackend } from './utils/playback-error'
+export type { PlaybackAsset, PlaybackErrorCode, PlaybackErrorDetail, PlaybackStage, PlaybackBackend } from './utils/playback-error'
 export type { PlaybackWarning } from './utils/playback-warnings'

@@ -31,7 +31,11 @@ export class EmbeddedMedia {
   private styled: StyledSubtitles | null = null;
 
   static async open(video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions): Promise<EmbeddedMedia> {
-    const engine = await MediaEngine.open(file, { signal: options.signal });
+    const engine = await MediaEngine.open(file, { signal: options.signal }).catch((error: PlaybackError) => {
+      // Playback goes on without the engine, so nobody else says why it is missing.
+      if (error.detail?.code === 'worker_asset') console.warn(`LightBird: ${error.message}`);
+      throw error;
+    });
     return new EmbeddedMedia(video, engine, options);
   }
 

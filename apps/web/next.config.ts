@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import path from 'path';
+import { ASSET_BASE } from './scripts/asset-version';
 
 const nextConfig: NextConfig = {
   // The screen reader workflow builds the site once and runs it on other machines, which then
@@ -12,6 +13,7 @@ const nextConfig: NextConfig = {
   ...(process.env.SKIP_BUILD_TRACES ? { outputFileTracingExcludes: { '**': ['**/*'] } } : {}),
   // One job checks the types. The others build the same sources.
   typescript: { ignoreBuildErrors: Boolean(process.env.SKIP_BUILD_TYPES) },
+  env: { NEXT_PUBLIC_ASSET_BASE: ASSET_BASE },
   transpilePackages: ['@lightbird/core', '@lightbird/player-react', 'lucide-react'],
   images: {
     remotePatterns: [
@@ -26,6 +28,10 @@ const nextConfig: NextConfig = {
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
         ],
+      },
+      {
+        source: `${ASSET_BASE}/:file*`,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
     ];
   },
