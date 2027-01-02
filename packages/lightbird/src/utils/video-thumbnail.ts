@@ -1,6 +1,10 @@
+/** How far from the time of the capture a playing video, or one that skips a gap, can be when the seek is done. */
+const DRIFT_SECONDS = 1;
+
 /**
  * Captures a picture of the video at `atSeconds`, and returns to where the video was. With
- * `null` it captures the frame that is showing, without any seek.
+ * `null` it captures the frame that is showing, without any seek. A video that is moved
+ * somewhere else in the meantime stays there, and the picture is of what it shows.
  */
 export async function captureVideoThumbnail(
   videoEl: HTMLVideoElement,
@@ -8,6 +12,7 @@ export async function captureVideoThumbnail(
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const savedTime = videoEl.currentTime;
+    const target = Math.min(atSeconds ?? 0, videoEl.duration || 0);
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 180;
@@ -32,9 +37,10 @@ export async function captureVideoThumbnail(
     };
 
     const onSeeked = () => {
-      draw();
-      videoEl.currentTime = savedTime;
       cleanup();
+      draw();
+      // Anywhere else, the viewer has moved it.
+      if (Math.abs(videoEl.currentTime - target) < DRIFT_SECONDS) videoEl.currentTime = savedTime;
     };
 
     const onError = () => {
@@ -54,7 +60,7 @@ export async function captureVideoThumbnail(
     videoEl.addEventListener("error", onError, { once: true });
 
     try {
-      videoEl.currentTime = Math.min(atSeconds, videoEl.duration || 0);
+      videoEl.currentTime = target;
     } catch {
       cleanup();
       resolve(null);

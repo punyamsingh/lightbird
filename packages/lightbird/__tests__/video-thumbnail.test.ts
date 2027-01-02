@@ -139,6 +139,32 @@ describe("captureVideoThumbnail", () => {
     expect(seeks).toEqual([3, 1]);
   });
 
+  it("leaves the video where the viewer moved it during the capture", async () => {
+    const video = makeVideoElement({ currentTime: 0, duration: 60 }) as FakeVideo;
+    const seeks = trackSeeks(video);
+
+    const promise = captureVideoThumbnail(video, 5);
+    video.currentTime = 30;
+    video._fireEvent("seeked");
+
+    await expect(promise).resolves.toBe("data:image/jpeg;base64,mockeddata");
+    expect(seeks).toEqual([5, 30]);
+    video._fireEvent("seeked");
+    expect(seeks).toEqual([5, 30]);
+  });
+
+  it("returns to where a playing video was, although it has played on since the seek", async () => {
+    const video = makeVideoElement({ currentTime: 0, duration: 60 }) as FakeVideo;
+    const seeks = trackSeeks(video);
+
+    const promise = captureVideoThumbnail(video, 5);
+    video.currentTime = 5.2;
+    video._fireEvent("seeked");
+    await promise;
+
+    expect(seeks).toEqual([5, 5.2, 0]);
+  });
+
   it("captures the frame on screen without seeking when no time is given", async () => {
     const video = makeVideoElement({ currentTime: 10, duration: 60 }) as FakeVideo;
     const seeks = trackSeeks(video);

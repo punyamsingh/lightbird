@@ -21,28 +21,38 @@ const playsPast = (page, seconds) =>
 /** The picture has the same colours piece by piece as when the browser reads the file. Resolves to their matrix. */
 async function checkColours(browser, appURL, source, watch) {
   return withRefusedMkv(browser, appURL, source, { watch }, async (page, video) => {
-    const { matrix, difference } = await video.evaluate(async (pieces, source) => {
+    const { matrix, difference, shown } = await video.evaluate(async (pieces, source) => {
       const pixels = element => {
         const context = new OffscreenCanvas(64, 36).getContext('2d');
         context.drawImage(element, 0, 0, 64, 36);
         return context.getImageData(0, 0, 64, 36).data;
       };
+      // `seeked` can still be that of an earlier seek, and can come before the picture.
       const seek = element => new Promise(resolve => {
-        element.addEventListener('seeked', resolve, { once: true });
+        const look = (_now, { mediaTime }) => {
+          if (Math.abs(mediaTime - 1) < 0.1) resolve();
+          else element.requestVideoFrameCallback(look);
+        };
+        element.requestVideoFrameCallback(look);
         element.currentTime = 1;
       });
+      const frameOf = element => {
+        const frame = new VideoFrame(element);
+        const { timestamp, colorSpace: { matrix } } = frame;
+        frame.close();
+        return { time: timestamp / 1e6, matrix };
+      };
       const file = document.createElement('video');
       // Not a File, which the browser is kept from reading here.
       file.src = URL.createObjectURL(await (await fetch(source)).blob());
       await new Promise((resolve, reject) => { file.onloadeddata = resolve; file.onerror = () => reject(file.error); });
       await Promise.all([pieces, file].map(seek));
-      const frame = new VideoFrame(file);
-      const { matrix } = frame.colorSpace;
-      frame.close();
+      const { time, matrix } = frameOf(file);
       const expected = pixels(file);
       const difference = pixels(pieces).reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0) / expected.length;
-      return { matrix, difference };
+      return { matrix, difference, shown: [frameOf(pieces).time, time] };
     }, source);
+    assert(Math.abs(shown[0] - shown[1]) < 0.02, `${source} should show the same frame piece by piece, but they are at ${shown.join(' and ')}`);
     assert(difference < 1, `${source} should have the same colours piece by piece, but they are ${difference.toFixed(2)} off`);
     return matrix;
   });
