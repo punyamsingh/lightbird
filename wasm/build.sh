@@ -14,7 +14,7 @@ if [ ! -f "$work/ffmpeg/configure" ]; then
 fi
 test "$(git -C "$work/ffmpeg" rev-parse HEAD)" = "$FFMPEG_COMMIT"
 
-demuxers=matroska,mov,mpegts,mpegps,avi,asf,flv,ogg,wav,flac,mp3,aac,ac3,eac3,dts,dtshd,truehd
+demuxers=matroska,mov,mpegts,mpegps,mpegvideo,avi,asf,flv,ogg,wav,flac,mp3,aac,ac3,eac3,dts,dtshd,truehd
 decoders=ac3,eac3,dca,truehd,mlp,aac,aac_latm,mp3,mp2,opus,vorbis,flac,alac
 decoders+=,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_bluray
 # Video that no browser decodes: DivX, Xvid and the older Microsoft variants.

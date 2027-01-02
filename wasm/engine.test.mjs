@@ -170,6 +170,7 @@ before(() => {
     ['a.avi', ['-c:v', 'mpeg4'], ['-c:a', 'ac3']], ['a.flv', h264, ['-c:a', 'aac']], ['a.wmv', ['-c:v', 'msmpeg4'], ['-c:a', 'ac3']]]) {
     ffmpeg(...picture, ...tone(440), '-t', '3', ...video, ...audio, '-ac', '2', name);
   }
+  ffmpeg(...picture, ...tone(440), '-t', '3', '-r', '25', '-c:v', 'mpeg2video', '-c:a', 'mp2', 'disc.mpg');
   for (const name of ['b.avi', 'b.mkv']) {
     ffmpeg(...picture, '-t', '3', '-c:v', 'mpeg4', '-bf', '2', '-q:v', '3', '-vf', 'setsar=16/11', '-vtag', 'XVID', name);
   }
@@ -313,6 +314,13 @@ for (const name of ['a.mp4', 'a.ts', 'a.avi', 'a.flv', 'a.wmv']) {
     media.close();
   });
 }
+
+test('names the video of an MPEG program stream', async () => {
+  const { media, close } = await open('disc.mpg');
+  assert.deepEqual(media.streams.map(({ type, codec, decodable }) => [type, codec, decodable]).sort(),
+    [['audio', 'mp2', true], ['video', 'mpeg2video', false]]);
+  close();
+});
 
 for (const [name, codec] of [['b.avi', 'mpeg4'], ['b.mkv', 'mpeg4'], ['v2.avi', 'msmpeg4v2'], ['v3.avi', 'msmpeg4v3']]) {
   test(`gives the pictures of ${name} as the ffmpeg program does`, async () => {
