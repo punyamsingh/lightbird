@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LightBirdPlayer from '../src/lightbird-player';
+import { loadingText, showPicture } from '../test-utils/load-state';
 
 let mockCompact = true;
 let mockPanel: any;
@@ -163,13 +164,14 @@ describe('LightBirdPlayer top bar', () => {
   it('leaves the title to the loading screen while a file loads, and keeps Close video', async () => {
     let finishLoading!: (value: unknown) => void;
     mockPlayer.initialize.mockReturnValue(new Promise((resolve) => { finishLoading = resolve; }));
-    render(<LightBirdPlayer />);
+    render(<LightBirdPlayer loadingDelay={0} />);
     await openFile('Holiday.mp4');
-    expect(await screen.findByText('Loading video...')).toBeInTheDocument();
+    expect(loadingText()).toBeInTheDocument();
     expect(screen.queryByText('Now playing')).not.toBeInTheDocument();
     expect(closeButton()).toBeInTheDocument();
 
     await act(async () => { finishLoading({}); });
+    showPicture();
     expect(await screen.findByText('Now playing')).toBeInTheDocument();
     expect(screen.getByText('Holiday')).toBeInTheDocument();
   });
@@ -327,14 +329,14 @@ describe('LightBirdPlayer Close video', () => {
   it('closes a file that is still loading, and ignores it when it finishes later', async () => {
     let finishLoading!: (value: unknown) => void;
     mockPlayer.initialize.mockReturnValue(new Promise((resolve) => { finishLoading = resolve; }));
-    render(<LightBirdPlayer />);
+    render(<LightBirdPlayer loadingDelay={0} />);
     await openFile('Holiday.mp4');
-    expect(await screen.findByText('Loading video...')).toBeInTheDocument();
+    expect(loadingText()).toBeInTheDocument();
 
     fireEvent.click(closeButton());
 
     expect(mockPlayer.cancel).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
+    expect(loadingText()).not.toBeInTheDocument();
     expect(screen.getByText('No video loaded')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open video' })).toHaveFocus();
 
@@ -555,9 +557,9 @@ describe('LightBirdPlayer onCurrentItemChange', () => {
   it('reports a file as soon as it starts loading', async () => {
     mockPlayer.initialize.mockReturnValue(new Promise(() => {}));
     const onCurrentItemChange = jest.fn();
-    render(<LightBirdPlayer onCurrentItemChange={onCurrentItemChange} />);
+    render(<LightBirdPlayer loadingDelay={0} onCurrentItemChange={onCurrentItemChange} />);
     await openFile('Holiday.mp4');
-    expect(await screen.findByText('Loading video...')).toBeInTheDocument();
+    expect(loadingText()).toBeInTheDocument();
     expect(onCurrentItemChange).toHaveBeenCalledTimes(1);
     expect(onCurrentItemChange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Holiday.mp4', type: 'video' }));
   });

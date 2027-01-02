@@ -78,7 +78,7 @@ jobs:
           - name: responsive
             checks: test:payloads test:responsive test:seo
           - name: accessibility
-            checks: test:accessibility test:native-requests test:media-requests test:source-renewal test:dash
+            checks: test:accessibility test:native-requests test:media-requests test:source-renewal test:dash test:load-state
           - name: media
             checks: test:media
     name: browser (${{ matrix.name }})

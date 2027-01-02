@@ -73,6 +73,8 @@ Smooth Streaming does not play. Its `error` event asks for the HLS or DASH addre
 | `autoplay` | `boolean` | Autoplay once ready (pair with `muted`). |
 | `muted` | `boolean` | Start muted. |
 | `poster` | `string` | Poster image shown before playback. |
+| `loading-delay` (`loadingDelay`) | `number` | Milliseconds that loading, seeking or buffering takes before the player shows it. Default: `500`. See [Loading and errors](#loading-and-errors). |
+| `poster-delay` (`posterDelay`) | `number` | Milliseconds that a video takes to load before its poster shows. Default: `0`. |
 | `subtitles` | `SubtitleSource[]` | Subtitle tracks. As an attribute, pass a JSON array. |
 | `asset-base` (`assetBase`) | `string` | Folder with the files of the media engine, as a path or a URL. It counts for the whole page. Default: `engine` next to the [standalone files](#standalone-files), or `/ffmpeg` with a bundler. |
 | `requests` (property only) | `MediaRequestPolicy` | Headers and credentials for the player's requests, by origin and kind. See [Headers and credentials](#headers-and-credentials). |
@@ -103,6 +105,24 @@ Read-only / live properties: `duration`, `paused`, `ended`. Read-write:
 `currentTime`, `volume`, `playbackRate`. `mediaElement` exposes the underlying
 `<video>`. Methods: `play()`, `pause()`.
 
+## Loading and errors
+
+A wait that takes longer than `loading-delay` shows a spinner and says what the player waits for: loading, seeking,
+buffering, or another audio track. Shorter waits pass without a word, so a fast video or a short seek shows nothing.
+`0` shows every wait, and `Infinity` none. Errors show at once, whatever the delay is.
+
+A slow load has a **Cancel** button. It stops the download and leaves a button to try again. With
+`nativecontrols` the browser shows its own spinner once it has something to load.
+
+`poster-delay` keeps the poster from flashing before a video that loads at once. Such a video shows its first
+picture and no poster, also while it is paused, so it suits videos with `autoplay`.
+
+Style the parts `loading`, `cancel`, `error` and `retry`. To show waits in your own way, hide the part:
+
+```css
+lightbird-player::part(loading) { display: none; }
+```
+
 ## Standalone files
 
 `dist/embed` has the player for pages without a bundler. Always name the exact version in a CDN address:
@@ -116,7 +136,7 @@ the files of one version belong together.
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
-The first file is about 16 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
+The first file is about 17 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
 compare it with other ways to load a player.
 
 The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.

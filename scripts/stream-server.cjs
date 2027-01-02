@@ -7,7 +7,7 @@ const { createServer } = require('node:http');
 const { join } = require('node:path');
 
 /** A name without an extension is a manifest whose address does not tell what it is. */
-const TYPES = { '.mp4': 'video/mp4', '.mpd': 'application/dash+xml', stream: 'application/dash+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mp4': 'video/mp4', '.mpd': 'application/dash+xml', stream: 'application/dash+xml' };
 
 /**
  * Splits a recording in `fixtures` into the part every segment needs, and one segment for each

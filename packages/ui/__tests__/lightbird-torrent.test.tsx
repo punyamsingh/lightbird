@@ -201,8 +201,10 @@ describe('LightBirdPlayer waiting for a torrent', () => {
   });
 
   it('says that it is buffering when playback runs dry, but not for a short gap', async () => {
+    const buffering = () => document.querySelector('.lb-buffering');
     render(<LightBirdPlayer />);
     await addMagnet(MAGNET, ['Film.mkv']);
+    Object.defineProperty(video(), 'paused', { configurable: true, value: false });
     setReadyState(4, 'canplay');
     jest.useFakeTimers();
     try {
@@ -210,12 +212,12 @@ describe('LightBirdPlayer waiting for a torrent', () => {
       act(() => { jest.advanceTimersByTime(300); });
       setReadyState(4, 'playing');
       act(() => { jest.advanceTimersByTime(300); });
-      expect(screen.queryByText('Buffering')).toBeNull();
+      expect(buffering()).toBeNull();
       setReadyState(2, 'waiting');
-      act(() => { jest.advanceTimersByTime(400); });
-      expect(screen.getByText('Buffering')).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(500); });
+      expect(buffering()).toHaveTextContent(/^Buffering/);
       setReadyState(4, 'playing');
-      expect(screen.queryByText('Buffering')).toBeNull();
+      expect(buffering()).toBeNull();
     } finally {
       jest.useRealTimers();
     }

@@ -20,6 +20,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
 | `@lightbird/core/captions` | Caption settings (experimental) | `CaptionSettings`, `CaptionView`, `CaptionLook`, `CaptionMedia`, `CaptionPosition`, `CaptionPreferences`, `CaptionState`, `CaptionTrack`, `describeCaptionOffset`, `captionCss`, `CAPTION_LOOKS`, `CAPTION_OFFSET`, `CAPTION_SIZE`, `CAPTIONS_DRAWN` |
 | `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
+| `@lightbird/core/load-state` | Load state (experimental) | `LoadStateTracker`, `LoadState`, `LoadStage`, `LOAD_STAGE_TEXT`, `DEFAULT_LOADING_DELAY` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
 | `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
 | `@lightbird/core/source` | Source discovery | `inferMediaSourceType`, `resolveMediaSourceType`, `MediaSource`, `MediaSourceOptions`, `MediaSourceType` |
@@ -59,7 +60,7 @@ live in `@lightbird/core/search` to keep them outside the base bundle, and so do
 | `@lightbird/core/react` | Playback, filters, and progress | `useVideoPlayback`, `useVideoFilters`, `useProgressPersistence`, `useSmoothProgress`, `useABLoop`, `ABLoopState`, `useSeekPreview`, `SeekPreviewState`, `UseSeekPreviewOptions` |
 | `@lightbird/core/react` | Subtitles and online search | `useSubtitles`, `UseSubtitlesOptions`, `useSubtitleSearch`, `UseSubtitleSearchOptions`, `UseSubtitleSearchReturn`, `SubtitleSearchStatus`, `SubtitleSearchMode`, `SubtitleSearchRequest`, `SubtitleSearchSource` |
 | `@lightbird/core/react` | Input and browser integration | `useKeyboardShortcuts`, `ShortcutHandlers`, `useFullscreen`, `usePictureInPicture`, `useMediaSession`, `UseMediaSessionOptions`, `useTouchGestures`, `TouchGestureHandlers`, `TouchGestureFeedback`, `UseTouchGesturesOptions`, `TouchGesturesState` |
-| `@lightbird/core/react` | Playlist, metadata, and source selection | `usePlaylist`, `useVideoInfo`, `useHlsQuality`, `UseHlsQualityReturn`, `useChapters`, `useMagnet`, `UseMagnetReturn` |
+| `@lightbird/core/react` | Playlist, metadata, and source selection | `usePlaylist`, `useVideoInfo`, `useHlsQuality`, `UseHlsQualityReturn`, `useLoadState`, `UseLoadStateOptions`, `UseLoadStateReturn`, `useChapters`, `useMagnet`, `UseMagnetReturn` |
 | `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `LightBirdPlayerProps`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
 | `@lightbird/player-react` | Player feedback and settings | `PlayerErrorDisplay`, `PlayerErrorBoundary`, `SubtitleSearchPanel`, `SubtitleSearchPanelProps`, `ShortcutSettingsDialog`, `Toaster`, `FeatureFlagsProvider` |
 | `@lightbird/player-react/styles.css`, `@lightbird/player-react/responsive.css` | Stylesheets | Precompiled player styles and standalone responsive styles |
@@ -187,6 +188,28 @@ How a subtitle's own style and the viewer's compose:
 The browser draws captions itself in picture-in-picture and in the fullscreen video of an iPhone. There
 they have its look and their own times. After a seek in a stream with a later timing, a cue from before
 the new position can be missing, because a stream only loads subtitles from there on.
+
+### Load state
+
+`@lightbird/core/load-state` is experimental. A `LoadStateTracker` follows one video element and tells what
+it waits for. `LightBirdPlayer` and `<lightbird-player>` draw their loading, buffering and error screens from it.
+
+- **The player reports** what the element cannot know: `start()` before it opens a source, `setProgress()`
+  during a conversion, `attached()` once the element has the source, `fail()` and `reset()`. `start('switching')`
+  is for another audio track. Everything else is read from the element given to `observe()`.
+- **`stage`** changes at once. **`visible`** becomes true when a wait has outlasted `delay`, which is
+  `DEFAULT_LOADING_DELAY` (500 ms) unless you set another. A wait that goes on through several stages counts as one.
+  Until the wait shows, a new source starts the count again, and so does each seek that follows another.
+  A wait that shows already stays.
+- **`progress`** is a number only while a conversion reports one. Otherwise it is `null`, and a page should
+  show that something happens without saying how much.
+- **Seeking is not buffering.** `seeking` lasts until the new position has a picture. A seek before the first
+  picture, such as to where the viewer left off, belongs to `opening`, and one during `buffering` stays `buffering`. `buffering` is playback
+  that has run dry. Neither is reported while the video is paused with a picture, or has ended.
+- **A failure** is visible at once, with any delay. It stays until something else is opened, the same
+  video loads after all, or `reset()` returns to `idle`.
+
+The stages have no order that a page can rely on, and more can be added.
 
 ### Playback diagnostics
 

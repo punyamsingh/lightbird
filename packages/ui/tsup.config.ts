@@ -17,6 +17,7 @@ export default defineConfig({
     '@lightbird/core/react',
     '@lightbird/core/captions',
     '@lightbird/core/diagnostics',
+    '@lightbird/core/load-state',
   ],
   onSuccess: async () => {
     // Prepend "use client" directive to output files

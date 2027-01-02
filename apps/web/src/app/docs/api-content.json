@@ -442,6 +442,26 @@
       "const css = `video.${CAPTIONS_DRAWN}::cue { visibility: hidden; }`;"
     ]
   },
+  "@lightbird/core/load-state": {
+    "LoadStateTracker": [
+      "Follow what a video waits for. Tell it what you load, and draw its state. Experimental.",
+      "const tracker = new LoadStateTracker();\ntracker.observe(video);\ntracker.subscribe(({ stage, visible }) => { spinner.hidden = !visible || stage === 'failed'; });\ntracker.start();\nawait player.initialize(video);\ntracker.attached();"
+    ],
+    "LoadState": [
+      "What to show: the stage, whether it has outlasted the delay, known progress, and the error."
+    ],
+    "LoadStage": [
+      "What happens now, from opening a video to a failure."
+    ],
+    "LOAD_STAGE_TEXT": [
+      "The words of the LightBird players for each stage that a viewer waits in.",
+      "status.textContent = state.visible ? LOAD_STAGE_TEXT[state.stage] ?? '' : '';"
+    ],
+    "DEFAULT_LOADING_DELAY": [
+      "Milliseconds that a wait takes before it shows.",
+      "tracker.delay = 2 * DEFAULT_LOADING_DELAY;"
+    ]
+  },
   "@lightbird/core/diagnostics": {
     "PlaybackDiagnostics": [
       "Record how playback goes in one player, and export it as plain data without addresses or file names. Experimental.",
@@ -670,6 +690,16 @@
     ],
     "UseHlsQualityReturn": [
       "Available HLS renditions, active level, and quality selection callback."
+    ],
+    "useLoadState": [
+      "Tell what the video waits for, without a flash for short waits. Experimental.",
+      "const { state, tracker } = useLoadState(videoRef, { delay: 300 });"
+    ],
+    "UseLoadStateOptions": [
+      "How long a wait takes before it shows."
+    ],
+    "UseLoadStateReturn": [
+      "The state to draw, and the tracker to tell what is being loaded."
     ],
     "useChapters": [
       "Read chapters and seek to a chapter using the media and player refs.",
