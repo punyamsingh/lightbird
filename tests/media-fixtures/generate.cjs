@@ -1,5 +1,6 @@
 'use strict';
 
+const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -61,6 +62,22 @@ const signCaption = styledCaption.replace(/Dialogue:[^]*$/, [
 ].join('\n') + '\n');
 const plainCaption = '1\n00:00:01,000 --> 00:00:03,000\nFixture plain\n';
 
+/**
+ * Makes the header of the H.264 video in an MKV say that its colours are unknown, so that only the container names
+ * them. Both have to name BT.601. FFmpeg has a filter for this, but newer versions then drop the colours of the container.
+ */
+function unnameColours(path) {
+  const data = readFileSync(path);
+  assert(data.includes(Buffer.from('55b18106', 'hex')), 'the MKV should name its colours');
+  const header = data.indexOf(0x67, data.indexOf(Buffer.from('63a2', 'hex')) + 2);
+  const size = data.readUInt16BE(header - 2);
+  const digits = [...data.subarray(header, header + size)].map(byte => byte.toString(2).padStart(8, '0')).join('');
+  const code = value => value.toString(2).padStart(8, '0').repeat(3);
+  assert.equal(digits.split(code(6)).length, 2, 'the video should name its colours once');
+  data.set(digits.replace(code(6), code(2)).match(/.{8}/g).map(byte => parseInt(byte, 2)), header);
+  writeFileSync(path, data);
+}
+
 function generateFixtures(directory, { benchmark = false, remote = false } = {}) {
   mkdirSync(directory, { recursive: true });
   const ffmpeg = process.env.FFMPEG || 'ffmpeg';
@@ -80,9 +97,10 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   encode([...video(), ...silence], ['-t', '4', '-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-x265-params',
     'log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=0:bframes=0', ...aac], 'hevc.mkv');
   // Colours that only the container names, and that no browser would take for granted at this size.
-  encode(video('1280x720'), ['-t', '4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-threads:v', '1', '-g', '48',
-    '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-colorspace', 'smpte170m',
-    '-bsf:v', 'h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2'], 'colours.mkv');
+  encode(video('1280x720'), ['-t', '4', '-vf', 'format=yuv420p,setparams=color_primaries=smpte170m:color_trc=smpte170m:colorspace=smpte170m',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-threads:v', '1', '-g', '48',
+    '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-colorspace', 'smpte170m', '-write_crc32', '0'], 'colours.mkv');
+  unnameColours(join(directory, 'colours.mkv'));
   encode(video(), ['-t', '4', ...mpeg4], 'legacy.avi');
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
@@ -210,4 +228,4 @@ END=4000
   }
 }
 
-module.exports = { generateFixtures, hlsDuration, subtitles, subtitleSegment };
+module.exports = { generateFixtures, unnameColours, hlsDuration, subtitles, subtitleSegment };
