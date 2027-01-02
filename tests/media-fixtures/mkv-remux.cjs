@@ -4,12 +4,12 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 
 /** Opens a page where the browser does not read MKV files, and the fixture in the React player if there is one. */
-async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, watch }, check) {
+async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, silent = false, watch }, check) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(30000);
   watch?.(page);
   try {
-    await page.addInitScript(convert => {
+    await page.addInitScript(({ convert, silent }) => {
       // Without these, LightBird cannot play the file piece by piece and converts it.
       if (convert) window.MediaSource = window.ManagedMediaSource = undefined;
       const mkvUrls = new Set();
@@ -24,10 +24,12 @@ async function withRefusedMkv(browser, appURL, fixtureURL, { convert = false, wa
       // and any subsequent MP4 frame probes still use Chromium's decoder.
       const load = HTMLMediaElement.prototype.load;
       HTMLMediaElement.prototype.load = function () {
-        if (!this.isConnected && mkvUrls.has(this.src)) this.dispatchEvent(new Event('error'));
-        else load.call(this);
+        if (this.isConnected || !mkvUrls.has(this.src)) load.call(this);
+        // As a browser that is still opening a large file.
+        else if (silent) this.removeAttribute('src');
+        else this.dispatchEvent(new Event('error'));
       };
-    }, convert);
+    }, { convert, silent });
 
     await page.goto(appURL, { waitUntil: 'domcontentloaded' });
     if (!fixtureURL) return await check(page);
