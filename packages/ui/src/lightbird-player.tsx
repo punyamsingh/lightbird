@@ -727,8 +727,8 @@ const LightBirdPlayer = ({
       player.onPlaybackError?.(reportError);
       player.onPlaybackWarning?.(showWarning);
       player.setSubtitleCanvas?.(subtitleCanvasRef.current);
-      // A downloaded MKV plays from a file, so the network has no part in its stalls.
-      diagnosticsRef.current?.start(el, { player, backend: type, network: type === "hls" });
+      // An MKV that had to be downloaded first plays from a file, so the network has no part in its stalls.
+      diagnosticsRef.current?.start(el, { player, backend: type, network: type === "hls" || !!player.renew });
       player
         .initialize(el)
         .then(() => {
@@ -772,10 +772,10 @@ const LightBirdPlayer = ({
           ? createVideoPlayer(url) : createVideoPlayer(url, [], undefined, { type, ...access });
         startEngine(player, type);
       } else if (type === "mkv") {
-        // The engine reads a file, so the whole video is downloaded first.
+        // Some servers only send a whole file, which is downloaded first.
         clearVideo();
         setIsLoading(true);
-        setLoadingMessage("Downloading video...");
+        setLoadingMessage("Loading video...");
         void prepareVideoPlayer(url, { type, signal: load.signal, ...access })
           .then(player => startEngine(player, type))
           .catch(error => {

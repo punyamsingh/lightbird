@@ -101,7 +101,7 @@ export const WINDOW: Record<ReadKind, { items: number; seconds: number }> = {
 
 export type EngineRequest =
   /** With only a size, the worker asks for the bytes. */
-  | { type: 'open'; file: Blob | { size: number }; baseURL: string }
+  | { type: 'open'; file: Blob | { size: number; cacheBytes?: number }; baseURL: string }
   /** Answers `ask`. Without data the read has failed. */
   | { type: 'bytes'; id: number; data?: Uint8Array }
   /** The caller first cancels an earlier read of the same kind and stream. */

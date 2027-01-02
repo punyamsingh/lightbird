@@ -6,6 +6,7 @@ import { parseChaptersFromFFmpegLog } from "../parsers/chapter-parser";
 import { firstInputDescription } from "../parsers/ffmpeg-log";
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo, type TrackInfo } from "../utils/track-lists";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
+import type { ByteSource } from "../source/byte-source";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
 import type { WorkerInbound, WorkerOutbound, WorkerRequest } from "../workers/ffmpeg-worker";
 import type { EmbeddedMedia, EmbeddedMediaOptions } from "../engine/embedded-media";
@@ -115,6 +116,7 @@ class MKVVideoCodecError extends PlaybackError {
 
 export interface MKVPlayerFile {
   name: string;
+  /** Empty while a file on a server plays without having been downloaded as a whole. */
   file: File;
   videoUrl?: string;
   audioTracks: AudioTrack[];
@@ -141,20 +143,20 @@ export class MKVPlayer {
    * @internal
    */
   static _openMedia = async (
-    video: HTMLVideoElement, file: File, options: EmbeddedMediaOptions,
+    video: HTMLVideoElement, file: Blob | ByteSource, options: EmbeddedMediaOptions,
   ): Promise<EmbeddedMedia> => {
     const { EmbeddedMedia } = await import('../engine/embedded-media');
     return EmbeddedMedia.open(video, file, options);
   };
 
-  private file: File;
+  protected file: File;
   private media: EmbeddedMedia | null = null;
   private subtitleCanvas: HTMLCanvasElement | null = null;
-  private playerFile: MKVPlayerFile;
+  protected playerFile: MKVPlayerFile;
   private videoElement: HTMLVideoElement | null = null;
   private nativeUrl: string | null = null;
   private audioSwitch: AbortController | null = null;
-  private lifetime: AbortController | null = null;
+  protected lifetime: AbortController | null = null;
   // Maps subtitle track ID → ffmpeg subtitle stream index
   private subtitleTrackMap: Map<string, number> = new Map();
   // Maps subtitle track ID → blob URL for cleanup
@@ -263,16 +265,9 @@ export class MKVPlayer {
   }
 
   async initialize(videoElement: HTMLVideoElement): Promise<MKVPlayerFile> {
-    if (this.lifetime) this.destroy();
-    this.videoElement = videoElement;
-    this.lifetime = new AbortController();
-    const { signal } = this.lifetime;
+    const signal = this.begin(videoElement);
     // Opens while the browser prepares the picture, so that the sound can start with it.
-    const opening = MKVPlayer._openMedia(videoElement, this.file, {
-      signal,
-      onAudioError: () => this._stopEmbeddedAudio(),
-      onStream: url => { this.playerFile.videoUrl = url; },
-    });
+    const opening = this.openMedia(videoElement, this.file, signal);
     const discardMedia = () => { void opening.then(media => media.close(), () => {}); };
 
     try {
@@ -313,16 +308,7 @@ export class MKVPlayer {
       } finally {
         if (!keepProbeUrl) URL.revokeObjectURL(probeUrl);
       }
-      const media = await opening.catch(() => undefined);
-      const track = await media?.stream();
-      if (signal.aborted) throw new CancellationError();
-      if (media && track !== undefined) {
-        this._useMedia(media);
-        if (track >= 0) this.playerFile.activeAudioTrack = String(track);
-        this._watchStream(media);
-        this.onProgress?.(1);
-        return this.playerFile;
-      }
+      if (await this.playStream(opening, signal)) return this.playerFile;
       discardMedia();
 
       const result = await this.sendToWorker<{ type: 'REMUX_DONE'; data: Uint8Array; logs: string }>({
@@ -356,6 +342,38 @@ export class MKVPlayer {
     }
 
     return this.playerFile;
+  }
+
+  protected begin(video: HTMLVideoElement): AbortSignal {
+    if (this.lifetime) this.destroy();
+    this.videoElement = video;
+    this.lifetime = new AbortController();
+    return this.lifetime.signal;
+  }
+
+  protected openMedia(video: HTMLVideoElement, file: Blob | ByteSource, signal: AbortSignal): Promise<EmbeddedMedia> {
+    return MKVPlayer._openMedia(video, file, {
+      signal,
+      onAudioError: () => this._stopEmbeddedAudio(),
+      onStream: url => { this.playerFile.videoUrl = url; },
+    });
+  }
+
+  /** Gives the element the file piece by piece. False when it cannot be played that way. */
+  protected async playStream(opening: Promise<EmbeddedMedia>, signal: AbortSignal): Promise<boolean> {
+    const media = await opening.catch(() => undefined);
+    const track = await media?.stream();
+    if (signal.aborted) throw new CancellationError();
+    if (!media || track === undefined) return false;
+    this._useMedia(media);
+    if (track >= 0) this.playerFile.activeAudioTrack = String(track);
+    this._watchStream(media);
+    this.onProgress?.(1);
+    return true;
+  }
+
+  protected get isStreaming(): boolean {
+    return !!this.media?.isStreaming;
   }
 
   /** Lists the tracks, and plays the sound here when the browser cannot decode it. */
@@ -469,7 +487,7 @@ export class MKVPlayer {
     );
   }
 
-  private async _remux(audioTrackIndex: number, signal: AbortSignal): Promise<string | undefined> {
+  protected async remux(audioTrackIndex: number, signal: AbortSignal): Promise<string | undefined> {
     // The initial remux at cache key 0 can also be a video-only MP4.
     const cached = this.playerFile.audioTracks[audioTrackIndex] && this.remuxCache.get(audioTrackIndex);
     if (cached) return cached;
@@ -549,7 +567,7 @@ export class MKVPlayer {
 
     let url: string | undefined;
     try {
-      url = await this._remux(trackIndex, signal);
+      url = await this.remux(trackIndex, signal);
     } catch (error) {
       if (signal.aborted) return;
       throw error;
@@ -630,7 +648,7 @@ export class MKVPlayer {
   getPlaybackPath(): PlaybackPath | null {
     const { videoUrl } = this.playerFile;
     return videoUrl ? {
-      engine: videoUrl === this.nativeUrl ? 'native' : this.media?.isStreaming ? 'incremental' : 'ffmpeg-remux',
+      engine: videoUrl === this.nativeUrl ? 'native' : this.isStreaming ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
     } : null;
   }

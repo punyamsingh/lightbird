@@ -138,7 +138,7 @@ export async function prepareVideoPlayer(source: MediaSource, options: MediaSour
   if (typeof source !== 'string' || (type && type !== 'mkv')) {
     return createVideoPlayer(source, [], undefined, options);
   }
-  const { prepareRemoteSource } = await import('./source/prepare-remote-source');
-  const prepared = await prepareRemoteSource(source, options);
-  return createVideoPlayer(prepared.source, [], undefined, { ...options, type: prepared.type });
+  const { prepareRemotePlayer } = await import('./source/prepare-remote-source');
+  const prepared = await prepareRemotePlayer(source, options);
+  return prepared.player ?? createVideoPlayer(prepared.source, [], undefined, { ...options, type: prepared.type });
 }

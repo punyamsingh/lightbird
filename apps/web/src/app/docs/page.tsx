@@ -97,13 +97,13 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
   poster="cover.jpg"
 ></lightbird-player>`;
 
-// Each figure is the gzip size (level 9) of the package's ESM entry in dist/, unminified as
-// tsup writes it and npm ships it, to the nearest KB. The CSS figure is dist/styles.css.
+// Each figure is the gzip size (level 9) of the package's ESM entry in dist/ and the files it
+// imports statically, unminified as tsup writes them and npm ships them, to the nearest KB. The CSS figure is dist/styles.css.
 // scripts/check-core-bundle.js measures the base entry the same way for the CI budget.
 const BUNDLE_SIZES = [
   [
     "@lightbird/core",
-    "~15 KB",
+    "~22 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
   ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
@@ -322,8 +322,8 @@ export default function DocsPage() {
             </TableCard>
           </Reveal>
           <p className={noteClasses}>
-            Package sizes are each package&apos;s published entry file compressed with gzip, before a bundler
-            minifies it. The CI budget measures the base entry the same way.
+            Package sizes are each package&apos;s published entry and the files that load with it, compressed with
+            gzip, before a bundler minifies them. The CI budget measures the base entry the same way.
           </p>
         </DocsSection>
 

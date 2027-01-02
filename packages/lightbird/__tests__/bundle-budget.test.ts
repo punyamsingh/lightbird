@@ -11,8 +11,9 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 
-const { auditEntrySource } = require('../../../scripts/check-core-bundle.js') as {
+const { auditEntrySource, staticFiles } = require('../../../scripts/check-core-bundle.js') as {
   auditEntrySource: (source: string) => string[];
+  staticFiles: (directory: string, entry: string) => string[];
 };
 
 const distDir = join(__dirname, '..', 'dist');
@@ -59,12 +60,12 @@ describe('auditEntrySource', () => {
 });
 
 describe('@lightbird/core base bundle — zero-cost FFmpeg guarantee (issue #54)', () => {
-  it('ESM entry (dist/index.js) has no static @ffmpeg import', () => {
-    expect(auditEntrySource(readDist('index.js'))).toEqual([]);
-  });
-
-  it('CJS entry (dist/index.cjs) has no static @ffmpeg import', () => {
-    expect(auditEntrySource(readDist('index.cjs'))).toEqual([]);
+  it.each(['index.js', 'index.cjs'])('dist/%s and what it loads have no static @ffmpeg import', (entry) => {
+    readDist(entry);
+    const files = staticFiles(distDir, entry);
+    // The code of MKVPlayer is shared with a file that loads later, so it is not in the entry itself.
+    expect(files.some((file) => /class MKVPlayer|MKVPlayer=class/.test(readDist(file)))).toBe(true);
+    expect(files.flatMap((file) => auditEntrySource(readDist(file)))).toEqual([]);
   });
 
   it('reaches FFmpeg only through a dynamic import()', () => {

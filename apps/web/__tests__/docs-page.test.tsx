@@ -7,6 +7,7 @@ import { hookCount } from "../src/app/docs/api-reference";
 import DocsPage from "../src/app/docs/page";
 import { tocIds } from "../src/components/docs/toc";
 import { NPM_URL, pages } from "../src/lib/site";
+import { staticFiles } from "../../../scripts/check-core-bundle.js";
 import { all, decode, opening, type Found } from "../test-utils/markup";
 
 // The stylesheet is read as text further down; there is nothing in it for a markup test to load.
@@ -316,9 +317,14 @@ describe("the bundle size table", () => {
       return size ? [[all(inner, "th")[0].text, size.text]] : [];
     }),
   );
-  /** The gzip size, in KB, of a built file of one of the packages: the measure the CI budget uses. */
-  const gzippedKb = (file: string) =>
-    gzipSync(readFileSync(join(__dirname, "../../../packages", file)), { level: 9 }).length / 1024;
+  /** The gzip size, in KB, of a built file and those that load with it: the measure the CI budget uses. */
+  const gzippedKb = (file: string) => {
+    const packages = join(__dirname, "../../../packages");
+    const size = (path: string) => gzipSync(readFileSync(join(packages, path)), { level: 9 }).length / 1024;
+    if (!file.endsWith(".js")) return size(file);
+    const [dist, entry] = file.split(/(?<=\/dist)\//);
+    return staticFiles(join(packages, dist), entry).reduce((sum, name) => sum + size(`${dist}/${name}`), 0);
+  };
 
   it.each([
     ["@lightbird/core", ["lightbird/dist/index.js"]],
@@ -333,7 +339,7 @@ describe("the bundle size table", () => {
 
   it("says how the sizes are measured", () => {
     expect(decode(section.replace(/<[^>]+>/g, ""))).toContain(
-      "Package sizes are each package's published entry file compressed with gzip, before a bundler minifies it.",
+      "Package sizes are each package's published entry and the files that load with it, compressed with gzip, before a bundler minifies them.",
     );
   });
 });

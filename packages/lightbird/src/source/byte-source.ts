@@ -9,6 +9,8 @@ export interface ByteSource {
   readonly size: number | undefined;
   /** `false` when reads must follow each other from the start. */
   readonly seekable: boolean;
+  /** Bytes worth keeping in memory, for a source that is slow to read again. */
+  readonly cacheBytes?: number;
   /**
    * Reads up to `length` bytes at `offset`. The result can be shorter than asked
    * before the end; an empty result means the end. The caller owns the returned

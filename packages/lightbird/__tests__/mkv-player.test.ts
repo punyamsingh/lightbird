@@ -983,7 +983,7 @@ describe('MKVPlayer remux cache', () => {
     jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fresh-track-2');
     const cacheSpy = jest.spyOn(player['remuxCache'], 'set');
 
-    const remuxPromise = player['_remux'](2, new AbortController().signal);
+    const remuxPromise = player['remux'](2, new AbortController().signal);
 
     const msg = mockWorkerInstance.postMessage.mock.calls[mockWorkerInstance.postMessage.mock.calls.length - 1][0];
     simulateWorkerMessage({

@@ -7,8 +7,8 @@ const AHEAD = 30;
 const BEHIND = 10;
 /** A jump this far past what has been read waits for the reading to get there. */
 const CATCH_UP = 3;
-/** How long the first picture may take before the browser is taken not to play this. */
-const READY_TIMEOUT = 15_000;
+/** Seconds that the browser may take for the first picture, once it has data, before it is taken not to play this. */
+const READY_SECONDS = 15;
 
 type MediaSourceClass = typeof MediaSource;
 
@@ -77,7 +77,7 @@ export class FragmentPlayer {
   async ready(signal: AbortSignal): Promise<boolean> {
     const { video } = this;
     let frame: number | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const done = new AbortController();
     const shown = await new Promise<boolean>((resolve) => {
       const loaded = () => { if (video.videoWidth > 0) resolve(true); };
@@ -89,10 +89,12 @@ export class FragmentPlayer {
         resolve(false);
       }, { capture: true, signal: done.signal });
       frame = video.requestVideoFrameCallback?.(() => resolve(true));
-      timer = setTimeout(resolve, READY_TIMEOUT, false);
+      let left = READY_SECONDS;
+      // A slow server can need any time to send the first of it.
+      timer = setInterval(() => { if (this.end > this.start && --left <= 0) resolve(false); }, 1000);
     });
     done.abort();
-    clearTimeout(timer);
+    clearInterval(timer);
     if (frame !== undefined) video.cancelVideoFrameCallback?.(frame);
     return shown && !signal.aborted;
   }

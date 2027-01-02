@@ -5,14 +5,14 @@
  *
  * Enforces two things (see issue #54):
  *
- *  1. The base entry points (`dist/index.js`, `dist/index.cjs`) must NOT
- *     statically import any `@ffmpeg/*` package. A static import creates an
+ *  1. The base entry points (`dist/index.js`, `dist/index.cjs`), with the files
+ *     that they import statically, must NOT statically import any `@ffmpeg/*` package. A static import creates an
  *     unconditional dependency edge that defeats lazy loading — consumers who
  *     only play HTML5-native formats (MP4/WebM) would download FFmpeg code
  *     they never run. FFmpeg may only be reached through a dynamic `import()`
  *     (or the lazily-created Web Worker).
  *
- *  2. The gzipped base ESM entry must stay under `MAX_GZIP_BYTES` so the
+ *  2. The gzipped base ESM entry with those files must stay under `MAX_GZIP_BYTES` so the
  *     "lightweight" promise can't silently regress.
  *
  * Run after `pnpm --filter @lightbird/core build`. Wired into CI via
@@ -21,10 +21,32 @@
 
 const { readFileSync, existsSync } = require('node:fs');
 const { gzipSync } = require('node:zlib');
-const { join } = require('node:path');
+const { join, posix } = require('node:path');
 
-/** Gzipped budget for the base `@lightbird/core` ESM entry point. */
-const MAX_GZIP_BYTES = 16 * 1024;
+/**
+ * Gzipped budget for the base `@lightbird/core` ESM entry point and the files it imports
+ * statically. The bundler decides how the code is spread over them, so they count together.
+ */
+const MAX_GZIP_BYTES = 23 * 1024;
+
+/**
+ * An entry and every file of the package that loads with it. Dynamic imports do not count.
+ *
+ * @param {string} directory  The `dist` folder.
+ * @param {string} entry      Path of the entry in that folder.
+ * @returns {string[]}        Paths in that folder, the entry first.
+ */
+function staticFiles(directory, entry) {
+  const files = new Set([entry]);
+  for (const file of files) {
+    const source = readFileSync(join(directory, file), 'utf8');
+    const imports = file.endsWith('.cjs')
+      ? /^(?:(?:var|const) \w+ = )?require\(['"](\.\.?\/[^'"]+)['"]\);/gm
+      : /\b(?:from|import)\s*['"](\.\.?\/[^'"]+)['"]/g;
+    for (const [, name] of source.matchAll(imports)) files.add(posix.join(posix.dirname(file), name));
+  }
+  return [...files];
+}
 
 /**
  * Scans a built entry-point source for static `@ffmpeg/*` imports.
@@ -75,11 +97,12 @@ function main() {
       continue;
     }
 
-    const buf = readFileSync(path);
-    const gz = gzipSync(buf, { level: 9 }).length;
-    const violations = auditEntrySource(buf.toString('utf8'));
+    const buffers = staticFiles(distDir, file).map((name) => readFileSync(join(distDir, name)));
+    const raw = buffers.reduce((sum, buf) => sum + buf.length, 0);
+    const gz = buffers.reduce((sum, buf) => sum + gzipSync(buf, { level: 9 }).length, 0);
+    const violations = buffers.flatMap((buf) => auditEntrySource(buf.toString('utf8')));
 
-    console.log(`  ${label.padEnd(15)} ${kb(buf.length)} raw  -  ${kb(gz)} gzip`);
+    console.log(`  ${label.padEnd(15)} ${kb(raw)} raw  -  ${kb(gz)} gzip, in ${buffers.length} files`);
 
     for (const violation of violations) {
       console.error(`    x ${violation} — FFmpeg must stay behind a dynamic import()`);
@@ -108,4 +131,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { auditEntrySource, MAX_GZIP_BYTES };
+module.exports = { auditEntrySource, staticFiles, MAX_GZIP_BYTES };

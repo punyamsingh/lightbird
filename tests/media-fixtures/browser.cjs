@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { runChecks } = require('../../scripts/run-checks.cjs');
 const { withFixtures } = require('./server.cjs');
@@ -8,6 +9,7 @@ const { checkMkvIncremental } = require('./mkv-incremental.cjs');
 const { checkMkvRemux } = require('./mkv-remux.cjs');
 const { checkElementMkv, checkReactMkv, checkReactMp4 } = require('./embedded-subtitles.cjs');
 const { checkDiagnostics } = require('./diagnostics.cjs');
+const { checkRemoteMkv } = require('./remote-mkv.cjs');
 
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
@@ -506,7 +508,7 @@ async function checkAudioOnly(browser, url) {
   }
 }
 
-withFixtures(async url => {
+withFixtures(async (url, directory) => {
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--no-sandbox'],
@@ -517,6 +519,7 @@ withFixtures(async url => {
     if (!baseline) {
       // The slowest go first, so that none of them runs on its own at the end.
       checks.push(
+        ['remote MKV', () => checkRemoteMkv(browser, appURL, join(directory, 'remote.mkv'))],
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
         ['MKV piece by piece', () => checkMkvIncremental(browser, appURL, url)],
         ['playback diagnostics', () => checkDiagnostics(browser, appURL, url)],
@@ -599,7 +602,7 @@ withFixtures(async url => {
   } finally {
     await browser.close();
   }
-}).catch(error => {
+}, { remote: !baseline }).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

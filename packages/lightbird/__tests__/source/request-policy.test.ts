@@ -184,7 +184,7 @@ describe('source loading', () => {
   it('downloads an MKV with the policy, and keeps the reason when that fails', async () => {
     const { source } = await prepareRemoteSource(`${MEDIA}/film.mkv`, { requests });
     expect((source as File).name).toBe('film.mkv');
-    expect(sent().headers).toEqual({ authorization: SECRET });
+    expect(sent().headers).toEqual({ authorization: SECRET, range: 'bytes=0-524287' });
     fetchMock.mockResolvedValue(redirect());
     expect(await detail(prepareRemoteSource(`${MEDIA}/film.mkv`, { requests }))).toMatchObject({ code: 'redirect_blocked', backend: 'mkv' });
   });

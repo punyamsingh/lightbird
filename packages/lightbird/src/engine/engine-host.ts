@@ -44,7 +44,7 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
 
   const post = (message: EngineResponse, transfer: Transferable[] = []) => port.postMessage(message, transfer);
 
-  async function open(file: Blob | { size: number }, baseURL: string): Promise<void> {
+  async function open(file: Extract<EngineRequest, { type: 'open' }>['file'], baseURL: string): Promise<void> {
     try {
       if (!(file instanceof Blob)) {
         remote = new RemoteSource(file.size, {
@@ -52,7 +52,9 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
           drop: (id) => post({ type: 'drop', id }),
         });
       }
-      cache = new ByteCache(remote ?? new BlobSource(file as Blob), { capacity: CACHE_BYTES });
+      cache = new ByteCache(remote ?? new BlobSource(file as Blob), {
+        capacity: (file instanceof Blob ? undefined : file.cacheBytes) ?? CACHE_BYTES,
+      });
       let demuxer: Demuxer;
       try {
         createEngine = await load(baseURL);
