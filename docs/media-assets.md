@@ -12,11 +12,11 @@ Bytes, measured on 2027-01-02.
 | --- | --- | --- | --- | --- |
 | Core entry with its static imports | 66,014 | 21,217 | 18,981 | every page with a player |
 | Media engine worker | 62,846 | 17,295 | 15,306 | tracks inside a file, sound the browser cannot decode, AVI files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,935,699 | 1,582,577 | 1,215,666 | the same |
+| `engine.mjs`, `engine.wasm` | 3,399,432 | 1,417,103 | 1,115,089 | the same |
 | FFmpeg worker | 9,295 | 3,037 | 2,658 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
-Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 88% smaller raw and 83% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
+Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 85% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
 
 [Budgets in CI](performance-gates.md#deferred-payload-budgets) hold these sizes for the site.
 

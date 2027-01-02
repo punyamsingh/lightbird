@@ -7,6 +7,8 @@ for the bytes it needs, so a file is never copied whole.
 
 - `engine.c`: the C functions. The comments describe the contract.
 - `build.sh`, `versions.env`: the build, with FFmpeg and the compiler pinned.
+- `never-waits.mjs`: run by the build. It lists the functions that never wait for a read, so that they
+  get no code for it. That keeps the file smaller and decoding faster.
 - `dist/`: the committed build. `manifest.json` lists versions, formats, sizes and licenses.
 - `THIRD_PARTY_NOTICES.txt`: the licenses of what is linked in besides FFmpeg.
 - `engine.test.mjs`: how to call the engine from JavaScript, and what it promises.
