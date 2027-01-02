@@ -27,6 +27,7 @@ jest.mock('../src/subtitle-overlay', () => ({
 
 const PLAIN: Subtitle = { id: '0', name: 'English', lang: 'eng', type: 'embedded' };
 const STYLED: Subtitle = { id: '1', name: 'Signs', lang: 'jpn', type: 'embedded', format: 'ass' };
+const PICTURES: Subtitle = { id: '2', name: 'Blu-ray', lang: 'eng', type: 'embedded', picture: true };
 
 function fakePlayer(listed: Subtitle[]) {
   let changed = () => {};
@@ -91,6 +92,19 @@ describe('LightBirdPlayer embedded subtitles', () => {
     act(() => captionSettings.reset());
     expect(film.setSubtitleCanvas).toHaveBeenLastCalledWith(document.querySelector('canvas.lb-styled-subtitles'));
     expect(mockOverlay.activeSubtitle).toBe('-1');
+  });
+
+  it('leaves pictures to the canvas, also when the viewer replaces the style of others', async () => {
+    const film = fakePlayer([PLAIN, PICTURES]);
+    render(<LightBirdPlayer />);
+    await open('Film.mkv', film);
+    const { captionSettings } = mockControls;
+    act(() => captionSettings.update({ restyle: true }));
+    expect(film.setSubtitleCanvas).toHaveBeenLastCalledWith(null);
+    await act(async () => mockControls.onSubtitleChange('2'));
+    expect(film.setSubtitleCanvas).toHaveBeenLastCalledWith(document.querySelector('canvas.lb-styled-subtitles'));
+    expect(mockOverlay.activeSubtitle).toBe('-1');
+    expect(captionSettings.getState().track).toMatchObject({ picture: true, styled: false });
   });
 
   it('keeps the timing of a subtitle with its file', async () => {

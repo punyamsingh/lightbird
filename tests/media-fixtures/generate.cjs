@@ -169,6 +169,11 @@ END=4000
     '-metadata:s:s:0', 'title=Plain', '-metadata:s:s:0', 'language=eng',
     '-metadata:s:s:1', 'title=Styled', '-metadata:s:s:1', 'language=jpn', '-metadata:s:s:2', 'title=Bitmap',
   ], 'subtitles.mkv');
+  // As on television. The pictures are drawn by the encoder, in other parts than those of the MKV.
+  encode([...black, ...silence, '-fix_sub_duration', '-itsoffset', '1', '-i', 'bitmap.sup'], [
+    '-map', '0:v', '-map', '1:a', '-map', '2:s', '-t', '4', ...h264, '-g', '48', ...aac,
+    '-c:s', 'dvbsub', '-metadata:s:s:0', 'language=eng',
+  ], 'subtitles.ts');
   encode([...black, ...silence, '-i', 'plain.srt'], [
     '-map', '0:v', '-map', '1:a', '-map', '2:s', '-t', '4', ...h264, '-g', '48', ...aac,
     '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart',

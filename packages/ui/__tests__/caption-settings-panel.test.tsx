@@ -62,6 +62,16 @@ it('leaves a subtitle with its own style alone until the viewer replaces it', ()
   expect(screen.getByRole('radio', { name: 'Yellow on black' })).toBeEnabled();
 });
 
+it('lets only the timing of pictures change', () => {
+  settings.update({ restyle: true });
+  settings.setTrack({ name: 'Blu-ray', picture: true });
+  open();
+  expect(screen.getByText(/stored as pictures/)).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: 'Yellow on black' })).toBeDisabled();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(field()).toBeEnabled();
+});
+
 it('explains what cannot be set', () => {
   settings.setTrack(null);
   open();

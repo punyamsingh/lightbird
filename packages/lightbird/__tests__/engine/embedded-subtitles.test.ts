@@ -1,11 +1,15 @@
 import { EmbeddedMedia } from '../../src/engine/embedded-media';
 import { MediaEngine } from '../../src/engine/media-engine';
 import type { EmbeddedCue } from '../../src/engine/protocol';
+import { PictureSubtitles } from '../../src/subtitles/picture-subtitles';
 import { StyledSubtitles } from '../../src/subtitles/styled-subtitles';
 import { setCaptionOffset } from '../../src/subtitles/caption-clock';
 
 jest.mock('../../src/subtitles/styled-subtitles', () => ({
   StyledSubtitles: jest.fn(() => ({ refresh: jest.fn(), destroy: jest.fn() })),
+}));
+jest.mock('../../src/subtitles/picture-subtitles', () => ({
+  PictureSubtitles: jest.fn(() => ({ refresh: jest.fn(), destroy: jest.fn() })),
 }));
 
 const cue = (startTime: number, text = `at ${startTime}`): EmbeddedCue => ({ startTime, endTime: startTime + 2, text });
@@ -15,6 +19,7 @@ class FakeTrack {
   mode = 'disabled';
   cues: EmbeddedCue[] = [];
   addCue(added: EmbeddedCue) { this.cues.push(added); }
+  removeCue(removed: EmbeddedCue) { this.cues = this.cues.filter((cue) => cue !== removed); }
 }
 
 let video: HTMLVideoElement;
@@ -52,7 +57,7 @@ beforeEach(async () => {
   Object.defineProperty(video, 'currentTime', { value: 0, writable: true });
   const subtitle = (index: number, text = true) => ({ type: 'subtitle', index, codec: text ? 'subrip' : 'hdmv_pgs_subtitle', text });
   jest.spyOn(MediaEngine, 'open').mockResolvedValue({
-    info: { streams: [subtitle(2), subtitle(3), subtitle(4, false), { ...subtitle(5), codec: 'ass', header: 'styles' }], chapters: [] },
+    info: { streams: [subtitle(2), subtitle(3), subtitle(4, false), { ...subtitle(5), codec: 'ass', header: 'styles' }, { ...subtitle(6, false), decodable: true }], chapters: [] },
     subtitles: (stream: number) => ({
       async *read(from: number, signal: AbortSignal) {
         const read = { stream, from, taken: 0, signal };
@@ -162,12 +167,58 @@ it('stops reading when it closes', async () => {
   expect(error).not.toHaveBeenCalled();
 });
 
-it('reports a failed read, and refuses subtitles that are pictures', async () => {
+it('reports a failed read, and refuses pictures that the engine cannot read', async () => {
   const error = jest.spyOn(console, 'error').mockImplementation(() => {});
   failure = new Error('broken');
   await show(0);
   expect(error).toHaveBeenCalledWith('MKVPlayer: Failed to read subtitle', failure);
   await expect(media.showSubtitle(2, '2')).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+});
+
+describe('picture subtitles', () => {
+  const MB = 1024 * 1024;
+  const screen = (startTime: number, bytes = 1): EmbeddedCue => ({
+    ...cue(startTime, ''),
+    screen: { width: 1920, height: 1080, pictures: [{ x: 0, y: 0, width: bytes, height: 1, pixels: { length: bytes } as Uint8Array, colours: new Uint8Array(1024) }] },
+  });
+  const times = () => (element('4').track as unknown as FakeTrack).cues.map(({ startTime }) => startTime);
+
+  it('draws them on the canvas at the times of their cues', async () => {
+    const canvas = document.createElement('canvas');
+    files[6] = [screen(1), screen(5)];
+    media.setSubtitleCanvas(canvas);
+    await show(4);
+    expect(times()).toEqual([1, 5]);
+    const drawing = jest.mocked(PictureSubtitles);
+    expect(drawing).toHaveBeenCalledTimes(1);
+    const [on, , track, screens] = drawing.mock.calls[0];
+    expect([on, track]).toEqual([canvas, element('4').track]);
+    expect([...screens.values()]).toEqual(files[6].map((item) => item.screen));
+    media.hideSubtitle();
+    expect(drawing.mock.results[0].value.destroy).toHaveBeenCalled();
+  });
+
+  it('keeps only those around the playback position, and reads them again', async () => {
+    files[6] = [1, 30, 70, 110].map((time) => screen(time));
+    await show(4);
+    expect(times()).toEqual([1, 30, 70]);
+    await moveTo(61, 'timeupdate');
+    // The first one ended more than 30 seconds ago.
+    expect(times()).toEqual([30, 70, 110]);
+    await moveTo(20, 'seeking');
+    expect(reads).toHaveLength(1);
+    await moveTo(1, 'seeking');
+    expect(reads).toHaveLength(2);
+    expect(times()).toEqual([1, 30, 70]);
+  });
+
+  it('takes fewer at once when they are large', async () => {
+    files[6] = [10, 20, 30, 40, 50].map((time) => screen(time, 15 * MB));
+    await show(4);
+    expect(times()).toEqual([10, 20, 30]);
+    await moveTo(11, 'timeupdate');
+    expect(times()).toEqual([10, 20, 30, 40]);
+  });
 });
 
 describe('styled subtitles', () => {

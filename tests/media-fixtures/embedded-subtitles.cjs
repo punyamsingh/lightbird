@@ -2,16 +2,16 @@
 
 const assert = require('node:assert/strict');
 
-/** The parts of the canvas with the colour of the line and of the sign, as shares of its size. */
+/** The parts of the canvas with the colour of the line, of the sign and of the picture subtitle, as shares of its size. */
 function drawn(canvas) {
   const { width, height } = canvas;
   const box = { left: Infinity, top: Infinity, right: 0, bottom: 0 };
-  const found = { line: { ...box }, sign: { ...box } };
+  const found = { line: { ...box }, sign: { ...box }, picture: { ...box } };
   const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
   for (let i = 0; i < data.length; i += 4) {
     const [red, green, blue, alpha] = data.subarray(i, i + 4);
     if (alpha < 200 || red < 200) continue;
-    const name = green > 200 && blue < 60 ? 'line' : green < 60 && blue > 200 ? 'sign' : null;
+    const name = green > 200 && blue < 60 ? 'line' : green < 60 && blue > 200 ? 'sign' : green > 200 && blue > 200 ? 'picture' : null;
     if (!name) continue;
     const x = (i / 4 % width) / width;
     const y = Math.floor(i / 4 / width) / height;
@@ -25,7 +25,7 @@ function drawn(canvas) {
   return { ...found, fits, label: canvas.getAttribute('aria-label') };
 }
 
-const isEmpty = ({ line, sign, label }) => line.right === 0 && sign.right === 0 && label === null;
+const isEmpty = ({ line, sign, picture, label }) => line.right === 0 && sign.right === 0 && picture.right === 0 && label === null;
 
 async function waitForDrawing(canvas, expected) {
   let state;
@@ -34,25 +34,45 @@ async function waitForDrawing(canvas, expected) {
     if (expected(state)) return state;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  throw new Error(`The styled subtitles are not as expected: ${JSON.stringify(state)}`);
+  throw new Error(`The drawn subtitles are not as expected: ${JSON.stringify(state)}`);
+}
+
+/** The box of something in the 320x180 picture of the video, also when there are bars around it. */
+async function inVideo(canvas, { left, right, top, bottom }) {
+  const size = await canvas.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
+  const scale = Math.min(size.width / 320, size.height / 180);
+  const x = share => (share * size.width - (size.width - 320 * scale) / 2) / scale;
+  const y = share => (share * size.height - (size.height - 180 * scale) / 2) / scale;
+  return { left: x(left), right: x(right), top: y(top), bottom: y(bottom) };
+}
+
+/** The picture subtitle is the word of bitmap-caption.cjs, shown from 1 to 3 seconds. */
+async function checkPicture(canvas, video) {
+  await pauseAt(video, 2);
+  const { picture } = await waitForDrawing(canvas, ({ line, sign, picture, fits, label }) =>
+    fits && picture.right > 0 && line.right === 0 && sign.right === 0 && label === 'Subtitle shown as a picture');
+  const box = await inVideo(canvas, picture);
+  for (const [side, wanted] of Object.entries({ left: 142, right: 178, top: 144, bottom: 172 })) {
+    assert(Math.abs(box[side] - wanted) <= 3, `${side} of the picture is at ${box[side].toFixed(1)}, not ${wanted}`);
+  }
+  await pauseAt(video, 3.5);
+  await waitForDrawing(canvas, isEmpty);
+  await pauseAt(video, 1.5);
+  await waitForDrawing(canvas, ({ picture }) => picture.right > 0);
 }
 
 /** The sign is at the top left and the line at the bottom centre of a 16:9 picture, also when there are bars around it. */
 async function checkPlaces(canvas) {
   const { line, sign } = await waitForDrawing(canvas, ({ line, sign, fits, label }) =>
     fits && line.right > 0 && sign.right > 0 && label?.includes('Fixture line') && label.includes('Fixture sign'));
-  const size = await canvas.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
-  const scale = Math.min(size.width / 320, size.height / 180);
-  const inPicture = (share, full, length) => (share * full - (full - length * scale) / 2) / scale;
-  const x = share => inPicture(share, size.width, 320);
-  const y = share => inPicture(share, size.height, 180);
+  const [lineBox, signBox] = [await inVideo(canvas, line), await inVideo(canvas, sign)];
   const near = (actual, wanted, by, name) =>
-    assert(Math.abs(actual - wanted) <= by, `${name} is at ${actual.toFixed(1)}, not ${wanted}, in ${JSON.stringify(size)}`);
-  near(x(sign.left), 16, 4, 'left of the sign');
-  near(y(sign.top), 9, 8, 'top of the sign');
-  near((x(line.left) + x(line.right)) / 2, 160, 4, 'middle of the line');
-  near(y(line.bottom), 180 - 12, 8, 'bottom of the line');
-  assert(x(line.right) - x(line.left) > 60, 'the line is too small');
+    assert(Math.abs(actual - wanted) <= by, `${name} is at ${actual.toFixed(1)}, not ${wanted}`);
+  near(signBox.left, 16, 4, 'left of the sign');
+  near(signBox.top, 9, 8, 'top of the sign');
+  near((lineBox.left + lineBox.right) / 2, 160, 4, 'middle of the line');
+  near(lineBox.bottom, 180 - 12, 8, 'bottom of the line');
+  assert(lineBox.right - lineBox.left > 60, 'the line is too small');
 }
 
 const pauseAt = (video, seconds) => video.evaluate((element, time) => { element.pause(); element.currentTime = time; }, seconds);
@@ -87,6 +107,11 @@ async function checkReactMkv(page, video, choose) {
   await choose(/^Styled/);
   await checkPlaces(canvas);
 
+  await choose(/^Bitmap/);
+  await checkPicture(canvas, video);
+  await choose(/^Styled/);
+  await checkPlaces(canvas);
+
   // Two seconds later, the cues from 1 to 3 seconds show from 3 to 5. They keep their own style.
   const dialog = page.getByRole('dialog', { name: 'Subtitles' });
   const openSettings = async () => {
@@ -115,6 +140,12 @@ async function checkReactMkv(page, video, choose) {
   await closeSettings();
   await pauseAt(video, 1.5);
   await checkPlaces(canvas);
+}
+
+/** The subtitles of a TV recording, whose times do not begin at zero. */
+async function checkReactTs(page, video, choose) {
+  await choose(/English/);
+  await checkPicture(page.locator('.lb-styled-subtitles'), video);
 }
 
 async function checkReactMp4(page, video, choose) {
@@ -162,9 +193,9 @@ async function checkElementMkv(browser, appURL, url) {
     };
     await pauseAt(video, 2);
     await button.click();
-    // Each track once, and none that is stored as pictures.
+    // Each track once.
     assert.deepEqual(await player.locator('.lb-subtitle-menu button').allTextContents(),
-      ['Off', 'Plain - [English]', 'Styled - [Japanese]', 'Subtitle settings']);
+      ['Off', 'Plain - [English]', 'Styled - [Japanese]', 'Bitmap', 'Subtitle settings']);
     await button.click();
     await choose(/^Plain/);
     await waitForShowing(['Fixture plain']);
@@ -175,6 +206,8 @@ async function checkElementMkv(browser, appURL, url) {
     await waitForDrawing(canvas, isEmpty);
     await pauseAt(video, 1.5);
     await checkPlaces(canvas);
+    await choose(/^Bitmap/);
+    await checkPicture(canvas, video);
     await choose(/^Plain/);
     await waitForDrawing(canvas, isEmpty);
     await waitForShowing(['Fixture plain']);
@@ -198,4 +231,4 @@ async function checkElementMkv(browser, appURL, url) {
   }
 }
 
-module.exports = { checkReactMkv, checkReactMp4, checkElementMkv };
+module.exports = { checkReactMkv, checkReactMp4, checkReactTs, checkElementMkv };

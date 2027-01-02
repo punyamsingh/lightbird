@@ -153,7 +153,8 @@ async function screens(media, stream) {
   const { m, engine } = media;
   const decoder = m._lb_subtitle_open(engine, stream);
   assert.notEqual(decoder, 0, 'decoder opens');
-  const start = media.media.start ?? 0;
+  // As in the player. Without sound, an MKV file says that it starts with its first subtitle.
+  const start = media.media.format.includes('matroska') ? 0 : media.media.start;
   const out = [];
   for (let packet; typeof (packet = await media.packet()) === 'object';) {
     if (packet.stream !== stream) continue;

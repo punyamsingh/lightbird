@@ -125,16 +125,17 @@ it('gives the sound back to the browser when it fails', async () => {
   expect(media.stop).toHaveBeenCalled();
 });
 
-it('shows subtitles stored as text', async () => {
+it('shows the subtitles that are in the file', async () => {
   const media = fakeMedia([stream('aac')], ['supported']);
   await open(media);
   player.getSubtitles();
   await player.switchSubtitle('0');
   expect(media.showSubtitle).toHaveBeenCalledWith(0, '0');
-  await expect(player.switchSubtitle('1')).rejects.toMatchObject({ detail: { code: 'unsupported' } });
+  await player.switchSubtitle('1');
+  expect(media.showSubtitle).toHaveBeenLastCalledWith(1, '1');
   // One that the viewer added belongs to the subtitle manager.
   await player.switchSubtitle('1000');
-  expect(media.showSubtitle).toHaveBeenCalledTimes(1);
+  expect(media.showSubtitle).toHaveBeenCalledTimes(2);
   expect(media.hideSubtitle).toHaveBeenCalledTimes(3);
 });
 

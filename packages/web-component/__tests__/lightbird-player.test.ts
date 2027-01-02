@@ -1273,7 +1273,8 @@ describe('subtitles', () => {
       __setNextSubtitles([
         { id: '0', name: 'English', lang: 'eng', type: 'embedded' },
         { id: '1', name: 'Signs', lang: 'jpn', type: 'embedded', format: 'ass' },
-        { id: '2', name: 'Pictures', lang: 'eng', type: 'embedded', supported: false },
+        { id: '2', name: 'Old pictures', lang: 'eng', type: 'embedded', supported: false },
+        { id: '3', name: 'Blu-ray', lang: 'eng', type: 'embedded', picture: true },
       ]);
       const el = mount({ controls: '', src: 'https://cdn.example.com/a.mkv' });
       await flush();
@@ -1286,7 +1287,7 @@ describe('subtitles', () => {
       const item = (name: string) => items().find(({ textContent }) => textContent === name);
       const modes = () => Array.from(el.mediaElement.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]'),
         ({ dataset, track }) => `${dataset.mkvId} ${track.mode}`);
-      expect(item('Pictures')).toBeUndefined();
+      expect(item('Old pictures')).toBeUndefined();
 
       item('English')!.click();
       await flush();
@@ -1307,17 +1308,34 @@ describe('subtitles', () => {
       // The viewer can have the text of styled ones in their own style.
       item('Signs')!.click();
       await flush();
-      const settings = Array.from(el.shadowRoot!.querySelectorAll('button')).find(({ textContent }) => textContent === 'Subtitle settings');
-      settings!.click();
-      const replace = el.shadowRoot!.querySelector<HTMLInputElement>('.lb-caption-restyle input')!;
-      const look = item('Yellow on black')!;
+      const openSettings = () => {
+        Array.from(el.shadowRoot!.querySelectorAll('button')).find(({ textContent }) => textContent === 'Subtitle settings')!.click();
+        return {
+          replace: el.shadowRoot!.querySelector<HTMLInputElement>('.lb-caption-restyle input')!, look: item('Yellow on black')!,
+          back: el.shadowRoot!.querySelector<HTMLElement>('[aria-label="Back to subtitles"]')!,
+        };
+      };
+      const { replace, look, back } = openSettings();
       expect(look.matches(':disabled')).toBe(true);
       replace.click();
       expect(look.matches(':disabled')).toBe(false);
       expect(modes()).toEqual(['0 disabled', '1 showing']);
       expect(createdPlayers[0].player.subtitleCanvas).toBeNull();
-      replace.click();
-      expect(modes()).toEqual(['0 disabled', '1 hidden']);
+      // Pictures have no text to show in another style.
+      back.click();
+      item('Blu-ray')!.click();
+      await flush();
+      expect(modes()).toEqual(['0 disabled', '1 disabled', '3 hidden']);
+      expect(createdPlayers[0].player.subtitleCanvas).toBe(canvas);
+      const ofPictures = openSettings();
+      expect(ofPictures.look.matches(':disabled')).toBe(true);
+      expect(ofPictures.replace.closest('label')!.hidden).toBe(true);
+      ofPictures.back.click();
+      item('Signs')!.click();
+      await flush();
+      expect(createdPlayers[0].player.subtitleCanvas).toBeNull();
+      openSettings().replace.click();
+      expect(modes()).toEqual(['0 disabled', '1 hidden', '3 disabled']);
       expect(createdPlayers[0].player.subtitleCanvas).toBe(canvas);
 
       __setNextSubtitles([]);

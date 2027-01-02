@@ -39,6 +39,7 @@ test('generated playback corpus', async t => {
         'languages.mkv': [['h264', 'Main'], ['aac', 'LC'], ['aac', 'LC'], ['opus', undefined]],
         'subtitles.mkv': [['h264', 'Main'], ['aac', 'LC'],
           ['subrip', undefined], ['ass', undefined], ['hdmv_pgs_subtitle', undefined]],
+        'subtitles.ts': [['h264', 'Main'], ['aac', 'LC'], ['dvb_subtitle', undefined]],
         'subtitles.mp4': [['h264', 'Main'], ['aac', 'LC'], ['mov_text', undefined]],
       };
       for (const [name, streams] of Object.entries(expected)) {
