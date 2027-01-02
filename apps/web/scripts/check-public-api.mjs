@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const contract = readFileSync(new URL('../../../docs/public-api.md', import.meta.url), 'utf8');
 const names = new Map([['@lightbird/player', new Set([
   'LightBirdPlayerElement', 'register', 'SubtitleSource', 'LightBirdEventDetail', 'PlaylistItem',
+  'MediaRequestPolicy', 'MediaRequestRule', 'MediaRequest', 'MediaRequestKind',
 ])]]);
 
 for (const line of contract.split(/\r?\n/)) {

@@ -82,8 +82,8 @@ together with the Ctrl, Shift and Alt modifiers held with it.
 ## Web Component
 
 `@lightbird/player` exports `LightBirdPlayerElement`, `register`,
-`SubtitleSource`, `LightBirdEventDetail`, `PlaylistItem`, and the types of the
-request policy. Importing the package registers `<lightbird-player>` in a browser. `register(tagName?)` allows
+`SubtitleSource`, `LightBirdEventDetail`, `PlaylistItem`, `MediaRequestPolicy`,
+`MediaRequestRule`, `MediaRequest`, and `MediaRequestKind`. Importing the package registers `<lightbird-player>` in a browser. `register(tagName?)` allows
 registration under another name.
 
 - Attributes include `src`, `source-type`, `sources`, `controls`, `nativecontrols`, `autoplay`,
