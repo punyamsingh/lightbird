@@ -372,6 +372,18 @@ function pipSupported(video: HTMLVideoElement): boolean {
  * @param host      The element to fullscreen (the custom element host).
  * @param features  Allow-list of features to render. Defaults to all.
  */
+/**
+ * Text tracks that a stream added to its element. They cannot be removed, and are not subtitles of the next
+ * source. The controls can come and go in between, so this does not belong to them.
+ */
+const streamTextTracks = new WeakSet<TextTrack>();
+
+/** Notes the text tracks of the stream in the element, before or while another source takes its place. */
+export function noteStreamTextTracks(video: HTMLVideoElement): void {
+  const files = new Set(Array.from(video.querySelectorAll('track'), node => node.track));
+  Array.from(video.textTracks ?? []).filter(track => !files.has(track)).forEach(track => streamTextTracks.add(track));
+}
+
 export function createControlBar(
   video: HTMLVideoElement,
   host: HTMLElement,
@@ -570,8 +582,6 @@ export function createControlBar(
 
   /** Find the currently showing text track index, or -1 for none. */
   let streamSubtitles: StreamSubtitleSelection | null = null;
-  // hls.js can leave disabled text tracks on a reused media element.
-  const engineTextTracks = new WeakSet<TextTrack>();
 
   // ── Sync functions ────────────────────────────────────────────────────
   const syncPlay = (): void => {
@@ -626,13 +636,10 @@ export function createControlBar(
   /** Rebuild the subtitle picker from the current text-track list. */
   function syncCc(): void {
     const allTracks = Array.from(video.textTracks);
-    if (streamSubtitles) {
-      const external = new Set(Array.from(video.querySelectorAll('track'), node => node.track));
-      allTracks.filter(track => !external.has(track)).forEach(track => engineTextTracks.add(track));
-    }
+    if (streamSubtitles) noteStreamTextTracks(video);
     // The player lists the subtitles inside a file itself.
     const embedded = new Set(Array.from(video.querySelectorAll<HTMLTrackElement>('track[data-mkv-id]'), node => node.track));
-    const tracks = allTracks.filter(track => !engineTextTracks.has(track) && !embedded.has(track)
+    const tracks = allTracks.filter(track => !streamTextTracks.has(track) && !embedded.has(track)
       && (track.kind === 'subtitles' || track.kind === 'captions'));
     const selectTrack = (selected: TextTrack | null) => {
       tracks.forEach(track => {

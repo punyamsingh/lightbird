@@ -76,6 +76,8 @@ export class SourceRenewal {
   private failed = false;
   /** The viewer paused, rather than that the video has yet to start by itself. */
   private paused = false;
+  /** Addresses that are being loaded into the element, and how it was before the first of them. */
+  private reopening: { turn: number; paused: boolean; defaultRate: number; lentRate: number } | null = null;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -90,6 +92,10 @@ export class SourceRenewal {
     // A load does not fire these, so they come from the viewer, the page or a start by itself.
     video.addEventListener('pause', () => { this.paused = true; }, { signal });
     video.addEventListener('play', () => { this.paused = false; }, { signal });
+    // Emptying the element can take several steps, and each sets the default speed.
+    video.addEventListener('ratechange', () => {
+      if (this.reopening?.lentRate === video.defaultPlaybackRate) video.defaultPlaybackRate = this.reopening.lentRate = video.playbackRate;
+    }, { signal });
   }
 
   /** Takes an error. It is reported unless a new address makes up for it. */
@@ -140,27 +146,55 @@ export class SourceRenewal {
   /**
    * Loads another address into the element. Gives back what a load resets: whether it plays, its
    * speed, and which of the page's subtitle files show. `load` can take a moment to empty the element.
+   * What the viewer picks in that moment stays, and only the last of several addresses gives it back.
    */
   reopen(load: () => void | Promise<unknown>, position: number): void | Promise<void> {
     const { video } = this;
-    const { paused, playbackRate } = video;
+    const { playbackRate } = video;
+    // While another address loads, the element says nothing about the viewer.
+    const before = this.reopening ?? { turn: 0, paused: video.paused, defaultRate: video.defaultPlaybackRate, lentRate: 0 };
+    const { paused } = before;
     // An address that failed before it played says nothing new.
-    this.paused = paused && (this.paused || video.played.length > 0 || performance.now() - this.loadedAt > AUTOPLAY_MS);
+    if (!this.reopening) this.paused = paused && (this.paused || video.played.length > 0 || performance.now() - this.loadedAt > AUTOPLAY_MS);
+    this.reopening = before;
+    const turn = ++before.turn;
+    // The browser sets this speed when it empties the element.
+    video.defaultPlaybackRate = before.lentRate = playbackRate;
     const showFiles = holdSubtitleFiles(video);
     this.loadedAt = Infinity;
+    /** Whether this is still the address to load. */
+    const finish = () => {
+      if (this.reopening !== before || before.turn !== turn) return false;
+      this.endReopening();
+      return true;
+    };
     const restore = () => {
-      if (this.events.signal.aborted) return;
+      if (!finish()) return;
       showFiles();
-      video.playbackRate = playbackRate;
       // Before the metadata is there, this is where the element starts.
       if (position > 0) video.currentTime = position;
       // The viewer may have paused in the meantime. This also keeps an autoplay attribute from starting it.
       if (this.paused) video.pause();
       else if (!paused) void video.play()?.catch(() => {});
     };
-    const loading = load();
-    if (loading) return loading.then(restore);
+    try {
+      const loading = load();
+      if (loading) return loading.then(restore, (error: unknown) => {
+        finish();
+        throw error;
+      });
+    } catch (error) {
+      finish();
+      throw error;
+    }
     restore();
+  }
+
+  private endReopening(): void {
+    const { video, reopening } = this;
+    this.reopening = null;
+    // A page that sets a speed for the next source too keeps it.
+    if (reopening && video.defaultPlaybackRate === reopening.lentRate) video.defaultPlaybackRate = reopening.defaultRate;
   }
 
   private cancel(): void {
@@ -171,6 +205,7 @@ export class SourceRenewal {
 
   destroy(): void {
     this.events.abort();
+    this.endReopening();
     this.cancel();
   }
 }

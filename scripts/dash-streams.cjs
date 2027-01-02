@@ -7,7 +7,7 @@
  * - `file.mpd`: video and audio as whole files with an index, as in the on-demand profile.
  * - `live.mpd`: a live stream that never ends, with a window of ten seconds, of which the last two are kept back.
  * - `short.mpd`: the same with too small a window to seek in.
- * - `protected.mpd`: a stream that needs a key. `broken.mpd`: not a manifest.
+ * - `protected.mpd`: a stream that needs a key. `licensed.mpd`: it also says where the key is, at `LICENSE_URL`. `broken.mpd`: not a manifest.
  * - `stream` and `unnamed`: `vod.mpd` without an extension. Only `stream` has the type of a manifest.
  */
 
@@ -17,6 +17,11 @@ const video = readRecording('renewal-video.mp4');
 const small = readRecording('renewal-video-small.mp4');
 const audio = readRecording('renewal-audio.mp4');
 const recordings = { video, small, audio };
+/** A key that every browser can use (Clear Key). The address is not a real one. */
+const LICENSE_URL = 'https://license.example.com/key';
+const KEY_ID = Buffer.from('10000000100010001000100000000001', 'hex');
+/** The box that names the key, in the form that all key systems share. */
+const keyBox = Buffer.concat([Buffer.from('0000003470737368010000001077efecc0b24d02ace33c1e52e2fb4b00000001', 'hex'), KEY_ID, Buffer.alloc(4)]);
 const liveBegan = Date.now() - 120_000;
 
 const mpd = (attributes, content) => '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -100,6 +105,9 @@ const manifests = {
   'protected.mpd': () => manifests['vod.mpd']().replace('codecs="vp09.00.10.08">', '$&<ContentProtection '
     + 'schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc" cenc:default_KID="10000000-1000-1000-1000-100000000001" '
     + 'xmlns:cenc="urn:mpeg:cenc:2013"/><ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>'),
+  'licensed.mpd': () => manifests['protected.mpd']().replace('<ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>',
+    '<ContentProtection schemeIdUri="urn:uuid:e2719d58-a985-b3c9-781a-b030af78d30e" xmlns:dashif="https://dashif.org/CPS" '
+    + `xmlns:cenc="urn:mpeg:cenc:2013"><cenc:pssh>${keyBox.toString('base64')}</cenc:pssh><dashif:Laurl>${LICENSE_URL}</dashif:Laurl></ContentProtection>`),
   'broken.mpd': () => 'not a manifest',
   stream: () => manifests['vod.mpd'](),
   unnamed: () => manifests['vod.mpd'](),
@@ -117,4 +125,4 @@ function dashFile(name) {
   return isLive ? liveSegment(recording, parseInt(part, 10)) : recordings[recording].segments[parseInt(part, 10)];
 }
 
-module.exports = { dashFile };
+module.exports = { dashFile, LICENSE_URL };

@@ -240,9 +240,10 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
 - Shaka has one network plugin for all players. `dash-loader.ts` registers it with the first policy, and a request
   without a policy goes on to Shaka's own loader.
 - Shaka's text displayer adds `<track>` elements, which both players would take for the page's own subtitle files.
-  `dash-subtitles.ts` shows the cues in text tracks that the next stream of the element uses again.
+  `dash-subtitles.ts` shows the cues in text tracks that the next stream of the element uses again. The element
+  notes such tracks when a stream leaves, with or without controls, so that they are no subtitles of the next video.
 - Shaka calls failures of a live stream recoverable and repeats them for ever. The session ends them after 20
-  seconds without a segment, and at once when the manifest is refused, so that a new address can be asked for.
+  seconds without a segment, with a timer because a server that does not answer causes no error for 40 seconds or more, and at once when the manifest is refused, so that a new address can be asked for.
   A manifest that loads ends an outage of the manifest only. Under a policy, a `cors` failure of a stream that has
   played is an outage too, because error pages of proxies often lack CORS headers.
 - After a reported failure, a request filter stops every request until the next address. Shaka's manifest timer goes
@@ -251,6 +252,10 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
 - Track ids are made from what the manifest says about a track, so they survive a new address. Subtitles that it
   describes the same also get their number in the manifest.
 - The types of Shaka declare the fields of its errors as `any`. `readDashError` checks them.
+- Closing a stream resets the speed in several steps. `SourceRenewal.reopen` therefore lends the element its speed as
+  `defaultPlaybackRate` until it is done, and only the last of several addresses gives back what the first one found.
+- License requests are refused in a request filter. A manifest can name a license server, and then such a stream would
+  play in some browsers only.
 - Not included: DRM (#197), and anything but fragmented MP4 and WebVTT in the tests.
 - `pnpm test:dash` plays recordings and endless live streams, made from `scripts/fixtures` by
   `scripts/dash-streams.cjs`, in both players. It runs in Chromium in CI. Safari and Firefox are untested.

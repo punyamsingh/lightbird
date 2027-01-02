@@ -84,13 +84,18 @@ export class DashSession {
   private failed = false;
   /** The failure was reported. Nothing is requested until the next address. */
   private ended = false;
-  /** When the requests of a live stream began to fail: `true` for its manifest, `false` for the rest. */
-  private readonly awaySince = new Map<boolean, number>();
+  /** What ends a live stream whose requests fail: `true` for its manifest, `false` for the rest. */
+  private readonly outages = new Map<boolean, { failure: DashFailure; timer: ReturnType<typeof setTimeout> }>();
   /** The quality that the viewer picked. */
   private level: VideoTrack | undefined;
-  private position = 0;
+  /** Where the next address starts, or `null` before there is a place. */
+  private position: number | null = null;
+  /** The stream of this address has loaded, so a position of zero is a place. */
+  private loaded = false;
   /** Whether the viewer was at the live edge when the video last moved. It falls behind while an address is refused. */
   private followsLive = false;
+  /** The next start belongs at the live edge, unless the viewer picks an earlier moment before that. */
+  private rejoins = false;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -120,17 +125,21 @@ export class DashSession {
     });
     player.addEventListener('error', event => this.onError('detail' in event ? event.detail : undefined));
     player.addEventListener('loaded', () => {
+      this.loaded = true;
       // Another address may not have the quality that was picked. Before this, Shaka still chooses the first one.
       if (this.level && this.requestedLevel < 0) this.adapt();
     });
-    player.addEventListener('segmentappended', () => this.awaySince.clear());
+    player.addEventListener('segmentappended', () => this.endOutages());
     const network = player.getNetworkingEngine();
+    const { RequestType } = shaka.net.NetworkingEngine;
     // A paused stream with a full buffer loads no segments. Shaka's own event also comes after a failed update.
     network?.registerResponseFilter(type => {
-      if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST) this.awaySince.delete(true);
+      if (type === RequestType.MANIFEST) this.endOutages(true);
     });
-    // Shaka would go on asking for a live manifest. Unloading it would lose the picture and the place.
-    network?.registerRequestFilter(() => {
+    network?.registerRequestFilter(type => {
+      // A manifest can name a license server. Without this, such a stream would play in some browsers.
+      if (type === RequestType.LICENSE || type === RequestType.SERVER_CERTIFICATE) throw new Error('Protected streams are not supported.');
+      // Shaka would go on asking for a live manifest. Unloading it would lose the picture and the place.
       if (this.ended) throw new Error('The stream has ended with an error.');
     });
     CHANGES.forEach(name => player.addEventListener(name, () => {
@@ -143,6 +152,20 @@ export class DashSession {
       if (!video.readyState) return;
       const live = this.liveWindow;
       this.followsLive = !!live && video.currentTime >= live.target - this.segmentSeconds;
+    }, { signal: this.events.signal });
+    video.addEventListener('seeking', () => {
+      const { buffered, currentTime } = video;
+      const live = this.liveWindow;
+      if (live && currentTime < live.target - this.segmentSeconds) this.rejoins = false;
+      // What failed may not be needed any more, and then nothing would end the outage.
+      const loaded = Array.from({ length: buffered.length }, (_, i) => buffered.start(i) <= currentTime && currentTime < buffered.end(i));
+      if (loaded.includes(true)) this.endOutages(false);
+    }, { signal: this.events.signal });
+    video.addEventListener('playing', () => {
+      const live = this.rejoins ? this.liveWindow : null;
+      this.rejoins = false;
+      // The time that loading took would stay as a delay.
+      if (live && video.currentTime < live.target) this.seekLive();
     }, { signal: this.events.signal });
     if (renewal) this.allowRenewal(renewal);
   }
@@ -162,7 +185,12 @@ export class DashSession {
     if (this.failed || this.events.signal.aborted) return;
     const failure = readDashError(error);
     if (failure && this.survives(failure)) return;
+    this.fail(failure, error);
+  }
+
+  private fail(failure: DashFailure | null, error?: unknown): void {
     this.failed = true;
+    this.endOutages();
     const detail = describeDashError(failure, error);
     if (this.renewal) this.renewal.handle(detail);
     else this.report(detail);
@@ -182,11 +210,24 @@ export class DashSession {
     if (!outage && isAccessError(failure) && (failure.manifest || !failure.recoverable)) return false;
     if (failure.category !== shaka.util.Error.Category.NETWORK || !this.player.isDynamic()) return failure.recoverable;
     // A server that is away for a moment does not end a live stream. Shaka would wait for it for ever.
-    const now = performance.now();
-    if (!this.awaySince.has(failure.manifest)) this.awaySince.set(failure.manifest, now);
-    if (now - Math.min(...this.awaySince.values()) > LIVE_OUTAGE_MS) return false;
+    const known = this.outages.get(failure.manifest);
+    if (known) known.failure = failure;
+    else {
+      // A server that does not answer at all causes no further error for a long time.
+      const away = { failure, timer: setTimeout(() => this.fail(away.failure), LIVE_OUTAGE_MS) };
+      this.outages.set(failure.manifest, away);
+    }
     if (!failure.recoverable) this.player.retryStreaming(1);
     return true;
+  }
+
+  /** Ends the wait for the manifest (`true`), for the rest (`false`), or for both. */
+  private endOutages(manifest?: boolean): void {
+    this.outages.forEach(({ timer }, kind) => {
+      if (manifest !== undefined && kind !== manifest) return;
+      clearTimeout(timer);
+      this.outages.delete(kind);
+    });
   }
 
   private allowRenewal({ SourceRenewal }: typeof import('../source/source-renewal')): SourceRenewal {
@@ -213,20 +254,18 @@ export class DashSession {
     if (!renewal) return;
     // A live stream has the same times at every address. Who follows it goes on at its edge.
     const follows = this.followsLive && !video.paused;
-    this.position = video.currentTime || this.position;
+    // A live stream that starts later than at zero has not got to its place yet.
+    if (video.currentTime || (this.loaded && !this.liveWindow?.start)) this.position = video.currentTime;
+    this.loaded = false;
+    this.rejoins = follows;
     this.url = url;
     this.failed = false;
     this.ended = false;
-    this.awaySince.clear();
+    this.endOutages();
     await renewal.reopen(() => player.unload(), 0);
     // Another address may have come in the meantime.
     if (this.events.signal.aborted || this.url !== url) return;
-    void this.load(follows ? null : this.position || null);
-    // The time that loading took would stay as a delay.
-    if (follows) video.addEventListener('playing', () => {
-      const live = this.liveWindow;
-      if (live && video.currentTime < live.target) this.seekLive();
-    }, { once: true, signal: this.events.signal });
+    void this.load(follows ? null : this.position);
   };
 
   private adapt(): void {
@@ -347,6 +386,7 @@ export class DashSession {
 
   destroy(): void {
     this.events.abort();
+    this.endOutages();
     this.renewal?.destroy();
     this.subtitles.destroy();
     this.handle.detach();

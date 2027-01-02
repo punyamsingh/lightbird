@@ -82,6 +82,23 @@ describe('source discovery', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('does not offer the subtitles of a stream for the next video when the controls come later', async () => {
+    const element = mount({ src: 'https://media.example.com/film.mpd' });
+    await flush();
+    await flush();
+    const tracks = [{ kind: 'subtitles', label: 'Of the stream', language: 'en', mode: 'disabled' }];
+    Object.defineProperty(element.mediaElement, 'textTracks', { value: Object.assign(new EventTarget(), {
+      [Symbol.iterator]: () => tracks[Symbol.iterator](),
+    }) });
+    element.src = '/next.mp4';
+    await flush();
+    tracks.push({ kind: 'subtitles', label: 'Of the video', language: 'en', mode: 'disabled' });
+    element.setAttribute('controls', '');
+    const menu = element.shadowRoot!.querySelector('.lb-controls')!.textContent;
+    expect(menu).toContain('Of the video');
+    expect(menu).not.toContain('Of the stream');
+  });
+
   it('cancels discovery on source replacement and keeps the new native URL', async () => {
     let signal: AbortSignal | undefined;
     global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {

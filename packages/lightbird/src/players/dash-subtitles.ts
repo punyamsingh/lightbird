@@ -34,8 +34,10 @@ function trackName(track: EngineTextTrack): string {
 function cueText(cue: Cue): string {
   if (cue.lineBreak) return '\n';
   const { Cue } = shaka.text;
-  let text = cue.nestedCues.length ? cue.nestedCues.map(cueText).join('') : cue.payload;
-  if (!text || cue.nestedCues.length) return text;
+  if (cue.nestedCues.length) return cue.nestedCues.map(cueText).join('');
+  // Shaka has decoded it, and the browser reads it as markup again.
+  let text = cue.payload.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  if (!text) return text;
   if (cue.textDecoration.includes(Cue.textDecoration.UNDERLINE)) text = `<u>${text}</u>`;
   if (cue.fontStyle === Cue.fontStyle.ITALIC) text = `<i>${text}</i>`;
   return Number(cue.fontWeight) >= Cue.fontWeight.BOLD ? `<b>${text}</b>` : text;

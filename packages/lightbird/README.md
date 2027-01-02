@@ -143,7 +143,8 @@ What does not:
 - Protected streams fail with `unsupported`. DRM is not available yet.
 - Browsers without Media Source Extensions, such as iOS before 17.1.
 
-These streams are checked in Chromium and Edge (`pnpm test:dash`). Other browsers with Media Source Extensions
+These streams are checked in Chromium (`pnpm test:dash`, in CI) and, by hand, in Edge: set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its program for that run. Other browsers with Media Source Extensions
 should play them, but have not been tested.
 
 ### Headers and credentials

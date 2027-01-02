@@ -209,6 +209,8 @@ describe('subtitles', () => {
     const factory = engine.config[0].textDisplayFactory;
     const display = factory(new shaka.Player());
     const { Cue } = shaka.text;
+    const literal = new Cue(7, 8, 'Use <b>bold</b> & more');
+    literal.fontStyle = Cue.fontStyle.ITALIC;
     const container = new Cue(0, 9, '');
     container.isContainer = true;
     const styled = new Cue(1, 3, '');
@@ -221,13 +223,16 @@ describe('subtitles', () => {
     styled.nestedCues = [bold, lineBreak, italic];
     styled.textAlign = Cue.textAlign.LEFT;
     container.nestedCues = [styled];
-    display.append([container, new Cue(4, 5, 'next'), new Cue(6, 6, 'no time')]);
+    display.append([container, new Cue(4, 5, 'next'), new Cue(6, 6, 'no time'), literal]);
     display.append([new Cue(4, 5, 'next')]);
     const { list: cues } = showing()[0];
-    expect(cues.map(cue => [cue.startTime, 'text' in cue && cue.text])).toEqual([[4, 'next'], [1, '<b>bold</b>\n<i>italic</i>']]);
-    expect(cues[1]).toMatchObject({ align: 'left' });
+    expect(cues.map(cue => [cue.startTime, 'text' in cue && cue.text])).toEqual([
+      // The browser would read the characters of the text as markup.
+      [7, '<i>Use &lt;b>bold&lt;/b> &amp; more</i>'], [4, 'next'], [1, '<b>bold</b>\n<i>italic</i>'],
+    ]);
+    expect(cues[2]).toMatchObject({ align: 'left' });
     display.remove(0, 3.5);
-    expect(cues.map(({ startTime }) => startTime)).toEqual([4]);
+    expect(cues.map(({ startTime }) => startTime)).toEqual([7, 4]);
     player.destroy();
     expect([cues, showing()]).toEqual([[], []]);
   });
@@ -287,39 +292,62 @@ describe('live', () => {
   });
 
   it('waits for a server that is away, but not for ever', async () => {
-    const now = jest.spyOn(performance, 'now').mockReturnValue(1000);
     const { engine, report } = await start();
+    jest.useFakeTimers();
     engine.live = 'live';
     engine.emit('error', http(503, RequestType.SEGMENT));
     expect(engine.retryStreaming).toHaveBeenCalledTimes(1);
-    now.mockReturnValue(19_000);
+    jest.advanceTimersByTime(18_000);
     engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
     engine.emit('segmentappended');
-    now.mockReturnValue(30_000);
+    jest.advanceTimersByTime(11_000);
     engine.emit('error', http(503, RequestType.SEGMENT));
+    jest.advanceTimersByTime(19_999);
     expect(report).not.toHaveBeenCalled();
-    now.mockReturnValue(51_000);
-    engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    // The server does not answer at all, so no other error comes.
+    jest.advanceTimersByTime(1);
     engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
     expect(report.mock.calls).toEqual([[expect.objectContaining({ code: 'unavailable', backend: 'dash' })]]);
-    now.mockRestore();
+    jest.useRealTimers();
   });
 });
 
 describe('outages of a live stream', () => {
   const refusal = (code: 'cors' | 'authorization', type = RequestType.MANIFEST, severity = Severity.RECOVERABLE) =>
     new shaka.util.Error(severity, Category.NETWORK, Code.HTTP_ERROR, OLD, new PlaybackError(code, 'source', 'dash'), type);
-  let now: jest.SpyInstance<number, []>;
-  beforeEach(() => { now = jest.spyOn(performance, 'now').mockReturnValue(1000); });
-  afterEach(() => now.mockRestore());
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
 
   it('tells two short ones apart while it is paused, when no segments load', async () => {
     const { engine, report } = await start();
     engine.live = 'live';
     engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
     engine.ask(RequestType.MANIFEST);
-    now.mockReturnValue(60_000);
+    jest.advanceTimersByTime(60_000);
     engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('forgets a segment that is not needed after a seek to what has loaded', async () => {
+    const { engine, report, video } = await start();
+    engine.live = 'live';
+    engine.emit('error', http(503, RequestType.SEGMENT));
+    Object.defineProperty(video, 'buffered', { value: { length: 1, start: () => 5, end: () => 30 } });
+    video.currentTime = 40;
+    video.dispatchEvent(new Event('seeking'));
+    jest.advanceTimersByTime(10_000);
+    video.currentTime = 10;
+    video.dispatchEvent(new Event('seeking'));
+    jest.advanceTimersByTime(60_000);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('says nothing after the player was closed', async () => {
+    const { engine, report, player } = await start();
+    engine.live = 'live';
+    engine.emit('error', http(503, RequestType.SEGMENT));
+    player.destroy();
+    jest.advanceTimersByTime(60_000);
     expect(report).not.toHaveBeenCalled();
   });
 
@@ -328,8 +356,7 @@ describe('outages of a live stream', () => {
     engine.live = 'live';
     engine.emit('error', http(503, RequestType.SEGMENT));
     engine.ask(RequestType.MANIFEST);
-    now.mockReturnValue(22_000);
-    engine.emit('error', http(503, RequestType.SEGMENT));
+    jest.advanceTimersByTime(20_000);
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'unavailable' }));
   });
 
@@ -340,8 +367,7 @@ describe('outages of a live stream', () => {
     engine.emit('error', refusal('cors', RequestType.SEGMENT, Severity.CRITICAL));
     expect(engine.retryStreaming).toHaveBeenCalledTimes(1);
     expect(report).not.toHaveBeenCalled();
-    now.mockReturnValue(22_000);
-    engine.emit('error', refusal('cors'));
+    jest.advanceTimersByTime(20_000);
     expect(report.mock.calls).toEqual([[expect.objectContaining({ code: 'cors' })]]);
   });
 
@@ -386,6 +412,12 @@ describe('errors', () => {
     player.destroy();
     engine.emit('error', error(Category.MEDIA, Code.VIDEO_ERROR));
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it('asks for no license, also when the manifest names a server', async () => {
+    const { engine } = await start();
+    for (const type of [RequestType.LICENSE, RequestType.SERVER_CERTIFICATE]) expect(() => engine.ask(type)).toThrow();
+    expect(() => engine.ask(RequestType.SEGMENT)).not.toThrow();
   });
 
   it('asks for nothing more after it, until there is another address', async () => {
@@ -461,6 +493,35 @@ describe('another address', () => {
     await flush();
     expect(renewSource).toHaveBeenCalledTimes(2);
     expect(engine.load).toHaveBeenLastCalledWith(NEW, null, 'application/dash+xml');
+  });
+
+  it('goes on at the start when the viewer went back there', async () => {
+    const { engine, player, video } = await start();
+    video.currentTime = 12;
+    await player.renew('https://media.example.com/second.mpd');
+    video.currentTime = 0;
+    // Nothing has loaded yet, so this is not where the viewer is.
+    await player.renew('https://media.example.com/third.mpd');
+    expect(engine.load).toHaveBeenLastCalledWith('https://media.example.com/third.mpd', 12, 'application/dash+xml');
+    engine.emit('loaded');
+    await player.renew(NEW);
+    expect(engine.load).toHaveBeenLastCalledWith(NEW, 0, 'application/dash+xml');
+  });
+
+  it('leaves a viewer at an earlier moment that they pick before a live stream starts again', async () => {
+    const { engine, player, video } = await start();
+    engine.live = 'live';
+    engine.range = { start: 100, end: 130 };
+    video.currentTime = 128;
+    video.dispatchEvent(new Event('timeupdate'));
+    await player.renew('https://media.example.com/second.mpd');
+    player.seekLive(110);
+    video.dispatchEvent(new Event('seeking'));
+    video.dispatchEvent(new Event('timeupdate'));
+    await player.renew(NEW);
+    expect(engine.load).toHaveBeenLastCalledWith(NEW, 110, 'application/dash+xml');
+    video.dispatchEvent(new Event('playing'));
+    expect(video.currentTime).toBe(110);
   });
 
   it('leaves a viewer who has gone back in a live stream where they are', async () => {

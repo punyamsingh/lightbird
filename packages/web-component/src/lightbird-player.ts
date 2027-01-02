@@ -6,6 +6,7 @@ import {
 import type { LightBirdEventDetail, SubtitleSource, PlaylistItem } from './types';
 import {
   createControlBar,
+  noteStreamTextTracks,
   parseControlFeatures,
   CONTROL_STYLES,
   type ControlBar,
@@ -983,6 +984,7 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.sourceLoad?.abort();
     this.sourceLoad = null;
     const player = this.corePlayer;
+    if (this.streamPlayer) noteStreamTextTracks(this.video);
     this.corePlayer = null;
     this.streamPlayer = null;
     this.controlBar?.setLiveControls(null);

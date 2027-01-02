@@ -9,7 +9,7 @@
  */
 
 const assert = require('node:assert/strict');
-const { dashFile } = require('./dash-streams.cjs');
+const { dashFile, LICENSE_URL } = require('./dash-streams.cjs');
 const { expiring, readRecording } = require('./stream-server.cjs');
 const { appURL, asks, failure, openPlayers, reaches, record, startSession } = require('./stream-players.cjs');
 
@@ -299,6 +299,18 @@ async function main() {
       assert.equal((await record(page, 'film')).errors.length, 1);
     });
   }
+
+  check('licensed.mpd cannot play either, and nobody asks for its license', async context => {
+    let asked = 0;
+    await context.route(LICENSE_URL, route => {
+      asked++;
+      const key = { kty: 'oct', kid: 'EAAAABAAEAAQABAAAAAAAQ', k: 'EAAAABAAEAAQABAAAAAAAQ' };
+      return route.fulfill({ json: { keys: [key], type: 'temporary' }, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    const page = await open(context, { film: { src: address('licensed.mpd') } });
+    assert.equal((await failure(page, 'film')).code, 'unsupported');
+    assert.equal(asked, 0);
+  });
 
   check('every request follows the request policy', async context => {
     const src = address('vod.mpd');
