@@ -155,6 +155,32 @@ it.each([[true, 1, 1], [false, 1, 2]])('gives the element the picture alone when
   expect(onStream).toHaveBeenLastCalledWith(shown ? 'blob:0' : 'blob:film');
 });
 
+it.each([true, false])('changes from another sound of the file to WMA (pieces shown: %s)', async (shown) => {
+  shows = shown;
+  video.src = 'blob:film';
+  const media = await open(picture, sound(1), sound(2, undefined, { codec: 'wmav2' }));
+  media.play(0);
+  // The WMA keeps Firefox from starting the file, also while the other track plays.
+  expect(players).toHaveLength(1);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([media.isStreaming, media.isPlaying]).toEqual([shown, true]);
+  await expect(media.stream(1, 5)).resolves.toBe(1);
+  expect(players).toHaveLength(1);
+  expect([media.isStreaming, media.isPlaying]).toEqual([shown, true]);
+  expect(jest.mocked(AudioOutput).mock.instances.at(-1)!.setSource).toHaveBeenCalledWith('audio 2');
+});
+
+it('goes back to the file with the track that was chosen meanwhile', async () => {
+  shows = false;
+  video.src = 'blob:film';
+  const media = await open(picture, sound(1, undefined, { codec: 'wmav2' }), sound(2));
+  media.play(0);
+  await expect(media.stream(1, 0)).resolves.toBe(1);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([media.isStreaming, media.isPlaying]).toEqual([false, true]);
+  expect(jest.mocked(AudioOutput).mock.calls.map(([, source]) => source)).toEqual(['audio 1', 'audio 2']);
+});
+
 it('leaves the file to the element when its sound is not WMA', async () => {
   const media = await open(picture, sound(1));
   media.play(0);

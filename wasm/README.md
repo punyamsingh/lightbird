@@ -38,12 +38,13 @@ again for every change here and fails unless the result matches `dist/` exactly.
 ## Add an add-on
 
 Measure the decoder inside the engine first. Up to 30 KB gzip goes into the engine, and more into an add-on.
-Put it in an existing one when the same files need it. In `build.sh`, add its decoders and a call of `libraries` and `addon`.
-`manifest.mjs` lists the codecs, and the player finds the add-on by that list. The plan is in
+Put it in an existing one when the same files need it. In `build.sh`, add its decoders, a call of `libraries` and `addon`,
+and `name=decoders` at the end of the call of `manifest.mjs`. That writes its codecs to `manifest.json`, where the player finds the add-on. The plan is in
 `memory-bank/plans/15-engine-addons.md`.
 
-`lb_params` gives an FFmpeg struct as it is in memory, so an engine and its add-ons must come from one build. The block begins
-with its size and the version of FFmpeg, and `lb_source` returns 0 for any other.
+`lb_params` gives an FFmpeg struct as it is in memory, so an engine and its add-ons must come from one build. The checksums
+in `manifest.json` see to that. Pages on plain HTTP cannot check those, so the block begins with its size and the version of FFmpeg.
+`lb_source` returns 0 when the version is another one or the block is too short. It cannot tell apart two builds of the same version.
 
 ## Data layout
 

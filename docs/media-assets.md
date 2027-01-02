@@ -10,8 +10,8 @@ Bytes, measured on 2027-01-02.
 
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
-| Core entry with its static imports | 65,969 | 21,230 | 19,015 | every page with a player |
-| Media engine worker | 75,106 | 20,467 | 18,131 | tracks inside a file, sound the browser cannot decode, AVI, WMV, FLV, MPG and transport stream files, and MKV files it does not read |
+| Core entry with its static imports | 65,969 | 21,231 | 19,016 | every page with a player |
+| Media engine worker | 75,248 | 20,483 | 18,136 | tracks inside a file, sound the browser cannot decode, AVI, WMV, FLV, MPG and transport stream files, and MKV files it does not read |
 | `engine.mjs`, `engine.wasm` | 3,465,323 | 1,445,536 | 1,136,654 | the same |
 | `wmv.mjs`, `wmv.wasm` | 1,341,480 | 471,771 | 360,819 | Windows Media video and sound, and VC-1, in addition to the engine |
 | FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
@@ -118,6 +118,7 @@ Video in Windows Media Video 7, 8 and 9 and VC-1, and sound in Windows Media Aud
 - **Serve both files** next to the engine. If they are missing, the error `worker_asset` names the file. If only the sound needs them, the picture plays and the message is on the console.
 - **Older engine files** that an app still serves have no add-on. The player then names the codec in an error, as before.
 - **Limits:** files with copy protection (DRM) do not play, and neither does sound in Windows Media Audio Lossless or Voice. Interlaced video is shown as it is.
+- **Firefox** never starts an MKV that has Windows Media Audio in any track. The player gets around that, except when the file also has a track that Firefox plays itself, such as AAC.
 - **Files without display times** can show a picture one frame late. This is rare, and was not tested in a browser.
 
 ### An MKV on a server

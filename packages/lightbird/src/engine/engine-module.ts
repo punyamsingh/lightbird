@@ -189,7 +189,11 @@ export function findAddons(
     load: (codec) => get(find(codec)!),
     async open(codec, params) {
       const files = find(codec)!;
-      const module = await (await get(files))();
+      const create = await get(files);
+      const module = await create().catch((error) => {
+        // A script and a WebAssembly file that do not fit together. A RangeError means that there is no memory left.
+        throw error instanceof RangeError ? error : fileError(files[1], 'mismatched');
+      });
       const bytes = module._malloc(params.length);
       module.HEAPU8.set(params, bytes);
       const engine = module._lb_source(bytes);

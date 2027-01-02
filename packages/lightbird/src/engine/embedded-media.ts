@@ -50,7 +50,7 @@ export class EmbeddedMedia {
   /** Not set for music, also when it has a cover image. */
   private readonly picture: VideoStreamInfo | undefined;
   private fragments: FragmentPlayer | null = null;
-  /** The audio track of `fragments`, and whether the browser plays it. */
+  /** The audio track that was last chosen, and whether the browser plays it with `fragments`. */
   private track = -1;
   /** Counts the calls of `stream` that start something. */
   private request = 0;
@@ -61,6 +61,8 @@ export class EmbeddedMedia {
   private refused = false;
   /** The file that `fragments` could not go on without. */
   private missing: PlaybackError | undefined;
+  /** Whether the element plays the file without its sound, which then comes from here. */
+  private silentFile = false;
   /** Takes the still picture away. */
   private endStill: (() => void) | undefined;
   private preview: FragmentPlayer | null = null;
@@ -132,12 +134,10 @@ export class EmbeddedMedia {
    * leaves out, or both would be heard.
    */
   play(track: number): void {
-    // Firefox never starts a file that has this sound in it, so the element gets the picture alone, in pieces.
-    if (this.isWma(track) && this.options.onStream && !this.fragments && !this.refused && this.canStream) {
-      void this.stream(track, this.video.currentTime).then(() => {
-        // It has the file again.
-        if (this.refused && !this.isPlaying && !this.options.signal.aborted) this.play(track);
-      });
+    this.track = track;
+    if (!this.fragments) this.silentFile = true;
+    if (this.needsPieces) {
+      void this.stream(track, this.video.currentTime);
       return;
     }
     const source = this.engine.audio(this.audio[track].index);
@@ -148,6 +148,15 @@ export class EmbeddedMedia {
         this.options.onAudioError(error);
       },
     });
+  }
+
+  /**
+   * Firefox never starts a file that has Windows Media Audio in any of its tracks, so the element gets the
+   * picture alone. It does already when there are fragments, and cannot when it refused them.
+   */
+  private get needsPieces(): boolean {
+    return this.audio.some((_stream, track) => this.isWma(track)) && !!this.options.onStream &&
+      !this.fragments && !this.refused && this.canStream;
   }
 
   /** Leaves the sound to the browser again. */
@@ -255,6 +264,11 @@ export class EmbeddedMedia {
         video.currentTime = currentTime;
         this.options.onStream?.(original);
         goOn();
+        // The viewer may have chosen another track by now.
+        if (this.silentFile && this.audio[this.track]?.decodable) {
+          this.play(this.track);
+          return this.track;
+        }
       }
       if (from === undefined && this.missing) throw this.missing;
     }

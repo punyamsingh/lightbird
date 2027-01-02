@@ -310,6 +310,7 @@ for (const [name, videoCodec, audioCodec] of windowsMedia) {
     const ours = sound.parts.flatMap((part) => Array.from(part));
     const largest = ours.slice(0, samples.length).reduce((most, value, i) => Math.max(most, Math.abs(value - samples[i])), 0);
     console.log(`# ${name}: picture ${worst.toFixed(3)} of 255, sound ${largest.toExponential(1)}, ${ours.length} samples of ${samples.length}`);
+    assert.equal(ours.length, samples.length);
     assert.ok(largest < 1e-3, `${audioCodec}: ${largest}`);
   });
 }

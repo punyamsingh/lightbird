@@ -143,8 +143,14 @@ describe('add-ons', () => {
     await expect(addons.open('wmv3', new Uint8Array(4))).resolves.toMatchObject({ engine: 64 });
   });
 
+  it('do not blame the file when the memory is full', async () => {
+    const full = new RangeError('could not allocate memory');
+    await expect(findAddons(listed, async () => async () => { throw full; }).open('wmv3', new Uint8Array(4))).rejects.toBe(full);
+  });
+
   it.each([
     ['that the browser does not compile', async () => { throw new WebAssembly.CompileError('no magic word'); }],
+    ['that does not fit its script', async () => async () => { throw new WebAssembly.LinkError('no such import'); }],
     ['that does not know the FFmpeg of the engine', async () => async () => makeModule(0)],
   ])('name a file %s', async (_what, load) => {
     await expect(findAddons(listed, load).open('wmv3', new Uint8Array(4)))
