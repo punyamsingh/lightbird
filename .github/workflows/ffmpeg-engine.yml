@@ -1,17 +1,31 @@
+# Temporary, for this branch only: what video decoders for MPG and WMV add to the engine.
 name: FFmpeg engine
 
 on:
-  pull_request:
-    paths: ['wasm/**', '.github/workflows/ffmpeg-engine.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  measure:
+    name: ${{ matrix.variant }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: base, decoders: '' }
+          - { variant: mpg, decoders: 'mpeg1video,mpeg2video' }
+          - { variant: wmv78, decoders: 'wmv1,wmv2,wmav1,wmav2' }
+          - { variant: wmv9, decoders: 'wmv3,vc1,wmav1,wmav2,wmapro' }
+          - { variant: wmv-all, decoders: 'wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
+          - { variant: everything, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
+          - { variant: everything-rare-sound, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro,wmalossless,wmavoice,pcm_dvd' }
+    env:
+      VARIANT: ${{ matrix.variant }}
+      EXTRA_DECODERS: ${{ matrix.decoders }}
     steps:
       - uses: actions/checkout@v4
 
@@ -22,21 +36,24 @@ jobs:
       - name: Build
         run: |
           source wasm/versions.env
-          docker run --rm -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+          docker run --rm -e EXTRA_DECODERS -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ffmpeg-engine
-          path: wasm/dist
-          if-no-files-found: error
+      - name: Parts and licenses
+        run: |
+          cd wasm/.build
+          grep '^License' configure.log
+          cd ffmpeg
+          find libavcodec -name '*.o' | sed 's/\.o$//' | sort > ../objects
+          echo "OBJECTS $(tr '\n' ' ' < ../objects)"
+          echo "NOT LGPL: $(sed 's/$/.c/' ../objects | xargs grep -L 'GNU Lesser General Public' | tr '\n' ' ')"
+          echo "GPL: $(sed 's/$/.c/' ../objects | xargs grep -l 'GNU General Public' | tr '\n' ' ')"
 
       - name: Install the fixture generator
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
 
-      - name: Test
-        run: node --test wasm/engine.test.mjs
+      - name: Measure
+        run: node wasm/measure-decoders.mjs
 
-      - name: Committed build matches its source
-        run: |
-          git status --porcelain wasm/dist
-          test -z "$(git status --porcelain wasm/dist)"
+      - name: Existing tests without the size limit
+        if: matrix.variant == 'base' || matrix.variant == 'everything'
+        run: node --test --test-skip-pattern='stays inside' wasm/engine.test.mjs
