@@ -134,14 +134,15 @@ export interface SubtitleTrackMeta {
 export interface PlaybackPath {
   /**
    * `native`: the browser plays the original. `ffmpeg-remux`: it plays a copy that FFmpeg
-   * converted. `hls.js` and `native-hls`: a stream, through hls.js or by the browser itself.
+   * converted. `hls.js` and `native-hls`: an HLS stream, through hls.js or by the browser itself.
+   * `shaka`: a DASH stream, through Shaka Player.
    */
-  engine: 'native' | 'ffmpeg-remux' | 'hls.js' | 'native-hls';
+  engine: 'native' | 'ffmpeg-remux' | 'hls.js' | 'native-hls' | 'shaka';
   /** `media-engine` is LightBird's own decoder. `null` when the player does not know. */
   audioDecoder: 'browser' | 'media-engine' | null;
 }
 
-/** A single HLS quality rendition (e.g. 1080p, 720p). */
+/** A single quality rendition of a stream (e.g. 1080p, 720p). */
 export interface QualityLevel {
   index: number;
   height: number;
@@ -149,7 +150,7 @@ export interface QualityLevel {
   name: string;
 }
 
-/** Result of initialising an HLS stream via `HLSPlayer`. */
+/** Result of initialising a stream via `HLSPlayer` or `DashPlayer`. */
 export interface HLSPlayerFile {
   url: string;
   qualityLevels: QualityLevel[];

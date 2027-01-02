@@ -99,11 +99,12 @@ const WC_USAGE = `<!-- Register the element once, anywhere in your app -->
 
 // Each figure is the gzip size (level 9) of the package's ESM entry in dist/, unminified as
 // tsup writes it and npm ships it, to the nearest KB. The CSS figure is dist/styles.css.
-// scripts/check-core-bundle.js measures the base entry the same way for the CI budget.
+// The figure of the base entry includes the chunks that always load with it, as in
+// scripts/check-core-bundle.js, which holds the CI budget.
 const BUNDLE_SIZES = [
   [
     "@lightbird/core",
-    "~15 KB",
+    "~20 KB",
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
   ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
@@ -274,7 +275,7 @@ export default function DocsPage() {
             The <code>&lt;lightbird-player&gt;</code> custom element wraps <code>@lightbird/core</code> as a
             framework-agnostic Web Component — usable in Vue, Svelte, Angular, Solid, or plain HTML with no
             React dependency. It uses Shadow DOM for style encapsulation and lazy-loads the core engine (and
-            FFmpeg.wasm, for MKV) only when an HLS or MKV source is first encountered.
+            FFmpeg.wasm, for MKV) only when an HLS, DASH or MKV source is first encountered.
           </p>
           <Reveal className="mt-7">
             <CodeBlock label="HTML" copyLabel="Copy Web Component example">

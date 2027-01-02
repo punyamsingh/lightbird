@@ -6,7 +6,10 @@ import type { MediaRenewalOptions } from '../source/media-kind';
 import type { MediaRequestPolicy } from '../source/request-policy';
 import type { HlsRecovery } from './hls-recovery';
 import type { HlsRenewal, HlsSession } from './hls-renewal';
+import type * as HlsState from './hls-state';
+import type { NativeAudioTracks } from './hls-state';
 import type { HlsSubtitles } from './hls-subtitles';
+import type { LiveWindow } from '../utils/live-window';
 import type { VideoPlayer } from '../video-processor';
 import type { AudioTrack, HLSPlayerFile, PlaybackPath, QualityLevel, Subtitle, VideoMetadata } from '../types';
 
@@ -21,50 +24,12 @@ export function isHlsUrl(url: string): boolean {
   return lower.split(/[?#]/)[0].endsWith('.m3u8');
 }
 
-/**
- * Map an hls.js MIME codec string (e.g. `avc1.640028`) to a human-friendly
- * label by inspecting the leading four-character codec family. Unknown
- * families fall back to the raw string; empty input yields `null`.
- */
-export function parseHlsCodec(codec: string | null | undefined): string | null {
-  if (!codec) return null;
-  switch (codec.slice(0, 4).toLowerCase()) {
-    case 'avc1':
-      return 'H.264 (AVC)';
-    case 'hvc1':
-    case 'hev1':
-      return 'H.265 (HEVC)';
-    case 'vp09':
-      return 'VP9';
-    case 'av01':
-      return 'AV1';
-    default:
-      return codec;
-  }
-}
-
-/** `HTMLMediaElement.audioTracks`, which Safari has and TypeScript's DOM types lack. */
-type NativeAudioTracks = EventTarget & ArrayLike<{ label: string; language: string; enabled: boolean }>;
-
-export interface LiveWindow {
-  /** Native HLS does not expose its playlist type. */
-  kind: 'live' | 'event' | 'unknown';
-  start: number;
-  edge: number;
-  target: number;
-  canSeek: boolean;
-}
-
-export function liveWindowPosition(window: LiveWindow, time: number): number {
-  return Math.max(window.start, Math.min(window.edge, time));
-}
-
 /** Plays HLS (`.m3u8`) streams via hls.js, falling back to native HLS (Safari). */
 export class HLSPlayer implements VideoPlayer {
   private url: string;
   private readonly playerFile: HLSPlayerFile;
   private hls: Hls | null = null;
-  private hlsCtor: typeof Hls | null = null;
+  private state: typeof HlsState | null = null;
   private destroyed = false;
   /** The element that plays the stream itself, when hls.js cannot run. */
   private nativeVideo: HTMLVideoElement | null = null;
@@ -106,8 +71,8 @@ export class HLSPlayer implements VideoPlayer {
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
     const { requests, renewalOptions } = this;
-    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }, policy, renewals] = await Promise.all([
-      import('hls.js'), import('./hls-recovery'), import('./hls-subtitles'),
+    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }, state, policy, renewals] = await Promise.all([
+      import('hls.js'), import('./hls-recovery'), import('./hls-subtitles'), import('./hls-state'),
       requests && Promise.all([import('./hls-loader'), loadRequestPolicy()]),
       renewalOptions.renewSource && import('./hls-renewal'),
     ]).catch(() => {
@@ -116,7 +81,7 @@ export class HLSPlayer implements VideoPlayer {
     // Destroyed while hls.js was loading: the video was closed or replaced, and
     // the element may already hold another source. Leave it alone.
     if (this.destroyed) return this.playerFile;
-    this.hlsCtor = HlsCtor;
+    this.state = state;
     this.warnings.watch(videoElement, { network: true });
 
     const hls = HlsCtor.isSupported() ? new HlsCtor({
@@ -150,13 +115,13 @@ export class HLSPlayer implements VideoPlayer {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
       this.nativeVideo = videoElement;
       this.nativeAudioTracks?.addEventListener?.('change', this.subtitles.updateForced, { signal: this.nativeEvents.signal });
-      this.watchMetadata(videoElement);
+      state.watchHls(videoElement, hls, HlsCtor.Events, this.nativeAudioTracks, this.nativeEvents.signal, this.notifyMetadata);
       videoElement.src = this.url;
       return this.playerFile;
     }
 
     this.hls = hls;
-    this.watchMetadata(videoElement, hls);
+    state.watchHls(videoElement, hls, HlsCtor.Events, undefined, this.nativeEvents.signal, this.notifyMetadata);
     hls.loadSource(this.url);
     hls.attachMedia(videoElement);
     return this.playerFile;
@@ -199,18 +164,7 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   getAudioTracks(): AudioTrack[] {
-    if (!this.hls) {
-      return Array.from(this.nativeAudioTracks ?? [], ({ label, language }, index) => ({
-        id: String(index),
-        name: label || language || `Track ${index + 1}`,
-        lang: language || 'unknown',
-      }));
-    }
-    return this.hls.audioTracks.map((track) => ({
-      id: String(track.id),
-      name: track.name,
-      lang: track.lang || 'unknown',
-    }));
+    return this.state?.hlsAudioTracks(this.hls, this.nativeAudioTracks) ?? [];
   }
 
   getSubtitles(): Subtitle[] {
@@ -249,13 +203,7 @@ export class HLSPlayer implements VideoPlayer {
 
   /** Quality renditions — not on `VideoPlayer`; read directly by the quality hook. */
   getQualityLevels(): QualityLevel[] {
-    if (!this.hls) return [];
-    return this.hls.levels.map((level, index) => ({
-      index,
-      height: level.height,
-      bitrate: level.bitrate,
-      name: level.name || (level.height > 0 ? `${level.height}p` : `Level ${index + 1}`),
-    }));
+    return this.hls && this.state ? this.state.hlsQualityLevels(this.hls) : [];
   }
 
   /** The id of the audio track the engine has selected, or `null` when none is known. */
@@ -297,29 +245,7 @@ export class HLSPlayer implements VideoPlayer {
    * native-HLS path (where hls.js is never instantiated).
    */
   getMetadata(): Partial<VideoMetadata> {
-    const hls = this.hls;
-    if (!hls) return {};
-
-    const levels = hls.levels ?? [];
-    // During ABR `currentLevel` is the live level (>= 0); guard the rare -1.
-    const activeIndex =
-      hls.currentLevel >= 0 && hls.currentLevel < levels.length ? hls.currentLevel : 0;
-    const active = levels[activeIndex];
-
-    return {
-      container: 'HLS',
-      videoCodec: parseHlsCodec(active?.videoCodec),
-      videoBitrate: active?.bitrate ?? null,
-      streamRenditions: levels.length,
-      audioTracks: (hls.audioTracks ?? []).map((track, index) => ({
-        index,
-        codec: track.audioCodec ?? null,
-        channels: null,
-        sampleRate: null,
-        language: track.lang ?? null,
-        bitrate: null,
-      })),
-    };
+    return this.hls && this.state ? this.state.hlsMetadata(this.hls) : {};
   }
 
   /**
@@ -334,31 +260,6 @@ export class HLSPlayer implements VideoPlayer {
   }
 
   private notifyMetadata = (): void => this.metadataListeners.forEach((callback) => callback());
-
-  private watchMetadata(video: HTMLVideoElement, hls?: Hls): void {
-    const { signal } = this.nativeEvents;
-    for (const list of [this.nativeAudioTracks, video.textTracks]) {
-      ['addtrack', 'removetrack', 'change'].forEach((name) =>
-        list?.addEventListener?.(name, this.notifyMetadata, { signal }));
-    }
-    if (!hls) {
-      ['durationchange', 'loadedmetadata', 'progress'].forEach((name) =>
-        video.addEventListener(name, this.notifyMetadata, { signal }));
-      return;
-    }
-    const { Events } = this.hlsCtor!;
-    [
-      Events.MANIFEST_PARSED,
-      Events.LEVELS_UPDATED,
-      Events.LEVEL_UPDATED,
-      Events.LEVEL_SWITCHED,
-      Events.AUDIO_TRACKS_UPDATED,
-      // hls.js picks the track of a new audio group only after AUDIO_TRACKS_UPDATED.
-      Events.AUDIO_TRACK_SWITCHING,
-      Events.SUBTITLE_TRACKS_UPDATED,
-      Events.SUBTITLE_TRACK_SWITCH,
-    ].forEach((event) => hls.on(event, this.notifyMetadata));
-  }
 
   destroy(): void {
     const nativeVideo = this.nativeVideo;
@@ -385,34 +286,20 @@ export class HLSPlayer implements VideoPlayer {
     this.restoreNative?.();
   }
 
+  private get media(): HTMLMediaElement | null {
+    return this.hls?.media ?? this.nativeVideo;
+  }
+
   /** The latest live seek window. An ended EVENT playlist is exposed as VOD. */
   getLiveWindow(): LiveWindow | null {
-    const video = this.hls?.media ?? this.nativeVideo;
-    if (!video) return null;
-    const details = this.hls?.latestLevelDetails;
-    if (!(details?.live ?? (this.nativeVideo === video && video.duration === Infinity))) return null;
-
-    const ranges = video.seekable;
-    const index = ranges.length - 1;
-    const start = index >= 0 ? Math.max(ranges.start(index), details?.fragmentStart ?? 0) : 0;
-    const edge = index >= 0 ? Math.max(start, Math.min(ranges.end(index), details?.edge ?? Infinity)) : start;
-    const sync = this.hls?.liveSyncPosition;
-    const target = Math.min(edge, Math.max(start, sync ?? edge - 0.05));
-    // A bare live feed may expose the few segments needed for startup.
-    const minimumWindow = 3 * (details?.targetduration ?? 1);
-    return { kind: details ? (details.type === 'EVENT' ? 'event' : 'live') : 'unknown', start, edge, target,
-      canSeek: edge - start >= minimumWindow };
+    const video = this.media;
+    return video && this.state ? this.state.hlsLiveWindow(video, this.hls) : null;
   }
 
   /** Seeks within the current window, or to the engine's live sync target. */
   seekLive(time?: number): void {
-    const window = this.getLiveWindow();
-    const video = this.hls?.media ?? this.nativeVideo;
-    if (!video || !window || window.edge <= window.start) return;
-    if (time === undefined) video.currentTime = window.target;
-    else if (window.canSeek && Number.isFinite(time)) {
-      video.currentTime = liveWindowPosition(window, time);
-    }
+    const video = this.media;
+    if (video) this.state?.seekInWindow(video, this.getLiveWindow(), time);
   }
 
   static isCompatible(url: string): boolean {

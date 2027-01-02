@@ -2,7 +2,7 @@
 
 /**
  * Payload budgets for the code that the web app only downloads when a source needs it: hls.js,
- * WebTorrent, the FFmpeg workers and the FFmpeg WASM core. See docs/performance-gates.md.
+ * Shaka Player, WebTorrent, the FFmpeg workers and the FFmpeg WASM core. See docs/performance-gates.md.
  *
  * Run after `pnpm --filter web build`. Wired into CI via `.github/workflows/test.yml`.
  */
@@ -21,13 +21,18 @@ const WEB_DIR = join(__dirname, '..', 'apps', 'web');
  *
  * An asset is found by one of:
  *   import  what a dynamic import() in packages/lightbird/src names
+ *   shared  text inside a chunk that several of those imports load
  *   worker  text inside a chunk that is started with `new Worker(new URL(...))`
  *   file    its path in apps/web/public, where * stands for one folder with a version in its name
  */
 const BUDGETS = [
   { name: 'hls.js', import: 'hls.js', raw: 528, gzip: 161 },
-  { name: 'HLS recovery', import: './hls-recovery', raw: 4, gzip: 2 },
-  { name: 'HLS subtitles', import: './hls-subtitles', raw: 6, gzip: 2 },
+  { name: 'HLS recovery', import: 'hls-recovery', raw: 4, gzip: 2 },
+  { name: 'HLS subtitles', import: 'hls-subtitles', raw: 6, gzip: 2 },
+  { name: 'HLS state', import: 'hls-state', raw: 3, gzip: 2 },
+  { name: 'Shaka Player', shared: 'NativeTextDisplayer', raw: 576, gzip: 202 },
+  { name: 'DASH', import: 'dash-session', raw: 14, gzip: 6 },
+  { name: 'Request policy for DASH', import: 'dash-loader', raw: 6, gzip: 3 },
   { name: 'WebTorrent', import: 'webtorrent/dist/webtorrent.min.js', raw: 220, gzip: 65 },
   { name: 'WebTorrent service worker', file: 'webtorrent-sw.js', raw: 2, gzip: 2 },
   { name: 'LightBird FFmpeg worker', worker: 'EXTRACT_SUBTITLE_DONE', raw: 10, gzip: 5 },
@@ -36,20 +41,23 @@ const BUDGETS = [
   { name: '@ffmpeg/util', import: '@ffmpeg/util', raw: 3, gzip: 2 },
   { name: 'FFmpeg core JS', file: 'ffmpeg/*/ffmpeg-core.js', raw: 115, gzip: 31 },
   { name: 'FFmpeg core WASM', file: 'ffmpeg/*/ffmpeg-core.wasm', raw: 31 * 1024, gzip: 10 * 1024 },
-  { name: 'Remote MKV', import: './source/prepare-remote-source', raw: 2, gzip: 1 },
-  { name: 'Request policy', import: './request-policy', raw: 4, gzip: 2 },
-  { name: 'Request policy for HLS', import: './hls-loader', raw: 7, gzip: 4 },
-  { name: 'Renewed addresses', import: './source-renewal', raw: 4, gzip: 2 },
-  { name: 'Renewed addresses for HLS', import: './hls-renewal', raw: 7, gzip: 3 },
-  { name: 'Native playback with access options', import: './source/native-session', raw: 5, gzip: 3 },
-  { name: 'Playback warnings', import: '../support/watch-playback', raw: 10, gzip: 5 },
-  { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
-  { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },
-  { name: 'Styled subtitles', import: '../subtitles/styled-subtitles', raw: 20, gzip: 9 },
+  { name: 'Remote MKV', import: 'prepare-remote-source', raw: 2, gzip: 1 },
+  { name: 'Request policy', import: 'request-policy', raw: 4, gzip: 2 },
+  { name: 'Request policy for HLS', import: 'hls-loader', raw: 7, gzip: 4 },
+  { name: 'Renewed addresses', import: 'source-renewal', raw: 4, gzip: 2 },
+  { name: 'Renewed addresses for HLS', import: 'hls-renewal', raw: 7, gzip: 3 },
+  { name: 'Native playback with access options', import: 'native-session', raw: 5, gzip: 3 },
+  { name: 'Playback warnings', import: 'watch-playback', raw: 10, gzip: 5 },
+  { name: 'MKV tracks and sound', import: 'embedded-media', raw: 28, gzip: 10 },
+  { name: 'MP4 tracks', import: 'mp4-tracks', raw: 3, gzip: 2 },
+  { name: 'Styled subtitles', import: 'styled-subtitles', raw: 20, gzip: 9 },
   { name: 'Media engine worker', worker: 'open-failed', raw: 22, gzip: 8 },
   { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3520, gzip: 1484 },
 ];
+
+/** A module has the same name for every file that imports it, from whichever folder. */
+const moduleName = request => request.startsWith('.') ? basename(request) : request;
 
 const slashes = path => path.replace(/\\/g, '/');
 
@@ -116,9 +124,13 @@ function findDeferredAssets(webDir = WEB_DIR, budgets = BUDGETS) {
   ]);
 
   const problems = [];
+  const sharedFiles = new Map(budgets.filter(({ shared }) => shared).map(({ shared }) =>
+    [shared, chunks.filter(({ path, source }) => owners.has(path) && source.includes(shared)).map(({ path }) => path)]));
+  const shared = new Set([...sharedFiles.values()].flat());
   const assets = budgets.map(budget => {
     let files;
-    if (budget.import) files = [...owners].filter(([, request]) => request === budget.import).map(([file]) => file);
+    if (budget.shared) files = sharedFiles.get(budget.shared);
+    else if (budget.import) files = [...owners].filter(([file, request]) => budget.import === moduleName(request) && !shared.has(file)).map(([file]) => file);
     else if (budget.worker) files = workers.filter(({ source }) => source.includes(budget.worker)).map(({ path }) => path);
     else files = findFiles(publicDir, budget.file);
     files = files.filter(file => existsSync(file));
@@ -129,7 +141,7 @@ function findDeferredAssets(webDir = WEB_DIR, budgets = BUDGETS) {
     return { ...budget, files };
   });
   for (const { request } of imports) {
-    if (!budgets.some(budget => budget.import === request)) {
+    if (!budgets.some(budget => budget.import === moduleName(request))) {
       problems.push(`import('${request}') in the core has no payload budget. Add one to scripts/check-deferred-payloads.cjs`);
     }
   }

@@ -5,7 +5,7 @@ video player as a standard custom element. Use it in Vue, Svelte, Angular,
 Solid, or plain HTML with no framework wrapper.
 
 It is built on [`@lightbird/core`](https://www.npmjs.com/package/@lightbird/core):
-MP4/WebM play natively, while HLS streams and MKV files lazy-load the core
+MP4/WebM play natively, while HLS and DASH streams and MKV files lazy-load the core
 engine (and FFmpeg.wasm, for MKV) only the first time they are needed.
 
 ## Requirements
@@ -35,7 +35,7 @@ import '@lightbird/player';
 ></lightbird-player>
 ```
 
-The element recognizes `.m3u8` and `.mkv` URLs. It can discover HLS at
+The element recognizes `.m3u8`, `.mpd` and `.mkv` URLs. It can discover HLS and DASH at
 an extensionless URL. Set `source-type="hls"` to specify the format without a probe.
 
 ## Attributes & properties
@@ -43,7 +43,7 @@ an extensionless URL. Set `source-type="hls"` to specify the format without a pr
 | Attribute / property | Type | Description |
 |---|---|---|
 | `src` | `string` | Media URL. Known progressive URLs go directly to the browser. |
-| `source-type` | `MediaSourceType` | Optional routing hint for `src`. Accepts `native`, `hls`, `mkv`, or `dash`. DASH depends on native browser support. |
+| `source-type` | `MediaSourceType` | Optional routing hint for `src`. Accepts `native`, `hls`, `mkv`, or `dash`. |
 | `sources` | `PlaylistItem[]` | Playlist of videos as a JSON array of `{ src, id?, type?, title?, poster? }`. When set with 2+ entries it drives playback (overriding `src`) and the bar shows prev/next + a playlist menu; the player auto-advances on `ended`. |
 | `media-id` (`mediaId`) | `string` | Names the media, whatever its address. A new `src` with the same ID goes on at the same place. See [Addresses that expire](#addresses-that-expire). |
 | `controls` | `boolean` \| allow-list | Show LightBird's styled control bar — play/pause, scrubber, volume, time, an audio-track picker (multi-track MKV/HLS), a quality picker (multi-level HLS), a subtitle (CC) track picker, picture-in-picture, a settings menu (playback-speed presets + brightness/contrast/saturation/hue), and fullscreen. A bare `controls` enables every feature; pass a space-separated allow-list to choose, e.g. `controls="play seek volume fullscreen"`. Features: `play seek volume time audio quality subtitles pip settings fullscreen playlist`. |

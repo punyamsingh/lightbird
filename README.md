@@ -3,7 +3,7 @@
 **[Use the player](https://lightbird.app)** · **[Documentation](https://lightbird.app/docs)** · **[Integration playground](https://lightbird.app/playground)** · **[Contributing](CONTRIBUTING.md)**
 
 LightBird is a free, open-source browser video player with local file playback,
-subtitles, playlists, MKV processing, and HLS streaming. It also provides a
+subtitles, playlists, MKV processing, and HLS and DASH streaming. It also provides a
 JavaScript engine, a ready-made React player, and a framework-independent
 `<lightbird-player>` Web Component for embedding video in your own application.
 
@@ -121,7 +121,7 @@ Then use the custom element in your HTML or framework template:
 <lightbird-player src="/videos/example.mp4" controls></lightbird-player>
 ```
 
-The element lazy-loads the HLS or MKV engine when needed. See the
+The element lazy-loads the HLS, DASH or MKV engine when needed. See the
 [package README](packages/web-component/README.md) for attributes, events,
 control selection, and Vue/Svelte examples. Self-hosted MKV processing also
 requires the headers and assets described in the documentation.

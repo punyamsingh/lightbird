@@ -18,7 +18,9 @@ Checks that give the same answer on every run hold back pull requests. Timing on
 - is missing, or was merged into another chunk, which is what a static import does.
 - has no budget. A new demuxer or decoder needs one.
 
-Each budget is the size measured on 2026-12-31 plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks. [Media engine files](media-assets.md) compares the two engines.
+The size of the base entry counts every file that loads at startup: `dist/index.js` and the chunks it imports statically.
+
+Each budget is the size measured on 2026-12-31 (2027-01-02 for DASH) plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks. [Media engine files](media-assets.md) compares the two engines.
 
 ```sh
 pnpm --filter web build
@@ -29,7 +31,7 @@ pnpm test:payloads
 
 [check-native-requests.cjs](../scripts/check-native-requests.cjs) plays the committed MP4 and WebM clips in Chromium, from a file and from a URL. Each is started, seeked and played to its end. The check fails if the page, at any time since it was opened, requested WASM, started a worker, requested an HLS or DASH manifest, or fetched any asset that has a payload budget. One is allowed: an MP4 that is opened from a file loads the small "MP4 tracks" check, which looks in the file's header for subtitles, and for audio that the browser cannot decode.
 
-It then opens an HLS URL and an MKV file, which do need those assets, and requests a DASH manifest. It fails if any of these goes unnoticed. A script that is part of the page's own bundle is not a separate request. The payload budgets notice when that happens to an asset that has one.
+It then opens an HLS URL, a DASH URL and an MKV file, which do need those assets. It fails if any of these goes unnoticed. A script that is part of the page's own bundle is not a separate request. The payload budgets notice when that happens to an asset that has one.
 
 It needs the production server for the build in `apps/web/.next`:
 

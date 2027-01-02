@@ -139,23 +139,28 @@ export class SourceRenewal {
 
   /**
    * Loads another address into the element. Gives back what a load resets: whether it plays, its
-   * speed, and which of the page's subtitle files show.
+   * speed, and which of the page's subtitle files show. `load` can take a moment to empty the element.
    */
-  reopen(load: () => void, position: number): void {
+  reopen(load: () => void | Promise<unknown>, position: number): void | Promise<void> {
     const { video } = this;
     const { paused, playbackRate } = video;
     // An address that failed before it played says nothing new.
     this.paused = paused && (this.paused || video.played.length > 0 || performance.now() - this.loadedAt > AUTOPLAY_MS);
     const showFiles = holdSubtitleFiles(video);
     this.loadedAt = Infinity;
-    load();
-    showFiles();
-    video.playbackRate = playbackRate;
-    // Before the metadata is there, this is where the element starts.
-    if (position > 0) video.currentTime = position;
-    if (!paused) void video.play()?.catch(() => {});
-    // This also keeps an autoplay attribute from starting it.
-    else if (this.paused) video.pause();
+    const restore = () => {
+      if (this.events.signal.aborted) return;
+      showFiles();
+      video.playbackRate = playbackRate;
+      // Before the metadata is there, this is where the element starts.
+      if (position > 0) video.currentTime = position;
+      // The viewer may have paused in the meantime. This also keeps an autoplay attribute from starting it.
+      if (this.paused) video.pause();
+      else if (!paused) void video.play()?.catch(() => {});
+    };
+    const loading = load();
+    if (loading) return loading.then(restore);
+    restore();
   }
 
   private cancel(): void {

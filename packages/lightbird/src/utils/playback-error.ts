@@ -1,6 +1,6 @@
 import { parseMediaError, type ParsedMediaError } from './media-error';
 
-export type PlaybackBackend = 'native' | 'hls' | 'mkv';
+export type PlaybackBackend = 'native' | 'hls' | 'dash' | 'mkv';
 export type PlaybackStage = 'source' | 'manifest' | 'worker' | 'decode' | 'playback';
 
 const failures = {

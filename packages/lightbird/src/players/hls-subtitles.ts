@@ -1,15 +1,7 @@
 import Hls from 'hls.js';
 import type { HLSPlayer } from './hls-player';
 import type { Subtitle } from '../types';
-
-/** The language without its region, so that `eng`, `en` and `en-US` match. */
-function baseLanguage(tag: string): string {
-  try {
-    return new Intl.Locale(tag).language;
-  } catch {
-    return tag.toLowerCase();
-  }
-}
+import { baseLanguage } from '../utils/base-language';
 
 /** Lists and selects the subtitles of an HLS stream. Loaded with hls.js, to keep the base entry small. */
 export class HlsSubtitles {

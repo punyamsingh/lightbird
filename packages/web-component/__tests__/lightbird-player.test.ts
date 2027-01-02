@@ -2,6 +2,7 @@ import { runInThisContext } from 'node:vm';
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
   createdPlayers,
+  DashPlayer,
   HLSPlayer,
   MockVideoPlayer,
   __resetCoreMock,
@@ -65,6 +66,22 @@ describe('source discovery', () => {
     expect(createdPlayers[0].player).toBeInstanceOf(HLSPlayer);
   });
 
+  it.each([
+    ['https://media.example.com/film.mpd', undefined],
+    ['https://media.example.com/film', 'dash'],
+  ])('plays %s with the DASH engine, and offers its qualities', async (src, type) => {
+    global.fetch = jest.fn();
+    __setNextQualityLevels([{ index: 0, height: 360, bitrate: 500_000, name: '360p' }, { index: 1, height: 720, bitrate: 2_000_000, name: '720p' }]);
+    const element = mount({ controls: '', src, ...(type && { 'source-type': type }) });
+    await flush();
+    await flush();
+    const { player } = createdPlayers[0];
+    expect(player).toBeInstanceOf(DashPlayer);
+    expect(player.initializedWith).toBe(element.mediaElement);
+    expect(element.shadowRoot!.querySelector<HTMLButtonElement>('.lb-quality')!.hidden).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('cancels discovery on source replacement and keeps the new native URL', async () => {
     let signal: AbortSignal | undefined;
     global.fetch = jest.fn().mockImplementation((_url, init: RequestInit) => {
@@ -99,6 +116,7 @@ describe('request policy', () => {
 
   it.each([
     ['https://media.example.com/live.m3u8', 'hls'],
+    ['https://media.example.com/live.mpd', 'dash'],
     ['https://media.example.com/clip.mp4', 'native'],
   ])('gives the policy to the player of %s', async (src, type) => {
     const el = create({ src });

@@ -117,6 +117,35 @@ diagnostics.end(); // before player.destroy()
 See the [public API](https://github.com/punyamsingh/lightbird/blob/release/docs/public-api.md#playback-diagnostics)
 for the metrics and why one can be missing.
 
+### MPEG-DASH
+
+An `.mpd` URL plays through [Shaka Player](https://github.com/shaka-project/shaka-player). It loads with the
+first such stream (about 200 KB gzip) and needs no setup. Set the type for an address that does not show it.
+Without a type, `prepareVideoPlayer` asks the server.
+
+```ts
+const player = createVideoPlayer('https://media.example.com/film', [], undefined, { type: 'dash' });
+player.onMetadataChange?.(() => console.log(player.getQualityLevels?.()));
+await player.initialize(video);
+```
+
+Quality, audio tracks, subtitles, the live window, request policies and renewed addresses work as they do for HLS.
+
+What plays:
+
+- Unencrypted streams of the ISO BMFF (fragmented MP4) profiles `isoff-live` and `isoff-on-demand`, as a
+  recording or live, with the codecs that the browser decodes. The audio can be separate from the video.
+- WebVTT subtitles, as a file for each language. Forced subtitles show as with HLS.
+- A live stream waits 20 seconds for a server that is away before it ends with an error.
+
+What does not:
+
+- Protected streams fail with `unsupported`. DRM is not available yet.
+- Browsers without Media Source Extensions, such as iOS before 17.1.
+
+These streams are checked in Chromium and Edge (`pnpm test:dash`). Other browsers with Media Source Extensions
+should play them, but have not been tested.
+
 ### Headers and credentials
 
 Media that needs a token or cookies gets them from a request policy. It says which origins may

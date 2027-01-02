@@ -95,6 +95,7 @@
     "@openfeature/web-sdk": "^1.6.0",
     "ass-compiler": "^0.1.16",
     "hls.js": "^1.6.16",
+    "shaka-player": "^5.4.0",
     "webtorrent": "^2.8.5"
   },
   "optionalDependencies": {

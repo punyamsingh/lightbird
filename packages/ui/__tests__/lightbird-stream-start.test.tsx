@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createVideoPlayer, hasAcceptedDisclaimer, PlaybackError, playbackRequestError, prepareVideoPlayer } from '@lightbird/core';
+import { createVideoPlayer, hasAcceptedDisclaimer, PlaybackError, playbackRequestError, prepareVideoPlayer, type PlaybackErrorDetail } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 let mockPanel: any;
@@ -82,6 +82,24 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     // The stream's own audio tracks reach the controls once it has attached.
     expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
     expect(player.onMetadataChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays a DASH URL through its player, and leaves the errors of the element to it', async () => {
+    const url = 'https://example.com/film.mpd';
+    const onPlaybackError = jest.fn<() => void, [(error: PlaybackErrorDetail) => void]>(() => () => {});
+    Object.assign(player, { onPlaybackError });
+    render(<LightBirdPlayer />);
+    await act(async () => { mockPanel.onAddStream(url, 'Film'); });
+    expect(createVideoPlayer).toHaveBeenCalledWith(url);
+    expect(player.initialize).toHaveBeenCalledWith(video());
+    expect(video()).not.toHaveAttribute('src');
+    expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
+
+    Object.defineProperty(video(), 'error', { configurable: true, value: { code: 4 } });
+    act(() => { fireEvent.error(video()); });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    act(() => onPlaybackError.mock.calls[0][0](playbackRequestError('manifest', 'dash', 404).detail));
+    expect(screen.getByRole('alert')).toHaveTextContent('Media is unavailable');
   });
 
   it('routes an extensionless manifest through HLS discovery', async () => {

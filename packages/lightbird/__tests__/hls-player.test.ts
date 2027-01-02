@@ -86,7 +86,8 @@ jest.mock('hls.js', () => {
 import HlsImport from 'hls.js';
 jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
 import { watchPlayback } from '../src/support/watch-playback';
-import { HLSPlayer, isHlsUrl, parseHlsCodec } from '../src/players/hls-player';
+import { HLSPlayer, isHlsUrl } from '../src/players/hls-player';
+import { parseHlsCodec } from '../src/utils/stream-codec';
 
 // The mock exposes a test-only static surface that hls.js's real types lack.
 const MockHls = HlsImport as unknown as {
