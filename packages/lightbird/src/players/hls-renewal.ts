@@ -1,6 +1,6 @@
 import Hls, { type Level } from 'hls.js';
 import type { MediaRenewalOptions } from '../source/media-kind';
-import { SourceRenewal } from '../source/source-renewal';
+import { holdSubtitleFiles, SourceRenewal } from '../source/source-renewal';
 import type { PlaybackErrorDetail } from '../utils/playback-error';
 import type { AudioTrack } from '../types';
 import type { HLSPlayer } from './hls-player';
@@ -54,9 +54,21 @@ export class HlsRenewal {
     });
     hls?.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
       const { memory } = this;
-      // hls.js selects its default right after the event.
-      if (memory) queueMicrotask(() => { if (!signal.aborted && memory.reselect()) memory.reselect = () => true; });
+      if (!memory) return;
+      // hls.js selects its default right after the event, and turns off the files of the page for it.
+      const showFiles = holdSubtitleFiles(video);
+      queueMicrotask(() => {
+        if (signal.aborted) return;
+        if (memory.reselect()) memory.reselect = () => true;
+        showFiles();
+      });
     });
+  }
+
+  /** Notes a quality that the viewer picked, or -1 for automatic. */
+  pickLevel(index: number): void {
+    this.picked = this.session.hls?.levels[index];
+    if (this.memory) this.memory.level = this.picked;
   }
 
   handle(error: PlaybackErrorDetail): void {
@@ -69,10 +81,11 @@ export class HlsRenewal {
 
   private open = (url: string): void => {
     const { hls, video } = this.session;
+    // The policy can refuse the address. The old one then stays as it is.
+    this.session.use(url);
     // An address that failed before it started has nothing of its own to remember.
     const memory = this.memory ??= this.remember();
     const position = memory.live ? 0 : video.currentTime || memory.position;
-    this.session.use(url);
     if (hls) hls.config.startPosition = position || -1;
     this.renewal.reopen(() => {
       if (hls) hls.loadSource(url);
@@ -149,7 +162,9 @@ export class HlsRenewal {
     const position = fragment
       ? fragment.start + (date! - fragment.programDateTime!) / 1000
       : window.edge - behind - (performance.now() - at) / 1000;
-    video.currentTime = Math.max(window.start, Math.min(position, hls?.liveSyncPosition ?? window.edge));
+    // Playback needs some room to the live edge. A paused picture does not.
+    const end = video.paused ? window.edge : hls?.liveSyncPosition ?? window.edge;
+    video.currentTime = Math.max(window.start, Math.min(position, end));
   };
 
   destroy(): void {

@@ -27,7 +27,7 @@ const WEB_DIR = join(__dirname, '..', 'apps', 'web');
 const BUDGETS = [
   { name: 'hls.js', import: 'hls.js', raw: 528, gzip: 161 },
   { name: 'HLS recovery', import: './hls-recovery', raw: 4, gzip: 2 },
-  { name: 'HLS subtitles', import: './hls-subtitles', raw: 5, gzip: 2 },
+  { name: 'HLS subtitles', import: './hls-subtitles', raw: 6, gzip: 2 },
   { name: 'WebTorrent', import: 'webtorrent/dist/webtorrent.min.js', raw: 220, gzip: 65 },
   { name: 'WebTorrent service worker', file: 'webtorrent-sw.js', raw: 2, gzip: 2 },
   { name: 'LightBird FFmpeg worker', worker: 'EXTRACT_SUBTITLE_DONE', raw: 10, gzip: 5 },

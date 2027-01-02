@@ -82,6 +82,7 @@ export function createVideoPlayer(
   const type = inferMediaSourceType(source, options.type);
   if (typeof source === 'string') {
     if (type === 'hls') return new HLSPlayer(source, options.requests, options);
+    let url = source;
     let video: HTMLVideoElement | undefined;
     let session: NativeSession | undefined;
     const errorListeners = new Set<(error: PlaybackErrorDetail) => void>();
@@ -90,7 +91,7 @@ export function createVideoPlayer(
       const { NativeSession } = await import('./source/native-session');
       // Not when the player was destroyed while the code was loading.
       if (element && video === element) {
-        session ??= new NativeSession(element, source, options, error => errorListeners.forEach(report => report(error)));
+        session ??= new NativeSession(element, url, options, error => errorListeners.forEach(report => report(error)));
       }
       return session;
     };
@@ -98,15 +99,17 @@ export function createVideoPlayer(
       async initialize(element) {
         video = element;
         if (options.requests || options.renewSource) await (await startSession())?.open();
-        else element.src = source;
-        return { url: source, qualityLevels: [] };
+        else element.src = url;
+        return { url, qualityLevels: [] };
       },
       onPlaybackError(callback) {
         errorListeners.add(callback);
         return () => errorListeners.delete(callback);
       },
-      async renew(url) {
-        await (await startSession())?.renew(url);
+      async renew(next) {
+        if (!video) url = next;
+        // At once where possible, so that it replaces a request whose answer is about to come.
+        else await (session ?? await startSession())?.renew(next);
       },
       getAudioTracks: () => [],
       getSubtitles: () => [],
@@ -116,7 +119,7 @@ export function createVideoPlayer(
       destroy() {
         errorListeners.clear();
         if (session) session.destroy();
-        else if (video?.getAttribute('src') === source) {
+        else if (video?.getAttribute('src') === url) {
           video.removeAttribute('src');
           video.load();
         }

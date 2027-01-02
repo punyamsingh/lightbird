@@ -609,15 +609,12 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     this.sourceGeneration += 1;
     this.errorMessage.hidden = true;
     this.retryButton.hidden = true;
-    const { src, id, poster, type } = this.effectiveSource();
+    const { src, id, type } = this.effectiveSource();
     this.opened = { id, src, type };
     this.sourceType = undefined;
     this.teardownCorePlayer();
 
-    // A per-entry poster overrides the attribute poster while it's playing.
-    if (poster) this.video.poster = poster;
-    else if (this.getAttribute('poster')) this.video.poster = this.getAttribute('poster') as string;
-    else this.video.removeAttribute('poster');
+    this.syncPoster();
 
     if (!src) {
       this.video.removeAttribute('src');
@@ -658,6 +655,13 @@ export class LightBirdPlayerElement extends HTMLElementBase {
     }
   }
 
+  /** A per-entry poster overrides the attribute poster while it's playing. */
+  private syncPoster(): void {
+    const poster = this.effectiveSource().poster || this.getAttribute('poster');
+    if (poster) this.video.poster = poster;
+    else this.video.removeAttribute('poster');
+  }
+
   private loadNative(src: string, autoplay: boolean): void {
     this.video.src = src;
     if (autoplay) void this.video.play().catch(() => {});
@@ -680,7 +684,9 @@ export class LightBirdPlayerElement extends HTMLElementBase {
       (index) => this.selectPlaylistItem(index),
     );
 
-    if (reload && changed) this.openSource();
+    if (!reload) return;
+    this.syncPoster();
+    if (changed) this.openSource();
   }
 
   /** Jump to a playlist entry and start it. */

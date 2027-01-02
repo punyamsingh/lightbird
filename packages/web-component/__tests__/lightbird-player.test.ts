@@ -292,6 +292,22 @@ describe('renewed addresses', () => {
     expect(createdPlayers.map(({ source }) => source)).toEqual([OLD, 'b.m3u8']);
   });
 
+  it('updates the poster of an entry without loading it again', async () => {
+    const el = await open({ poster: 'page.jpg', sources: JSON.stringify([{ id: 'a', src: OLD, poster: 'old.jpg' }]) });
+    const poster = () => el.mediaElement.getAttribute('poster');
+    expect(poster()).toBe('old.jpg');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW, poster: 'new.jpg' }]));
+    expect(poster()).toBe('new.jpg');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW }]));
+    expect(poster()).toBe('page.jpg');
+    el.removeAttribute('poster');
+    el.setAttribute('sources', JSON.stringify([{ id: 'a', src: NEW, title: 'A' }]));
+    expect(poster()).toBeNull();
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].player.renewedWith).toEqual([NEW]);
+  });
+
   it('asks the latest hook, also one from before the element was defined', async () => {
     const tag = 'late-renewing-player';
     const el = document.createElement(tag) as LightBirdPlayerElement;

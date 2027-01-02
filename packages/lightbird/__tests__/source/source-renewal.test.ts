@@ -187,6 +187,36 @@ describe('SourceRenewal', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the failed address again after another one was refused', async () => {
+    const { renewal, open } = setup();
+    renewal.handle(expired);
+    open.mockRejectedValueOnce(new PlaybackError('headers_unsupported', 'source', 'native'));
+    await renewal.renew(NEW);
+    await renewal.renew(OLD);
+    expect(open.mock.calls).toEqual([[NEW], [OLD]]);
+  });
+
+  it('does not take a working address for a failed one after another one was refused', async () => {
+    const { renewal, open } = setup();
+    open.mockRejectedValueOnce(new PlaybackError('headers_unsupported', 'source', 'native'));
+    await renewal.renew(NEW);
+    await renewal.renew(OLD);
+    expect(open.mock.calls).toEqual([[NEW]]);
+  });
+
+  it('gives back the subtitle file that a load turns off, but not over a newer choice', () => {
+    const { renewal, video } = setup();
+    const track = { mode: 'showing' };
+    const file = document.createElement('track');
+    Object.defineProperty(file, 'track', { value: track });
+    video.append(file);
+    renewal.reopen(() => { track.mode = 'disabled'; }, 0);
+    expect(track.mode).toBe('showing');
+    track.mode = 'disabled';
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(track.mode).toBe('disabled');
+  });
+
   it('reports why an address could not be opened', async () => {
     const { renewal, open, report } = setup(() => NEW);
     const refused = new PlaybackError('headers_unsupported', 'source', 'native');
@@ -278,17 +308,40 @@ describe('native playback', () => {
     }
   });
 
-  it('gives back the subtitle file that was showing', async () => {
+  it('keeps a pause from before the first frame, and a later start', async () => {
     const { video, fail } = await start(() => NEW);
-    const track = { mode: 'showing' };
-    const file = document.createElement('track');
-    Object.defineProperty(file, 'track', { value: track });
-    video.append(file);
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('pause'));
     fail();
     await flush();
-    track.mode = 'disabled';
-    video.dispatchEvent(new Event('loadedmetadata'));
-    expect(track.mode).toBe('showing');
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    video.dispatchEvent(new Event('play'));
+    fail();
+    await flush();
+    expect(video.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens an address that it was given before it was initialized', async () => {
+    for (const renewSource of [undefined, () => null]) {
+      const { video } = element();
+      const player = createVideoPlayer(OLD, [], undefined, { type: 'native', renewSource });
+      void player.renew!(NEW);
+      await expect(player.initialize(video)).resolves.toMatchObject({ url: NEW });
+      expect(video.src).toBe(NEW);
+      player.destroy();
+      expect(video).not.toHaveAttribute('src');
+    }
+  });
+
+  it('takes an address from within the hook before the answer of the hook', async () => {
+    const stage = await start(() => {
+      void stage.player.renew!(NEW);
+      return null;
+    });
+    stage.fail();
+    await flush();
+    expect(stage.video.src).toBe(NEW);
+    expect(stage.report).not.toHaveBeenCalled();
   });
 
   it('reports an error that the host cannot help with', async () => {

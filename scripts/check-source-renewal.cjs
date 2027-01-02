@@ -158,7 +158,10 @@ function expiring(isRefused) {
 }
 const fromSegment = first => name => Number(/^video-(\d+)\.m4s$/.exec(name)?.[1] ?? -1) >= first;
 
-/** Opens players by name. Each answer of a hook is an address, `null`, `'reject'` or `'wait'`. */
+/**
+ * Opens players by name. Each answer of a hook is an address, `null`, `'reject'`, `'wait'`, or
+ * `{ src }` to set the address itself and return nothing.
+ */
 async function open(context, players) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -167,7 +170,7 @@ async function open(context, players) {
   await page.evaluate(options => {
     document.querySelectorAll('lightbird-player').forEach(player => player.remove());
     window.players = {};
-    for (const [name, { src, answers, id = name, autoplay = true }] of Object.entries(options)) {
+    for (const [name, { src, answers, subtitles, id = name, autoplay = true }] of Object.entries(options)) {
       const player = document.createElement('lightbird-player');
       const record = { player, video: player.mediaElement, asked: [], errors: [], answers, lowest: Infinity };
       window.players[name] = record;
@@ -178,10 +181,15 @@ async function open(context, players) {
       if (answers) player.renewSource = ({ mediaId, url, error }) => {
         record.asked.push({ mediaId, url, code: error.code });
         const answer = record.answers.shift();
+        if (answer?.src) {
+          player.src = answer.src;
+          return null;
+        }
         if (answer === 'reject') throw new Error('private-failure');
         return answer === 'wait' ? new Promise(resolve => { record.answer = resolve; }) : answer;
       };
       player.mediaId = id;
+      if (subtitles) player.subtitles = subtitles;
       player.muted = true;
       player.autoplay = autoplay;
       player.src = src;
@@ -227,7 +235,14 @@ async function main() {
     tokens.set(token, rule);
     return `${origin.url}/${token}/${file}`;
   };
-  const askedFor = url => [...media.requests, ...cdn.requests].filter(({ token }) => url.includes(`/${token}/`)).length;
+  const askedFor = (url, files = /./) => [...media.requests, ...cdn.requests]
+    .filter(({ token, name }) => url.includes(`/${token}/`) && files.test(name)).length;
+  const until = async (condition, what) => {
+    for (const deadline = Date.now() + 15000; !condition();) {
+      assert(Date.now() < deadline, `${what} did not happen`);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
 
   const checks = [];
   const check = (name, run) => checks.push({ name, run });
@@ -304,7 +319,8 @@ async function main() {
 
   check('a viewer who is behind in a live stream stays at the same moment', async context => {
     const access = expiring(() => false);
-    const page = await open(context, { live: { src: address('live.m3u8', access.rule), answers: [address('live.m3u8')] } });
+    const next = address('live.m3u8');
+    const page = await open(context, { live: { src: address('live.m3u8', access.rule), answers: [next] } });
     const date = () => page.evaluate(() => window.players.live.player.hlsPlayer.hls.playingDate?.getTime());
     await page.waitForFunction(() => window.players.live.player.hlsPlayer?.hls?.playingDate && window.players.live.video.played.length);
     await page.evaluate(() => {
@@ -319,6 +335,8 @@ async function main() {
     const before = await date();
     access.expire();
     await asks(page, 'live');
+    // By then the old stream, which was ready and paused too, is gone.
+    await until(() => askedFor(next, /^video-\d/), 'loading video from the new address');
     await page.waitForFunction(() => {
       const { video, player } = window.players.live;
       return !video.seeking && video.readyState >= 2 && player.hlsPlayer.hls.playingDate;
@@ -358,6 +376,53 @@ async function main() {
       await failure(page, 'film');
       await page.waitForTimeout(500);
       assert.equal((await record(page, 'film')).asked.length, 1);
+    });
+  }
+
+  for (const file of ['silent.m3u8', 'clip.mp4']) {
+    check(`a pause before the first frame of ${file} stays`, async context => {
+      const access = expiring(() => true);
+      const src = address(file, access.rule);
+      const page = await open(context, { film: { src, answers: [address(file)] } });
+      // Before the address is set, a pause has no effect on a start by itself.
+      await until(() => askedFor(src), 'asking for the first address');
+      await page.evaluate(async () => {
+        const { video } = window.players.film;
+        video.play().catch(() => {});
+        video.pause();
+      });
+      access.expire();
+      await asks(page, 'film');
+      await page.waitForFunction(() => window.players.film.video.readyState === 4);
+      await page.waitForTimeout(500);
+      const { paused, time } = await record(page, 'film');
+      assert.deepEqual([paused, time], [true, 0]);
+    });
+
+    check(`a hook can set the address of ${file} itself`, async context => {
+      const page = await open(context, { film: { src: address(file, false), answers: [{ src: address(file) }] } });
+      await reaches(page, 'film', 1);
+      const { asked, errors } = await record(page, 'film');
+      assert.deepEqual([asked.length, errors], [1, []]);
+    });
+
+    check(`a subtitle file of the page stays on or off over ${file}`, async context => {
+      const src = file === 'clip.mp4' ? file : 'master.m3u8';
+      const subtitles = [{ src: address('en.vtt'), label: 'Page', default: true }];
+      const page = await open(context, { film: { src: address(src), subtitles } });
+      await reaches(page, 'film', 0.5);
+      for (const mode of ['showing', 'disabled']) {
+        const modes = () => page.evaluate(() => Array.from(window.players.film.video.textTracks).map(track => [track.label, track.mode]));
+        await page.evaluate(value => { window.players.film.video.querySelector('track').track.mode = value; }, mode);
+        await page.waitForTimeout(100);
+        const next = address(src);
+        await page.evaluate(url => { window.players.film.player.src = url; }, next);
+        await until(() => askedFor(next, /^(video-\d|clip)/), 'loading the new address');
+        await page.waitForFunction(() => window.players.film.video.readyState >= 3);
+        await page.waitForTimeout(300);
+        const shown = (await modes()).filter(([, value]) => value === 'showing').map(([label]) => label);
+        assert.deepEqual(shown, mode === 'showing' ? ['Page'] : [], mode);
+      }
     });
   }
 

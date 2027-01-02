@@ -135,6 +135,64 @@ describe('a recorded stream', () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it('keeps automatic quality that was chosen after a picked one', async () => {
+    const { player, hls, refuse, load } = await start(() => NEW);
+    load();
+    player.setQualityLevel(2);
+    hls.manualLevel = 2;
+    hls.emit(Events.FRAG_LOADED, { frag: { type: 'main' } });
+    player.setQualityLevel(-1);
+    hls.manualLevel = -1;
+    refuse();
+    await flush();
+    load();
+    expect(hls.loadLevel).toBe(-1);
+  });
+
+  it('keeps a subtitle that is chosen while the new address loads', async () => {
+    const { player, video, refuse, load } = await start(() => NEW);
+    load();
+    await player.switchSubtitle(player.getSubtitles()[0].id);
+    refuse();
+    await flush();
+    load();
+    await player.switchSubtitle(player.getSubtitles()[1].id);
+    await flush();
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(player.getActiveSubtitleTrackId()).toBe(player.getSubtitles()[1].id);
+  });
+
+  it('shows the subtitle file of the page again when hls.js turns on its default', async () => {
+    const { hls, video, refuse, load } = await start(() => NEW);
+    const track = { mode: 'showing', kind: 'subtitles' };
+    const file = document.createElement('track');
+    Object.defineProperty(file, 'track', { value: track });
+    video.append(file);
+    load();
+    refuse();
+    await flush();
+    load();
+    hls.subtitleTrack = 0;
+    track.mode = 'disabled';
+    await flush();
+    expect(track.mode).toBe('showing');
+    // A choice after that is newer.
+    track.mode = 'disabled';
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(track.mode).toBe('disabled');
+  });
+
+  it('takes an address from within the hook before the answer of the hook', async () => {
+    const stage = await start(() => {
+      void stage.player.renew(NEW);
+      return null;
+    });
+    stage.refuse();
+    await flush();
+    expect(stage.hls.loadSource).toHaveBeenLastCalledWith(NEW);
+    expect(stage.report).not.toHaveBeenCalled();
+  });
+
   it('leaves the quality automatic, and a paused stream paused', async () => {
     const { video, state, hls, refuse, load } = await start(() => NEW);
     load();
@@ -275,6 +333,18 @@ describe('a live stream', () => {
     expect(hls.config.startPosition).toBe(-1);
   });
 
+  it.each([[true, 18], [false, 14]])('with paused %s, a moment close to the live edge is at %d', async (paused, expected) => {
+    const { video, state, refuse, load } = await start(() => NEW);
+    state.paused = paused;
+    load({ latestLevelDetails: details(100, 1_000_000), liveSyncPosition: 114, playingDate: new Date(1_010_000) });
+    video.currentTime = 110;
+    refuse(403, ErrorDetails.LEVEL_LOAD_ERROR);
+    await flush();
+    load({ latestLevelDetails: details(0, 992_000), liveSyncPosition: 14 });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(video.currentTime).toBeCloseTo(expected);
+  });
+
   it('keeps the distance to the live edge when the playlist has no dates', async () => {
     const now = jest.spyOn(performance, 'now').mockReturnValue(1000);
     try {
@@ -303,6 +373,21 @@ describe('a live stream', () => {
 });
 
 describe('a stream that the browser plays itself', () => {
+  it('keeps the old address when the policy refuses the new one', async () => {
+    FakeHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    video.load = jest.fn();
+    const player = new HLSPlayer(OLD, { rules: [{ origins: ['https://cdn.example.net'], headers: { 'X-Token': 'x' } }] });
+    const report = jest.fn();
+    player.onPlaybackError(report);
+    await player.initialize(video);
+    await player.renew('https://cdn.example.net/master.m3u8');
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'headers_unsupported' }));
+    expect(video.src).toBe(OLD);
+    player.destroy();
+    expect(video).not.toHaveAttribute('src');
+  });
+
   it('sets the new address on the element, and picks the same audio track', async () => {
     FakeHls.isSupported.mockReturnValue(false);
     const { video, state, player, report } = await start(() => NEW);

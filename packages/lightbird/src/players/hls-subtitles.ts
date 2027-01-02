@@ -20,6 +20,8 @@ export class HlsSubtitles {
   private subtitleChoice: string | null = null;
   /** The playlist subtitle that hls.js selected last. The viewer may pick one in the browser's own menu. */
   private engineSubtitle: Subtitle | undefined;
+  /** How often a subtitle was selected, to tell a newer choice from the one that is held. */
+  private selections = 0;
   /** Whether a forced track may show while no other subtitle does. */
   private allowForced = true;
   /** The text track on screen, a file of the page too. */
@@ -182,7 +184,9 @@ export class HlsSubtitles {
    */
   holdSelection(): () => boolean {
     const before = this.list().find(({ id }) => id === this.activeId);
+    const { selections } = this;
     return () => {
+      if (this.selections !== selections) return true;
       const tracks = this.list();
       const same = before && tracks.find(({ name, lang, forced }) =>
         name === before.name && lang === before.lang && !forced === !before.forced);
@@ -194,6 +198,7 @@ export class HlsSubtitles {
 
   select(id: string | undefined, forced: boolean): void {
     if (id === undefined || (id !== '-1' && !this.list().some((track) => track.id === id))) return;
+    this.selections++;
     this.subtitleChoice = id;
     this.allowForced = forced;
     this.show(id === '-1' && forced ? this.forcedSubtitleId : id);

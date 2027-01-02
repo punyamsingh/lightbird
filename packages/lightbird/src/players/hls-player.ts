@@ -124,12 +124,13 @@ export class HLSPlayer implements VideoPlayer {
       ...(policy && requests && { loader: policy[0].hlsPolicyLoader(requests) }),
     }) : null;
     const use = (url: string) => {
+      if (!hls && policy && requests) {
+        this.restoreNative?.();
+        this.restoreNative = undefined;
+        this.restoreNative = policy[1].applyNativePolicy(
+          videoElement, requests, url, ['manifest', 'segment', 'key'], 'hls');
+      }
       this.url = url;
-      if (hls || !policy || !requests) return;
-      this.restoreNative?.();
-      this.restoreNative = undefined;
-      this.restoreNative = policy[1].applyNativePolicy(
-        videoElement, requests, url, ['manifest', 'segment', 'key'], 'hls');
     };
     const watchErrors = () => {
       this.recovery?.destroy();
@@ -163,9 +164,14 @@ export class HLSPlayer implements VideoPlayer {
 
   /** Goes on with the same stream at another address. Keeps the place, and the chosen tracks and quality. */
   async renew(url: string): Promise<void> {
+    if (!this.session) {
+      this.url = url;
+      return;
+    }
+    // Without waiting, so that it replaces a request whose answer is about to come.
+    if (this.renewal) return this.renewal.renew(url);
     const { HlsRenewal } = await import('./hls-renewal');
     if (this.session) await (this.renewal ??= new HlsRenewal(this.session)).renew(url);
-    else this.url = url;
   }
 
   private reportError(error: PlaybackErrorDetail): void {
@@ -261,6 +267,7 @@ export class HLSPlayer implements VideoPlayer {
 
   /** Pins a quality level; `-1` restores automatic (ABR) selection. */
   setQualityLevel(levelIndex: number): void {
+    this.renewal?.pickLevel(levelIndex);
     if (this.hls) this.hls.currentLevel = levelIndex;
   }
 

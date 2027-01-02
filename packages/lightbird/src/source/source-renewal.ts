@@ -51,6 +51,14 @@ export async function askForSource(
   }
 }
 
+/** Remembers which of the page's subtitle files show. The result brings that back. */
+export function holdSubtitleFiles(video: HTMLVideoElement): () => void {
+  const files = Array.from(video.querySelectorAll('track'), ({ track }) => ({ track, mode: track?.mode }));
+  return () => files.forEach(({ track, mode }) => {
+    if (track && track.mode !== mode) track.mode = mode;
+  });
+}
+
 export interface RenewalTarget {
   /** The address in use. */
   url(): string;
@@ -74,10 +82,14 @@ export class SourceRenewal {
     private readonly options: MediaRenewalOptions,
     private readonly target: RenewalTarget,
   ) {
+    const { signal } = this.events;
     video.addEventListener('loadeddata', () => {
       this.loadedAt = performance.now();
       this.failed = false;
-    }, { signal: this.events.signal });
+    }, { signal });
+    // A load does not fire these, so they come from the viewer, the page or a start by itself.
+    video.addEventListener('pause', () => { this.paused = true; }, { signal });
+    video.addEventListener('play', () => { this.paused = false; }, { signal });
   }
 
   /** Takes an error. It is reported unless a new address makes up for it. */
@@ -104,10 +116,13 @@ export class SourceRenewal {
   }
 
   private async open(url: string, error?: PlaybackErrorDetail): Promise<void> {
+    const { failed } = this;
     this.failed = false;
     try {
       await this.target.open(url);
     } catch (reason) {
+      // The address before it is still in place, as it was.
+      this.failed = failed;
       const detail = (reason as { detail?: PlaybackErrorDetail } | null)?.detail ?? error;
       if (detail && !this.events.signal.aborted) this.target.report(detail);
     }
@@ -131,18 +146,16 @@ export class SourceRenewal {
     const { paused, playbackRate } = video;
     // An address that failed before it played says nothing new.
     this.paused = paused && (this.paused || video.played.length > 0 || performance.now() - this.loadedAt > AUTOPLAY_MS);
-    const files = Array.from(video.querySelectorAll('track'), ({ track }) => ({ track, mode: track?.mode }));
+    const showFiles = holdSubtitleFiles(video);
     this.loadedAt = Infinity;
     load();
+    showFiles();
     video.playbackRate = playbackRate;
     // Before the metadata is there, this is where the element starts.
     if (position > 0) video.currentTime = position;
     if (!paused) void video.play()?.catch(() => {});
     // This also keeps an autoplay attribute from starting it.
     else if (this.paused) video.pause();
-    video.addEventListener('loadedmetadata', () => files.forEach(({ track, mode }) => {
-      if (track && track.mode !== mode) track.mode = mode;
-    }), { once: true, signal: this.events.signal });
   }
 
   private cancel(): void {
