@@ -299,6 +299,8 @@ describe('live', () => {
     expect(engine.retryStreaming).toHaveBeenCalledTimes(1);
     jest.advanceTimersByTime(18_000);
     engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    // The server is back.
+    engine.ask(RequestType.MANIFEST);
     engine.emit('segmentappended');
     jest.advanceTimersByTime(11_000);
     engine.emit('error', http(503, RequestType.SEGMENT));
@@ -358,6 +360,21 @@ describe('outages of a live stream', () => {
     engine.ask(RequestType.MANIFEST);
     jest.advanceTimersByTime(20_000);
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'unavailable' }));
+  });
+
+  it('plays on without its manifest while segments load, and ends once they stop', async () => {
+    const { engine, report } = await start();
+    engine.live = 'live';
+    // The only error, as the next request for the manifest gets no answer.
+    engine.emit('error', http(503, RequestType.MANIFEST, Severity.RECOVERABLE));
+    for (let i = 0; i < 6; i++) {
+      jest.advanceTimersByTime(10_000);
+      engine.emit('segmentappended');
+    }
+    jest.advanceTimersByTime(19_999);
+    expect(report).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(report.mock.calls).toEqual([[expect.objectContaining({ code: 'unavailable', stage: 'manifest' })]]);
   });
 
   it('waits when an error page lacks CORS headers, but not for ever', async () => {

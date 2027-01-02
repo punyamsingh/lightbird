@@ -129,7 +129,12 @@ export class DashSession {
       // Another address may not have the quality that was picked. Before this, Shaka still chooses the first one.
       if (this.level && this.requestedLevel < 0) this.adapt();
     });
-    player.addEventListener('segmentappended', () => this.endOutages());
+    player.addEventListener('segmentappended', () => {
+      const manifest = this.outages.get(true);
+      this.endOutages();
+      // Some live streams play on without their manifest. Once their segments stop too, the wait has its limit.
+      if (manifest) this.startOutage(manifest.failure);
+    });
     const network = player.getNetworkingEngine();
     const { RequestType } = shaka.net.NetworkingEngine;
     // A paused stream with a full buffer loads no segments. Shaka's own event also comes after a failed update.
@@ -212,13 +217,15 @@ export class DashSession {
     // A server that is away for a moment does not end a live stream. Shaka would wait for it for ever.
     const known = this.outages.get(failure.manifest);
     if (known) known.failure = failure;
-    else {
-      // A server that does not answer at all causes no further error for a long time.
-      const away = { failure, timer: setTimeout(() => this.fail(away.failure), LIVE_OUTAGE_MS) };
-      this.outages.set(failure.manifest, away);
-    }
+    else this.startOutage(failure);
     if (!failure.recoverable) this.player.retryStreaming(1);
     return true;
+  }
+
+  /** Waits with a timer, because a server that does not answer at all causes no further error for a long time. */
+  private startOutage(failure: DashFailure): void {
+    const away = { failure, timer: setTimeout(() => this.fail(away.failure), LIVE_OUTAGE_MS) };
+    this.outages.set(failure.manifest, away);
   }
 
   /** Ends the wait for the manifest (`true`), for the rest (`false`), or for both. */

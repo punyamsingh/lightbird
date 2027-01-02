@@ -244,7 +244,8 @@ errors, request policy, renewal and diagnostics (`engine: 'shaka'`). React and t
   notes such tracks when a stream leaves, with or without controls, so that they are no subtitles of the next video.
 - Shaka calls failures of a live stream recoverable and repeats them for ever. The session ends them after 20
   seconds without a segment, with a timer because a server that does not answer causes no error for 40 seconds or more, and at once when the manifest is refused, so that a new address can be asked for.
-  A manifest that loads ends an outage of the manifest only. Under a policy, a `cors` failure of a stream that has
+  A manifest that loads ends an outage of the manifest only. A segment that loads starts its 20 seconds again and does
+  not end it: streams with numbered segments play on without a manifest, and for others the limit has to remain. Under a policy, a `cors` failure of a stream that has
   played is an outage too, because error pages of proxies often lack CORS headers.
 - After a reported failure, a request filter stops every request until the next address. Shaka's manifest timer goes
   on, and `unload` would lose the picture and the place.
