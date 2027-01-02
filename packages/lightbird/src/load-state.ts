@@ -92,7 +92,8 @@ export class LoadStateTracker {
       // A video that failed was loaded again and has a picture, maybe after its error was dismissed.
       if (type === 'loadeddata' && (this.error || !this.isOpen) && video.readyState >= HAVE_CURRENT_DATA) {
         this.error = this.work = null;
-        this.isOpen = true;
+        // With its picture there, a further wait is no longer part of opening it.
+        this.isOpen = this.hasPicture = true;
       }
       // While the viewer drags along the timeline, each new position gets its own delay.
       this.update(type === 'seeking' && this.current.stage === 'seeking');

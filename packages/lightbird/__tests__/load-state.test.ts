@@ -274,6 +274,22 @@ describe('playback', () => {
   });
 });
 
+describe('recovery with only the first picture', () => {
+  it.each([['dismissed', true], ['shown', false]])('does not bring back the loading screen when the error was %s', (_, dismissed) => {
+    const { tracker, set, seen } = setUp();
+    tracker.start();
+    tracker.fail(failure);
+    if (dismissed) tracker.reset();
+    seen.length = 0;
+    set({ readyState: 2, paused: false }, 'play', 'loadeddata');
+    jest.advanceTimersByTime(500);
+    expect(tracker.state).toMatchObject({ stage: 'buffering', visible: true });
+    set({ readyState: 4 }, 'canplay', 'playing');
+    expect(tracker.state).toMatchObject({ stage: 'ready', visible: false });
+    expect(seen.map(({ stage }) => stage)).not.toContain('opening');
+  });
+});
+
 describe('observing', () => {
   it('follows only the last video element', () => {
     const { tracker, set, stop } = setUp();
