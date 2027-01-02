@@ -12,7 +12,7 @@ Bytes, measured on 2027-01-02.
 | --- | --- | --- | --- | --- |
 | Core entry with its static imports | 66,029 | 21,229 | 18,999 | every page with a player |
 | Media engine worker | 68,352 | 18,858 | 16,712 | tracks inside a file, sound the browser cannot decode, AVI, FLV, MPG and transport stream files, and MKV files it does not read |
-| `engine.mjs`, `engine.wasm` | 3,984,345 | 1,603,008 | 1,230,358 | the same |
+| `engine.mjs`, `engine.wasm` | 3,435,276 | 1,431,945 | 1,127,329 | the same |
 | FFmpeg worker | 9,301 | 3,043 | 2,656 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
