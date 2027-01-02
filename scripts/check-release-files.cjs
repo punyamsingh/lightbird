@@ -25,7 +25,7 @@ const ts = createRequire(resolve(__dirname, '../packages/web-component/package.j
 const RELEASE = process.argv.includes('--release');
 
 /** What a page without a bundler loads for an MP4. About 1 KB above the size of January 2027. */
-const MAX_ENTRY_GZIP = 18.25 * 1000;
+const MAX_ENTRY_GZIP = 20.25 * 1000;
 const ENTRIES = ['lightbird-player.js', 'lightbird-player.global.js'];
 /** Documented names in `dist/embed`. The chunks next to them have names that change. */
 const EMBED_FILES = [...ENTRIES, 'core.js', 'captions.js', 'engine-worker.js', 'ffmpeg-worker.js', 'ffmpeg-class-worker.js', 'THIRD_PARTY_LICENSES.txt',

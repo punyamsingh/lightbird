@@ -442,6 +442,15 @@
       "const css = `video.${CAPTIONS_DRAWN}::cue { visibility: hidden; }`;"
     ]
   },
+  "@lightbird/core/fullscreen": {
+    "FullscreenController": [
+      "Enter and leave fullscreen on every route: the browser's, the video fullscreen of an iPhone, and one of your page. Experimental.",
+      "const fullscreen = new FullscreenController({ container, video, onChange: (active) => button.setAttribute('aria-pressed', String(active)) });\nbutton.addEventListener('click', () => fullscreen.toggle());"
+    ],
+    "FullscreenControllerOptions": [
+      "What goes fullscreen, who is asked first, and who hears about a change."
+    ]
+  },
   "@lightbird/core/load-state": {
     "LoadStateTracker": [
       "Follow what a video waits for. Tell it what you load, and draw its state. Experimental.",
@@ -649,6 +658,13 @@
       "Read and toggle fullscreen state for a player container.",
       "const fullscreen = useFullscreen(containerRef);"
     ],
+    "UseFullscreenOptions": [
+      "Who is asked before a change, and whether the page makes the player fill the screen.",
+      "const { isFullscreen, toggle } = useFullscreen(containerRef, {\n  fullscreen: wide,\n  onRequest: (request) => { request.preventDefault(); setWide(request.fullscreen); },\n});"
+    ],
+    "FullscreenRequest": [
+      "A wish to enter or leave fullscreen. preventDefault() leaves it to the page."
+    ],
     "usePictureInPicture": [
       "Read and toggle Picture-in-Picture state for a video.",
       "const pip = usePictureInPicture(videoRef);"
@@ -720,6 +736,21 @@
     ],
     "LightBirdPlayerProps": [
       "Props for the drop-in player: the empty state content, hideEmptyPlaylist, onCurrentItemChange, and diagnostics. Every prop is optional."
+    ],
+    "LoadingContent": [
+      "What renderLoading can show: the load state, the words of the player, and a way to cancel.",
+      "<LightBirdPlayer renderLoading={({ text, cancel }) => <MyCard text={text} onCancel={cancel} />} />"
+    ],
+    "ErrorContent": [
+      "What renderError can show: the error, and what the viewer can do about it.",
+      "<LightBirdPlayer renderError={({ error, retry }) => <MyCard text={error.message} onRetry={retry} />} />"
+    ],
+    "PlayerIcons": [
+      "Icons of your own for the control bar, by name.",
+      "<LightBirdPlayer icons={{ play: <MyPlayIcon />, pause: <MyPauseIcon /> }} />"
+    ],
+    "PlayerIconName": [
+      "The names of the icons. The icon slots of the custom element have the same ones."
     ],
     "PlayerControls": [
       "Render transport, track selection, and playback controls for a custom player.",

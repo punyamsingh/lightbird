@@ -39,7 +39,8 @@ import * as hooks from '@lightbird/core/react'
 import * as diagnostics from '@lightbird/core/diagnostics'
 import * as captions from '@lightbird/core/captions'
 import * as loadState from '@lightbird/core/load-state'
-globalThis.lightbird = { core, hooks, diagnostics, captions, loadState }
+import * as fullscreen from '@lightbird/core/fullscreen'
+globalThis.lightbird = { core, hooks, diagnostics, captions, loadState, fullscreen }
 `,
   'require.cjs': `globalThis.lightbird = {
   core: require('@lightbird/core'),
@@ -47,6 +48,7 @@ globalThis.lightbird = { core, hooks, diagnostics, captions, loadState }
   diagnostics: require('@lightbird/core/diagnostics'),
   captions: require('@lightbird/core/captions'),
   loadState: require('@lightbird/core/load-state'),
+  fullscreen: require('@lightbird/core/fullscreen'),
 }
 `,
   'index.html': '<!doctype html><script type="module" src="./import.js"></script>\n',

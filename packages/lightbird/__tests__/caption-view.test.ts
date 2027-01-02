@@ -267,5 +267,6 @@ it('draws without settings, as before there were any', () => {
   view = new CaptionView(layer, video);
   show(own);
   expect(texts()).toEqual(['Hi']);
-  expect(text().style.color).toBe('rgb(255, 255, 255)');
+  // White, unless the page has set another colour.
+  expect(text().style.color).toBe('var(--lb-caption-color, #fff)');
 });

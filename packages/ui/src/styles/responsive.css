@@ -22,6 +22,10 @@
 .lb-captions { z-index: 10; --_captions-bottom: 1rem; }
 .lb-video-surface:hover .lb-captions, .lb-video-surface:has(.lb-controls[data-visible="true"]) .lb-captions { --_captions-bottom: min(7rem, 50%); }
 .lb-captions > div { transition: bottom .3s ease-in-out; }
+/* Captions that the browser draws. Without a colour of the page they stay as the browser has them. */
+:where(.lb-player) video::cue {
+  color: var(--lb-caption-color, revert); background-color: var(--lb-caption-background, revert); font-family: var(--lb-caption-font, revert);
+}
 /* The same captions as the browser draws them, while the player draws them instead. */
 video.lb-captions-drawn::cue { visibility: hidden; color: transparent; background: transparent; text-shadow: none; }
 video.lb-captions-drawn::-webkit-media-text-track-container { display: none; }

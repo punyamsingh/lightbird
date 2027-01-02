@@ -132,6 +132,7 @@ describe("the documentation page", () => {
       "Subtitle Search @lightbird/core/search",
       "Caption Settings @lightbird/core/captions",
       "Load State @lightbird/core/load-state",
+      "Fullscreen @lightbird/core/fullscreen",
       "Playback Diagnostics @lightbird/core/diagnostics",
       "React Hooks @lightbird/core/react",
       "UI Components @lightbird/player-react",

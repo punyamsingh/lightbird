@@ -487,6 +487,28 @@ The timers are tested in `load-state.test.ts` of each package. `pnpm test:load-s
 Chromium, for both players: MP4, slow MP4, cold MKV, HLS recovery, slow seeks, a quick change of source, and errors.
 The standalone file of the element grew from 15.4 to 17.2 KB with gzip.
 
+### Look, content and fullscreen of the page (issue #187)
+
+A page can style the parts of both players, show its own content while a video loads or fails, replace icons, and do
+fullscreen itself. `docs/public-api.md` compares the two. Decisions that later work must keep:
+
+- The load state stays the only source of truth. Slots (`loading`, `error`) and `renderLoading`/`renderError` show exactly
+  when the player's own screens would. `loadstatechange` of the element only tells that `loadState` has changed.
+- The player keeps its live regions and only hides their words on screen when the page has content, so a wait or an error is
+  read out once. Focus on content that goes away moves to the player.
+- `FullscreenController` in `@lightbird/core/fullscreen` (experimental) has every route: the browser's, the video of an
+  iPhone, and what the page reports. Its state comes from what happened, never from what was asked, so a refused request needs no undo.
+- `fullscreenrequest` / `onFullscreenRequest` can be prevented. The page then reports with `reportFullscreen()` or the
+  `fullscreen` prop. Escape is handled by the player only while the page has reported fullscreen. Removing the player sends no request.
+- Every button of the element has the parts `button` and `NAME-button`, and an icon slot `icon-NAME`. The React player has the
+  classes `lb-button` and `lb-NAME-button`. `element-metadata.mjs` fails the build when a part, slot, event or CSS
+  property has no description, and a test compares them with the README.
+- `--lb-caption-*` fall back to `revert`, so captions that the browser draws keep the settings of the device. A look that the viewer
+  chose comes first.
+
+`scripts/check-host-ui.cjs` checks both players in Chromium: native, refused, iPhone and page fullscreen, own content, removal
+during a wait, and `examples/custom-ui.html`. The standalone file grew by about 1.3 KB with gzip, and its limit to 20.25 KB.
+
 ### Playback diagnostics (issue #193)
 
 `@lightbird/core/diagnostics` (experimental) exports `PlaybackDiagnostics`. It listens to a

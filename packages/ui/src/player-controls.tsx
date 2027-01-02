@@ -19,6 +19,7 @@ import { CaptionSettingsPanel } from "./caption-settings-panel";
 import { useCompactLayout } from "./hooks/use-compact-layout";
 import { useLatestRef } from "./hooks/use-latest-ref";
 import { cn } from "./utils/cn";
+import { pickIcon, type PlayerIconName, type PlayerIcons } from "./player-icons";
 import { trackLabel } from "./utils/track-name";
 import { inertProps } from "./utils/inert";
 
@@ -94,6 +95,8 @@ interface PlayerControlsProps {
    * or out during playback. Use it to fade other chrome together with the bar.
    */
   onVisibilityChange?: (visible: boolean) => void;
+  /** Icons of your own, by name. */
+  icons?: PlayerIcons;
 }
 
 const formatTime = (time: number) => {
@@ -113,6 +116,10 @@ const menuList = "lb-menu-list max-h-[min(18rem,45dvh)] overflow-y-auto overscro
 const menuTitle = "px-2.5 text-xs font-medium text-muted-foreground";
 // The primary blue is too dark to read as text on the popover (3.67:1).
 const activeRow = "text-accent";
+
+/** Class names that a page can style a button by. `--lb-icon-size` sets the size of its icon. */
+const button = (name: string, ...more: string[]) =>
+  cn("lb-button", `lb-${name}-button`, "[&_svg]:size-[var(--lb-icon-size,1rem)]", ...more);
 
 const formatBitrate = (bitsPerSecond: number) => {
   const mbps = bitsPerSecond / 1_000_000;
@@ -140,8 +147,9 @@ export const PlayerControls = React.memo(function PlayerControls({
   abLoop = { pointA: null, pointB: null, isLooping: false }, onABLoopCycle,
   videoRef,
   fullscreenSupported = true, isDisabled = false, onTogglePlaylist, playlistCount = 0,
-  onVisibilityChange,
+  onVisibilityChange, icons,
 }: PlayerControlsProps) {
+  const icon = (name: PlayerIconName, usual: React.ReactNode) => pickIcon(icons, name, usual);
   const behindLive = !!liveWindow && liveWindow.edge > liveWindow.start && progress < liveWindow.target - 0.5;
   const formattedProgress = useMemo(() => formatTime(progress), [progress]);
   // A live stream, or a recording written without a length, has no duration.
@@ -225,8 +233,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" className="relative" aria-label="Audio track">
-                        <AudioLines aria-hidden="true" />
+                      <Button variant="ghost" size="icon" className={button("audio", "relative")} aria-label="Audio track">
+                        {icon("audio", <AudioLines aria-hidden="true" />)}
                         {tracksLoading && <Loader2 aria-hidden="true" className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />}
                       </Button>
                     </PopoverTrigger>
@@ -251,8 +259,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="Quality">
-                        <Gauge aria-hidden="true" />
+                      <Button variant="ghost" size="icon" className={button("quality")} aria-label="Quality">
+                        {icon("quality", <Gauge aria-hidden="true" />)}
                       </Button>
                     </PopoverTrigger>
                   </TooltipTrigger>
@@ -300,8 +308,8 @@ export const PlayerControls = React.memo(function PlayerControls({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="icon" className="relative" aria-label="Subtitles">
-                      <Subtitles aria-hidden="true" />
+                    <Button variant="ghost" size="icon" className={button("subtitles", "relative")} aria-label="Subtitles">
+                      {icon("subtitles", <Subtitles aria-hidden="true" />)}
                       {tracksLoading
                         ? <Loader2 aria-hidden="true" className="absolute top-0 right-0 h-2.5 w-2.5 animate-spin text-primary" />
                         : activeSubtitle !== '-1' && <span aria-hidden="true" className="absolute top-0 right-0 block h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
@@ -362,7 +370,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
-                    <Button aria-label="Playback speed" variant="ghost" className="font-mono w-12 h-9 px-2 text-xs">{playbackRate}x</Button>
+                    <Button aria-label="Playback speed" variant="ghost" className={button("speed", "font-mono w-12 h-9 px-2 text-xs")}>{playbackRate}x</Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent><p>Playback speed</p></TooltipContent>
@@ -382,7 +390,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Settings"><Settings2 aria-hidden="true" /></Button>
+                    <Button variant="ghost" size="icon" className={button("settings")} aria-label="Settings">{icon("settings", <Settings2 aria-hidden="true" />)}</Button>
                   </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent><p>Settings</p></TooltipContent>
@@ -396,7 +404,7 @@ export const PlayerControls = React.memo(function PlayerControls({
                       aria-label={isPiP ? "Exit picture-in-picture" : "Enter picture-in-picture"}
                       className={cn(settingsRow, isPiP && activeRow)}
                     >
-                      <PictureInPicture2 aria-hidden="true" className="h-4 w-4" />
+                      {icon("pip", <PictureInPicture2 aria-hidden="true" className="h-4 w-4" />)}
                       Picture-in-Picture
                     </button>
                   )}
@@ -458,8 +466,8 @@ export const PlayerControls = React.memo(function PlayerControls({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="Chapters">
-                        <List aria-hidden="true" className="h-4 w-4" />
+                      <Button variant="ghost" size="icon" className={button("chapters")} aria-label="Chapters">
+                        {icon("chapters", <List aria-hidden="true" className="h-4 w-4" />)}
                       </Button>
                     </PopoverTrigger>
                   </TooltipTrigger>
@@ -519,7 +527,7 @@ export const PlayerControls = React.memo(function PlayerControls({
             {liveWindow.canSeek && (
               <input
                 type="range"
-                className="min-w-0 flex-1"
+                className="lb-timeline min-w-0 flex-1"
                 aria-label="Live seek position"
                 aria-valuetext={behindLive ? Math.max(0, Math.round(liveWindow.edge - progress)) + " seconds behind live" : "LIVE"}
                 min={liveWindow.start}
@@ -543,7 +551,7 @@ export const PlayerControls = React.memo(function PlayerControls({
               />
             )}
             {behindLive ? (
-              <Button variant="ghost" size="sm" aria-label="Go Live" onClick={() => onLiveSeek?.()}>
+              <Button variant="ghost" size="sm" className={button("live")} aria-label="Go Live" onClick={() => onLiveSeek?.()}>
                 {Math.max(0, Math.round(liveWindow.edge - progress))}s behind · Go Live
               </Button>
             ) : <span className="text-xs font-semibold">LIVE</span>}
@@ -568,20 +576,20 @@ export const PlayerControls = React.memo(function PlayerControls({
           {/* ── Left: transport + volume + time ─────────────────── */}
           <div className="flex min-w-0 items-center">
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Previous video" onClick={onPrevious}><SkipBack aria-hidden="true" /></Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" className={button("previous")} aria-label="Previous video" onClick={onPrevious}>{icon("previous", <SkipBack aria-hidden="true" />)}</Button></TooltipTrigger>
               <TooltipContent><p>Previous (P)</p></TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isPlaying ? "Pause" : "Play"} onClick={onPlayPause}>{isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" className={button("play")} aria-label={isPlaying ? "Pause" : "Play"} onClick={onPlayPause}>{isPlaying ? icon("pause", <Pause aria-hidden="true" />) : icon("play", <Play aria-hidden="true" />)}</Button></TooltipTrigger>
               <TooltipContent><p>{isPlaying ? 'Pause' : 'Play'} (Space)</p></TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Next video" onClick={onNext}><SkipForward aria-hidden="true" /></Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" className={button("next")} aria-label="Next video" onClick={onNext}>{icon("next", <SkipForward aria-hidden="true" />)}</Button></TooltipTrigger>
               <TooltipContent><p>Next (N)</p></TooltipContent>
             </Tooltip>
             <div className="lb-volume flex items-center gap-2 ml-1">
               <Tooltip>
-                <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</Button></TooltipTrigger>
+                <TooltipTrigger asChild><Button variant="ghost" size="icon" className={button("volume")} aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMuteToggle}>{isMuted || volume === 0 ? icon("muted", <VolumeX aria-hidden="true" />) : icon("volume", <Volume2 aria-hidden="true" />)}</Button></TooltipTrigger>
                 <TooltipContent><p>{isMuted ? "Unmute" : "Mute"} (M)</p></TooltipContent>
               </Tooltip>
               <Slider
@@ -605,7 +613,7 @@ export const PlayerControls = React.memo(function PlayerControls({
           <div className="flex min-w-0 items-center">
             {compact ? (
               <Popover modal onOpenChange={(open) => setMenuOpen("more", open)}>
-                <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="More controls"><MoreHorizontal aria-hidden="true" /></Button></PopoverTrigger>
+                <PopoverTrigger asChild><Button variant="ghost" size="icon" className={button("more")} aria-label="More controls">{icon("more", <MoreHorizontal aria-hidden="true" />)}</Button></PopoverTrigger>
                 <PopoverContent aria-label="More controls" className="lb-more-controls w-72" align="end">
                   <p className={cn(menuTitle, "pb-1.5 pt-1")}>Playback options</p>
                   <div className="flex flex-col gap-0.5">
@@ -617,10 +625,10 @@ export const PlayerControls = React.memo(function PlayerControls({
                 </PopoverContent>
               </Popover>
             ) : secondaryControls}
-            {onTogglePlaylist && <Button variant="ghost" size="icon" onClick={onTogglePlaylist} aria-label={`Playlist (${playlistCount} items)`}><ListVideo aria-hidden="true" /></Button>}
+            {onTogglePlaylist && <Button variant="ghost" size="icon" className={button("playlist")} onClick={onTogglePlaylist} aria-label={`Playlist (${playlistCount} items)`}>{icon("playlist", <ListVideo aria-hidden="true" />)}</Button>}
 
             <Tooltip>
-              <TooltipTrigger asChild><Button variant="ghost" size="icon" disabled={!fullscreenSupported} aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"} onClick={onFullScreenToggle}>{isFullScreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}</Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button variant="ghost" size="icon" className={button("fullscreen")} disabled={!fullscreenSupported} aria-label={isFullScreen ? "Exit fullscreen" : "Fullscreen"} onClick={onFullScreenToggle}>{isFullScreen ? icon("exit-fullscreen", <Minimize aria-hidden="true" />) : icon("fullscreen", <Maximize aria-hidden="true" />)}</Button></TooltipTrigger>
               <TooltipContent><p>{isFullScreen ? "Exit fullscreen" : "Fullscreen"} (F)</p></TooltipContent>
             </Tooltip>
           </div>

@@ -17,6 +17,7 @@ const sectionIds: Record<EntryPoint, string> = {
   "@lightbird/core/search": "api-search",
   "@lightbird/core/captions": "api-captions",
   "@lightbird/core/load-state": "api-loading",
+  "@lightbird/core/fullscreen": "api-fullscreen",
   "@lightbird/core/diagnostics": "api-diagnostics",
   "@lightbird/core/react": "api-hooks",
   "@lightbird/player-react": "api-ui",

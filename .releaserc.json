@@ -8,7 +8,7 @@
       "publishCmd": "bash scripts/publish-packages.sh"
     }],
     ["@semantic-release/git", {
-      "assets": ["packages/lightbird/package.json", "packages/ui/package.json", "packages/web-component/package.json", "packages/web-component/README.md", "packages/web-component/examples/script-tag.html"],
+      "assets": ["packages/lightbird/package.json", "packages/ui/package.json", "packages/web-component/package.json", "packages/web-component/README.md", "packages/web-component/examples/script-tag.html", "packages/web-component/examples/custom-ui.html"],
       "message": "chore(release): v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
     }],
     "@semantic-release/github"

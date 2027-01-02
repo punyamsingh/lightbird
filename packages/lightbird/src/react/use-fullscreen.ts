@@ -1,59 +1,54 @@
-import { useState, useEffect, useCallback, RefObject } from "react";
+import { useState, useEffect, useCallback, useRef, type RefObject } from "react";
+import { FullscreenController } from "../fullscreen";
 
-type SafariVideo = HTMLVideoElement & {
-  webkitEnterFullscreen?: () => void;
-  webkitExitFullscreen?: () => void;
-  webkitDisplayingFullscreen?: boolean;
-};
+/** The player is about to enter or leave fullscreen. */
+export interface FullscreenRequest {
+  /** `true` to enter, `false` to leave. */
+  readonly fullscreen: boolean;
+  /** Keeps the player from doing it. The page does it instead, and reports it with `fullscreen`. */
+  preventDefault: () => void;
+}
 
-/** Track and toggle fullscreen for this player, including native Safari video. */
-export function useFullscreen(containerRef: RefObject<HTMLDivElement | null>) {
+export interface UseFullscreenOptions {
+  /** Asked before each change that the player makes, but not when the browser leaves fullscreen by itself. */
+  onRequest?: (request: FullscreenRequest) => void;
+  /** Whether the page makes the player fill the screen right now. */
+  fullscreen?: boolean;
+}
+
+/** Track and toggle fullscreen for this player, including native Safari video and a fullscreen of the page. */
+export function useFullscreen(containerRef: RefObject<HTMLDivElement | null>, { onRequest, fullscreen = false }: UseFullscreenOptions = {}) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSupported, setIsSupported] = useState(false);
+  const controllerRef = useRef<FullscreenController | null>(null);
+  const onRequestRef = useRef(onRequest);
+  useEffect(() => { onRequestRef.current = onRequest; }, [onRequest]);
 
   useEffect(() => {
     const container = containerRef.current;
-    const video = container?.querySelector<SafariVideo>("video");
-    const update = () => {
-      setIsFullscreen((!!container && document.fullscreenElement === container) || !!video?.webkitDisplayingFullscreen);
-      setIsSupported(!!container?.requestFullscreen || !!video?.webkitEnterFullscreen);
-    };
-    update();
-    document.addEventListener("fullscreenchange", update);
-    video?.addEventListener("webkitbeginfullscreen", update);
-    video?.addEventListener("webkitendfullscreen", update);
-    return () => {
-      document.removeEventListener("fullscreenchange", update);
-      video?.removeEventListener("webkitbeginfullscreen", update);
-      video?.removeEventListener("webkitendfullscreen", update);
-    };
-  }, [containerRef]);
-
-  const toggle = useCallback(() => {
-    const container = containerRef.current;
     if (!container) return;
-    const video = container.querySelector<SafariVideo>("video");
-    try {
-      if (document.fullscreenElement === container) {
-        void document.exitFullscreen?.().catch((error) => console.error("Fullscreen unavailable", error));
-      } else if (video?.webkitDisplayingFullscreen) {
-        video.webkitExitFullscreen?.();
-      } else if (container.requestFullscreen) {
-        void container.requestFullscreen().catch((error) => {
-          if (video?.webkitEnterFullscreen) {
-            try { video.webkitEnterFullscreen(); } catch (fallbackError) { console.error("Fullscreen unavailable", fallbackError); }
-          } else {
-            console.error("Fullscreen unavailable", error);
-          }
-        });
-      } else {
-        // iPhone Safari offers native video fullscreen rather than element fullscreen.
-        video?.webkitEnterFullscreen?.();
-      }
-    } catch (error) {
-      console.error("Fullscreen unavailable", error);
-    }
+    const controller = controllerRef.current = new FullscreenController({
+      container,
+      video: container.querySelector("video"),
+      onRequest: (wanted) => {
+        let taken = false;
+        onRequestRef.current?.({ fullscreen: wanted, preventDefault: () => { taken = true; } });
+        return taken;
+      },
+      onChange: setIsFullscreen,
+    });
+    setIsFullscreen(controller.isFullscreen);
+    setIsSupported(controller.isSupported);
+    return () => {
+      controllerRef.current = null;
+      controller.destroy();
+    };
   }, [containerRef]);
 
-  return { isFullscreen, isSupported, toggle };
+  // After the effect above, which also starts over when React mounts a component twice.
+  useEffect(() => { controllerRef.current?.report(fullscreen); }, [containerRef, fullscreen]);
+
+  const toggle = useCallback(() => controllerRef.current?.toggle(), []);
+
+  return { isFullscreen, isSupported: isSupported || !!onRequest, toggle };
 }

@@ -20,6 +20,7 @@ a major release. See the [release policy](../CONTRIBUTING.md#stability--versioni
 | `@lightbird/core` | Processing progress and FFmpeg lifetime | `ProgressEstimator`, `getFFmpeg`, `resetFFmpeg` |
 | `@lightbird/core/captions` | Caption settings (experimental) | `CaptionSettings`, `CaptionView`, `CaptionLook`, `CaptionMedia`, `CaptionPosition`, `CaptionPreferences`, `CaptionState`, `CaptionTrack`, `describeCaptionOffset`, `captionCss`, `CAPTION_LOOKS`, `CAPTION_OFFSET`, `CAPTION_SIZE`, `CAPTIONS_DRAWN` |
 | `@lightbird/core/diagnostics` | Playback diagnostics (experimental) | `PlaybackDiagnostics`, `DIAGNOSTICS_VERSION`, `DiagnosticsSessionOptions`, `DiagnosticsPlayer`, `PlaybackDiagnosticsOptions`, `PlaybackPath`, `DiagnosticsEvent`, `DiagnosticsEventData`, `DiagnosticsReport`, `DiagnosticsSession`, `DiagnosticsMetrics`, `DiagnosticsQuality`, `UnavailableReason`, `StallCause`, `SessionEndReason` |
+| `@lightbird/core/fullscreen` | Fullscreen (experimental) | `FullscreenController`, `FullscreenControllerOptions` |
 | `@lightbird/core/load-state` | Load state (experimental) | `LoadStateTracker`, `LoadState`, `LoadStage`, `LOAD_STAGE_TEXT`, `DEFAULT_LOADING_DELAY` |
 | `@lightbird/core/search` | File fingerprints and title fallback | `computeOpenSubtitlesHash`, `isHashable`, `fileNameToSearchQuery`, `HASH_CHUNK_SIZE`, `MIN_HASHABLE_SIZE`, `HashableSource` |
 | `@lightbird/core/search` | Subtitle proxy client | `searchSubtitles`, `downloadSubtitle`, `normalizeSearchResults`, `buildSearchParams`, `SubtitleSearchError`, `DEFAULT_SEARCH_ENDPOINT`, `SubtitleSearchOptions`, `SubtitleSearchErrorKind`, `DownloadedSubtitle`, `SubtitleSearchResult`, `SubtitleSearchQuery` |
@@ -59,9 +60,9 @@ live in `@lightbird/core/search` to keep them outside the base bundle, and so do
 | --- | --- | --- |
 | `@lightbird/core/react` | Playback, filters, and progress | `useVideoPlayback`, `useVideoFilters`, `useProgressPersistence`, `useSmoothProgress`, `useABLoop`, `ABLoopState`, `useSeekPreview`, `SeekPreviewState`, `UseSeekPreviewOptions` |
 | `@lightbird/core/react` | Subtitles and online search | `useSubtitles`, `UseSubtitlesOptions`, `useSubtitleSearch`, `UseSubtitleSearchOptions`, `UseSubtitleSearchReturn`, `SubtitleSearchStatus`, `SubtitleSearchMode`, `SubtitleSearchRequest`, `SubtitleSearchSource` |
-| `@lightbird/core/react` | Input and browser integration | `useKeyboardShortcuts`, `ShortcutHandlers`, `useFullscreen`, `usePictureInPicture`, `useMediaSession`, `UseMediaSessionOptions`, `useTouchGestures`, `TouchGestureHandlers`, `TouchGestureFeedback`, `UseTouchGesturesOptions`, `TouchGesturesState` |
+| `@lightbird/core/react` | Input and browser integration | `useKeyboardShortcuts`, `ShortcutHandlers`, `useFullscreen`, `UseFullscreenOptions`, `FullscreenRequest`, `usePictureInPicture`, `useMediaSession`, `UseMediaSessionOptions`, `useTouchGestures`, `TouchGestureHandlers`, `TouchGestureFeedback`, `UseTouchGesturesOptions`, `TouchGesturesState` |
 | `@lightbird/core/react` | Playlist, metadata, and source selection | `usePlaylist`, `useVideoInfo`, `useHlsQuality`, `UseHlsQualityReturn`, `useLoadState`, `UseLoadStateOptions`, `UseLoadStateReturn`, `useChapters`, `useMagnet`, `UseMagnetReturn` |
-| `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `LightBirdPlayerProps`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
+| `@lightbird/player-react` | Drop-in player and custom layouts | `LightBirdPlayer`, `LightBirdPlayerProps`, `LoadingContent`, `ErrorContent`, `PlayerIcons`, `PlayerIconName`, `PlayerControls`, `PlaylistPanel`, `VideoOverlay`, `SubtitleOverlay`, `VideoInfoPanel` |
 | `@lightbird/player-react` | Player feedback and settings | `PlayerErrorDisplay`, `PlayerErrorBoundary`, `SubtitleSearchPanel`, `SubtitleSearchPanelProps`, `ShortcutSettingsDialog`, `Toaster`, `FeatureFlagsProvider` |
 | `@lightbird/player-react/styles.css`, `@lightbird/player-react/responsive.css` | Stylesheets | Precompiled player styles and standalone responsive styles |
 
@@ -210,6 +211,30 @@ it waits for. `LightBirdPlayer` and `<lightbird-player>` draw their loading, buf
   video loads after all, or `reset()` returns to `idle`.
 
 The stages have no order that a page can rely on, and more can be added.
+
+### Parts, content and fullscreen of the page
+
+Both players let a page change their look, without another source of truth. The names are stable, and listed in
+the README of [the element](../packages/web-component/README.md#styling) and [the React player](../packages/ui/README.md#your-own-look).
+
+| | `<lightbird-player>` | `LightBirdPlayer` |
+| --- | --- | --- |
+| Buttons, timeline | `::part(play-button)`, `::part(timeline)` | `.lb-play-button`, `.lb-timeline` |
+| Sizes and colours | `--lb-timeline-*`, `--lb-caption-*`, `--lb-icon-size` | The same |
+| Icons | `slot="icon-play"` | `icons={{ play }}` |
+| Loading | `slot="loading"` with `loadstatechange` | `renderLoading` |
+| Failure | `slot="error"` with `loadstatechange` | `renderError` |
+| Taking fullscreen over | `fullscreenrequest`, `reportFullscreen()` | `onFullscreenRequest`, `fullscreen` |
+
+- **Content of the page** shows exactly when the player's own would, from the same [load state](#load-state). The player
+  goes on announcing waits and errors, so that content must not be a live region.
+- **Fullscreen** is on when the page reports it, when the browser shows the player or its video in fullscreen, or when
+  an iPhone plays the video in its own player. A request that is refused changes nothing. Once fullscreen ends, a focus that was lost
+  returns to where it was.
+- **Escape** asks the page to leave only while the page has reported fullscreen. The browser handles its own.
+- **Removal** of the player ends its listeners and drops what the page reported, without a request.
+
+`@lightbird/core/fullscreen` is experimental. Its `FullscreenController` is what both players use. `useFullscreen` wraps it.
 
 ### Playback diagnostics
 

@@ -246,6 +246,15 @@ export default function DocsPage() {
             <ApiEntries entryPoint="@lightbird/core/load-state" />
           </div>
 
+          <div id="api-fullscreen" className="mt-12">
+            <ApiHeading id="api-fullscreen-heading" title="Fullscreen" entryPoint="@lightbird/core/fullscreen" />
+            <p className={noteClasses}>
+              Experimental: it can change in a minor release. Both LightBird players use it, and ask your page before
+              they enter or leave fullscreen. You only need this entry for a player of your own.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/fullscreen" />
+          </div>
+
           <div id="api-diagnostics" className="mt-12">
             <ApiHeading id="api-diagnostics-heading" title="Playback Diagnostics" entryPoint="@lightbird/core/diagnostics" />
             <p className={noteClasses}>
