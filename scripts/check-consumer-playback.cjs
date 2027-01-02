@@ -3,7 +3,7 @@
 /**
  * Plays an MKV in the apps that check-consumer-builds.js has built, in Chromium. The page is not
  * cross-origin isolated and the files of the media engine lie in a folder of the app's choice,
- * once complete and once with each kind of mistake.
+ * once complete and once with each kind of mistake. The apps with the element also play an MP4.
  */
 
 const assert = require('node:assert/strict');
@@ -13,6 +13,7 @@ const { createRequire } = require('node:module');
 const { dirname, extname, join } = require('node:path');
 const { chromium } = require('playwright');
 const { runChecks } = require('./run-checks.cjs');
+const { readRecording } = require('./stream-server.cjs');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -20,6 +21,10 @@ const TYPES = {
 };
 /** VP8 picture, AC-3 sound, which Chromium has no decoder for, and text subtitles. 2 seconds. */
 const VIDEO = readFileSync(join(__dirname, 'fixtures', 'consumer-dolby.mkv')).toString('base64');
+
+const clip = readRecording('renewal-video.mp4');
+/** For the element, which takes addresses rather than files. */
+const MEDIA = { '/film.mkv': Buffer.from(VIDEO, 'base64'), '/clip.mp4': Buffer.concat([clip.init, ...clip.segments]) };
 
 /** What the asset folder of each app answers in place of a file: a status, a page or other bytes. */
 const SCENARIOS = {
@@ -36,6 +41,8 @@ async function serve(appDir, { engineDir, coreDir, otherCoreDir }) {
   const requests = [];
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
+    if (MEDIA[pathname]) return response.writeHead(200, { 'content-type': pathname.endsWith('.mp4') ? 'video/mp4' : 'video/x-matroska' }).end(MEDIA[pathname]);
+    if (pathname.endsWith('.js')) requests.push(pathname);
     const [, scenario, file] = /^\/([\w-]+)\/player-files\/([\w.-]+)$/.exec(pathname) ?? [];
     if (file) requests.push(pathname);
     const mistake = SCENARIOS[scenario]?.[file];
@@ -151,9 +158,50 @@ function checksFor(browser, { url, requests }) {
   ];
 }
 
+/** An MP4 that loads nothing of the core, then an MKV with its sound from the engine, in one element. */
+function checksForElement(browser, { url, requests }) {
+  return [['an MP4 needs no more scripts, and an MKV plays with its sound', async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(30000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(message.text()); });
+    try {
+      await page.goto(url, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => customElements.get('lightbird-player'));
+      const before = requests.length;
+      const play = (src, attributes = {}) => page.evaluate(async ({ src, attributes }) => {
+        const player = document.querySelector('lightbird-player') ?? document.body.appendChild(document.createElement('lightbird-player'));
+        player.muted = true;
+        for (const [name, value] of Object.entries(attributes)) player.setAttribute(name, value);
+        // An ID for the media takes every source to the core.
+        player.removeAttribute('media-id');
+        const failed = new Promise((_, reject) => { player.addEventListener('error', ({ detail }) => reject(new Error(detail.error)), { once: true }); });
+        const ready = new Promise(resolve => { player.addEventListener('canplay', resolve, { once: true }); });
+        player.src = src;
+        await Promise.race([ready, failed]);
+        await player.play();
+        await Promise.race([failed, new Promise(resolve => {
+          player.addEventListener('timeupdate', () => { if (player.currentTime > 0.5) resolve(); });
+        })]);
+        await player.corePlayer?.tracksReady;
+        return { width: player.mediaElement.videoWidth, path: player.corePlayer?.getPlaybackPath() };
+      }, { src, attributes });
+      assert((await play('/clip.mp4')).width > 0);
+      assert.deepEqual(requests.slice(before), [], 'an MP4 has to load nothing of the core');
+      const { width, path } = await play('/film.mkv', { 'asset-base': '/complete/player-files' });
+      assert.equal(width, 160);
+      assert.deepEqual(path, { engine: 'native', audioDecoder: 'media-engine' });
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  }]];
+}
+
 /**
  * @param {string} app    Folder of the consumer app, with its builds in out/.
- * @param {{ name: string, dir: string, format: 'umd' | 'esm' }[]} builds
+ * @param {{ name: string, dir: string, format: 'umd' | 'esm', element?: boolean }[]} builds
  *   `format` is the build of @ffmpeg/core that the README names for the bundler.
  */
 async function checkPlayback(app, builds) {
@@ -166,14 +214,14 @@ async function checkPlayback(app, builds) {
   const servers = [];
   try {
     const checks = [];
-    for (const { name, dir, format } of builds) {
+    for (const { name, dir, format, element } of builds) {
       const site = await serve(dir, {
         engineDir: join(packageDir, 'dist', 'engine'),
         coreDir: join(coreDist, format),
         otherCoreDir: join(coreDist, format === 'umd' ? 'esm' : 'umd'),
       });
       servers.push(site);
-      for (const [title, check] of checksFor(browser, site)) {
+      for (const [title, check] of (element ? checksForElement : checksFor)(browser, site)) {
         checks.push([`${name}: ${title}`, async () => {
           await check();
           console.log(`  ok ${name}: ${title}`);
