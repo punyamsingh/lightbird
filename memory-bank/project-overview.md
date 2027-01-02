@@ -409,14 +409,27 @@ no mobile or GPU runner, so that part of #131 is open. See
 
 `packages/lightbird/src/support/` decides for each track whether the browser can decode
 it (supported, unsupported or unknown, with the evidence), and confirms it during playback
-from decoded bytes, dropped frames and what is buffered. `MKVPlayer` and `HLSPlayer`
-report `audio_unsupported`, `decoder_slow` or `network_slow` through
+from decoded bytes, dropped frames and what is buffered. Every player
+reports `audio_unsupported`, `decoder_slow` or `network_slow` through
 `onPlaybackWarning`, and `null` once the problem is gone. The React player shows a toast
 and the custom element a dismissible notice. Playback goes on. The code loads after
 playback starts. Unknown is never reported as unsupported.
 
-Not covered: files played by `SimplePlayer`, direct stream URLs, and the comparison of
-these estimates with the media benchmark.
+- `SimplePlayer` names the sound of an MP4 from its header (`engine/mp4-tracks.ts`), and judges it
+  only when neither the browser nor the media engine plays it. WebM sound is not judged.
+- The custom element plays plain files without the core. It loads `watchPlaybackWarnings` from
+  `@lightbird/core/diagnostics` once the video waits for data or has lost 30 frames.
+  The helper is in that entry because the base entry has a few bytes left of its budget.
+- Shaka jumps ahead when a live stream falls behind. Such a seek out of a wait for
+  data does not clear what was measured, or a much too slow stream would never be reported.
+- A torrent never reports `network_slow`: its speed has its own display.
+- With `autoplay` Chromium holds a slow address back until it can play through. That is a long
+  start, not a stall, and is not reported.
+- The estimates were compared with playback in Edge and Chromium (`tests/media-benchmark/results/estimates.md`).
+  All that could be checked came true. "Smooth" is a default answer in a new browser profile, so no warning uses it.
+  4K HEVC, phones, Firefox, Safari and power use are untested.
+- `pnpm test:playback-warnings` proves the cases in Chromium. The slow connection and the missing
+  decoder are real. For the slow device the page is told that frames were dropped.
 
 ### Playback diagnostics (issue #193)
 

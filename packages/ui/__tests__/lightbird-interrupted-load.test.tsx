@@ -1,18 +1,21 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { CancellationError, createVideoPlayer } from '@lightbird/core';
+import { CancellationError } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
 
 let mockPanel: any;
 let mockControls: any;
 const mockToast = jest.fn();
+/** The players of the files that are loaded next. */
+let mockFilePlayers: unknown[] = [];
 
 jest.mock('../src/hooks/use-compact-layout', () => ({ useCompactLayout: () => false }));
 jest.mock('../src/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
-  createVideoPlayer: jest.fn(),
+  createVideoPlayer: jest.fn((...args: unknown[]) =>
+    jest.requireActual('../test-utils/plain-url-player').plainUrlPlayer(...args) ?? mockFilePlayers.shift()),
 }));
 jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),
@@ -62,7 +65,7 @@ function fakePlayer(audioTrackNames: string[] = []) {
 
 /** Makes createVideoPlayer hand out these players, one for each file that is loaded. */
 function loadWith(...players: Array<ReturnType<typeof fakePlayer>>) {
-  players.forEach((player) => jest.mocked(createVideoPlayer).mockReturnValueOnce(player as any));
+  mockFilePlayers = players;
 }
 
 const video = () => document.querySelector('video')!;

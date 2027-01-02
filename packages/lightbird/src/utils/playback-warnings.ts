@@ -67,3 +67,20 @@ export class PlaybackWarnings {
     this.listeners.forEach(callback => callback(warning));
   }
 }
+
+/**
+ * Reports the warnings of a video that no LightBird player opened, from its next progress until the
+ * signal aborts. `network` is for media that is downloaded while it plays.
+ *
+ * @experimental
+ */
+export function watchPlaybackWarnings(
+  video: HTMLVideoElement,
+  onWarning: (warning: PlaybackWarning | null) => void,
+  { signal, network }: { signal: AbortSignal; network?: boolean },
+): void {
+  const warnings = new PlaybackWarnings();
+  warnings.subscribe(onWarning);
+  warnings.watch(video, { network });
+  signal.addEventListener('abort', () => warnings.stop(), { once: true });
+}

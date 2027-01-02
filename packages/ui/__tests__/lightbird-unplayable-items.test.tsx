@@ -13,12 +13,12 @@ jest.mock('../src/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast
 jest.mock('@openfeature/react-sdk', () => ({ useBooleanFlagValue: () => true }));
 jest.mock('@lightbird/core', () => ({
   ...jest.requireActual('@lightbird/core'),
-  createVideoPlayer: () => ({
+  createVideoPlayer: (...args: unknown[]) => jest.requireActual('../test-utils/plain-url-player').plainUrlPlayer(...args) ?? {
     initialize: mockInitialize,
     getAudioTracks: () => [],
     getSubtitles: () => [],
     destroy: () => {},
-  }),
+  },
 }));
 jest.mock('@lightbird/core/react', () => ({
   ...jest.requireActual('@lightbird/core/react'),

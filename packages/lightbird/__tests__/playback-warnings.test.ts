@@ -1,6 +1,7 @@
 import { MKVPlayer } from '../src/players/mkv-player';
 import { watchPlayback } from '../src/support/watch-playback';
-import type { PlaybackWarning } from '../src/utils/playback-warnings';
+import { watchPlaybackWarnings, type PlaybackWarning } from '../src/utils/playback-warnings';
+import { createVideoPlayer } from '../src/video-processor';
 import type { WorkerOutbound } from '../src/workers/ffmpeg-worker';
 
 jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
@@ -139,5 +140,50 @@ describe('MKVPlayer warnings', () => {
     await progress();
     watched.mock.lastCall![3](WARNING);
     expect(late).not.toHaveBeenCalled();
+  });
+});
+
+describe('warnings of an address that the browser plays', () => {
+  const warning: PlaybackWarning = { code: 'network_slow', message: 'Slow.' };
+
+  it('reports a slow connection, and nothing any more once it is closed', async () => {
+    const player = createVideoPlayer('https://example.com/film.mp4');
+    const report = jest.fn();
+    player.onPlaybackWarning!(report);
+    await player.initialize(video);
+    expect(video.src).toBe('https://example.com/film.mp4');
+    await progress();
+    expect(watched).toHaveBeenCalledWith(video, { network: true }, expect.any(AbortSignal), expect.any(Function));
+    watched.mock.lastCall![3](warning);
+    player.destroy();
+    expect(report.mock.calls).toEqual([[warning], [null]]);
+    expect(watched.mock.lastCall![2].aborted).toBe(true);
+  });
+
+  it('does not load the checks when nobody listens, or when it is closed before it plays', async () => {
+    await createVideoPlayer('https://example.com/film.mp4').initialize(video);
+    await progress();
+    const player = createVideoPlayer('https://example.com/film.mp4', [], undefined, { requests: { rules: [] } });
+    player.onPlaybackWarning!(jest.fn());
+    const opening = player.initialize(video);
+    player.destroy();
+    await opening;
+    await progress();
+    expect(watched).not.toHaveBeenCalled();
+  });
+});
+
+describe('watchPlaybackWarnings', () => {
+  it('watches a video that was opened elsewhere, until it is told to stop', async () => {
+    const controller = new AbortController();
+    const report = jest.fn();
+    watchPlaybackWarnings(video, report, { signal: controller.signal, network: true });
+    await progress();
+    expect(watched).toHaveBeenCalledWith(video, { network: true }, expect.any(AbortSignal), expect.any(Function));
+    watched.mock.lastCall![3]({ code: 'network_slow', message: 'Slow.' });
+    controller.abort();
+    expect(report.mock.calls.map(([warning]) => warning?.code)).toEqual(['network_slow', undefined]);
+    await progress();
+    expect(watched).toHaveBeenCalledTimes(1);
   });
 });

@@ -699,13 +699,10 @@ const LightBirdPlayer = ({
       // The policy is read first, and can refuse the video.
       if (access) clearVideo();
       startStallDetection();
-      diagnosticsRef.current?.start(el, { network: true });
-      if (!access) {
-        el.src = url;
-        return;
-      }
       const player = createVideoPlayer(url, [], undefined, { type: "native", ...access });
       playerRef.current = player;
+      player.onPlaybackWarning?.(showWarning);
+      diagnosticsRef.current?.start(el, { player, network: true });
       player.onPlaybackError?.((error) => {
         if (playerRef.current === player) fail(error);
       });

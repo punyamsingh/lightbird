@@ -13,6 +13,9 @@ import type { PlaybackWarningCode } from './utils/playback-warnings';
 import type { PlaybackPath, QualityLevel } from './types';
 import type { VideoPlayer } from './video-processor';
 
+export { watchPlaybackWarnings } from './utils/playback-warnings';
+export type { PlaybackWarning } from './utils/playback-warnings';
+
 export type { PlaybackPath } from './types';
 
 /** Version of the events and of the report. */

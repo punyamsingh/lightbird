@@ -1,3 +1,4 @@
+import type { EmbeddedMedia } from '../engine/embedded-media';
 import { HttpSource, type HttpMedia, type HttpSourceOptions } from '../source/http-source';
 import type { PlaybackErrorDetail } from '../utils/playback-error';
 import type { MKVPlayer, MKVPlayerFile } from './mkv-player';
@@ -70,6 +71,10 @@ export function createRemoteMkvPlayer(Base: typeof MKVPlayer, remote: RemoteMkv)
     protected async remux(track: number, signal: AbortSignal): Promise<string | undefined> {
       await this.downloadFile(signal);
       return super.remux(track, signal);
+    }
+
+    protected watchStream(media: EmbeddedMedia): void {
+      super.watchStream(media, !this.whole);
     }
 
     private async downloadFile(signal: AbortSignal): Promise<void> {

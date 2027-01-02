@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
 const { measureNetwork, measureFrameGaps } = require('./browser.cjs');
+const { bundleDecodeSupport, compareEstimate, watchDecoders } = require('./estimates.cjs');
 const { summarizeTransfers } = require('./origin.cjs');
 const { distribution, summarize, makeCsv, makeMarkdown } = require('./report.cjs');
 
@@ -66,4 +67,64 @@ test('reports what the player recorded about itself next to the path it took', (
   const markdown = makeMarkdown({ browser: {}, environment: {}, settings: {}, builds: [] }, groups);
   assert.match(markdown, /\| local-mkv \| candidate \| cold \| native \/ media-engine \| 50\.0 \(2\) \| 0\.0 \(2\) \| — \(0\) \|/);
   assert.equal(markdown.match(/\| baseline \|/g).length, 1);
+});
+
+const support = (status, smooth = null, powerEfficient = null) => ({ status, smooth, powerEfficient });
+const hardware = { video: 'D3D11VideoDecoder', hardware: true, audio: 'FFmpegAudioDecoder' };
+const results = (estimate, seen) => Object.fromEntries(compareEstimate(estimate, {
+  steady: 2, attempts: 2, dropRatio: { n: 2, p50: 0 }, decoders: [hardware, hardware], ...seen,
+}).map(({ what, result }) => [what, result]));
+
+test('sets each promise of the browser against what was played', () => {
+  const estimate = { video: support('supported', true, true), audio: [support('supported')] };
+  assert.deepEqual(results(estimate, {}), { picture: 'agrees', smooth: 'agrees', 'power efficient': 'agrees', sound: 'agrees' });
+  assert.deepEqual(results(estimate, { dropRatio: { n: 2, p50: 0.5 }, decoders: [{ video: 'Dav1dVideoDecoder', hardware: false, audio: null }] }),
+    { picture: 'agrees', smooth: 'differs', 'power efficient': 'not confirmed', sound: 'differs' });
+  const unsupported = { video: support('unsupported'), audio: [support('unsupported')] };
+  assert.deepEqual(results(unsupported, { steady: 0, dropRatio: { n: 0, p50: null }, decoders: [] }),
+    { picture: 'agrees', smooth: 'no estimate', 'power efficient': 'no estimate', sound: 'not played' });
+  assert.equal(results(unsupported, {}).picture, 'differs');
+});
+
+test('claims nothing about what the browser did not say or show', () => {
+  const unknown = { video: support('unknown'), audio: [] };
+  assert.deepEqual(results(unknown, {}), { picture: 'no estimate', smooth: 'no estimate', 'power efficient': 'no estimate' });
+  const estimate = { video: support('supported', true, true), audio: [] };
+  assert.deepEqual(results(estimate, { steady: 1, decoders: [hardware, { ...hardware, hardware: false }] }),
+    { picture: 'mixed trials', smooth: 'agrees', 'power efficient': 'decoder not shown' });
+  assert.deepEqual(Object.keys(results({ video: null, audio: [support('supported')] }, {})), ['sound']);
+});
+
+test('reads the decoders that Chromium opened', async () => {
+  const cdp = new EventEmitter();
+  cdp.send = async () => {};
+  const report = await watchDecoders(cdp);
+  assert.deepEqual(report(), { video: null, audio: null, hardware: null });
+  const properties = values => Object.entries(values).map(([name, value]) => ({ name, value }));
+  cdp.emit('Media.playerPropertiesChanged', { playerId: '1', properties: properties({ kVideoDecoderName: 'FFmpegVideoDecoder', kIsPlatformVideoDecoder: 'false' }) });
+  cdp.emit('Media.playerPropertiesChanged', { playerId: '1', properties: properties({ kVideoDecoderName: 'D3D11VideoDecoder', kIsPlatformVideoDecoder: 'true' }) });
+  cdp.emit('Media.playerPropertiesChanged', { playerId: '1', properties: properties({ kAudioDecoderName: 'null' }) });
+  assert.deepEqual(report(), { video: 'D3D11VideoDecoder', audio: null, hardware: true });
+});
+
+test('lists the estimates in the report, and leaves the table out without them', () => {
+  const row = { case: 'native-mp4', lane: 'lightbird-candidate', cache: 'cold', outcome: 'ok', mediaClockLeadMs: [],
+    framesReported: 100, dropsReported: 1, decoders: hardware };
+  const metadata = { browser: {}, environment: {}, settings: {}, builds: [] };
+  const groups = summarize([row, { ...row, cache: 'warm' }, { ...row, lane: 'lightbird-baseline' }]);
+  const estimates = { 'native-mp4': { video: support('supported', true, false), audio: [] } };
+  const markdown = makeMarkdown({ ...metadata, estimates }, groups);
+  assert.match(markdown, /\| native-mp4 \| smooth \| yes \| yes \| D3D11VideoDecoder \| agrees \|/);
+  assert.match(markdown, /\| native-mp4 \| power efficient \| no \| yes \| D3D11VideoDecoder \| differs \|/);
+  assert.equal(markdown.match(/\| native-mp4 \| picture/g).length, 1);
+  assert.doesNotMatch(markdown, /default here/);
+  const guess = beyondAnyDevice => makeMarkdown({ ...metadata, estimates, beyondAnyDevice }, groups);
+  assert.match(guess({ smooth: true, powerEfficient: false }), /says "smooth" about 8K/);
+  assert.match(guess({ smooth: true, powerEfficient: true }), /says "smooth" and "power efficient" about 8K/);
+  assert.doesNotMatch(guess({ smooth: false, powerEfficient: false }), /default here/);
+  assert.doesNotMatch(makeMarkdown(metadata, groups), /Estimates against playback/);
+});
+
+test('bundles the code that the player estimates with', () => {
+  assert.match(bundleDecodeSupport(), /assessDecodeSupport/);
 });

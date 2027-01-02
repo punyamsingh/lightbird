@@ -192,6 +192,41 @@ describe('watchHealth', () => {
     expect(onChange.mock.calls).toEqual([['network_slow']]);
   });
 
+  const nothingLoaded = () => { state.buffered = { length: 0 }; };
+  /** Moves to a place that is not loaded, and waits there. */
+  const seek = (seconds: number) => {
+    state.currentTime = (state.currentTime as number) + 30;
+    state.seeking = true;
+    video.dispatchEvent(new Event('seeking'));
+    nothingLoaded();
+    state.readyState = 1;
+    video.dispatchEvent(new Event('waiting'));
+    jest.advanceTimersByTime(seconds * 1000);
+  };
+
+  it('keeps count of a live stream that jumps ahead each time it falls behind', () => {
+    watch({ network: true });
+    advance(3);
+    nothingLoaded();
+    video.dispatchEvent(new Event('waiting'));
+    state.readyState = 2;
+    jest.advanceTimersByTime(2000);
+    seek(3);
+    seek(3);
+    expect(onChange.mock.calls).toEqual([['network_slow']]);
+  });
+
+  it('gives the wait of a seek time, but not for ever', () => {
+    watch({ network: true });
+    advance(3);
+    seek(9);
+    Object.assign(state, { seeking: false, readyState: 4, buffered: { length: 1, start: () => 0, end: () => 600 } });
+    advance(3);
+    expect(onChange).not.toHaveBeenCalled();
+    seek(20);
+    expect(onChange.mock.calls).toEqual([['network_slow']]);
+  });
+
   it('blames the decoder for waiting with media buffered', () => {
     watch({ network: true });
     advance(3);

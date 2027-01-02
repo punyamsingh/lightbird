@@ -10,6 +10,9 @@ import {
   __setNextQualityLevels,
   __setNextSubtitles,
 } from '../__mocks__/lightbird-core';
+import { watchPlaybackWarnings } from '@lightbird/core/diagnostics';
+
+jest.mock('@lightbird/core/diagnostics', () => ({ watchPlaybackWarnings: jest.fn() }));
 
 /** Drains the microtask queue so lazy `import()` chains settle. */
 const flush = async (): Promise<void> => {
@@ -1566,6 +1569,61 @@ describe('playback warnings', () => {
 
     player.emitWarning(null);
     expect(notice.hidden).toBe(true);
+  });
+
+  describe('of a file that the browser plays', () => {
+    const watched = jest.mocked(watchPlaybackWarnings);
+    const play = (src = '/film.mp4') => {
+      const el = mount({ src });
+      const video = el.mediaElement;
+      video.currentTime = 3;
+      const fire = async (type: string) => {
+        video.dispatchEvent(new Event(type));
+        await flush();
+      };
+      return { el, video, notice: noticeOf(el), fire };
+    };
+    beforeEach(() => { watched.mockClear(); });
+
+    it('loads the checks when the video has to wait, and shows what they find', async () => {
+      const { el, video, notice, fire } = play();
+      await fire('timeupdate');
+      expect(watched).not.toHaveBeenCalled();
+      await fire('waiting');
+      await fire('waiting');
+      expect(watched).toHaveBeenCalledTimes(1);
+      const [target, report, { network, signal }] = watched.mock.lastCall!;
+      expect([target, network, signal.aborted]).toEqual([video, true, false]);
+      report(WARNING);
+      expect(notice.hidden).toBe(false);
+      expect(createdPlayers).toHaveLength(0);
+
+      el.src = '/next.mp4';
+      expect(signal.aborted).toBe(true);
+      await fire('waiting');
+      expect(watched).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes no notice of the waits of a start and of a seek', async () => {
+      const { video, fire } = play();
+      video.currentTime = 0;
+      await fire('waiting');
+      video.currentTime = 9;
+      Object.defineProperty(video, 'seeking', { value: true });
+      await fire('waiting');
+      expect(watched).not.toHaveBeenCalled();
+    });
+
+    it('loads the checks when the video loses many frames', async () => {
+      const { video, fire } = play();
+      let droppedVideoFrames = 5;
+      video.getVideoPlaybackQuality = () => ({ droppedVideoFrames, totalVideoFrames: 400, corruptedVideoFrames: 0, creationTime: 0 });
+      await fire('timeupdate');
+      expect(watched).not.toHaveBeenCalled();
+      droppedVideoFrames = 40;
+      await fire('timeupdate');
+      expect(watched).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('can be dismissed', async () => {

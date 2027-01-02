@@ -125,4 +125,4 @@ function dashFile(name) {
   return isLive ? liveSegment(recording, parseInt(part, 10)) : recordings[recording].segments[parseInt(part, 10)];
 }
 
-module.exports = { dashFile, LICENSE_URL };
+module.exports = { dashFile, indexed, LICENSE_URL };

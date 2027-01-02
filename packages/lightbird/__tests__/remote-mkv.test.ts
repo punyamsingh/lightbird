@@ -3,8 +3,10 @@ import type { EmbeddedMedia, EmbeddedMediaOptions } from '../src/engine/embedded
 import { MKVPlayer } from '../src/players/mkv-player';
 import type { ByteSource } from '../src/source/byte-source';
 import { HttpSource } from '../src/source/http-source';
+import { watchPlayback } from '../src/support/watch-playback';
 import { prepareVideoPlayer, type VideoPlayer } from '../src/video-processor';
 
+jest.mock('../src/support/watch-playback', () => ({ watchPlayback: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@ffmpeg/ffmpeg', () => ({ FFmpeg: jest.fn() }));
 jest.mock('@ffmpeg/util', () => ({ fetchFile: jest.fn() }));
 // jsdom lacks the fetch classes. These are Node's.
@@ -122,6 +124,23 @@ describe('a server that answers ranges', () => {
     expect(player!.renew).toBeUndefined();
     expect((await player!.initialize(video) as { file: File }).file).toMatchObject({ name: 'Film.mkv', size: 1000 });
     expect(ranges()).toEqual([FIRST]);
+  });
+
+  it('can be too slow, which a file that was downloaded first cannot', async () => {
+    const watched = jest.mocked(watchPlayback);
+    const options = async () => {
+      await open();
+      player!.onPlaybackWarning!(jest.fn());
+      await player!.initialize(video);
+      await player!.tracksReady;
+      watched.mockClear();
+      video.dispatchEvent(new Event('timeupdate'));
+      await turn();
+      return watched.mock.lastCall![1];
+    };
+    expect(await options()).toEqual({ network: true, streams: [] });
+    serve({ size: 1000 });
+    expect((await options()).network).toBeFalsy();
   });
 
   it('stops everything when the player is destroyed', async () => {

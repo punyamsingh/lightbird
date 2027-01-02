@@ -1,7 +1,7 @@
 import type { PlaybackWarningCode } from '../utils/playback-warnings';
 import type { DecodeStatus } from './decode-support';
 
-/** What one interval of playback looked like. Paused, hidden and seeking time is never sampled. */
+/** What one interval of playback looked like. Paused and hidden time is never sampled. */
 export interface HealthSample {
   /** Seconds that passed, and the media seconds that played in them. */
   elapsed: number;
@@ -139,7 +139,7 @@ export function watchHealth(
   };
   const sample = () => {
     const { currentTime, duration } = video;
-    if (video.paused || video.ended || video.seeking || document.hidden || duration - currentTime < 1) {
+    if (video.paused || video.ended || (video.seeking && waitedWith === null) || document.hidden || duration - currentTime < 1) {
       last = null;
       return;
     }
@@ -180,7 +180,13 @@ export function watchHealth(
   };
 
   listen(video, ['waiting'], () => { waitedWith ??= secondsBuffered(video); });
-  listen(video, ['play', 'seeking'], restart);
+  listen(video, ['play'], restart);
+  listen(video, ['seeking'], () => {
+    // Stream players jump ahead when a live stream gets too far behind, so a
+    // seek out of a wait for data does not clear what led to it.
+    if (waitedWith !== null && waitedWith < 1) last = null;
+    else restart();
+  });
   listen(document, ['visibilitychange'], restart);
   listen(video, ['ratechange'], () => { restart(); health.forgetSlowness(); report(); });
   listen(video, ['emptied'], () => { restart(); health = new PlaybackHealth(options); report(); });

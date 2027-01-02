@@ -31,6 +31,9 @@ const FORWARDED_EVENTS = [
   'error',
 ] as const;
 
+/** Every video loses a few frames, such as when the window changes its size. */
+const LOST_FRAMES = 30;
+
 const SHADOW_STYLES = `
   :host {
     display: block;
@@ -664,7 +667,32 @@ export class LightBirdPlayerElement extends HTMLElementBase {
 
   private loadNative(src: string, autoplay: boolean): void {
     this.video.src = src;
+    this.sourceLoad ??= new AbortController();
+    this.watchNative(this.sourceLoad.signal);
     if (autoplay) void this.video.play().catch(() => {});
+  }
+
+  /**
+   * The checks for slow playback are in the core, which a video that plays smoothly does without.
+   * They load when it has to wait for data, or has lost some frames.
+   */
+  private watchNative(signal: AbortSignal): void {
+    const { video } = this;
+    const check = ({ type }: Event): void => {
+      const waits = type === 'waiting' && video.currentTime > 0 && !video.seeking;
+      if (!waits && !((video.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0) > LOST_FRAMES)) return;
+      stop();
+      void import('@lightbird/core/diagnostics').then(({ watchPlaybackWarnings }) => {
+        if (!signal.aborted) watchPlaybackWarnings(video, (warning) => this.showNotice(warning), { network: true, signal });
+      }).catch(() => {}); // The video plays on without them.
+    };
+    const stop = (): void => {
+      video.removeEventListener('waiting', check);
+      video.removeEventListener('timeupdate', check);
+    };
+    video.addEventListener('waiting', check);
+    video.addEventListener('timeupdate', check);
+    signal.addEventListener('abort', stop, { once: true });
   }
 
   /** Re-parse the `sources` attribute and refresh the playlist UI/playback. */
