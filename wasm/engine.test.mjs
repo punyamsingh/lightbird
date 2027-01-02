@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import createEngine from './dist/engine.mjs';
+
+const { bitmapCaption } = createRequire(import.meta.url)('../tests/media-fixtures/bitmap-caption.cjs');
 
 const EOF_CODE = -541478725; // AVERROR_EOF
 const EXIT_CODE = -1414092869; // AVERROR_EXIT
@@ -20,6 +23,11 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', 
 
 /** One for each reader that the files with a picture do not cover. */
 const soundFiles = ['a.ogg', 'a.wav', 'a.flac', 'a.mp3', 'a.aac', 'a.ac3', 'a.eac3', 'a.dts', 'a.thd', 'a.vob'];
+
+/** Of Blu-ray, DVD and television, each where it usually is. */
+const pictureSubtitles = [
+  ['bluray.mkv', 'copy'], ['bluray.m2ts', 'copy'], ['dvd.mkv', 'dvdsub'], ['dvd.vob', 'dvdsub', '-c:v', 'mpeg2video'], ['tv.ts', 'dvbsub'],
+];
 
 /** One media file open in its own module instance. */
 async function open(name, { size, read, probe = 0 } = {}) {
@@ -140,6 +148,42 @@ async function pictures(media, stream, change = (packets) => packets) {
   return out;
 }
 
+/** Every screen of a subtitle stream, with where its light pixels are. */
+async function screens(media, stream) {
+  const { m, engine } = media;
+  const decoder = m._lb_subtitle_open(engine, stream);
+  assert.notEqual(decoder, 0, 'decoder opens');
+  const start = media.media.start ?? 0;
+  const out = [];
+  for (let packet; typeof (packet = await media.packet()) === 'object';) {
+    if (packet.stream !== stream) continue;
+    m.HEAPU8.set(packet.data, m._lb_subtitle_buffer(decoder, packet.data.length));
+    const result = m._lb_subtitle_send(decoder, packet.pts);
+    assert.ok(result >= 0, m.UTF8ToString(m._lb_error(result)));
+    if (!result) continue;
+    const [from, to] = m.HEAPF64.slice(decoder >> 3, (decoder >> 3) + 2);
+    const [width, height, count] = m.HEAP32.slice((decoder + 16) >> 2, (decoder + 28) >> 2);
+    const light = { left: Infinity, top: Infinity, right: 0, bottom: 0 };
+    for (let i = 0; i < count; i++) {
+      const at = m._lb_subtitle_picture(decoder, i) >> 2;
+      const [x, y, w, h, stride, pixels, colours] = m.HEAP32.slice(at, at + 7);
+      for (let p = 0; p < w * h; p++) {
+        const [column, line] = [p % w, Math.floor(p / w)];
+        const [blue, green, red, alpha] = m.HEAPU8.subarray(colours + 4 * m.HEAPU8[pixels + line * stride + column]);
+        if (alpha < 200 || Math.min(blue, green, red) < 200) continue;
+        Object.assign(light, {
+          left: Math.min(light.left, x + column), right: Math.max(light.right, x + column + 1),
+          top: Math.min(light.top, y + line), bottom: Math.max(light.bottom, y + line + 1),
+        });
+      }
+    }
+    assert.equal(m._lb_subtitle_picture(decoder, count), 0);
+    out.push({ from: from - start, to: to - start, width, height, light });
+  }
+  m._lb_subtitle_close(decoder);
+  return out;
+}
+
 /** As many AVI files have it: two pictures in one packet, and then a packet that only takes up the time. */
 function pack(packets) {
   const picture = ({ data }) => Buffer.from(data).indexOf(Buffer.from([0, 0, 1, 0xb6]));
@@ -186,6 +230,11 @@ before(() => {
     ffmpeg(...picture, '-t', '6', ...h264.slice(0, 2), '-preset', 'fast', ...h264.slice(4), '-bf', '3',
       '-x264-params', `open-gop=${gop === 'open' ? 1 : 0}`, `${gop}.mp4`);
     ffmpeg('-i', `${gop}.mp4`, '-c', 'copy', '-bsf:v', 'h264_mp4toannexb', `${gop}.avi`);
+  }
+  writeFileSync(path('bitmap.sup'), bitmapCaption());
+  for (const [name, codec, ...video] of pictureSubtitles) {
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-fix_sub_duration', '-i', 'bitmap.sup', '-map', '0', '-map', '1', '-t', '6',
+      ...(video.length ? video : h264), '-c:s', codec, name);
   }
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4v2', '-q:v', '3', 'v2.avi');
   ffmpeg(...picture, '-t', '3', '-c:v', 'msmpeg4', '-q:v', '3', 'v3.avi');
@@ -275,6 +324,37 @@ test('returns subtitle text as it reads', async () => {
   }
   assert.deepEqual(text[6], [[1, 1, 'Hello "there"'], [5, 1, 'Über']]);
   assert.match(text[7][1][2], /Default,.*Über$/);
+  media.close();
+});
+
+for (const [name] of pictureSubtitles) {
+  test(`decodes the picture subtitles of ${name}`, async () => {
+    const media = await open(name);
+    const subtitle = media.media.streams.find(({ type }) => type === 'subtitle');
+    assert.equal(subtitle.decodable, true);
+    const found = await screens(media, subtitle.index);
+    const shown = found.filter(({ light }) => light.right);
+    assert.equal(shown.length, 1);
+    const [{ from, to, width, height, light }] = shown;
+    assert.ok(Math.abs(from - 1) < 0.1, `starts at ${from}`);
+    // Either it has an end, or an empty screen comes after it.
+    const next = found[found.indexOf(shown[0]) + 1];
+    const end = Math.min(Number.isNaN(to) ? Infinity : to, next?.from ?? Infinity);
+    assert.ok(Math.abs(end - 3) < 0.1, `ends at ${end}`);
+    // A DVD itself does not say how large its screen is.
+    if (name !== 'dvd.vob') assert.deepEqual([width, height], [320, 180]);
+    for (const [side, wanted] of Object.entries({ left: 142, top: 144, right: 178, bottom: 172 })) {
+      assert.ok(Math.abs(light[side] - wanted) <= 2, `${side} is ${light[side]}, not ${wanted}`);
+    }
+    media.close();
+  });
+}
+
+test('opens no subtitle decoder for text', async () => {
+  const media = await open('tracks.mkv');
+  assert.equal(media.media.streams[6].decodable, false);
+  assert.equal(media.m._lb_subtitle_open(media.engine, 6), 0);
+  assert.equal(media.m._lb_subtitle_open(media.engine, 1), 0);
   media.close();
 });
 
