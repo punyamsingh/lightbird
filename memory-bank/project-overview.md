@@ -783,6 +783,8 @@ Magnet links are streamed in-browser via BitTorrent — no server required:
   The last two states come from the [load state](#load-state-issue-180).
   A torrent is never made to seek for a picture: the artwork is taken in passing
   at 5 s, and the seek bar has no previews until the file is complete.
+  Any other video seeks to 5 s for it as it opens, and back unless the viewer has
+  moved it by then (`captureVideoThumbnail`).
   With another video open, only the playlist panel shows the progress. Browsers
   reach WebRTC peers only, so a link with `udp://` trackers alone often finds
   nobody. `addMagnet` gives up after a minute without any peer.
