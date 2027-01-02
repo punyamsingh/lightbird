@@ -141,13 +141,13 @@ jobs:
             checks: test:source-renewal test:load-state
           - name: dash
             checks: test:dash
-          - name: playback warnings
-            checks: test:playback-warnings
+          - name: warnings
+            checks: test:playback-warnings test:media-requests
           - name: files
             checks: test:media:files test:native-requests
             ffmpeg: true
           - name: streams
-            checks: test:media:fixtures test:media:streams test:media-requests
+            checks: test:media:fixtures test:media:streams
             ffmpeg: true
     name: browser (${{ matrix.name }})
     steps:
