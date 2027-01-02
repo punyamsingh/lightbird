@@ -82,15 +82,16 @@ jobs:
           node-version: 24
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
-      # The streams do not depend on the build. They move into it afterwards, because the build
-      # clears its output first.
+      - uses: ./.github/actions/ffmpeg
+      # The Test workflow checks the types. The streams do not depend on the build. They move into
+      # it afterwards, because the build clears its output first.
       - name: Build the site and generate the HLS streams
         env:
           STANDALONE_BUILD: '1'
+          SKIP_BUILD_TYPES: '1'
         run: |
           (
-            install='sudo apt-get install -y --no-install-recommends ffmpeg'
-            $install || { sudo apt-get update && $install; }
+            bash .github/actions/ffmpeg/install.sh
             node -e "require('./tests/media-fixtures/generate.cjs').generateFixtures(process.argv[1])" "$RUNNER_TEMP/media"
           ) > "$RUNNER_TEMP/media.log" 2>&1 &
           media=$!
@@ -242,6 +243,9 @@ jobs:
 
       # The build and the downloads do not depend on each other.
       - name: Build the site, install the browser and set up NVDA
+        env:
+          SKIP_BUILD_TRACES: '1'
+          SKIP_BUILD_TYPES: '1'
         run: |
           (
             cd tests/accessibility

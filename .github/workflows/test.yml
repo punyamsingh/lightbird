@@ -17,16 +17,33 @@ concurrency:
   group: test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+# The workflow takes as long as its slowest job, and each job needs most of a minute before its checks
+# start. So none of them should have more than about 40 seconds of checks. Move a check, or add a job, when one grows.
 jobs:
+  # The only job with a complete build, types included. It checks the packages as they are published
+  # and keeps the builds for later runs.
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
 
-      - name: Build packages
-        run: pnpm turbo build --filter='./packages/*'
+      # What the compiler keeps between builds. It is stored once for each set of dependencies, and
+      # modules that changed since then are compiled again.
+      - name: Bring back the compiler cache
+        id: compiler
+        if: steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ runner.os }}-node22-${{ hashFiles('pnpm-lock.yaml', 'apps/web/next.config.ts') }}
+
+      - name: Build packages and web application
+        env:
+          SKIP_BUILD_TRACES: '1'
+        run: pnpm turbo build --filter='./packages/*' --filter=web
 
       - name: Bundle size budget
         run: node scripts/check-core-bundle.js
@@ -37,21 +54,6 @@ jobs:
       - name: Packages as they are published
         run: node scripts/check-release-files.cjs
 
-      # The runner image comes with Chrome, and so with the system libraries that Chromium needs.
-      - name: Packages in plain webpack, Vite and Next.js apps
-        run: |
-          pnpm exec playwright install --only-shell chromium
-          node scripts/check-consumer-builds.js
-
-      - name: Player without a bundler
-        run: node scripts/check-embed.cjs
-
-      - name: Look, content and fullscreen of a page
-        run: node scripts/check-host-ui.cjs
-
-      - name: Example for private media
-        run: pnpm test:private-media
-
       - name: Public package exports
         run: |
           node apps/web/scripts/check-public-api.mjs
@@ -59,6 +61,56 @@ jobs:
 
       - name: Typecheck
         run: pnpm turbo typecheck
+
+      # The other jobs build the same, but without types.
+      - name: Keep the builds
+        if: steps.setup.outputs.build-cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .turbo/cache
+          key: ${{ steps.setup.outputs.build-cache-key }}
+
+      - name: Keep the compiler cache
+        if: steps.setup.outputs.build-cache-hit != 'true' && steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/web/.next/cache
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
+
+  # The built packages in Chromium, without the site. The runner image comes with Chrome, and so with
+  # the system libraries that Chromium needs.
+  consumers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Without a bundler, the look, content and fullscreen of a page, and the example for private media.
+          - name: in Chromium
+            run: |
+              node scripts/check-embed.cjs
+              node scripts/check-host-ui.cjs
+              pnpm test:private-media
+          # Plain apps of other people.
+          - name: webpack
+            run: node scripts/check-consumer-builds.js webpack
+          - name: vite and next
+            run: node scripts/check-consumer-builds.js vite5 vite7 vite8 next
+    name: packages (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Build packages and install browser
+        env:
+          SKIP_BUILD_TYPES: '1'
+        run: |
+          pnpm exec playwright install --only-shell chromium > /tmp/browser.log 2>&1 &
+          browser=$!
+          pnpm turbo build --filter='./packages/*'
+          wait "$browser" || { cat /tmp/browser.log; exit 1; }
+      - name: Checks
+        run: ${{ matrix.run }}
 
   unit:
     runs-on: ubuntu-latest
@@ -81,43 +133,47 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: responsive
-            checks: test:payloads test:responsive test:seo test:playback-warnings
-          - name: accessibility
-            checks: test:accessibility test:native-requests test:media-requests test:source-renewal test:dash test:load-state
-          - name: media
-            checks: test:media
+          - name: pages
+            checks: test:payloads test:responsive test:seo test:accessibility
+          - name: requests
+            checks: test:native-requests test:media-requests test:load-state
+          - name: source renewal
+            checks: test:source-renewal
+          - name: dash
+            checks: test:dash
+          - name: playback warnings
+            checks: test:playback-warnings
+          - name: media files
+            checks: test:media:files
+            ffmpeg: true
+          - name: media streams
+            checks: test:media:streams
+            ffmpeg: true
     name: browser (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - id: setup
         uses: ./.github/actions/setup
 
-      # What the compiler keeps between builds. It is stored once for each set of dependencies, and
-      # modules that changed since then are compiled again.
       - name: Bring back the compiler cache
-        id: compiler
         if: steps.setup.outputs.build-cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
           path: apps/web/.next/cache
           key: next-${{ runner.os }}-node22-${{ hashFiles('pnpm-lock.yaml', 'apps/web/next.config.ts') }}
 
-      # The downloads do not depend on the build. The runner image comes with Chrome, and so with
-      # the system libraries that Chromium needs.
-      # Only the job that keeps the builds checks the types, so every kept build has been checked.
-      # The `packages` job does not see the types that Next.js generates for the pages.
+      - if: matrix.ffmpeg
+        uses: ./.github/actions/ffmpeg
+
+      # The downloads do not depend on the build. The `packages` job checks the types.
       - name: Build web application, install browser and media fixture generator
         env:
           SKIP_BUILD_TRACES: '1'
-          SKIP_BUILD_TYPES: ${{ matrix.name != 'responsive' && '1' || '' }}
+          SKIP_BUILD_TYPES: '1'
         run: |
           (
             pnpm exec playwright install --only-shell chromium
-            if [ "${{ matrix.name }}" = media ]; then
-              install='sudo apt-get install -y --no-install-recommends ffmpeg'
-              $install || { sudo apt-get update && $install; }
-            fi
+            if [ "${{ matrix.ffmpeg }}" = true ]; then bash .github/actions/ffmpeg/install.sh; fi
           ) > /tmp/tools.log 2>&1 &
           tools=$!
           pnpm turbo build --filter=web
@@ -139,24 +195,9 @@ jobs:
         if: failure()
         run: cat /tmp/lightbird-browser.log 2>/dev/null || true
 
-      # One job is enough: all of them build the same.
-      - name: Keep the builds
-        if: matrix.name == 'responsive' && steps.setup.outputs.build-cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .turbo/cache
-          key: ${{ steps.setup.outputs.build-cache-key }}
-
-      - name: Keep the compiler cache
-        if: matrix.name == 'responsive' && steps.setup.outputs.build-cache-hit != 'true' && steps.compiler.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: apps/web/.next/cache
-          key: ${{ steps.compiler.outputs.cache-primary-key }}
-
   # The check that branch rules require. It always runs, because GitHub counts a skipped check as passed.
   test:
-    needs: [packages, unit, browser]
+    needs: [packages, consumers, unit, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

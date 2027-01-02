@@ -3,6 +3,9 @@ import { defineConfig } from 'tsup'
 import { stripComments } from './strip-comments'
 import { resolveWorkerUrls } from './worker-url'
 
+// The CI jobs that only run the packages leave the types out, which take most of the build.
+const dts = !process.env.SKIP_BUILD_TYPES
+
 const plugins = [
   // Every entry ships without its source comments. Editors read the docs from the .d.ts files.
   {
@@ -27,7 +30,7 @@ export default defineConfig([
     minifySyntax: true,
     minifyWhitespace: true,
     format: ['esm', 'cjs'],
-    dts: true,
+    dts,
     splitting: true,
     treeshake: true,
     plugins,
@@ -46,7 +49,7 @@ export default defineConfig([
   {
     entry: { search: 'src/search.ts', source: 'src/source.ts' },
     format: ['esm', 'cjs'],
-    dts: true,
+    dts,
     splitting: true,
     treeshake: true,
     plugins,
@@ -66,7 +69,7 @@ export default defineConfig([
       diagnostics: 'src/diagnostics.ts', captions: 'src/captions.ts', fullscreen: 'src/fullscreen.ts', 'load-state': 'src/load-state.ts',
     },
     format: ['esm', 'cjs'],
-    dts: true,
+    dts,
     splitting: true,
     treeshake: true,
     plugins,
@@ -76,7 +79,7 @@ export default defineConfig([
   {
     entry: { 'react/index': 'src/react/index.ts' },
     format: ['esm', 'cjs'],
-    dts: true,
+    dts,
     splitting: true,
     treeshake: true,
     plugins,

@@ -15,6 +15,10 @@ const { checkRemoteMkv } = require('./remote-mkv.cjs');
 
 const appURL = process.env.LIGHTBIRD_TEST_URL || 'http://127.0.0.1:9002';
 const baseline = process.argv.includes('--baseline');
+/** CI runs the checks of files and those of streams and subtitles in two jobs. Without an argument, all of them run. */
+const only = ['files', 'streams'].find(part => process.argv.includes(`--${part}`));
+const files = only !== 'streams';
+const streams = only !== 'files';
 
 async function inPlayer(browser, url, useStream, check, { failure, pausedFrame, setup } = {}) {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
@@ -517,8 +521,8 @@ withFixtures(async (url, directory) => {
   try {
     console.log(`Chromium ${browser.version()}`);
     const checks = [];
-    if (!baseline) {
-      // The slowest go first, so that none of them runs on its own at the end.
+    // The slowest go first, so that none of them runs on its own at the end.
+    if (!baseline && files) {
       checks.push(
         ['remote MKV', () => checkRemoteMkv(browser, appURL, join(directory, 'remote.mkv'))],
         ['MKV remux', () => checkMkvRemux(browser, appURL, url)],
@@ -531,6 +535,10 @@ withFixtures(async (url, directory) => {
             assert.deepEqual(requests.filter(address => /ffmpeg-core/.test(address)), [], 'nothing should be converted');
           }, { setup: page => page.on('request', request => requests.push(request.url())) });
         }]),
+      );
+    }
+    if (!baseline && streams) {
+      checks.push(
         ['manifest 503', () => checkManifestError(browser, 503, 'Media is unavailable')],
         ['manifest 403', () => checkManifestError(browser, 403, 'Open a fresh authorized link')],
         ['manifest 404', () => checkManifestError(browser, 404, 'Media is unavailable')],
@@ -563,14 +571,15 @@ withFixtures(async (url, directory) => {
       );
     }
     for (const [name, stream] of [
-      ['native.mp4', false], ['native.webm', false], ['hls/master.m3u8', true], ['live/master.m3u8', true],
+      ...(files ? [['native.mp4', false], ['native.webm', false]] : []),
+      ...(streams ? [['hls/master.m3u8', true], ['live/master.m3u8', true]] : []),
     ]) {
       checks.push([name, () => inPlayer(browser, `${url}/range/${name}`, stream, async (page, video) => {
         console.log(name, await checkPresentedFrame(page, video));
       })]);
     }
-    if (!baseline) checks.push(['live controls', () => inPlayer(browser, url + '/range/live/master.m3u8', true, checkLiveControls)]);
-    checks.push(['audio-only.m4a', () => checkAudioOnly(browser, `${url}/range/audio-only.m4a`)]);
+    if (!baseline && streams) checks.push(['live controls', () => inPlayer(browser, url + '/range/live/master.m3u8', true, checkLiveControls)]);
+    if (files) checks.push(['audio-only.m4a', () => checkAudioOnly(browser, `${url}/range/audio-only.m4a`)]);
 
     if (baseline) {
       checks.push(['audio-with-unsupported-video.mkv', () => inPlayer(browser, `${url}/range/audio-with-unsupported-video.mkv`, false, async (page, video) => {
@@ -586,7 +595,7 @@ withFixtures(async (url, directory) => {
         assert.equal(evidence.frame, null);
         console.log('Readiness defect on baseline', evidence);
       })]);
-    } else {
+    } else if (files) {
       checks.push(
         ['paced MP4', () => inPlayer(browser, `${url}/slow/native.mp4`, true, async (page, video) => {
           console.log('Paced MP4 frame', await checkPresentedFrame(page, video));
@@ -607,7 +616,7 @@ withFixtures(async (url, directory) => {
   } finally {
     await browser.close();
   }
-}, { remote: !baseline }).catch(error => {
+}, { remote: !baseline && files }).catch(error => {
   console.error(error);
   // Not `exitCode`: a check that was still running can keep the process alive until CI gives up.
   process.exit(1);

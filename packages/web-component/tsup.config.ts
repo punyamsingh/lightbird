@@ -19,7 +19,8 @@ export default defineConfig([
   {
     entry: { index: 'src/index.ts' },
     format: ['esm', 'cjs'],
-    dts: true,
+    // The CI jobs that only run the package leave the types out.
+    dts: !process.env.SKIP_BUILD_TYPES,
     // The caption settings are a file of their own, which loads with the first subtitle.
     splitting: true,
     treeshake: true,
