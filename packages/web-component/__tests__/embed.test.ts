@@ -62,11 +62,20 @@ describe('the custom elements manifest', () => {
   });
 });
 
-it('names the version of the package in the CDN addresses of the docs', () => {
-  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  for (const file of ['README.md', 'examples/script-tag.html']) {
-    const versions = [...readFileSync(join(root, file), 'utf8').matchAll(/npm\/@lightbird\/player@([^/]+)\//g)].map(([, found]) => found);
-    expect(versions.length).toBeGreaterThan(0);
-    expect(new Set(versions)).toEqual(new Set([version]));
-  }
+it('names one exact version in the CDN addresses of the docs, which the release updates', () => {
+  // Not compared with the package: another release can land while a branch is open.
+  const repository = join(root, '../..');
+  const script = readFileSync(join(repository, 'scripts/update-versions.sh'), 'utf8');
+  const { plugins } = JSON.parse(readFileSync(join(repository, '.releaserc.json'), 'utf8'));
+  const committed = plugins.flatMap((plugin: [string, { assets?: string[] }] | string) => Array.isArray(plugin) ? plugin[1].assets ?? [] : []);
+  const versions = ['README.md', 'examples/script-tag.html'].flatMap(file => {
+    const path = `packages/web-component/${file}`;
+    expect(script).toContain(`'${path}'`);
+    expect(committed).toContain(path);
+    const found = [...readFileSync(join(root, file), 'utf8').matchAll(/npm\/@lightbird\/player@([^/]+)\//g)].map(([, version]) => version);
+    expect(found).not.toHaveLength(0);
+    return found;
+  });
+  expect(new Set(versions).size).toBe(1);
+  expect(versions[0]).toMatch(/^\d+\.\d+\.\d+$/);
 });
