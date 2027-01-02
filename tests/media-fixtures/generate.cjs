@@ -105,6 +105,9 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   // As most DivX and Xvid files are: with frames that depend on later ones, and with MP3.
   encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg4', '-vtag', 'XVID', '-q:v', '3',
     '-threads:v', '1', '-g', '48', '-bf', '2', '-c:a', 'libmp3lame', '-b:a', '128k'], 'divx.avi');
+  // As on a DVD, in other containers.
+  for (const name of ['mpeg2.mkv', 'mpeg2.avi']) encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '3',
+    '-threads:v', '1', '-g', '12', '-bf', '2', '-c:a', 'ac3', '-b:a', '192k'], name);
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
   writeFileSync(join(directory, 'bitmap.sup'), bitmapCaption());
