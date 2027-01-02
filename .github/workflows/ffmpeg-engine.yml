@@ -1,4 +1,4 @@
-# Temporary, for this branch only: what video decoders for MPG and WMV add to the engine.
+# Temporary, for this branch only: how large a small engine and its decoder packs are.
 name: FFmpeg engine
 
 on:
@@ -7,8 +7,17 @@ on:
 permissions:
   contents: read
 
+env:
+  READERS: matroska,mov,mpegts,mpegps,avi,asf,flv,ogg,wav,flac,mp3,aac,ac3,eac3,dts,dtshd,truehd
+  ALL_PARSERS: h264,hevc,av1,vp8,vp9,mpeg4video,mpegvideo,vc1,aac,aac_latm,ac3,dca,mlp,mpegaudio,opus,vorbis,flac
+  CINEMA: ac3,eac3,dca,truehd,mlp
+  OTHER: aac,aac_latm,mp3,mp2,opus,vorbis,flac,alac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_bluray
+  DIVX: mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3
+  MPG: mpeg1video,mpeg2video
+  WMV: wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro
+
 jobs:
-  measure:
+  build:
     name: ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -16,17 +25,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: base, decoders: '' }
-          - { variant: mpg, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video' }
-          - { variant: wmv78, decoders: 'wmv1,wmv2,wmav1,wmav2' }
-          - { variant: wmv9, decoders: 'wmv3,vc1,wmav1,wmav2,wmapro' }
-          - { variant: wmv-all, decoders: 'wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
-          - { variant: everything, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro' }
-          - { variant: everything-rare-sound, demuxers: mpegvideo, decoders: 'mpeg1video,mpeg2video,wmv1,wmv2,wmv3,vc1,wmav1,wmav2,wmapro,wmalossless,wmavoice,pcm_dvd' }
-    env:
-      VARIANT: ${{ matrix.variant }}
-      EXTRA_DECODERS: ${{ matrix.decoders }}
-      EXTRA_DEMUXERS: ${{ matrix.demuxers }}
+          - { variant: engine, kind: engine, decoders: CINEMA OTHER DIVX }
+          - { variant: all, kind: engine, decoders: CINEMA OTHER DIVX MPG WMV }
+          - { variant: core, kind: core, decoders: '' }
+          - { variant: core-aac, kind: core, decoders: 'aac' }
+          - { variant: core-fewer-parsers, kind: core, decoders: '', without: 'mpeg4video,vc1' }
+          - { variant: sound, kind: pack, pack: audio, decoders: CINEMA OTHER }
+          - { variant: sound-cinema, kind: pack, pack: audio, decoders: CINEMA }
+          - { variant: sound-other, kind: pack, pack: audio, decoders: OTHER }
+          - { variant: video, kind: pack, pack: video, decoders: DIVX MPG }
+          - { variant: video-wmv, kind: pack, pack: 'video audio', decoders: DIVX MPG WMV }
+          - { variant: video-wmv-mp3, kind: pack, pack: 'video audio', decoders: 'DIVX MPG WMV mp2,mp3' }
     steps:
       - uses: actions/checkout@v4
 
@@ -35,27 +44,59 @@ jobs:
           node-version: 22
 
       - name: Build
+        env:
+          VARIANT: ${{ matrix.variant }}
+          KIND: ${{ matrix.kind }}
+          PACK: ${{ matrix.pack }}
+          PARTS: ${{ matrix.decoders }}
+          WITHOUT: ${{ matrix.without }}
         run: |
+          DECODERS=
+          for part in $PARTS; do DECODERS+=${DECODERS:+,}$(printenv "$part" || echo "$part"); done
+          PARSERS=$(tr , '\n' <<< "$ALL_PARSERS" | grep -vxF "$(tr , '\n' <<< "${WITHOUT:-none}")" | paste -sd,)
+          export DECODERS PARSERS DEMUXERS=$READERS
+          echo "$KIND: $DECODERS / $PARSERS"
           source wasm/versions.env
-          docker run --rm -e EXTRA_DECODERS -e EXTRA_DEMUXERS -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/build.sh
+          docker run --rm -e VARIANT -e KIND -e PACK -e DECODERS -e PARSERS -e DEMUXERS -v "$PWD:/src" -w /src "$EMSDK_IMAGE" bash wasm/trial/build.sh
 
-      - name: Parts and licenses
-        continue-on-error: true
-        run: |
-          cd wasm/.build
-          grep '^License' configure.log
-          cd ffmpeg
-          find libavcodec -name '*.o' | sed 's/\.o$//' | sort > "$RUNNER_TEMP/objects"
-          echo "OBJECTS $(tr '\n' ' ' < "$RUNNER_TEMP/objects")"
-          echo "NOT LGPL: $(sed 's/$/.c/' "$RUNNER_TEMP/objects" | xargs grep -L 'GNU Lesser General Public' | tr '\n' ' ')"
-          echo "GPL: $(sed 's/$/.c/' "$RUNNER_TEMP/objects" | xargs grep -l 'GNU General Public' | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial-${{ matrix.variant }}
+          path: wasm/out
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trial-*
+          merge-multiple: true
+          path: wasm/out
 
       - name: Install the fixture generator
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
 
-      - name: Measure
-        run: node wasm/measure-decoders.mjs
+      - name: Compare
+        run: node wasm/trial/compare.mjs
 
-      - name: Existing tests without the size limit
-        if: matrix.variant == 'base' || matrix.variant == 'everything'
-        run: node --test --test-skip-pattern='stays inside' wasm/engine.test.mjs
+      - name: Engine tests with the slim build
+        if: always()
+        run: |
+          cmp wasm/out/engine/plain.wasm wasm/dist/engine.wasm && echo "PLAIN equals the committed engine"
+          for build in engine all; do
+            cp wasm/out/$build/slim.mjs wasm/dist/engine.mjs
+            cp wasm/out/$build/slim.wasm wasm/dist/engine.wasm
+            sed -i 's/slim\.wasm/engine.wasm/g' wasm/dist/engine.mjs
+            echo "TESTS with $build"
+            node --test --test-skip-pattern='stays inside' wasm/engine.test.mjs
+          done
