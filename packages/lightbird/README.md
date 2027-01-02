@@ -289,6 +289,9 @@ window when that moment is gone.
 `mediaId` only names the media for your site. `renewSource` gets the address that stopped working. Errors
 and the diagnostics export never contain addresses.
 
+For the server side, see the [example for private media](https://github.com/punyamsingh/lightbird/blob/release/examples/private-media/README.md).
+It signs files and HLS streams in a private S3 bucket for the user who is signed in, and says which protection that gives.
+
 ### Full UI Component
 
 ```bash

@@ -123,6 +123,7 @@ rendering with `ASSRenderer` is documented as visual only.
 apps/web/          — Next.js app (lightbird.app)
 packages/lightbird/ — Core library (npm: @lightbird/core)
 packages/ui/        — UI components (npm: @lightbird/player-react)
+examples/           — runnable examples, not published (see issue #198 below)
 ```
 
 ### Dev servers
@@ -220,6 +221,21 @@ playlist item), and the element `media-id` and `renewSource`.
   from `prepareRemoteSource`.
 - Resume positions still use the name of a file. Using the media ID for them is #181.
 - `pnpm test:source-renewal` checks expiry in a real browser with the two recordings in `scripts/fixtures`.
+
+### Private media (issue #198)
+
+Evaluated and added as an example, `examples/private-media`. The request policy and `renewSource` were enough, so no package
+changed, and there is no relay or hosted service.
+
+- `delivery.mjs` checks the user and signs addresses in a private S3 bucket with the AWS SDK. It takes IDs only. HLS playlists go
+  through the site, which signs each file they name, as long as it is in the folder of the video. Media never goes through the site.
+- `private-player.js` sets `credentials: 'omit'` for the bucket. Without it, the video element sends the bucket the cookies of its site.
+- The lifetime is at least 60 seconds, because `SourceRenewal` gives up after two addresses that did not last 30 seconds.
+- The element ignores a `src` that it already has for the same media, so each answer for a playlist has an address of its own.
+- A refused file is `unavailable` to the video element. The page shows the reason that its own server gave.
+- It controls who can open a video, and not what a viewer does with it. That needs DRM (#197).
+- `demo/store.mjs` stands for the bucket and checks Signature Version 4. A real bucket, CDNs, Safari and Firefox were not tested.
+- `examples/*` is part of the workspace, so `pnpm turbo test` runs its unit tests. `pnpm test:private-media` plays it in a browser.
 
 ### MPEG-DASH (issue #139)
 
