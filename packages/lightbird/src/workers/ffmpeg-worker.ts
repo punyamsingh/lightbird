@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg';
+import { FFmpeg, type FFFSType } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';
 import { assetError, fetchAsset, fileError } from '../utils/fetch-asset';
 import { PlaybackError, type PlaybackAsset, type PlaybackErrorCode } from '../utils/playback-error';
@@ -105,7 +105,9 @@ async function probeMountedFile(ff: FFmpeg, file: File): Promise<string[]> {
   try {
     // WORKERFS serves seekable Blob slices. Matroska can follow SeekHead
     // offsets to find chapters and other metadata outside the header.
-    mounted = await ff.mount(FFFSType.WORKERFS, { blobs: [{ name, data: file }] }, directory);
+    // The name rather than the enum: the package has no enum for a server, and Next.js builds this
+    // file for the server too.
+    mounted = await ff.mount('WORKERFS' as FFFSType, { blobs: [{ name, data: file }] }, directory);
     if (!mounted) throw assetError();
     // With no output specified, FFmpeg lists the input and returns nonzero.
     await ff.exec(['-hide_banner', '-i', `${directory}/${name}`]);

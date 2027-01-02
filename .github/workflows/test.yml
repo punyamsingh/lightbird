@@ -34,8 +34,11 @@ jobs:
       - name: Files the packages point at
         run: node scripts/check-package-files.js
 
+      - name: Packages as they are published
+        run: node scripts/check-release-files.cjs
+
       # The runner image comes with Chrome, and so with the system libraries that Chromium needs.
-      - name: Core in plain webpack and Vite apps
+      - name: Packages in plain webpack, Vite and Next.js apps
         run: |
           pnpm exec playwright install --only-shell chromium
           node scripts/check-consumer-builds.js

@@ -47,3 +47,14 @@ Use `--cases native-mp4,live-hls` for a smaller run, `--timeout-ms` to bound eac
 - Report sample count and spread alongside percentiles. Three repetitions can reveal incompatibility and instrumentation gaps. Larger repeated runs on the same device and configuration are needed to set a regression threshold. Claims about hardware decode, color, battery or mobile playback require measurements on the corresponding device.
 
 The [recorded run](results/summary.md) uses the benchmark at `8859193`. Its stall counters cover gaps between presented frames. Later runs also measure unfinished stalls at the window boundary.
+
+## Start on a plain page
+
+`embed.cjs` measures how an MP4 starts on a page with one script and one element: with the standalone files of `@lightbird/player`, with the package behind a bundler, and with the full and the slim build of Movi. It reports raw and gzip sizes, script times, first frames and the requests before the first frame. It needs the built packages and Movi as above, here with all of `package/dist`, but no FFmpeg and no site.
+
+```sh
+tar -xf movi-player-0.4.1.tgz
+node tests/media-benchmark/embed.cjs --movi /path/to/package --out out/media-benchmark
+```
+
+`--entries movi-slim-native,lightbird-script` measures only some, `--samples` sets the number of samples. Use the computer for nothing else meanwhile. The [recorded run](results/embed.md) has its conditions and limits at the top and the bottom.

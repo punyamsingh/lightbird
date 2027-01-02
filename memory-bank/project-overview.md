@@ -282,7 +282,10 @@ script, 45 KB each, that load `core.js` and then the rest when a source needs it
 - `scripts/check-embed.cjs` plays MP4, MKV, HLS and DASH with page, files and media on three origins, under the content
   security policy of the README, and with missing files. CI runs it in Chromium. Safari and Firefox are untested.
 - The release updates the version in the CDN addresses (`scripts/update-versions.sh`).
-- Not done yet: timings, the comparison with Movi, and consumer builds of `@lightbird/player`.
+- `scripts/check-release-files.cjs` packs the three packages and checks their files, versions, README instructions and
+  types, and the size of the entries. CI runs it, and `publish-packages.sh` before it publishes. Only then do the CDN
+  addresses have to name the version of the package: on a branch they can be a release behind.
+- `tests/media-benchmark/embed.cjs` compares the start of an MP4 with Movi. Results: `tests/media-benchmark/results/embed.md`.
 
 ### Smooth Streaming (issue #140)
 
@@ -844,12 +847,17 @@ file. The web app did not show it, because it compiles the packages from source.
 
 The web app compiles the packages from source with its own webpack settings, so it
 does not show when the published package needs configuration that its users do not have.
-`scripts/check-consumer-builds.js` packs `@lightbird/core`, installs it in a temporary
-app and builds the main and `react` entries with webpack 5 (`import` and `require`) and
-Vite 5, 7 and 8, all on default settings. CI runs it after the package build. The webpack
+`scripts/check-consumer-builds.js` packs `@lightbird/core` and `@lightbird/player`, installs them in a
+temporary app and builds the main and `react` entries and the element with webpack 5 (the core also
+with `require`) and Vite 5, 7 and 8, all on default settings. Next.js 15 builds and prerenders a page with the
+element, and Node loads the package without a browser. CI runs it after the package build. The webpack
 and Vite 8 builds then play an MKV in Chromium without cross-origin isolation, with the asset
 folder in another place, and with missing and mismatched files
-(`scripts/check-consumer-playback.cjs`). `KEEP_CONSUMER_APP=1` keeps the app.
+(`scripts/check-consumer-playback.cjs`). The element plays an MP4 without loading the core, and an MKV, in
+the webpack, Vite 8 and Next.js builds. `KEEP_CONSUMER_APP=1` keeps the app.
+
+In a server build, `@ffmpeg/ffmpeg` is a stub with `FFmpeg` alone. Next.js compiles the workers for the server too, so
+another name imported from it breaks every Next.js app. The web app only shows a warning, because it compiles the source.
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for
