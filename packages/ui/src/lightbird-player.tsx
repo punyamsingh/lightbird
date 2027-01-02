@@ -12,11 +12,11 @@ import { ShortcutSettingsDialog } from "./shortcut-settings-dialog";
 import { useToast } from "./hooks/use-toast";
 import { useSaveVideo } from "./hooks/use-save-video";
 import { useDelayed } from "./hooks/use-delayed";
-import { useStreamBuffering } from "./hooks/use-stream-buffering";
 import { SaveVideoButton } from "./save-video-button";
-import { TorrentBuffering } from "./torrent-buffering";
+import { BufferingIndicator } from "./buffering-indicator";
 import { TorrentLoading } from "./torrent-loading";
 import { TorrentStats } from "./torrent-stats";
+import { formatSpeed } from "./torrent-format";
 import { createVideoPlayer, prepareVideoPlayer, type VideoPlayer } from "@lightbird/core";
 import {
   inferMediaSourceType, resolveMediaSourceType,
@@ -24,6 +24,7 @@ import {
 } from "@lightbird/core/source";
 import type { PlaybackDiagnostics } from "@lightbird/core/diagnostics";
 import { CaptionSettings } from "@lightbird/core/captions";
+import { LOAD_STAGE_TEXT } from "@lightbird/core/load-state";
 import {
   useVideoPlayback,
   useVideoFilters,
@@ -41,6 +42,7 @@ import {
   useABLoop,
   useTouchGestures,
   useHlsQuality,
+  useLoadState,
   useSubtitleSearch,
   type ShortcutHandlers,
   type SubtitleSearchRequest,
@@ -85,6 +87,7 @@ const SHORTCUTS_WITHOUT_VIDEO: ReadonlySet<ShortcutAction> = new Set<ShortcutAct
   "fullscreen",
 ]);
 const NOT_HANDLED = () => false;
+const PLAY_BUTTON = '.lb-controls button[aria-label="Play"], .lb-controls button[aria-label="Pause"]';
 const ARTWORK_SECONDS = 5;
 const NOBODY_REACHABLE_MS = 12_000;
 const NOBODY_REACHABLE = {
@@ -131,6 +134,12 @@ export interface LightBirdPlayerProps {
    */
   renewSource?: RenewMediaSource;
   /**
+   * Milliseconds that loading, seeking or buffering takes before the player shows it. Shorter waits
+   * pass without a word. 0 shows them at once, `Infinity` never. Errors always show at once.
+   * Defaults to 500.
+   */
+  loadingDelay?: number;
+  /**
    * Called when the current playlist item changes: a video starts loading,
    * another one is selected, or the video is closed (`null`). Removing the
    * current item from the playlist closes it too. Not called on mount.
@@ -154,6 +163,7 @@ const LightBirdPlayer = ({
   sourceType: defaultSourceType,
   requests: requestPolicy,
   renewSource,
+  loadingDelay,
   onCurrentItemChange,
   diagnostics,
 }: LightBirdPlayerProps = {}) => {
@@ -233,6 +243,7 @@ const LightBirdPlayer = ({
   // work may be out of date.
   const playlistRef = useLatestRef(playlist);
   const playback = useVideoPlayback(videoRef);
+  const { state: loadState, tracker: loadTracker } = useLoadState(videoRef, { delay: loadingDelay });
   const filters = useVideoFilters(videoRef);
   const subtitles = useSubtitles({
     onError: (msg) => toast({ title: msg, variant: "destructive" }),
@@ -290,13 +301,10 @@ const LightBirdPlayer = ({
   const [streamSubtitles, setStreamSubtitles] = useState<Subtitle[]>([]);
   const [activeStreamSubtitle, setActiveStreamSubtitle] = useState("-1");
   const [activeAudioTrack, setActiveAudioTrack] = useState("0");
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadingMessage, setLoadingMessage] = useState("");
-  const [processingProgress, setProcessingProgress] = useState(0);
+  /** Set while a file opens that may have to be converted first. */
+  const [mayProcess, setMayProcess] = useState(false);
   const [processingEta, setProcessingEta] = useState<number | null>(null);
   const [processingThroughput, setProcessingThroughput] = useState<number | null>(null);
-  const [playerError, setPlayerError] = useState<PlaybackErrorDetail | null>(null);
-  const [cancellableProcessing, setCancellableProcessing] = useState(false);
   const [mediaThumbnail, setMediaThumbnail] = useState<string | null>(null);
   const [tracksLoading, setTracksLoading] = useState(false);
 
@@ -497,10 +505,6 @@ const LightBirdPlayer = ({
     player?.destroy();
     setStreamSubtitles([]);
     setActiveStreamSubtitle("-1");
-    setIsLoading(false);
-    setLoadingMessage("");
-    setProcessingProgress(0);
-    setCancellableProcessing(false);
     setTracksLoading(false);
   }, []);
 
@@ -516,7 +520,7 @@ const LightBirdPlayer = ({
   }, [toast]);
 
   const showUnrecoverableError = useCallback((error: PlaybackErrorDetail) => {
-    setPlayerError(error);
+    loadTracker.fail(error);
     failedInARowRef.current += 1;
     const { currentIndex, playlist: items } = playlistRef.current;
     if (currentIndex === null || items.length <= 1) return;
@@ -531,18 +535,17 @@ const LightBirdPlayer = ({
         variant: "destructive",
       });
     }
-  }, [playlistRef, toast]);
+  }, [loadTracker, playlistRef, toast]);
 
   const processFile = useCallback(async function loadFile(file: File, subtitleFiles: File[] = []) {
     // The loading screen covers the video that was open. Paused here, it does
     // not play on with sound while the file loads.
     if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
     releasePlayer();
-    setIsLoading(true);
-    setLoadingMessage("Initializing player...");
+    loadTracker.start();
     const backend = inferMediaSourceType(file) === "mkv" ? "mkv" : "native";
     playbackBackendRef.current = backend;
-    setPlayerError(null);
+    setMayProcess(backend === "mkv");
     progressEstimatorRef.current = new ProgressEstimator(file.size);
     setProcessingEta(null);
     setProcessingThroughput(null);
@@ -558,9 +561,8 @@ const LightBirdPlayer = ({
         progressEstimatorRef.current?.update(progress);
         const est = progressEstimatorRef.current?.getEstimate();
 
-        setProcessingProgress(progress);
+        loadTracker.setProgress(progress);
         if (progress < 1) {
-          setLoadingMessage(`Processing video… ${Math.round(progress * 100)}%`);
           setProcessingEta(est?.etaSeconds ?? null);
           setProcessingThroughput(est && est.speedMBps > 0 ? est.speedMBps : null);
         }
@@ -568,9 +570,7 @@ const LightBirdPlayer = ({
       playerRef.current = player;
       player.onPlaybackWarning?.(showWarning);
       player.setSubtitleCanvas?.(styledCanvas());
-      setCancellableProcessing(true);
       if (!videoRef.current) throw new Error("Video element not available");
-      setLoadingMessage("Loading video...");
       diagnosticsRef.current?.start(videoRef.current, { player, backend });
       await player.initialize(videoRef.current);
       if (playerRef.current !== player) return;
@@ -607,7 +607,10 @@ const LightBirdPlayer = ({
       diagnosticsRef.current?.recordError(processingError);
       diagnosticsRef.current?.end(processingError.code === "aborted" ? "closed" : "failed");
       releasePlayer();
-      if (processingError.code === "aborted") return;
+      if (processingError.code === "aborted") {
+        loadTracker.reset();
+        return;
+      }
       if (processingError.code === "unknown") {
         const message = "The video file could not be processed.";
         processingError = { ...processingError, message, recoverable: false, retryable: false };
@@ -617,16 +620,13 @@ const LightBirdPlayer = ({
       }
       retrySourceRef.current = () => { void loadFile(file, subtitleFiles); };
     }
-    setCancellableProcessing(false);
-    setIsLoading(false);
-    setLoadingMessage("");
-    setProcessingProgress(0);
     progressEstimatorRef.current = null;
     setProcessingEta(null);
     setProcessingThroughput(null);
-    if (processingError?.recoverable) setPlayerError(processingError);
-    else if (processingError) showUnrecoverableError(processingError);
-  }, [playlistRef, releasePlayer, showUnrecoverableError, showWarning, subtitles, toast]);
+    if (!processingError) loadTracker.attached();
+    else if (processingError.recoverable) loadTracker.fail(processingError);
+    else showUnrecoverableError(processingError);
+  }, [loadTracker, playlistRef, releasePlayer, showUnrecoverableError, showWarning, subtitles, toast]);
 
   /**
    * Plays a stream URL in the video element. Every stream starts here: one
@@ -634,10 +634,11 @@ const LightBirdPlayer = ({
    */
   const startStream = useCallback(function loadStream(url: string, sourceType = defaultSourceType, mediaId?: string) {
     // An error of the video that was open, and its pending retry, end with it.
-    setPlayerError(null);
     clearRetryTimer();
     retryCountRef.current = 0;
     releasePlayer();
+    loadTracker.start();
+    setMayProcess(false);
     subtitles.reset();
     setAudioTracks([]);
     setActiveAudioTrack("0");
@@ -664,6 +665,7 @@ const LightBirdPlayer = ({
       diagnosticsRef.current?.start(el, { player: torrentPlayer, network: true });
       void (async () => {
         await torrentPlayer.initialize(el);
+        if (isOpen()) loadTracker.attached();
         // The viewer has waited for this video, so it starts by itself where the browser allows it.
         void el.play()?.catch(() => {});
         await torrentPlayer.tracksReady;
@@ -686,7 +688,7 @@ const LightBirdPlayer = ({
       diagnosticsRef.current?.end("failed");
       releasePlayer();
       retrySourceRef.current = () => loadStream(url, sourceType, mediaId);
-      if (error.recoverable) setPlayerError(error);
+      if (error.recoverable) loadTracker.fail(error);
       else showUnrecoverableError(error);
     };
     // A view of the prop, so that a stream that is playing uses the latest value.
@@ -716,7 +718,9 @@ const LightBirdPlayer = ({
       player.onPlaybackError?.((error) => {
         if (playerRef.current === player) fail(error);
       });
-      player.initialize(el).catch((error) => {
+      player.initialize(el).then(() => {
+        if (playerRef.current === player) loadTracker.attached();
+      }, (error) => {
         if (playerRef.current === player) fail(describePlaybackError(error, "source", "native"));
       });
     };
@@ -740,8 +744,7 @@ const LightBirdPlayer = ({
         .initialize(el)
         .then(() => {
           if (playerRef.current !== player) return;
-          setIsLoading(false);
-          setLoadingMessage("");
+          loadTracker.attached();
           const refresh = () => {
             if (playerRef.current !== player) return;
             enrichMetadata(player.getMetadata?.() ?? {});
@@ -781,8 +784,6 @@ const LightBirdPlayer = ({
       } else if (type === "mkv") {
         // Some servers only send a whole file, which is downloaded first.
         clearVideo();
-        setIsLoading(true);
-        setLoadingMessage("Loading video...");
         void prepareVideoPlayer(url, { type, signal: load.signal, ...access })
           .then(player => startEngine(player, type))
           .catch(error => {
@@ -795,8 +796,6 @@ const LightBirdPlayer = ({
             }
             // No response to read, as from a server without CORS headers. The video
             // element may still play such a URL.
-            setIsLoading(false);
-            setLoadingMessage("");
             startNative();
           });
       } else {
@@ -813,7 +812,7 @@ const LightBirdPlayer = ({
         fail(describePlaybackError(error, "source", "native"));
       });
     }
-  }, [releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType, requestPolicyRef, renewSourceRef]);
+  }, [loadTracker, releasePlayer, subtitles, enrichMetadata, magnet.createPlayer, showUnrecoverableError, showWarning, defaultSourceType, requestPolicyRef, renewSourceRef]);
 
   const loadVideo = useCallback((index: number) => {
     const item = playlist.playlist[index];
@@ -823,7 +822,6 @@ const LightBirdPlayer = ({
     // two items; the other selectItem() calls all run with nothing playing.
     selectionRef.current += 1;
     playlist.selectItem(index);
-    setPlayerError(null);
     clearRetryTimer();
     retryCountRef.current = 0;
     if (item.type === "stream") {
@@ -841,27 +839,32 @@ const LightBirdPlayer = ({
   }, [loadVideo]);
 
   const handleSkipToNext = useCallback(() => {
-    setPlayerError(null);
     clearRetryTimer();
     failedInARowRef.current = 0;
     if (playlist.currentIndex !== null && playlist.playlist.length > 1) {
       loadVideo((playlist.currentIndex + 1) % playlist.playlist.length);
+    } else {
+      loadTracker.reset();
     }
-  }, [playlist.currentIndex, playlist.playlist.length, loadVideo]);
+  }, [loadTracker, playlist.currentIndex, playlist.playlist.length, loadVideo]);
 
   const handleRetry = useCallback(() => {
-    setPlayerError(null);
     clearRetryTimer();
     retryCountRef.current = 0;
     failedInARowRef.current = 0;
-    if (retrySourceRef.current) retrySourceRef.current();
-    else videoRef.current?.load();
-  }, []);
+    if (retrySourceRef.current) {
+      retrySourceRef.current();
+      return;
+    }
+    videoRef.current?.load();
+    loadTracker.start();
+    loadTracker.attached();
+  }, [loadTracker]);
 
   const handleDismissError = useCallback(() => {
-    setPlayerError(null);
+    loadTracker.reset();
     clearRetryTimer();
-  }, []);
+  }, [loadTracker]);
 
   // Handle video errors
   useEffect(() => {
@@ -880,7 +883,7 @@ const LightBirdPlayer = ({
         showUnrecoverableError(parsed);
         return;
       }
-      setPlayerError(parsed);
+      loadTracker.fail(parsed);
 
       if (parsed.retryable && retryCountRef.current < MAX_RETRIES) {
         const delay = Math.pow(2, retryCountRef.current) * 1000;
@@ -897,7 +900,7 @@ const LightBirdPlayer = ({
       el.removeEventListener("error", onError);
       el.removeEventListener("loadeddata", onLoadedData);
     };
-  }, [showUnrecoverableError]);
+  }, [loadTracker, showUnrecoverableError]);
 
   // Handle video ended: loop or advance playlist
   useEffect(() => {
@@ -948,13 +951,14 @@ const LightBirdPlayer = ({
     const onEvent = () => {
       if (isTorrent && (el.currentTime < ARTWORK_SECONDS || el.seeking)) return;
       // Once. A file can load again while it plays, and the seek would disturb it.
-      el.removeEventListener(event, onEvent);
+      el.removeEventListener(event, onEvent, true);
       capture(isTorrent ? null : undefined);
     };
-    el.addEventListener(event, onEvent);
+    // Before the other listeners, so that the load state counts the seek as part of opening the video.
+    el.addEventListener(event, onEvent, true);
     return () => {
       cancelled = true;
-      el.removeEventListener(event, onEvent);
+      el.removeEventListener(event, onEvent, true);
     };
   }, [playlist.currentItem]);
 
@@ -1165,7 +1169,7 @@ const LightBirdPlayer = ({
     resetSubtitles();
     setAudioTracks([]);
     setActiveAudioTrack("0");
-    setPlayerError(null);
+    loadTracker.reset();
     const el = videoRef.current;
     if (!el) return;
     // A video in picture-in-picture keeps its window when it is emptied.
@@ -1179,7 +1183,7 @@ const LightBirdPlayer = ({
     // "pause" and "emptied", and not every environment fires "emptied" when
     // the source is removed, so the pause is reported whatever the element says.
     el.dispatchEvent(new Event("pause"));
-  }, [releasePlayer, resetSubtitles]);
+  }, [loadTracker, releasePlayer, resetSubtitles]);
 
   /** Whether a video plays that has nothing to do with a torrent. */
   const otherVideoOpen = useCallback(() => {
@@ -1282,8 +1286,7 @@ const LightBirdPlayer = ({
   const handleAudioTrackChange = useCallback(async (id: string) => {
     const player = playerRef.current;
     if (!player) return;
-    setIsLoading(true);
-    setLoadingMessage("Switching audio track...");
+    loadTracker.start("switching");
     const request = ++audioSwitchRef.current;
     const isCurrent = () => playerRef.current === player && audioSwitchRef.current === request;
     try {
@@ -1298,9 +1301,8 @@ const LightBirdPlayer = ({
         toast({ title: "Failed to switch audio track", variant: "destructive", ...description });
       }
     }
-    setIsLoading(false);
-    setLoadingMessage("");
-  }, [toast]);
+    loadTracker.attached();
+  }, [loadTracker, toast]);
 
   const captureScreenshot = useCallback(() => {
     const video = videoRef.current;
@@ -1404,10 +1406,12 @@ const LightBirdPlayer = ({
   const { torrentStatus, destroyMagnet } = magnet;
   const torrentFailed = torrentStatus.status === "error";
   const torrentOpen = playlist.currentItem?.source === "torrent";
-  const buffering = useStreamBuffering(videoRef, torrentOpen && torrentStatus.status === "ready" ? playlist.currentItem!.url : null);
+  const playerError = loadState.error;
+  const isOpening = loadState.stage === "opening" || loadState.stage === "processing";
+  const torrentStarting = torrentOpen && torrentStatus.status === "ready" && isOpening;
   // From the pasted link to the first picture. Another video that is open plays on in the meantime.
   const torrentLoading = (torrentOpen || !playlist.currentItem) &&
-    (torrentStatus.status === "loading-metadata" || torrentFailed || buffering === "starting");
+    (torrentStatus.status === "loading-metadata" || torrentFailed || torrentStarting);
   const nobodyReachable = useDelayed(torrentLoading && !torrentFailed && torrentStatus.numPeers === 0, NOBODY_REACHABLE_MS);
   // The failure of a link is old news once another video is open.
   useEffect(() => {
@@ -1439,7 +1443,37 @@ const LightBirdPlayer = ({
     }
     closeVideo(torrent);
   };
-  const showEmptyState = !playlist.currentItem && !isLoading && !loadingMessage && !torrentLoading;
+  /** Covers the video. A wait during playback leaves the picture and the controls free. */
+  const showLoading = loadState.visible && !torrentLoading && (isOpening || loadState.stage === "switching");
+  const showBuffering = loadState.visible && (loadState.stage === "buffering" || loadState.stage === "seeking");
+  const showEmptyState = !playlist.currentItem && !isOpening && !torrentLoading;
+
+  // The loading screen of a torrent has a live region of its own. This one is always there: a region
+  // that appears together with its text may not be read out.
+  const waitText = showLoading || showBuffering ? LOAD_STAGE_TEXT[loadState.stage] : undefined;
+  const announcedWaitRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const before = announcedWaitRef.current;
+    if (before === waitText) return;
+    announcedWaitRef.current = waitText;
+    if (waitText) announce(waitText);
+    else if (loadState.stage === "ready" && (before === LOAD_STAGE_TEXT.opening || before === LOAD_STAGE_TEXT.processing)) announce("Video ready");
+    // Playback that goes on can be heard, and an error speaks for itself. A newer message stays.
+    else if (announcement.trim() === before) announce("");
+  }, [announce, announcement, loadState.stage, waitText]);
+
+  // Cancel and Retry go away with what they belong to. From the keyboard, focus then stays in the
+  // player: on the error that took the place of the loading screen, or on the play button.
+  const loadSurfaceRef = useRef<HTMLDivElement>(null);
+  const surfaceHadFocusRef = useRef(false);
+  useEffect(() => {
+    if (!surfaceHadFocusRef.current || document.activeElement !== document.body) return;
+    surfaceHadFocusRef.current = false;
+    // The empty state takes the focus itself.
+    if (showEmptyState) return;
+    (loadSurfaceRef.current?.querySelector("button")
+      ?? containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON))?.focus();
+  }, [showLoading, playerError, showEmptyState]);
   useEffect(() => {
     if (!showEmptyState || !focusOpenVideoRef.current) return;
     focusOpenVideoRef.current = false;
@@ -1455,9 +1489,7 @@ const LightBirdPlayer = ({
     const fromKeyboard = openedFromKeyboardRef.current;
     openedFromKeyboardRef.current = false;
     if (!fromKeyboard || document.activeElement !== document.body) return;
-    containerRef.current
-      ?.querySelector<HTMLElement>('.lb-controls button[aria-label="Play"], .lb-controls button[aria-label="Pause"]')
-      ?.focus();
+    containerRef.current?.querySelector<HTMLElement>(PLAY_BUTTON)?.focus();
   }, [showEmptyState]);
 
   // Removing the video that is open closes it. Left to the playlist hook, its
@@ -1632,7 +1664,7 @@ const LightBirdPlayer = ({
             {playlist.currentItem && (
               <>
                 {/* A loading or error screen says what is happening instead. */}
-                {!isLoading && !loadingMessage && !playerError && !torrentLoading && <NowPlaying
+                {!showLoading && !playerError && !torrentLoading && <NowPlaying
                     name={playlist.currentItem.name}
                     // A stream is named in free text. Only a file has a file type.
                     splitExtension={playlist.currentItem.type === "video" || playlist.currentItem.source === "torrent"}
@@ -1695,7 +1727,7 @@ const LightBirdPlayer = ({
           // Only the filters and the zoom animate. A transition on every
           // property also animates the browser's default border and colour
           // away on the first frames, which shows as a bright frame.
-          className={cn("absolute inset-0 w-full h-full object-contain transition-[filter,transform] duration-300", isLoading && "invisible")}
+          className={cn("absolute inset-0 w-full h-full object-contain transition-[filter,transform] duration-300", (isOpening || (showLoading && loadState.stage === "switching")) && "invisible")}
           loop={playback.loop}
           onClick={() => { if (surfacePointerType.current !== "touch") playback.togglePlay(); }}
           crossOrigin="anonymous"
@@ -1704,21 +1736,37 @@ const LightBirdPlayer = ({
         {/* The player draws styled subtitles here, and gives the canvas their text as its name. */}
         <canvas ref={subtitleCanvasRef} className="lb-styled-subtitles pointer-events-none absolute inset-0 z-10 h-full w-full" />
         <SubtitleOverlay videoRef={videoRef} activeSubtitle={styledSubtitle && !restyle ? "-1" : subtitles.activeSubtitle} settings={captionSettings} />
-        <VideoOverlay
-          isLoading={isLoading}
-          loadingMessage={loadingMessage}
-          processingProgress={processingProgress}
-          eta={processingEta}
-          throughputMBs={processingThroughput}
-          // Cancel closes the file. Left as the current item, it would put
-          // its name over an empty picture, or over the video it replaced.
-          onCancel={cancellableProcessing ? handleCloseVideo : undefined}
-        />
+        <div
+          ref={loadSurfaceRef}
+          className="contents"
+          onFocus={(event) => { surfaceHadFocusRef.current = event.target.matches(":focus-visible"); }}
+          onBlur={() => { surfaceHadFocusRef.current = false; }}
+        >
+          <VideoOverlay
+            isLoading={showLoading}
+            loadingMessage={showLoading ? LOAD_STAGE_TEXT[loadState.stage] ?? "" : ""}
+            processingProgress={loadState.progress ?? (mayProcess ? null : undefined)}
+            eta={processingEta}
+            throughputMBs={processingThroughput}
+            announced={false}
+            // Cancel closes the video. Left as the current item, it would put
+            // its name over an empty picture, or over the video it replaced.
+            onCancel={isOpening ? handleCloseVideo : undefined}
+          />
+          {playerError && (
+            <PlayerErrorDisplay
+              error={playerError}
+              onRetry={playerError.retryable ? handleRetry : undefined}
+              onSkip={handleSkipToNext}
+              onDismiss={handleDismissError}
+            />
+          )}
+        </div>
 
         {torrentLoading && (
           <TorrentLoading
-            title={buffering === "starting" ? playlist.currentItem!.name : torrentStatus.torrentName}
-            stage={buffering === "starting" ? "buffering" : torrentStatus.numPeers > 0 ? "metadata" : "connecting"}
+            title={torrentStarting ? playlist.currentItem!.name : torrentStatus.torrentName}
+            stage={torrentStarting ? "buffering" : torrentStatus.numPeers > 0 ? "metadata" : "connecting"}
             numPeers={torrentStatus.numPeers}
             downloadSpeed={torrentStatus.downloadSpeed}
             failed={torrentFailed}
@@ -1728,20 +1776,14 @@ const LightBirdPlayer = ({
             onCancel={handleCloseVideo}
           />
         )}
-        {buffering === "waiting" && !playerError && (
-          <TorrentBuffering numPeers={torrentStatus.numPeers} downloadSpeed={torrentStatus.downloadSpeed} />
+        {showBuffering && (
+          <BufferingIndicator
+            text={LOAD_STAGE_TEXT[loadState.stage] ?? ""}
+            detail={!torrentOpen ? undefined : torrentStatus.numPeers === 0 ? "No peers right now" : formatSpeed(torrentStatus.downloadSpeed)}
+          />
         )}
 
         <GestureFeedback feedback={gestures.feedback} />
-
-        {playerError && (
-          <PlayerErrorDisplay
-            error={playerError}
-            onRetry={playerError.retryable ? handleRetry : undefined}
-            onSkip={handleSkipToNext}
-            onDismiss={handleDismissError}
-          />
-        )}
 
         {showInfo && (
           <VideoInfoPanel

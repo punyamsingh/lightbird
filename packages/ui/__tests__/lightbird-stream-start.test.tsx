@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createVideoPlayer, hasAcceptedDisclaimer, PlaybackError, playbackRequestError, prepareVideoPlayer, type PlaybackErrorDetail } from '@lightbird/core';
 import LightBirdPlayer from '../src/lightbird-player';
+import { loadingText, showPicture } from '../test-utils/load-state';
 import { plainUrlPlayer } from '../test-utils/plain-url-player';
 
 let mockPanel: any;
@@ -196,14 +197,15 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
   it('covers the download of an MKV with the loading screen, then starts its engine', async () => {
     let finish!: (engine: any) => void;
     jest.mocked(prepareVideoPlayer).mockReturnValue(new Promise(resolve => { finish = resolve; }));
-    render(<LightBirdPlayer />);
+    render(<LightBirdPlayer loadingDelay={0} />);
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     expect(prepareVideoPlayer).toHaveBeenCalledWith(MKV, { type: 'mkv', signal: expect.any(AbortSignal) });
-    expect(screen.getByText('Loading video...')).toBeInTheDocument();
+    expect(loadingText()).toBeInTheDocument();
 
     await act(async () => { finish(player); });
     expect(player.initialize).toHaveBeenCalledWith(video());
-    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
+    showPicture();
+    expect(loadingText()).not.toBeInTheDocument();
     expect(mockControls.audioTracks).toEqual([{ id: 'en', name: 'English', lang: 'en' }]);
   });
 
@@ -212,7 +214,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     render(<LightBirdPlayer />);
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     expect(video()).toHaveAttribute('src', MKV);
-    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
+    expect(loadingText()).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -233,7 +235,7 @@ describe('LightBirdPlayer stream added while nothing is open', () => {
     await act(async () => { mockPanel.onAddStream(MKV, 'Movie'); });
     await act(async () => { closeVideo(); });
     expect(jest.mocked(prepareVideoPlayer).mock.calls[0][1]!.signal!.aborted).toBe(true);
-    expect(screen.queryByText('Loading video...')).not.toBeInTheDocument();
+    expect(loadingText()).not.toBeInTheDocument();
   });
 
   it('gives known progressive URLs straight to the video element', () => {

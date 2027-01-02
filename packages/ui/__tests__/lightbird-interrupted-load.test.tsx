@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CancellationError } from '@lightbird/core';
-import LightBirdPlayer from '../src/lightbird-player';
+import LightBirdPlayer, { type LightBirdPlayerProps } from '../src/lightbird-player';
+import { loadingText, showPicture } from '../test-utils/load-state';
 
 let mockPanel: any;
 let mockControls: any;
@@ -69,7 +70,15 @@ function loadWith(...players: Array<ReturnType<typeof fakePlayer>>) {
 }
 
 const video = () => document.querySelector('video')!;
-const loadingMessage = () => screen.queryByText('Loading video...');
+const loadingMessage = () => loadingText();
+const switchMessage = () => loadingText('Switching audio track...');
+/** Shows the loading screen at once. The delay before it has tests of its own. */
+const renderPlayer = (props: LightBirdPlayerProps = {}) => render(<LightBirdPlayer loadingDelay={0} {...props} />);
+/** Ends a load, and lets the video show its first picture. */
+async function finishLoading(player: ReturnType<typeof fakePlayer>) {
+  await act(async () => { player.finishLoading(); });
+  showPicture();
+}
 const closeButton = () => screen.getByRole('button', { name: 'Close video' });
 
 /** Adds a file to the playlist. It starts loading only if nothing is current. */
@@ -101,13 +110,15 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
   it('drops the loading screen when a stream takes its place', async () => {
     const film = fakePlayer(['English']);
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     addStream('Live');
     await addFile('Film.mkv');
     await select(1);
     expect(loadingMessage()).toBeInTheDocument();
 
     await select(0);
+    // From here on the loading screen is the stream's.
+    showPicture();
 
     expect(loadingMessage()).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
@@ -120,7 +131,7 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
   it('cancels the load before it destroys the player, so the file cannot fall back to plain playback', async () => {
     const film = fakePlayer();
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     addStream('Live');
     await addFile('Film.mkv');
     await select(1);
@@ -137,11 +148,12 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
     // A player that cannot be cancelled finishes loading after it was replaced.
     film.cancel.mockImplementation(() => {});
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     addStream('Live');
     await addFile('Film.mkv');
     await select(1);
     await select(0);
+    showPicture();
 
     await act(async () => { film.finishLoading(); });
 
@@ -154,7 +166,7 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
     const first = fakePlayer(['First audio']);
     const second = fakePlayer(['Second audio']);
     loadWith(first, second);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('First.mkv');
     await addFile('Second.mkv');
     expect(loadingMessage()).toBeInTheDocument();
@@ -168,7 +180,7 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(mockToast).not.toHaveBeenCalled();
 
-    await act(async () => { second.finishLoading(); });
+    await finishLoading(second);
 
     expect(loadingMessage()).not.toBeInTheDocument();
     expect(mockControls.audioTracks).toEqual([{ id: '0', name: 'Second audio', lang: 'en' }]);
@@ -179,9 +191,9 @@ describe('LightBirdPlayer file that is replaced while it loads', () => {
     const second = fakePlayer();
     loadWith(first, second);
     const pause = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('First.mkv');
-    await act(async () => { first.finishLoading(); });
+    await finishLoading(first);
     await addFile('Second.mkv');
     // Nothing was playing when the first file loaded.
     expect(pause).not.toHaveBeenCalled();
@@ -199,7 +211,7 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
   it('stops when Cancel is pressed, without reporting a failure', async () => {
     const film = fakePlayer();
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
@@ -214,7 +226,7 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
     const film = fakePlayer();
     loadWith(film);
     const onCurrentItemChange = jest.fn();
-    render(<LightBirdPlayer onCurrentItemChange={onCurrentItemChange} />);
+    renderPlayer({ onCurrentItemChange });
     await addFile('Film.mkv');
     expect(onCurrentItemChange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Film.mkv' }));
     screen.getByRole('button', { name: 'Cancel' }).focus();
@@ -235,7 +247,7 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
   it('does not bring back the video that the cancelled file replaced', async () => {
     const film = fakePlayer();
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     addStream('Live');
     expect(video()).toHaveAttribute('src', 'https://example.com/Live.webm');
     await addFile('Film.mkv');
@@ -256,7 +268,7 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
     // A player that cannot be cancelled finishes loading after Cancel.
     film.cancel.mockImplementation(() => {});
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
 
@@ -271,7 +283,7 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
     const film = fakePlayer();
     film.initialize.mockRejectedValue(new Error('unsupported'));
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
 
     await addFile('Film.mkv');
 
@@ -283,23 +295,23 @@ describe('LightBirdPlayer load that is cancelled or fails', () => {
 
 describe('LightBirdPlayer audio track switch', () => {
   async function switchTrackOf(film: ReturnType<typeof fakePlayer>) {
-    await act(async () => { film.finishLoading(); });
+    await finishLoading(film);
     expect(mockControls.audioTracks).toHaveLength(2);
     act(() => { void mockControls.onAudioTrackChange('1'); });
-    expect(screen.getByText('Switching audio track...')).toBeInTheDocument();
+    expect(switchMessage()).toBeInTheDocument();
   }
 
   it('makes the track active once the switch is done', async () => {
     const film = fakePlayer(['English', 'Commentary']);
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await switchTrackOf(film);
 
     await act(async () => { film.finishSwitch(); });
 
     expect(film.switchAudioTrack).toHaveBeenCalledWith('1');
-    expect(screen.queryByText('Switching audio track...')).not.toBeInTheDocument();
+    expect(switchMessage()).not.toBeInTheDocument();
     expect(mockControls.activeAudioTrack).toBe('1');
   });
 
@@ -310,7 +322,7 @@ describe('LightBirdPlayer audio track switch', () => {
       finishEarlier = resolve;
     }));
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await switchTrackOf(film);
 
@@ -319,7 +331,7 @@ describe('LightBirdPlayer audio track switch', () => {
     await act(async () => { finishEarlier(); });
 
     expect(mockControls.activeAudioTrack).toBe('0');
-    expect(screen.queryByText('Switching audio track...')).not.toBeInTheDocument();
+    expect(switchMessage()).not.toBeInTheDocument();
     expect(mockToast).not.toHaveBeenCalled();
   });
 
@@ -327,21 +339,21 @@ describe('LightBirdPlayer audio track switch', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const film = fakePlayer(['English', 'Commentary']);
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await switchTrackOf(film);
 
     await act(async () => { film.failSwitch(new Error('remux failed')); });
 
     expect(mockToast).toHaveBeenCalledWith({ title: 'Failed to switch audio track', variant: 'destructive' });
-    expect(screen.queryByText('Switching audio track...')).not.toBeInTheDocument();
+    expect(switchMessage()).not.toBeInTheDocument();
     expect(mockControls.activeAudioTrack).toBe('0');
   });
 
   it('does not report a failure when Close video ends the switch', async () => {
     const film = fakePlayer(['English', 'Commentary']);
     loadWith(film);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await switchTrackOf(film);
 
@@ -349,7 +361,7 @@ describe('LightBirdPlayer audio track switch', () => {
 
     expect(film.cancel).toHaveBeenCalledTimes(1);
     expect(mockToast).not.toHaveBeenCalled();
-    expect(screen.queryByText('Switching audio track...')).not.toBeInTheDocument();
+    expect(switchMessage()).not.toBeInTheDocument();
     expect(screen.getByText('No video loaded')).toBeInTheDocument();
   });
 
@@ -357,7 +369,7 @@ describe('LightBirdPlayer audio track switch', () => {
     const film = fakePlayer(['English', 'Commentary']);
     const sequel = fakePlayer();
     loadWith(film, sequel);
-    render(<LightBirdPlayer />);
+    renderPlayer();
     await addFile('Film.mkv');
     await addFile('Sequel.mkv');
     await switchTrackOf(film);

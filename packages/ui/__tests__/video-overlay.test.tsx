@@ -32,6 +32,25 @@ describe("VideoOverlay", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent("MB/s");
   });
 
+  it("has no progressbar while nothing is known, and keeps its place if a value may come", () => {
+    const { container, rerender } = render(<VideoOverlay isLoading loadingMessage="Loading" />);
+    expect(container.querySelector(".min-h-11")).toBeNull();
+    for (const unknown of [null, 0, 1]) {
+      rerender(<VideoOverlay isLoading loadingMessage="Loading" processingProgress={unknown} />);
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    }
+    rerender(<VideoOverlay isLoading loadingMessage="Loading" processingProgress={null} />);
+    const place = container.querySelector(".min-h-11");
+    rerender(<VideoOverlay isLoading loadingMessage="Loading" processingProgress={0.1} />);
+    expect(place).toContainElement(screen.getByRole("progressbar"));
+  });
+
+  it("leaves the announcement to the player when asked to", () => {
+    render(<VideoOverlay isLoading loadingMessage="Loading" announced={false} />);
+    expect(screen.getByText("Loading")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("shows Cancel only when cancelling is possible", () => {
     const { rerender } = render(<VideoOverlay isLoading loadingMessage="Remuxing" />);
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();

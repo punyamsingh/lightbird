@@ -13,6 +13,8 @@ const attributes = [
   ["autoplay", "boolean", "Request automatic playback when ready. Pair with muted for browser autoplay policies.", "autoplay muted"],
   ["muted", "boolean", "Start with audio muted.", "muted"],
   ["poster", "string", "Show an image before playback.", 'poster="/cover.jpg"'],
+  ["loading-delay", "number", "Milliseconds that a wait takes before it shows, 500 by default. Infinity never shows it. Errors show at once.", 'loading-delay="1000"'],
+  ["poster-delay", "number", "Milliseconds that a video takes to load before its poster shows, 0 by default.", 'poster-delay="300"'],
   ["subtitles", "JSON SubtitleSource[]", "Load subtitle tracks. VTT plays directly and SRT converts to VTT.", `subtitles='[{"src":"/captions.vtt","srclang":"en"}]'`],
   ["asset-base", "string", "Folder with the files of the media engine. It counts for the whole page.", 'asset-base="/player/engine"'],
 ] as const;
@@ -24,6 +26,8 @@ const propertiesAndMethods = [
   ["autoplay", "boolean", "Request automatic playback for the source.", "player.autoplay = true;"],
   ["muted", "boolean", "Read or set whether audio is muted.", "player.muted = true;"],
   ["poster", "string", "Read or set the poster URL.", 'player.poster = "/cover.jpg";'],
+  ["loadingDelay", "number", "Read or set how long a wait takes before it shows.", "player.loadingDelay = 1000;"],
+  ["posterDelay", "number", "Read or set how long a video loads before its poster shows. Set it before src.", "player.posterDelay = 300;"],
   ["subtitles", "SubtitleSource[]", "Read or replace the list of subtitle sources.", 'player.subtitles = [{ src: "/captions.vtt" }];'],
   ["requests", "MediaRequestPolicy | null", "Headers and credentials by origin and request kind. Set it before src.", 'player.requests = { rules: [{ origins: ["https://media.example.com"], credentials: "include" }] };'],
   ["mediaId", "string", "Read or set the name of the media. Set it before src.", 'player.mediaId = "film-42";'],

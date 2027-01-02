@@ -47,6 +47,7 @@ Every prop is optional. `LightBirdPlayerProps` is exported for typing wrappers.
 | `renewSource` | `RenewMediaSource` | None | Returns a new address when the one of an opened URL has expired. See [Addresses that expire](#addresses-that-expire). |
 | `hideEmptyPlaylist` | `boolean` | `false` | Keeps the playlist out of the way while no video is open. With an empty playlist the sidebar takes up no space and the "Playlist" button of a narrow player is not shown; "Open URL" still opens it. Opening a video brings the sidebar in. Closing the video folds it to its strip, and removing the last item hides it again. |
 | `onCurrentItemChange` | `(item: PlaylistItem \| null) => void` | None | Called when the current playlist item changes: a video starts loading, another one is selected, or the video is closed (`null`). Removing the current item from the playlist closes it too, and so does Cancel while a file loads. Not called on mount. |
+| `loadingDelay` | `number` | `500` | Milliseconds that loading, seeking or buffering takes before the player shows it. Shorter waits pass without a word. `0` shows them at once, `Infinity` never. Errors always show at once. |
 | `diagnostics` | `PlaybackDiagnostics` | None | Experimental. Records how playback goes, and adds the numbers and a "Save diagnostics" button to "Video information". Create it once for each player with `new PlaybackDiagnostics()` from `@lightbird/core/diagnostics`. Nothing leaves the page unless you send it from its `onEvent` option. |
 
 ```tsx
@@ -113,6 +114,9 @@ give one `CaptionSettings` to `SubtitleOverlay` (`settings`) and `PlayerControls
   video is open, the first one is opened; it does not start playing on its own.
   A subtitle file dropped together with a video is paired with it. Subtitle
   files dropped on their own are added to the video that is loaded.
+- A video that takes longer than `loadingDelay` to open shows a loading screen with **Cancel**. It has a progress
+  bar only while a file is converted, because nothing else tells how far it is. When playback or a seek has to
+  wait that long, a notice appears over the picture. An error takes the place of the loading screen at once.
 - While a video is current, a bar at the top shows its name and a **Close
   video** button. Closing unloads the video and returns to the empty state. The
   playlist is kept. The bar fades together with the control bar during
