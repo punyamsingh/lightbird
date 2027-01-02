@@ -653,10 +653,11 @@ export class MKVPlayer {
 
   getPlaybackPath(): PlaybackPath | null {
     const { videoUrl } = this.playerFile;
+    const softwareVideo = this.media?.softwareVideo;
     return videoUrl ? {
       engine: videoUrl === this.nativeUrl ? 'native' : this.isStreaming ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
-      softwareVideo: this.media?.softwareVideo,
+      ...(softwareVideo && { softwareVideo }),
     } : null;
   }
 

@@ -36,6 +36,8 @@ test('generated playback corpus', async t => {
         const file = join(directory, name);
         assert.deepEqual(inspect(file, '-show_streams').streams.map(s => [s.codec_name, s.profile]), streams, name);
         if (name === 'audio-only.m4a' || name === 'audio-only.mkv') continue;
+        // Its encoder moves key frames to where no frame depends on a later one.
+        if (name === 'divx.avi') continue;
         const { packets } = inspect(file, '-select_streams', 'v:0',
           '-show_packets', '-show_entries', 'packet=pts_time,dts_time,flags');
         const times = packets.filter(packet => packet.flags.includes('K'))

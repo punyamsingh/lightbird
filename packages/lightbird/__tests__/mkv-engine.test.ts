@@ -157,7 +157,7 @@ it('says what plays the file as that changes', async () => {
   const media = fakeMedia([stream('ac3'), stream('ac4', { decodable: false })], ['unsupported', 'unsupported']);
   expect(player.getPlaybackPath()).toBeNull();
   await openNative(media);
-  expect(player.getPlaybackPath()).toEqual({ engine: 'native', audioDecoder: 'media-engine' });
+  expect(player.getPlaybackPath()).toStrictEqual({ engine: 'native', audioDecoder: 'media-engine' });
   const switching = player.switchAudioTrack('1');
   const { id } = worker.postMessage.mock.calls[0][0];
   worker.onmessage?.({ data: { id, type: 'REMUX_DONE', data: new Uint8Array(1), logs: '' } });
