@@ -11,7 +11,7 @@ jest.mock('../../src/engine/fragment-player', () => ({
   FragmentPlayer: jest.fn(),
 }));
 
-const players: Array<{ options: { type: string; from?: number; onError?: (error: unknown) => boolean }; source: unknown; target: unknown; ready: boolean; destroy: jest.Mock }> = [];
+const players: Array<{ options: { type: string; from?: number; onError?: (error: unknown) => boolean }; source: unknown; target: unknown; ready: boolean; destroy: jest.Mock; replace: jest.Mock }> = [];
 const mp4 = (name: string) => ({ name, entry: new Uint8Array() });
 const picture = { index: 0, type: 'video', codec: 'h264', attachedPicture: false, mp4: mp4('avc1') };
 const sound = (index: number, name?: string, more = {}) =>
@@ -19,6 +19,7 @@ const sound = (index: number, name?: string, more = {}) =>
 
 let video: HTMLVideoElement;
 let shows: boolean;
+let replaces: () => boolean | Promise<boolean>;
 const onStream = jest.fn();
 
 async function open(...streams: object[]) {
@@ -36,10 +37,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   players.length = 0;
   shows = true;
+  replaces = () => true;
   video = document.createElement('video');
   video.play = jest.fn(async () => {});
   (FragmentPlayer as unknown as jest.Mock).mockImplementation((target, source, options) => {
-    const player = { url: `blob:${players.length}`, options, source, target, ready: async () => shows, destroy: jest.fn() };
+    const player = { url: `blob:${players.length}`, options, source, target, ready: async () => shows, destroy: jest.fn(), replace: jest.fn(async () => replaces()) };
     players.push(player as never);
     return player;
   });
@@ -129,18 +131,136 @@ it.each([
   jest.useRealTimers();
 });
 
-it('keeps the time, speed and playback when the track changes', async () => {
-  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
+it('changes only the sound when the browser plays both tracks', async () => {
+  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'opus'));
   await media.stream();
+  await expect(media.stream(1, 30)).resolves.toBe(1);
+  expect(players[0].replace).toHaveBeenCalledWith('fragments 0 2', 'video/mp4; codecs="avc1,opus"', expect.any(AbortSignal));
+  expect(players).toHaveLength(1);
+  expect(players[0].destroy).not.toHaveBeenCalled();
+  await expect(media.stream(7, 30)).resolves.toBeUndefined();
+  expect(players[0].replace).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['the file itself plays so far', false, 'mp4a'],
+  ['the old track plays from here, and only the browser decodes the new one', true, undefined],
+  ['the browser cannot change the sound in place', true, 'mp4a'],
+])('starts anew at the same time and speed when %s', async (_what, streams, name) => {
+  const media = await open(picture, sound(1, name), sound(2, 'mp4a', { decodable: false }));
+  if (streams) await media.stream();
   Object.defineProperty(video, 'paused', { value: false });
   video.playbackRate = 1.5;
+  video.currentTime = 30;
+  replaces = () => false;
   await expect(media.stream(1, 30)).resolves.toBe(1);
-  expect(players[0].destroy).toHaveBeenCalled();
-  expect(players[1]).toMatchObject({ source: 'fragments 0 2', options: { from: 30 } });
+  if (streams) expect(players[0].destroy).toHaveBeenCalled();
+  expect(players.at(-1)).toMatchObject({ source: 'fragments 0 2', options: { from: 30 } });
   expect(video.playbackRate).toBe(1.5);
   expect(video.play).toHaveBeenCalledTimes(1);
-  await expect(media.stream(7, 30)).resolves.toBeUndefined();
+  expect(media.isPlaying).toBe(false);
+});
+
+it('goes back to the file that the element played when no picture comes, and does not try again', async () => {
+  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
+  video.src = 'blob:file';
+  Object.defineProperty(video, 'paused', { value: false });
+  video.currentTime = 30;
+  video.playbackRate = 1.5;
+  shows = false;
+  const streaming = media.stream(1, 30);
+  video.src = 'blob:0';
+  await expect(streaming).resolves.toBeUndefined();
+  expect(onStream.mock.calls).toEqual([['blob:0'], ['blob:file']]);
+  expect([video.src, video.currentTime, video.playbackRate]).toEqual(['blob:file', 30, 1.5]);
+  expect(video.play).toHaveBeenCalledTimes(2);
+  expect(media.isStreaming).toBe(false);
+  await expect(media.stream(1, 30)).resolves.toBeUndefined();
+  expect(players).toHaveLength(1);
+});
+
+it.each([['the file itself', false], ['its pieces', true]])('keeps the picture of %s when both tracks are decoded here', async (_what, streams) => {
+  const media = await open(picture, sound(1), sound(2, 'mp4a'));
+  if (streams) await media.stream();
+  else media.play(0);
+  const output = jest.mocked(AudioOutput).mock.instances[0];
+  await expect(media.stream(1, 30)).resolves.toBe(1);
+  expect(output.setSource).toHaveBeenCalledWith('audio 2');
+  expect(players).toHaveLength(streams ? 1 : 0);
+});
+
+it('leaves a paused video paused', async () => {
+  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
+  await media.stream(1, 30);
+  expect(video.play).not.toHaveBeenCalled();
+});
+
+it('gives way to a later choice', async () => {
+  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
+  await media.stream();
+  const answers: Array<(done: boolean) => void> = [];
+  replaces = () => new Promise((resolve) => { answers.push(resolve); });
+  const switches = [media.stream(1, 5), media.stream(0, 5)];
+  answers[0](false);
+  answers[1](true);
+  await expect(Promise.all(switches)).resolves.toEqual([undefined, 0]);
+  expect(players).toHaveLength(1);
+  // Also when that is for the same track.
+  const again = [media.stream(1, 5), media.stream(0, 5), media.stream(1, 5)];
+  answers[2](false);
+  answers[3](false);
+  answers[4](true);
+  await expect(Promise.all(again)).resolves.toEqual([undefined, undefined, 1]);
+  expect(players).toHaveLength(1);
+  const last = media.stream(1, 5);
+  media.close();
+  answers[5](false);
+  await expect(last).resolves.toBeUndefined();
+  expect(players).toHaveLength(1);
+});
+
+it('plays a new track with gaps from here', async () => {
+  const media = await open(picture, sound(1, 'mp4a'), sound(2, 'mp4a'));
+  await media.stream();
+  replaces = () => {
+    players[0].options.onError!(new PlaybackError('audio_codec', 'decode', 'mkv'));
+    return false;
+  };
+  await expect(media.stream(1, 5)).resolves.toBe(1);
   expect(players).toHaveLength(2);
+  expect(players[1]).toMatchObject({ source: 'fragments 0 undefined' });
+  expect(AudioOutput).toHaveBeenLastCalledWith(video, 'audio 2', expect.anything());
+});
+
+describe('the picture while the element gets another address', () => {
+  beforeEach(() => {
+    Object.defineProperties(video, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 }, readyState: { value: 4 } });
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: jest.fn() } as never);
+    jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg,still');
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it.each([['none', null], ['one', 'cover.jpg']])('is the last one, and then the poster is as before: %s', async (_what, poster) => {
+    if (poster) video.setAttribute('poster', poster);
+    const media = await open(picture, sound(1, 'mp4a'), sound(2));
+    await media.stream(0, 5);
+    expect(video.getAttribute('poster')).toBe('data:image/jpeg,still');
+    await media.stream(1, 5);
+    video.dispatchEvent(new Event('loadeddata'));
+    expect(video.getAttribute('poster')).toBe(poster);
+  });
+
+  it('goes when the media is closed', async () => {
+    const media = await open(picture, sound(1, 'mp4a'));
+    await media.stream(0, 5);
+    media.close();
+    expect(video.hasAttribute('poster')).toBe(false);
+  });
+
+  it('is not needed at the start', async () => {
+    await (await open(picture, sound(1, 'mp4a'))).stream();
+    expect(video.hasAttribute('poster')).toBe(false);
+  });
 });
 
 it('takes over sound with gaps, at the same moment', async () => {

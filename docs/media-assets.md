@@ -29,13 +29,13 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Picture subtitles | listed, not shown | listed, not shown |
 | AC-3, E-AC-3, DTS and TrueHD sound in a file whose picture plays | yes | only after choosing a track, by converting the file |
 | An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
-| Another audio track, when the browser plays the MKV itself and decodes at least one of them | no | converts the file |
+| Another audio track, when the browser plays the MKV itself and decodes at least one of them | yes, by playing the file piece by piece from then on | converts the file |
 | Another audio track, when the MKV plays piece by piece | yes | not needed |
 | DivX and Xvid video (MPEG-4 Part 2, and Microsoft MPEG-4 versions 1 to 3) in MKV and AVI | yes, decoded while it plays | no |
 | H.264 video in AVI | no | converts the whole file to MP4 first |
 | Other video codecs that the browser cannot decode: HEVC, AV1 or VP9 where it has no decoder, MPEG-2, VC-1, Theora | no | no |
 
-The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Another audio track of a file that the browser plays itself is the work in #159, and other containers that in #163.
+The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). Other containers are the work in #163.
 
 ### An MKV that the browser does not read
 

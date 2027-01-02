@@ -362,6 +362,8 @@ export class MKVPlayer {
    */
   protected async playStream(opening: Promise<EmbeddedMedia>, signal: AbortSignal): Promise<boolean> {
     const media = await opening.catch(() => undefined);
+    // Players ask for them as soon as the element knows the video, which is before it shows a picture.
+    if (media) this.chapters = media.chapters;
     const track = await media?.stream();
     this.checkActive(signal);
     if (!media || track === undefined) return false;
@@ -554,21 +556,20 @@ export class MKVPlayer {
     }
 
     this.audioSwitch?.abort();
-    if (this.media?.isPlaying && this.media.audio[trackIndex]?.decodable) {
-      this._playEmbeddedAudio(trackIndex);
-      return;
-    }
     this.audioSwitch = new AbortController();
     const { signal } = this.audioSwitch;
     const video = this.videoElement;
-    const currentTime = video.currentTime;
-    const wasPlaying = !video.paused;
+    const { media } = this;
 
-    if (this.media?.isStreaming && await this.media.stream(trackIndex, currentTime) !== undefined) {
+    // The browser plays one track of the file as it is. Piece by piece, it gets the one that is wanted.
+    if (media) {
+      const track = await media.stream(trackIndex, video.currentTime);
       if (signal.aborted) return;
-      this.playerFile.activeAudioTrack = trackId;
-      this.watchStream(this.media);
-      return;
+      if (track !== undefined) {
+        this.playerFile.activeAudioTrack = trackId;
+        this.watchStream(media);
+        return;
+      }
     }
 
     let url: string | undefined;
@@ -585,12 +586,14 @@ export class MKVPlayer {
     this.playerFile.activeAudioTrack = trackId;
     this.playerFile.videoUrl = url;
 
+    // The video has moved on while the file was converted.
+    const { currentTime, paused } = video;
     video.addEventListener(
       'loadedmetadata',
       () => {
         if (video.src !== url) return;
         video.currentTime = currentTime;
-        if (wasPlaying) void video.play().catch(console.error);
+        if (!paused) void video.play().catch(console.error);
       },
       { once: true, signal },
     );

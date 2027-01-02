@@ -128,6 +128,15 @@ END=4000
     '-disposition:s:1', 'forced',
   ], 'tracks.mkv');
 
+  // A tone for each track, so that a check can hear which one plays, and one key frame in ten seconds.
+  const tone = frequency => ['-f', 'lavfi', '-i', `sine=${frequency}:r=48000`];
+  encode([...video(), ...tone(440), ...tone(880), ...tone(1320)], [
+    '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a', '-t', '12', ...h264, '-g', '240',
+    '-c:a', 'aac', '-b:a', '64k', '-c:a:2', 'libopus',
+    ...[['Main', 'eng'], ['Alternate', 'spa'], ['Third', 'fre']].flatMap(([title, language], i) =>
+      [`-metadata:s:a:${i}`, `title=${title}`, `-metadata:s:a:${i}`, `language=${language}`]),
+  ], 'languages.mkv');
+
   if (remote) {
     // A minute at 4 Mbit/s. The noise keeps the size near that, so a player that reads too much shows.
     encode(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24,noise=alls=40:allf=t', ...silence], [

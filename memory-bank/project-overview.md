@@ -405,8 +405,15 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   element shows the picture and stays the clock and the remote control, so play, seek,
   speed, volume and mute need nothing special. Track changes are immediate.
 - **Left to the browser:** files with at least one audio track that it can decode, because
-  its own sound cannot be silenced without changing the element's volume. Changing the
-  track of such a file still converts it with FFmpeg.wasm.
+  its own sound cannot be silenced without changing the element's volume.
+- **Another audio track of such a file (issue #159):** `switchAudioTrack` gives the element the file piece
+  by piece from the current time on, with the chosen track. That is a new address, so the last picture
+  stands in as the `poster` until the first frame. If no picture comes, the file itself plays on while
+  FFmpeg.wasm converts it. From then on, and for files that play piece by piece from the start,
+  `FragmentPlayer.replace` changes the track in the same `SourceBuffer`: the old sound plays until the new
+  pieces reach the current time, then they take its place, and a seek to the same time makes the browser
+  decode them. The address, time, speed and picture stay. A track that is decoded here on one side of the
+  change still needs a new address, as a `SourceBuffer` cannot gain or lose its sound.
 
 - **Subtitles:** `SubtitleFeed` puts the cues of the chosen embedded track in a
   `<track>` element, about a minute ahead of playback, and reads from the new position
@@ -438,8 +445,7 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   `read-fragments.ts` makes fragmented MP4 in the worker (`mp4-writer.ts`, `mp4-codec.ts`), and
   `FragmentPlayer` appends it through Media Source Extensions: 30 s ahead, 10 s behind, one
   contiguous stretch, less when the browser reports a full buffer. Matroska has no decode
-  times, so they are the presentation times sorted, with a lookahead of 16 frames. A new audio
-  track restarts the stream at the same time. Sound that the browser refuses, or that has gaps,
+  times, so they are the presentation times sorted, with a lookahead of 16 frames. Sound that the browser refuses, or that has gaps,
   goes through `AudioOutput`. `pixel-shape.ts` reads the display size that the engine does not
   report. `getPlaybackPath().engine` is `incremental`.
   `colour-box.ts` writes the colours of the picture (`colr`) from the engine's description. Without that box, Chromium
@@ -457,7 +463,7 @@ every MKV, and falls back to FFmpeg.wasm for the track list when an app does not
   second, small stream to the offscreen video.
 
 Still on FFmpeg.wasm: MKV files for which that route cannot start, and another audio track of
-an MKV that the browser plays itself.
+an MKV without a picture, or of any MKV when the browser has no Media Source Extensions.
 
 `MediaEngine.open(file, { signal, baseURL })` lists streams and chapters.
 `audio(index)` streams decoded PCM in mono, stereo, quad or 5.1, and
@@ -484,7 +490,7 @@ core from one folder: `/ffmpeg`, or `configureLightBird({ assetBase })`. See
 - The site serves `/ffmpeg/<hash>/` as immutable (`apps/web/scripts/asset-version.js`).
 - `packages/lightbird/asset-manifest.mjs` writes `dist/assets.json` with the sizes of the core
   entry, the workers and the engine.
-- The 32 MB `@ffmpeg/core` stays for what the engine does not cover (#147, #159).
+- The 32 MB `@ffmpeg/core` stays for what the engine does not cover (#147).
 
 ### Performance gates (issue #131)
 

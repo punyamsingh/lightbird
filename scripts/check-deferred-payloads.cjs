@@ -50,7 +50,7 @@ const BUDGETS = [
   { name: 'Renewed addresses for HLS', import: 'hls-renewal', raw: 7, gzip: 3 },
   { name: 'Native playback with access options', import: 'native-session', raw: 5, gzip: 3 },
   { name: 'Playback warnings', import: 'watch-playback', raw: 10, gzip: 5 },
-  { name: 'MKV tracks and sound', import: 'embedded-media', raw: 35, gzip: 13 },
+  { name: 'MKV tracks and sound', import: 'embedded-media', raw: 38, gzip: 13 },
   { name: 'FFmpeg stream list', import: 'stream-info', raw: 2, gzip: 1 },
   { name: 'MP4 tracks', import: 'mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: 'styled-subtitles', raw: 20, gzip: 9 },
