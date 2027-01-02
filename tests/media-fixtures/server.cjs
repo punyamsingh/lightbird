@@ -11,7 +11,7 @@ const { generateFixtures, hlsDuration, subtitles, subtitleSegment } = require('.
 
 const mediaNames = new Set([
   'native.mp4', 'native.webm', 'audio-only.m4a', 'audio-with-unsupported-video.mkv',
-  'video-only.mkv', 'hevc.mkv', 'colours.mkv', 'audio-only.mkv', 'legacy.avi', 'divx.avi', 'h264.avi',
+  'video-only.mkv', 'hevc.mkv', 'colours.mkv', 'audio-only.mkv', 'legacy.avi', 'divx.avi', 'h264.avi', 'mpeg2.mkv', 'mpeg2.avi',
   'broadcast.ts', 'camera.m2ts', 'web.flv', 'disc.mpg', 'media.wmv', 'tracks.mkv', 'languages.mkv', 'styled.ass', 'bitmap.sup',
   'subtitles.mkv', 'subtitles.mp4', 'benchmark-tracks.mkv', 'benchmark-dolby.mkv', 'long-gop.mp4', 'uhd-h264.mp4', 'uhd-hevc.mp4',
 ]);

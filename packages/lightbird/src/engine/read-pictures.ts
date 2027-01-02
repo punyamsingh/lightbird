@@ -2,6 +2,7 @@ import { PlaybackError } from '../utils/playback-error';
 import type { Demuxer, Packet } from './demuxer';
 import { concat, writeFragment, writeHeader, type Mp4Sample, type Mp4Track } from './mp4-writer';
 import type { Fragment } from './protocol';
+import { STEPS_BACK } from './read-fragments';
 import { RawH264, type RawPicture } from './raw-h264';
 
 /** Seconds of video in the first fragment, so that a picture shows soon, and in the others. */
@@ -53,12 +54,24 @@ function copy(picture: Picture, into: Picture | undefined): Picture {
   return { ...picture, planes };
 }
 
+/** Moves to the last key frame up to `from` and returns it. In files that do not list them, a seek can end after it. */
+async function findKey(demuxer: Demuxer, stream: number, from: number): Promise<Packet | undefined> {
+  for (const back of STEPS_BACK) {
+    const last = await demuxer.moveTo(stream, from - back) || back === STEPS_BACK[STEPS_BACK.length - 1];
+    for (let packet; (packet = await demuxer.next(stream));) {
+      const late = (Number.isNaN(packet.time) ? packet.decodeTime : packet.time) > from;
+      if (late && !last) break;
+      if (packet.key) return packet;
+    }
+    if (last) return undefined;
+  }
+}
+
 async function* decode(demuxer: Demuxer, stream: number, from: number): AsyncGenerator<Picture> {
   const info = demuxer.info.streams.find(({ index }) => index === stream);
   const usual = TIMESCALE / (info?.type === 'video' && info.frameRate || 25);
-  await demuxer.moveTo(stream, from);
+  let first = await findKey(demuxer, stream, from);
   const decoder = new VideoDecoder(demuxer, stream);
-  let started = false;
   /** What AVI times are late by. They count packets, and a decoder that waits for later frames returns each one a packet late. */
   let late: number | undefined = demuxer.info.format === 'avi' ? undefined : 0;
   let last = NaN;
@@ -66,9 +79,9 @@ async function* decode(demuxer: Demuxer, stream: number, from: number): AsyncGen
   let failing = NaN;
   try {
     for (let ended = false; !ended;) {
-      const packet = await demuxer.next(stream);
+      const packet = first ?? await demuxer.next(stream);
+      first = undefined;
       ended = !packet;
-      if (packet && !(started ||= packet.key)) continue;
       let waits = true;
       for (const picture of decoder.decode(packet)) {
         waits = false;

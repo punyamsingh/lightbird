@@ -69,7 +69,7 @@ const REASONS = [
 ];
 
 const ALL_FEATURES = [
-  ["Formats", "MP4, WebM, MOV, MKV, AVI, FLV, TS, M2TS"],
+  ["Formats", "MP4, WebM, MOV, MKV, AVI, FLV, TS, M2TS, MPG"],
   ["Subtitles", "SRT, VTT, ASS/SSA, encoding detection, sync offset"],
   ["Audio", "Multi-track switching (MKV), volume control"],
   ["Chapters", "Auto-extraction from MKV, seek bar markers, navigation"],

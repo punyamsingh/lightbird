@@ -1714,7 +1714,7 @@ const LightBirdPlayer = ({
       {...dropZoneProps}
     >
       <div role="status" aria-atomic="true" className="sr-only" data-testid="lb-announcer">{announcement}</div>
-      <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v,.flv,.ts,.mts,.m2ts" className="hidden" aria-label="Open video files" onChange={(event) => {
+      <input ref={openFileRef} type="file" multiple accept="video/*,.mkv,.avi,.mov,.m4v,.flv,.ts,.mts,.m2ts,.mpg,.mpeg,.vob" className="hidden" aria-label="Open video files" onChange={(event) => {
         if (event.target.files) void handleFileChange(event.target.files);
         event.target.value = "";
       }} />

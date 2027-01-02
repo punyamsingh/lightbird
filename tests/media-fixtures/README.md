@@ -28,8 +28,9 @@ Run `pnpm media:fixtures` to generate every file in this table. The generation c
 | `broadcast.ts` | H.264 Main with B-frames, AAC LC, MPEG transport stream | `libx264 -bf 2 -g 48`, `aac` |
 | `camera.m2ts` | H.264 Main with B-frames, AC-3, transport stream with 192-byte packets | `libx264 -bf 2 -g 48`, `ac3`, `-mpegts_m2ts_mode 1` |
 | `web.flv` | H.264 Main with B-frames, AAC LC at 44.1 kHz | `libx264 -bf 2 -g 48`, `aac` |
-| `disc.mpg` | MPEG-2 Main, MP2. Not playable: the player names the codec | `mpeg2video -g 48`, `mp2` |
+| `disc.mpg` | MPEG-2 Main, MP2, in a program stream as on a DVD | `mpeg2video -g 48`, `mp2` |
 | `media.wmv` | Windows Media Video 8 and Audio 2. Not playable: the player names the codec | `wmv2 -g 48`, `wmav2` |
+| `mpeg2.mkv`, `mpeg2.avi` | MPEG-2 Main Profile with B-frames, AC-3 | `mpeg2video -g 12 -bf 2`, `ac3` |
 | `tracks.mkv` | H.264 Main level 3.0, AAC LC Main (English) and Alternate (Spanish), styled ASS, forced PGS bitmap, two chapters | `libx264 -g 48`, two `anullsrc` inputs, `aac`, generated chapter metadata, and `-c:s copy` from the generated subtitle files |
 | `languages.mkv` | H.264 Main level 3.0, AAC LC Main (English, 440 Hz) and Alternate (Spanish, 880 Hz), Opus Third (French, 1320 Hz), 12 seconds with key frames at 0 and 10 | `libx264 -g 240`, three `sine` inputs, `aac`, `libopus` |
 | `subtitles.mkv` | H.264 black picture, AAC LC, plain SRT (English), ASS with a positioned sign and its own resolution (Japanese), PGS bitmap | `libx264`, `aac`, and `-c:s copy` from the generated subtitle files |

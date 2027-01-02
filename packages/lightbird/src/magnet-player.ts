@@ -6,7 +6,7 @@ import type WebTorrent from "webtorrent";
 
 export const VIDEO_EXTENSIONS = [
   "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v",
-  "ts", "mts", "m2ts", "ogv", "ogg", "divx", "xvid", "rmvb", "rm",
+  "ts", "mts", "m2ts", "mpg", "mpeg", "vob", "ogv", "ogg", "divx", "xvid", "rmvb", "rm",
 ];
 
 export const DEFAULT_TRACKERS = [

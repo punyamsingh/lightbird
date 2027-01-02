@@ -134,7 +134,8 @@ export function BrowserSupport() {
           LightBird’s media engine takes AVI, FLV and MPEG transport stream files apart and feeds the
           browser H.264 video as it is, and DivX and Xvid video after decoding it. Nothing is
           converted. This needs Media Source Extensions. It was tested in Chrome, Edge and Firefox on
-          the desktop. MPG and WMV files do not play, and the error names their codec.
+          the desktop. MPEG-1 and MPEG-2 video, as in MPG files, is decoded too. WMV files do not play, and the error names
+          their codec.
         </li>
       </ol>
       <SubHeading id="browser-requirements" className="pt-8">Requirements</SubHeading>
@@ -153,8 +154,8 @@ export function BrowserSupport() {
         from the folder set with <code>configureLightBird({"{ assetBase }"})</code>. Copy them from <code>dist/umd</code> of
         the core package with webpack or Next.js, and from <code>dist/esm</code> with Vite.
         LightBird’s media engine plays audio that the browser cannot decode, such as Dolby
-        Digital, DTS, and TrueHD in MKV and MP4 files. It also decodes DivX and Xvid video in MKV and
-        AVI files, which no browser does, and reads AVI, FLV and transport stream files. Copy its files from <code>dist/engine</code> of{" "}
+        Digital, DTS, and TrueHD in MKV and MP4 files. It also decodes DivX, Xvid, MPEG-1, and
+        MPEG-2 video, which browsers do not, and reads AVI, FLV, MPG and transport stream files. Copy its files from <code>dist/engine</code> of{" "}
         <code>@lightbird/core</code> to the same folder.
         Under COEP, cross-origin assets need an appropriate CORS or CORP response.
         If isolation is unavailable, use a single-threaded build.

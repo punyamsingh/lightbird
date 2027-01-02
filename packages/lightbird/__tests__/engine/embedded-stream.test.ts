@@ -116,7 +116,7 @@ it.each([
   await expect(media.stream()).resolves.not.toThrow();
 });
 
-it.each([['wmv3', /Windows Media Video 9/], ['mpeg2video', /MPEG-2/]])('names %s, which no browser plays from any file', async (codec, message) => {
+it.each([['wmv3', /Windows Media Video 9/], ['flv1', /Sorenson Spark/]])('names %s, which no browser plays from any file', async (codec, message) => {
   const media = await open({ ...picture, codec, mp4: undefined }, sound(1, 'mp4a'));
   await expect(media.stream()).rejects.toMatchObject({ message: expect.stringMatching(message), detail: { code: 'video_codec' } });
   expect(players).toHaveLength(0);

@@ -18,10 +18,14 @@ const unwrappedVideos = [
   ['camera.m2ts', false],
   ['web.flv', false],
   ['web.flv', true],
+  ['mpeg2.mkv', false],
+  ['mpeg2.avi', false],
+  ['disc.mpg', false],
+  ['disc.mpg', true],
 ];
 
 /** Files that nothing here decodes, and what the player calls their codec. */
-const unplayableVideos = [['disc.mpg', 'MPEG-2'], ['media.wmv', 'Windows Media Video 8']];
+const unplayableVideos = [['media.wmv', 'Windows Media Video 8']];
 
 const FRAME = 1 / 24;
 

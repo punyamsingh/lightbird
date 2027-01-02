@@ -112,11 +112,15 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
   encode([...video(), ...tone()], [...reordered, ...aac], 'broadcast.ts');
   encode([...video(), ...tone()], [...reordered, '-c:a', 'ac3', '-mpegts_m2ts_mode', '1'], 'camera.m2ts');
   encode([...video(), ...tone()], [...reordered, ...aac, '-ar', '44100'], 'web.flv');
-  // Nothing decodes these. The player has to say so.
+  // MPEG-2 in a container of its own, which does not list its key frames.
   encode([...video(), ...tone()], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'mp2'], 'disc.mpg');
+  // Nothing decodes this. The player has to say so.
   encode([...video(), ...tone()], ['-t', '4', '-c:v', 'wmv2', '-q:v', '4', '-g', '48', '-sc_threshold', '1000000000',
     '-threads:v', '1', '-c:a', 'wmav2'], 'media.wmv');
+  // As on a DVD, in other containers.
+  for (const name of ['mpeg2.mkv', 'mpeg2.avi']) encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg2video', '-q:v', '3',
+    '-threads:v', '1', '-g', '12', '-bf', '2', '-c:a', 'ac3', '-b:a', '192k'], name);
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
   writeFileSync(join(directory, 'bitmap.sup'), bitmapCaption());

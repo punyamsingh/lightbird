@@ -16,7 +16,7 @@ const MAX_JITTER = 0.01;
 /** The browser would wait for sound that is missing for longer than this. */
 const MAX_AUDIO_GAP = 0.5;
 /** Seconds to go back for a key frame, in files that do not list them, or for the sound. */
-const STEPS_BACK = [0, 2, 10, 30];
+export const STEPS_BACK = [0, 2, 10, 30];
 const MAX_AUDIO_BACK = 10;
 /** Seconds that the packets of the sound can lie behind those of the picture in the file. */
 const MAX_AUDIO_LAG = 5;

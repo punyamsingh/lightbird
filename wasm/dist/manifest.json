@@ -73,7 +73,9 @@
     "mpeg4",
     "msmpeg4v1",
     "msmpeg4v2",
-    "msmpeg4v3"
+    "msmpeg4v3",
+    "mpeg1video",
+    "mpeg2video"
   ],
   "parsers": [
     "h264",
@@ -102,10 +104,10 @@
       "sha256": "7a0995c6d98534a7ce58dd5df6430b70ccb52ea563f16431c1f891e99fecb572"
     },
     "engine.wasm": {
-      "raw": 3915302,
-      "gzip": 1575430,
-      "brotli": 1209525,
-      "sha256": "630fa13d7c31dcf2bae1df12a368ce2fef867f427f6eea8fd6cfe6f918549807"
+      "raw": 3961650,
+      "gzip": 1595805,
+      "brotli": 1223832,
+      "sha256": "84784cb907b896c0bd174be8498ae854ebe5dc3fd25ca01e2f5c6cdae5d4c878"
     }
   }
 }

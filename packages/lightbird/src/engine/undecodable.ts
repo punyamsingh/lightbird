@@ -2,8 +2,6 @@ import { PlaybackError } from '../utils/playback-error';
 
 /** Video that no browser decodes from any container, and the engine does not either. */
 const NAMES: Record<string, string> = {
-  mpeg1video: 'MPEG-1',
-  mpeg2video: 'MPEG-2',
   wmv1: 'Windows Media Video 7',
   wmv2: 'Windows Media Video 8',
   wmv3: 'Windows Media Video 9',

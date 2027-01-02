@@ -42,9 +42,8 @@ export function validateFile(file: File): { valid: boolean; reason?: string } {
     };
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase();
-  if (!ext || !/^(mp4|webm|mkv|mov|m4v|ogv|avi|wmv|flv|m?2?ts|mpe?g)$/.test(ext)) {
-    return { valid: false, reason: `"${ext}" is not a supported video format.` };
+  if (!/\.(mp4|webm|m[ko4]v|ogv|vob|avi|wmv|flv|m?2?ts|mpe?g)$/i.test(file.name)) {
+    return { valid: false, reason: `"${file.name.split('.').pop()!.toLowerCase()}" is not a supported video format.` };
   }
 
   return { valid: true };

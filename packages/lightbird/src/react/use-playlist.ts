@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import type { PlaylistItem } from "../types";
 
-const VIDEO_EXTENSIONS = [".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg"];
+const VIDEO_EXTENSIONS = [".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg", ".vob"];
 const SUBTITLE_EXTENSIONS = [".srt", ".vtt", ".ass", ".ssa"];
 const STORAGE_KEY = "lightbird-playlist";
 
