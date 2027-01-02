@@ -2,10 +2,40 @@
  * `@lightbird/core/source` — stable source discovery API.
  * A separate entry point, so that a player can route a URL without loading the engines.
  */
+import type { MediaRequest, MediaRequestPolicy } from './source/request-policy';
+import { loadRequestPolicy } from './source/load-request-policy';
 import { inferMediaSourceType, mimeType, pathType, type MediaSource, type MediaSourceOptions, type MediaSourceType } from './source/media-kind';
 
 export { inferMediaSourceType } from './source/media-kind';
 export type { MediaSource, MediaSourceOptions, MediaSourceType } from './source/media-kind';
+export type { MediaRequest, MediaRequestKind, MediaRequestPolicy, MediaRequestRule } from './source/request-policy';
+
+/** `onSend` runs once the policy is loaded and the headers are ready, right before the request. */
+async function fetchResource(
+  { url, kind, signal }: MediaRequest,
+  requests?: MediaRequestPolicy,
+  init?: RequestInit,
+  onSend?: () => void,
+): Promise<Response> {
+  if (requests) {
+    const { fetchMedia } = await loadRequestPolicy();
+    return fetchMedia(requests, { url, kind, signal }, 'native', init, onSend);
+  }
+  onSend?.();
+  return fetch(url, { ...init, signal });
+}
+
+/**
+ * Fetch a resource that belongs to a video, such as a subtitle file, under the policy of its
+ * player. Rejects with a `PlaybackError` when access fails. Without a policy it is a plain `fetch`.
+ */
+export async function fetchMediaResource(
+  request: MediaRequest,
+  requests?: MediaRequestPolicy,
+  init?: RequestInit,
+): Promise<Response> {
+  return fetchResource(request, requests, init);
+}
 
 const PROBE_BYTES = 1024;
 
@@ -31,10 +61,13 @@ async function probePrefix(response: Response, signal: AbortSignal): Promise<str
   return new TextDecoder().decode(prefix.subarray(0, length)).trimStart();
 }
 
-/** Resolve an ambiguous network URL without buffering the response or requiring metadata access. */
+/**
+ * Resolve an ambiguous network URL without buffering the response or requiring metadata access.
+ * With a request policy that covers the URL, it rejects when the server refuses access.
+ */
 export async function resolveMediaSourceType(
   source: MediaSource,
-  { type, signal }: MediaSourceOptions = {},
+  { type, signal, requests }: MediaSourceOptions = {},
 ): Promise<MediaSourceType> {
   signal?.throwIfAborted();
   const inferred = inferMediaSourceType(source, type);
@@ -43,10 +76,14 @@ export async function resolveMediaSourceType(
   const probe = new AbortController();
   const abort = () => probe.abort(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(() => probe.abort(), 2000);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   let metadata: MediaSourceType | undefined;
   try {
-    const response = await fetch(source, { signal: probe.signal, headers: { Range: 'bytes=0-1023' } });
+    const response = await fetchResource(
+      { url: source, kind: 'probe', signal: probe.signal }, requests, { headers: { Range: 'bytes=0-1023' } },
+      // A host may need longer to renew a token. That says nothing about the source.
+      () => { timeout = setTimeout(() => probe.abort(), 2000); },
+    );
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       return 'native';
@@ -60,8 +97,10 @@ export async function resolveMediaSourceType(
     if (prefix.startsWith('\x1aE') && prefix.slice(0, 64).includes('matroska')) return 'mkv';
     if (prefix) return 'native';
     return metadata ?? 'native';
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted();
+    // The video element would be refused as well, and could not say why.
+    if ((error as Error | null)?.name === 'PlaybackError') throw error;
     return metadata ?? 'native';
   } finally {
     clearTimeout(timeout);

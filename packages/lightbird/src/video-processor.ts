@@ -1,5 +1,6 @@
 import type { PlaybackErrorDetail } from './utils/playback-error';
 import { inferMediaSourceType, type MediaSource, type MediaSourceOptions } from './source/media-kind';
+import { loadRequestPolicy } from './source/load-request-policy';
 import type { PlaybackWarning } from './utils/playback-warnings';
 import { SimplePlayer, type SimplePlayerFile } from './players/simple-player';
 import { MKVPlayer, type MKVPlayerFile } from './players/mkv-player';
@@ -71,16 +72,24 @@ export function createVideoPlayer(
   source: MediaSource,
   externalSubtitles: File[] = [],
   onProgress?: (progress: number) => void,
-  options: Pick<MediaSourceOptions, 'type'> = {},
+  options: Pick<MediaSourceOptions, 'type' | 'requests'> = {},
 ): VideoPlayer {
   const type = inferMediaSourceType(source, options.type);
   if (typeof source === 'string') {
-    if (type === 'hls') return new HLSPlayer(source);
+    const { requests } = options;
+    if (type === 'hls') return new HLSPlayer(source, requests);
     let video: HTMLVideoElement | undefined;
+    let restore: (() => void) | undefined;
     return {
       async initialize(element) {
         video = element;
-        video.src = source;
+        if (requests) {
+          const { applyNativePolicy } = await loadRequestPolicy();
+          // Destroyed while the policy was loading.
+          if (video !== element) return { url: source, qualityLevels: [] };
+          restore = applyNativePolicy(element, requests, source, ['media'], 'native');
+        }
+        element.src = source;
         return { url: source, qualityLevels: [] };
       },
       getAudioTracks: () => [],
@@ -93,6 +102,7 @@ export function createVideoPlayer(
           video.removeAttribute('src');
           video.load();
         }
+        restore?.();
         video = undefined;
       },
     };
@@ -110,5 +120,5 @@ export async function prepareVideoPlayer(source: MediaSource, options: MediaSour
   }
   const { prepareRemoteSource } = await import('./source/prepare-remote-source');
   const prepared = await prepareRemoteSource(source, options);
-  return createVideoPlayer(prepared.source, [], undefined, { type: prepared.type });
+  return createVideoPlayer(prepared.source, [], undefined, { type: prepared.type, requests: options.requests });
 }

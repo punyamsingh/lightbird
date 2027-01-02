@@ -75,7 +75,7 @@ jest.mock('hls.js', () => {
       this.listeners.get(event)?.forEach((cb) => cb());
     }
 
-    constructor() {
+    constructor(readonly config: Record<string, unknown>) {
       instances.push(this);
     }
   }
@@ -94,6 +94,7 @@ const MockHls = HlsImport as unknown as {
   reset: () => void;
   Events: { MANIFEST_PARSED: string; LEVEL_SWITCHED: string; AUDIO_TRACKS_UPDATED: string; AUDIO_TRACK_SWITCHING: string; LEVELS_UPDATED: string };
   instances: Array<{
+    config: Record<string, unknown>;
     loadSource: jest.Mock;
     attachMedia: jest.Mock;
     destroy: jest.Mock;
@@ -184,6 +185,37 @@ describe('HLSPlayer.initialize', () => {
     const player = new HLSPlayer(HLS_URL);
     const file = await player.initialize(document.createElement('video'));
     expect(file).toEqual({ url: HLS_URL, qualityLevels: [] });
+  });
+});
+
+describe('HLSPlayer with a request policy', () => {
+  const rule = { origins: ['https://example.com'] };
+
+  it('replaces the loader of hls.js only when there is a policy', async () => {
+    await new HLSPlayer(HLS_URL).initialize(document.createElement('video'));
+    await new HLSPlayer(HLS_URL, { rules: [rule] }).initialize(document.createElement('video'));
+    const [plain, authorized] = MockHls.instances;
+    expect(plain.config).not.toHaveProperty('loader');
+    expect(authorized.config.loader).toEqual(expect.any(Function));
+    expect(authorized.config).toHaveProperty('fragLoadPolicy');
+  });
+
+  it('gives native HLS the credentials of the policy, and takes them back', async () => {
+    MockHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    const player = new HLSPlayer(HLS_URL, { rules: [{ ...rule, credentials: 'include' }] });
+    await player.initialize(video);
+    expect(video).toHaveAttribute('crossorigin', 'use-credentials');
+    player.destroy();
+    expect(video).not.toHaveAttribute('crossorigin');
+  });
+
+  it.each(['manifest', 'segment', 'key'] as const)('says that native HLS cannot send headers for a %s', async kind => {
+    MockHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    const player = new HLSPlayer(HLS_URL, { rules: [{ ...rule, kinds: [kind], headers: { Authorization: 'x' } }] });
+    await expect(player.initialize(video)).rejects.toMatchObject({ detail: { code: 'headers_unsupported', backend: 'hls' } });
+    expect(video).not.toHaveAttribute('src');
   });
 });
 

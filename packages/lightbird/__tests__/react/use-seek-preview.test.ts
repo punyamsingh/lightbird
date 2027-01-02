@@ -57,6 +57,21 @@ describe("useSeekPreview", () => {
     expect(result.current.thumbnail).toBe("data:image/jpeg;base64,FRAME");
   });
 
+  it.each([
+    ["use-credentials", "use-credentials"],
+    ["anonymous", "anonymous"],
+    [null, "anonymous"],
+  ])("loads the preview with the access of a video whose crossorigin is %s", async (main, expected) => {
+    const ref = { current: makeMainVideo(120) };
+    if (main) ref.current.setAttribute("crossorigin", main);
+    const { result } = renderHook(() => useSeekPreview(ref, { debounceMs: 0 }));
+
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+
+    expect(mockCapture.mock.calls[0][0]).toHaveAttribute("crossorigin", expected);
+  });
+
   it("reuses a cached thumbnail for the same whole-second bucket", async () => {
     const ref = { current: makeMainVideo(120) };
     const { result } = renderHook(() => useSeekPreview(ref, { debounceMs: 0 }));
@@ -74,6 +89,21 @@ describe("useSeekPreview", () => {
     });
     expect(mockCapture).toHaveBeenCalledTimes(1);
     expect(result.current.thumbnail).toBe("data:image/jpeg;base64,FRAME");
+  });
+
+  it("takes new frames when the same video is opened with other access", async () => {
+    const main = makeMainVideo(120);
+    const ref = { current: main };
+    const { result } = renderHook(() => useSeekPreview(ref, { debounceMs: 0 }));
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+
+    main.crossOrigin = "use-credentials";
+    act(() => result.current.requestPreview(30));
+    await act(async () => { await flush(); });
+
+    expect(mockCapture).toHaveBeenCalledTimes(2);
+    expect(mockCapture.mock.calls[1][0].crossOrigin).toBe("use-credentials");
   });
 
   it("clearPreview resets the thumbnail and time", async () => {

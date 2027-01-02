@@ -13,16 +13,28 @@
     ],
     "prepareVideoPlayer": [
       "Prepares a player after resolving an ambiguous URL, with optional cancellation.",
-      "const player = await prepareVideoPlayer(\"/live/entry\", { type: \"hls\", signal });\nawait player.initialize(video);"
+      "const player = await prepareVideoPlayer(\"/live/entry\", { type: \"hls\", signal });\nawait player.initialize(video);\n// With headers for one origin:\nawait prepareVideoPlayer(url, { requests: { rules: [{ origins: ['https://media.example.com'], headers: { Authorization: token } }] } });"
     ],
     "MediaSource": [
       "A media URL, File, or Blob."
     ],
     "MediaSourceOptions": [
-      "An optional routing hint and abort signal for source preparation."
+      "A routing hint, an abort signal, and a request policy for source preparation."
     ],
     "MediaSourceType": [
       "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
+    ],
+    "MediaRequestPolicy": [
+      "Headers and credentials for media requests. The first rule that matches the origin and the kind of a request applies."
+    ],
+    "MediaRequestRule": [
+      "One rule of a request policy: its origins, its request kinds, and what those requests carry."
+    ],
+    "MediaRequest": [
+      "The address, kind, and abort signal of a request, as passed to the headers function of a rule."
+    ],
+    "MediaRequestKind": [
+      "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
     ],
     "VideoPlayer": [
       "Shared contract for initializing a player, selecting tracks, and cleaning up."
@@ -209,11 +221,21 @@
       "Represents an engine failure with a safe detail payload.",
       "throw new PlaybackError('video_codec', 'decode', 'mkv');"
     ],
-    "PlaybackErrorCode": ["Identifies the playback failure and the action it supports."],
-    "PlaybackErrorDetail": ["Serializable error details containing a code, stage, backend, and optional HTTP status."],
-    "PlaybackWarning": ["Describes a problem that leaves the video playing, such as audio the browser cannot decode."],
-    "PlaybackStage": ["Identifies where in playback a failure occurred."],
-    "PlaybackBackend": ["Identifies the playback route that reported a failure."],
+    "PlaybackErrorCode": [
+      "Identifies the playback failure and the action it supports."
+    ],
+    "PlaybackErrorDetail": [
+      "Serializable error details containing a code, stage, backend, and optional HTTP status."
+    ],
+    "PlaybackWarning": [
+      "Describes a problem that leaves the video playing, such as audio the browser cannot decode."
+    ],
+    "PlaybackStage": [
+      "Identifies where in playback a failure occurred."
+    ],
+    "PlaybackBackend": [
+      "Identifies the playback route that reported a failure."
+    ],
     "playbackRequestError": [
       "Maps a source or manifest request failure to a playback error.",
       "throw playbackRequestError('manifest', 'hls', response.status);"
@@ -315,14 +337,30 @@
       "Classifies a source and reads up to 1 KB of a URL that does not name its format. Resolves to native when the URL cannot be read.",
       "const type = await resolveMediaSourceType('/live/channel', { signal });"
     ],
+    "fetchMediaResource": [
+      "Fetches a file that belongs to a video under a request policy. Rejects with a PlaybackError when access fails.",
+      "const response = await fetchMediaResource({ url: '/captions.vtt', kind: 'text' }, requests);"
+    ],
     "MediaSource": [
       "A media URL, File, or Blob."
     ],
     "MediaSourceOptions": [
-      "An optional routing hint and abort signal for source preparation."
+      "A routing hint, an abort signal, and a request policy for source preparation."
     ],
     "MediaSourceType": [
       "The source formats understood by the resolver. DASH uses the native route until a dedicated adapter is available."
+    ],
+    "MediaRequestPolicy": [
+      "Headers and credentials for media requests. The first rule that matches the origin and the kind of a request applies."
+    ],
+    "MediaRequestRule": [
+      "One rule of a request policy: its origins, its request kinds, and what those requests carry."
+    ],
+    "MediaRequest": [
+      "The address, kind, and abort signal of a request, as passed to the headers function of a rule."
+    ],
+    "MediaRequestKind": [
+      "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
     ]
   },
   "@lightbird/core/diagnostics": {
@@ -639,6 +677,18 @@
     ],
     "PlaylistItem": [
       "A Web Component playlist entry with a source URL, optional title, and optional poster."
+    ],
+    "MediaRequestPolicy": [
+      "Headers and credentials for media requests. The first rule that matches the origin and the kind of a request applies."
+    ],
+    "MediaRequestRule": [
+      "One rule of a request policy: its origins, its request kinds, and what those requests carry."
+    ],
+    "MediaRequest": [
+      "The address, kind, and abort signal of a request, as passed to the headers function of a rule."
+    ],
+    "MediaRequestKind": [
+      "What a request is for: a probe, a progressive file, a manifest, a segment, a key, or subtitle text."
     ]
   }
 }

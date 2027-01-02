@@ -1,6 +1,8 @@
 import { PlaybackError, type PlaybackErrorDetail } from '../utils/playback-error';
 import { PlaybackWarnings, type PlaybackWarning } from '../utils/playback-warnings';
 import type Hls from 'hls.js';
+import { loadRequestPolicy } from '../source/load-request-policy';
+import type { MediaRequestPolicy } from '../source/request-policy';
 import type { HlsRecovery } from './hls-recovery';
 import type { HlsSubtitles } from './hls-subtitles';
 import type { VideoPlayer } from '../video-processor';
@@ -71,6 +73,8 @@ export class HLSPlayer implements VideoPlayer {
   private recovery: HlsRecovery | null = null;
   private subtitles: HlsSubtitles | null = null;
   private readonly warnings = new PlaybackWarnings();
+  /** Undoes what the request policy changed on `nativeVideo`. */
+  private restoreNative?: () => void;
 
   onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void {
     this.errorListeners.add(callback);
@@ -85,15 +89,18 @@ export class HLSPlayer implements VideoPlayer {
     return this.warnings.subscribe(callback);
   }
 
-  constructor(url: string) {
+  /** Without `requests`, hls.js and the browser load the stream with their defaults. */
+  constructor(url: string, private readonly requests?: MediaRequestPolicy) {
     this.url = url;
     this.playerFile = { url, qualityLevels: [] };
   }
 
   async initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile> {
     // Lazy import keeps hls.js out of the MP4/MKV bundle.
-    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }] = await Promise.all([
+    const { requests } = this;
+    const [{ default: HlsCtor }, { HlsRecovery, hlsLoadPolicies }, { HlsSubtitles }, policy] = await Promise.all([
       import('hls.js'), import('./hls-recovery'), import('./hls-subtitles'),
+      requests && Promise.all([import('./hls-loader'), loadRequestPolicy()]),
     ]).catch(() => {
       throw new PlaybackError('unknown', 'manifest', 'hls');
     });
@@ -105,6 +112,10 @@ export class HLSPlayer implements VideoPlayer {
 
     if (!HlsCtor.isSupported()) {
       // Safari and other native-HLS browsers — hand the URL straight to the element.
+      if (policy && requests) {
+        this.restoreNative = policy[1].applyNativePolicy(
+          videoElement, requests, this.url, ['manifest', 'segment', 'key'], 'hls');
+      }
       this.nativeVideo = videoElement;
       this.recovery = new HlsRecovery(videoElement, null, error => this.reportError(error));
       this.subtitles = new HlsSubtitles(this, videoElement, null, this.nativeEvents.signal);
@@ -114,7 +125,10 @@ export class HLSPlayer implements VideoPlayer {
       return this.playerFile;
     }
 
-    const hls = new HlsCtor(hlsLoadPolicies(HlsCtor.DefaultConfig));
+    const hls = new HlsCtor({
+      ...hlsLoadPolicies(HlsCtor.DefaultConfig),
+      ...(policy && requests && { loader: policy[0].hlsPolicyLoader(requests) }),
+    });
     this.hls = hls;
     this.recovery = new HlsRecovery(videoElement, hls, error => this.reportError(error));
     this.subtitles = new HlsSubtitles(this, videoElement, hls, this.nativeEvents.signal);
@@ -329,6 +343,7 @@ export class HLSPlayer implements VideoPlayer {
       nativeVideo.removeAttribute('src');
       nativeVideo.load();
     }
+    this.restoreNative?.();
   }
 
   /** The latest live seek window. An ended EVENT playlist is exposed as VOD. */

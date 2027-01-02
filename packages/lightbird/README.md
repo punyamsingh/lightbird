@@ -102,6 +102,47 @@ diagnostics.end(); // before player.destroy()
 See the [public API](https://github.com/punyamsingh/lightbird/blob/release/docs/public-api.md#playback-diagnostics)
 for the metrics and why one can be missing.
 
+### Headers and credentials
+
+Media that needs a token or cookies gets them from a request policy. It says which origins may
+have them, for which requests. `headers` can be a function, which runs for every request.
+
+```ts
+import { prepareVideoPlayer, type MediaRequestPolicy } from '@lightbird/core';
+
+const requests: MediaRequestPolicy = {
+  rules: [{
+    origins: ['https://media.example.com'],
+    kinds: ['manifest', 'key'],
+    headers: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+  }],
+};
+const player = await prepareVideoPlayer('https://media.example.com/live.m3u8', { requests });
+await player.initialize(video);
+```
+
+`createVideoPlayer` takes it in its fourth argument, `LightBirdPlayer` as the `requests` prop, and
+`<lightbird-player>` as the `requests` property.
+
+What to know:
+
+- The first rule that matches the exact origin and the kind of a request applies. A request without
+  a rule keeps the browser's defaults. The kinds are `probe`, `media`, `manifest`, `segment`,
+  `key` and `text` (subtitles). Leave `kinds` out to cover all of them.
+- The media server has to allow your site, the headers, and credentials if you use them, in its
+  CORS answer. Browsers do not let a page set some headers, such as `Cookie`.
+- A redirect fails with `redirect_blocked` when the request has headers or the credentials
+  `include`, because the browser would pass them on. `followRedirects: true` allows it.
+- An MP4 or WebM URL, and HLS in a browser without Media Source Extensions, are loaded by the
+  browser. It can send cookies (`credentials: 'include'`), but no headers: a rule with headers
+  fails with `headers_unsupported`. Its redirects cannot be blocked either, and `omit` does not keep
+  cookies from your page's own origin. The policy is read when the video is opened, so open it again
+  to change its access.
+- `authorization` stands for HTTP 401 and 403, and for a `headers` function that fails. `cors`
+  means that the server does not allow the request. Where the browser hides the reason, as on a
+  cross-origin isolated page, the code is `unreadable` and the server may also be down. Errors and
+  the diagnostics export never contain addresses or header values.
+
 ### Full UI Component
 
 ```bash

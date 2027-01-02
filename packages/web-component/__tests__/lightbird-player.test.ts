@@ -1,3 +1,4 @@
+import { runInThisContext } from 'node:vm';
 import { LightBirdPlayerElement, register } from '../src/index';
 import {
   createdPlayers,
@@ -78,6 +79,158 @@ describe('source discovery', () => {
     expect(signal?.aborted).toBe(true);
     expect(createdPlayers).toHaveLength(0);
     expect(element.mediaElement.getAttribute('src')).toBe('/next.mp4');
+  });
+});
+
+describe('request policy', () => {
+  const originalFetch = global.fetch;
+  const secret = 'Bearer private-token';
+  const requests = { rules: [{ origins: ['https://media.example.com'], headers: { Authorization: secret } }] };
+
+  beforeAll(() => { Object.assign(global, runInThisContext('({ Headers, Response })')); });
+  afterEach(() => { global.fetch = originalFetch; });
+
+  function create(attributes: Record<string, string>, policy: LightBirdPlayerElement['requests'] = requests) {
+    const el = document.createElement('lightbird-player');
+    el.requests = policy;
+    Object.entries(attributes).forEach(([name, value]) => el.setAttribute(name, value));
+    return el;
+  }
+
+  it.each([
+    ['https://media.example.com/live.m3u8', 'hls'],
+    ['https://media.example.com/clip.mp4', 'native'],
+  ])('gives the policy to the player of %s', async (src, type) => {
+    const el = create({ src });
+    document.body.append(el);
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].options).toMatchObject({ type, requests: { rules: requests.rules } });
+    expect(el.outerHTML).not.toContain('private-token');
+  });
+
+  it('applies a new policy to the stream that is playing', async () => {
+    const el = create({ src: 'https://media.example.com/live.m3u8' });
+    document.body.append(el);
+    await flush();
+    const next = { rules: [] };
+    el.requests = next;
+    await flush();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0].options!.requests!.rules).toBe(next.rules);
+  });
+
+  it('takes over a policy that was set before the element was defined', async () => {
+    const tag = 'late-lightbird-player';
+    const el = document.createElement(tag) as LightBirdPlayerElement;
+    el.requests = requests;
+    el.setAttribute('src', 'https://media.example.com/clip.mp4');
+    document.body.append(el);
+    register(tag);
+    await flush();
+    expect(el.requests).toBe(requests);
+    expect(Object.keys(el)).not.toContain('requests');
+    expect(createdPlayers[0].options!.requests!.rules).toBe(requests.rules);
+  });
+
+  it('explains a refused probe without naming the source', async () => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response('', { status: 401 }));
+    const el = create({ src: 'https://media.example.com/channel?signature=private-signature' });
+    const errors: CustomEvent[] = [];
+    el.addEventListener('error', (e) => errors.push(e as CustomEvent));
+    document.body.append(el);
+    await flush();
+    await flush();
+    expect(errors.map(({ detail }) => detail.playbackError.code)).toEqual(['authorization']);
+    expect(JSON.stringify(errors[0].detail)).not.toMatch(/private|https?:/);
+    expect(createdPlayers).toHaveLength(0);
+  });
+
+  it('reports a refused probe when core cannot load either', async () => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response('', { status: 401 }));
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('@lightbird/core', () => { throw new Error('chunk is missing'); });
+      try {
+        const el = create({ src: 'https://media.example.com/channel' });
+        const onError = jest.fn();
+        el.addEventListener('error', onError);
+        document.body.append(el);
+        await flush();
+        await flush();
+        expect(onError.mock.calls.map(([{ detail }]) => detail.error)).toEqual(['The playback engine could not load.']);
+      } finally {
+        jest.dontMock('@lightbird/core');
+      }
+    });
+  });
+
+  it('fetches subtitle files again that were added before the policy', async () => {
+    const answers: Array<(response: Response) => void> = [];
+    const fetchMock = jest.fn().mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+    global.fetch = fetchMock;
+    const el = create({ src: 'movie.mp4' }, null);
+    el.subtitles = [{ src: 'https://media.example.com/en.vtt' }, { src: 'https://media.example.com/fr.srt' }];
+    document.body.append(el);
+    await flush();
+    const tracks = () => Array.from(el.mediaElement.querySelectorAll('track'));
+    const before = tracks();
+    expect(before[0].src).toBe('https://media.example.com/en.vtt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    el.requests = requests;
+    await flush();
+    expect(before[0]).not.toHaveAttribute('src');
+    expect(fetchMock.mock.calls.slice(1).map(([url, { headers }]) => [url, new Headers(headers).get('authorization')]))
+      .toEqual([['https://media.example.com/en.vtt', secret], ['https://media.example.com/fr.srt', secret]]);
+    // The answer to the first request, without the policy, comes too late.
+    answers[0](new Response('1'));
+    await flush();
+    expect(before[1]).not.toHaveAttribute('src');
+    answers.slice(1).forEach(answer => answer(new Response('WEBVTT')));
+    await flush();
+    expect(tracks()).toEqual(before);
+    for (const track of before) expect(track.src).toMatch(/^blob:/);
+
+    // A renewed token does not load them once more.
+    el.requests = { rules: [] };
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['en.vtt', 'en.srt'])('does not name the address of %s when it is missing', async (file) => {
+    global.fetch = jest.fn().mockImplementation(async () => new Response('', { status: 404 }));
+    const el = create({ src: 'movie.mp4' });
+    const errors: CustomEvent[] = [];
+    el.addEventListener('error', (e) => errors.push(e as CustomEvent));
+    el.subtitles = [{ src: `https://media.example.com/${file}?signature=private-signature` }];
+    document.body.append(el);
+    await flush();
+    expect(errors).toHaveLength(1);
+    expect(errors[0].detail.error).toContain('HTTP 404');
+    expect(JSON.stringify(errors[0].detail)).not.toMatch(/private|https?:/);
+  });
+
+  it('fetches subtitle files with the policy, and stops when they are removed', async () => {
+    const fetchMock = jest.fn().mockImplementation(async () => new Response('WEBVTT'));
+    global.fetch = fetchMock;
+    const el = create({ src: 'movie.mp4' });
+    el.subtitles = [{ src: 'https://media.example.com/en.vtt', label: 'English' }];
+    document.body.append(el);
+    await flush();
+    const track = el.mediaElement.querySelector('track')!;
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('authorization')).toBe(secret);
+    expect(track.src).toMatch(/^blob:/);
+
+    fetchMock.mockImplementation((_url, { signal }: RequestInit) =>
+      new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))));
+    const onError = jest.fn();
+    el.addEventListener('error', onError);
+    el.subtitles = [{ src: 'https://media.example.com/fr.vtt' }];
+    await flush();
+    el.subtitles = [];
+    await flush();
+    expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true);
+    expect(onError).not.toHaveBeenCalled();
   });
 });
 

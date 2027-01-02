@@ -9,7 +9,7 @@
       "typeOnly": true
     },
     "createVideoPlayer": {
-      "signature": "declare function createVideoPlayer(source: MediaSource, externalSubtitles?: File[], onProgress?: (progress: number) => void, options?: Pick<MediaSourceOptions, 'type'>): VideoPlayer;",
+      "signature": "declare function createVideoPlayer(source: MediaSource, externalSubtitles?: File[], onProgress?: (progress: number) => void, options?: Pick<MediaSourceOptions, 'type' | 'requests'>): VideoPlayer;",
       "typeOnly": false
     },
     "prepareVideoPlayer": {
@@ -21,11 +21,27 @@
       "typeOnly": true
     },
     "MediaSourceOptions": {
-      "signature": "interface MediaSourceOptions {\n    type?: MediaSourceType;\n    signal?: AbortSignal;\n}",
+      "signature": "interface MediaSourceOptions {\n    type?: MediaSourceType;\n    signal?: AbortSignal;\n    /** Headers and credentials for the requests of this source. */\n    requests?: MediaRequestPolicy;\n}",
       "typeOnly": true
     },
     "MediaSourceType": {
       "signature": "type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';",
+      "typeOnly": true
+    },
+    "MediaRequestPolicy": {
+      "signature": "interface MediaRequestPolicy {\n    rules: MediaRequestRule[];\n}",
+      "typeOnly": true
+    },
+    "MediaRequestRule": {
+      "signature": "interface MediaRequestRule {\n    /** Origins the rule is for, such as `https://media.example.com`. They must match exactly. */\n    origins: string[];\n    /** Requests the rule is for. All of them when left out. */\n    kinds?: MediaRequestKind[];\n    /** Headers to add. A function runs for every request, so it can return a fresh token. */\n    headers?: Record<string, string> | ((request: MediaRequest) => Record<string, string> | Promise<Record<string, string>>);\n    /** As for `fetch`. `include` sends the cookies of another origin. */\n    credentials?: RequestCredentials;\n    /**\n     * A request with headers, or with the credentials `include`, fails when the server redirects\n     * it, since the browser would send them on. Set this if every redirect target may have them.\n     */\n    followRedirects?: boolean;\n}",
+      "typeOnly": true
+    },
+    "MediaRequest": {
+      "signature": "interface MediaRequest {\n    /** The absolute address. */\n    url: string;\n    kind: MediaRequestKind;\n    /** Aborted when the source is closed or replaced. */\n    signal?: AbortSignal;\n}",
+      "typeOnly": true
+    },
+    "MediaRequestKind": {
+      "signature": "type MediaRequestKind = 'probe' | 'media' | 'manifest' | 'segment' | 'key' | 'text';",
       "typeOnly": true
     },
     "VideoPlayer": {
@@ -57,7 +73,7 @@
       "typeOnly": false
     },
     "HLSPlayer": {
-      "signature": "declare class HLSPlayer implements VideoPlayer {\n    onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void;\n    /**\n     * Reports a connection or device that is too slow for the stream, and `null`\n     * once playback has recovered. Subscribe before initialization.\n     */\n    onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void;\n    constructor(url: string);\n    initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile>;\n    /**\n     * What the engine in use lets a page select. Browsers that play HLS themselves\n     * choose the rendition, so quality needs hls.js. Audio also works there when\n     * the browser lists the stream's tracks, as Safari does.\n     */\n    getCapabilities(): {\n        audioSelection: boolean;\n        qualitySelection: boolean;\n    };\n    getPlaybackPath(): PlaybackPath | null;\n    getAudioTracks(): AudioTrack[];\n    getSubtitles(): Subtitle[];\n    /**\n     * The selected subtitle, or `-1` when off. A forced track that shows only\n     * because subtitles are off counts as off.\n     */\n    getActiveSubtitleTrackId(): string;\n    /**\n     * Selects a subtitle, or turns subtitles off with `-1`. While they are off, a\n     * forced track in the language of the audio still shows. Pass `forced: false`\n     * to hide that too, for a page that shows subtitles of its own.\n     */\n    switchSubtitle(trackId?: string, { forced }?: {\n        forced?: boolean;\n    }): Promise<void>;\n    switchAudioTrack(trackId: string): Promise<void>;\n    /** Quality renditions — not on `VideoPlayer`; read directly by the quality hook. */\n    getQualityLevels(): QualityLevel[];\n    /** The id of the audio track the engine has selected, or `null` when none is known. */\n    getActiveAudioTrackId(): string | null;\n    /** Pins a quality level; `-1` restores automatic (ABR) selection. */\n    setQualityLevel(levelIndex: number): void;\n    /**\n     * Index of the active rendition, or `-1` for automatic (ABR) selection /\n     * before the manifest loads / on the native-HLS path. Reflects what hls.js\n     * is currently playing, which may differ from the user's requested level\n     * while ABR is adapting.\n     */\n    getCurrentLevel(): number;\n    /**\n     * The requested quality level: `-1` for automatic (ABR) selection, otherwise\n     * the index of the pinned rendition. Unchanged by ABR adaptation; use\n     * {@link getCurrentLevel} for what is actually playing. Read from hls.js,\n     * which moves or clears the pin when it removes a level.\n     */\n    getRequestedLevel(): number;\n    /**\n     * HLS-specific metadata for the video info panel, derived from the active\n     * rendition. Returns an empty object before the manifest loads or on the\n     * native-HLS path (where hls.js is never instantiated).\n     */\n    getMetadata(): Partial<VideoMetadata>;\n    /**\n     * Subscribe to HLS events that change the info-panel metadata or the track\n     * and quality menus (manifest parsed, levels updated, quality level switched,\n     * and audio or subtitle track updates and switches). On the native HLS path\n     * it reports changes to the browser's audio and text tracks. Subscribe at any time.\n     */\n    onMetadataChange(callback: () => void): () => void;\n    destroy(): void;\n    /** The latest live seek window. An ended EVENT playlist is exposed as VOD. */\n    getLiveWindow(): LiveWindow | null;\n    /** Seeks within the current window, or to the engine's live sync target. */\n    seekLive(time?: number): void;\n    static isCompatible(url: string): boolean;\n}",
+      "signature": "declare class HLSPlayer implements VideoPlayer {\n    onPlaybackError(callback: (error: PlaybackErrorDetail) => void): () => void;\n    /**\n     * Reports a connection or device that is too slow for the stream, and `null`\n     * once playback has recovered. Subscribe before initialization.\n     */\n    onPlaybackWarning(callback: (warning: PlaybackWarning | null) => void): () => void;\n    /** Without `requests`, hls.js and the browser load the stream with their defaults. */\n    constructor(url: string, requests?: MediaRequestPolicy | undefined);\n    initialize(videoElement: HTMLVideoElement): Promise<HLSPlayerFile>;\n    /**\n     * What the engine in use lets a page select. Browsers that play HLS themselves\n     * choose the rendition, so quality needs hls.js. Audio also works there when\n     * the browser lists the stream's tracks, as Safari does.\n     */\n    getCapabilities(): {\n        audioSelection: boolean;\n        qualitySelection: boolean;\n    };\n    getPlaybackPath(): PlaybackPath | null;\n    getAudioTracks(): AudioTrack[];\n    getSubtitles(): Subtitle[];\n    /**\n     * The selected subtitle, or `-1` when off. A forced track that shows only\n     * because subtitles are off counts as off.\n     */\n    getActiveSubtitleTrackId(): string;\n    /**\n     * Selects a subtitle, or turns subtitles off with `-1`. While they are off, a\n     * forced track in the language of the audio still shows. Pass `forced: false`\n     * to hide that too, for a page that shows subtitles of its own.\n     */\n    switchSubtitle(trackId?: string, { forced }?: {\n        forced?: boolean;\n    }): Promise<void>;\n    switchAudioTrack(trackId: string): Promise<void>;\n    /** Quality renditions — not on `VideoPlayer`; read directly by the quality hook. */\n    getQualityLevels(): QualityLevel[];\n    /** The id of the audio track the engine has selected, or `null` when none is known. */\n    getActiveAudioTrackId(): string | null;\n    /** Pins a quality level; `-1` restores automatic (ABR) selection. */\n    setQualityLevel(levelIndex: number): void;\n    /**\n     * Index of the active rendition, or `-1` for automatic (ABR) selection /\n     * before the manifest loads / on the native-HLS path. Reflects what hls.js\n     * is currently playing, which may differ from the user's requested level\n     * while ABR is adapting.\n     */\n    getCurrentLevel(): number;\n    /**\n     * The requested quality level: `-1` for automatic (ABR) selection, otherwise\n     * the index of the pinned rendition. Unchanged by ABR adaptation; use\n     * {@link getCurrentLevel} for what is actually playing. Read from hls.js,\n     * which moves or clears the pin when it removes a level.\n     */\n    getRequestedLevel(): number;\n    /**\n     * HLS-specific metadata for the video info panel, derived from the active\n     * rendition. Returns an empty object before the manifest loads or on the\n     * native-HLS path (where hls.js is never instantiated).\n     */\n    getMetadata(): Partial<VideoMetadata>;\n    /**\n     * Subscribe to HLS events that change the info-panel metadata or the track\n     * and quality menus (manifest parsed, levels updated, quality level switched,\n     * and audio or subtitle track updates and switches). On the native HLS path\n     * it reports changes to the browser's audio and text tracks. Subscribe at any time.\n     */\n    onMetadataChange(callback: () => void): () => void;\n    destroy(): void;\n    /** The latest live seek window. An ended EVENT playlist is exposed as VOD. */\n    getLiveWindow(): LiveWindow | null;\n    /** Seeks within the current window, or to the engine's live sync target. */\n    seekLive(time?: number): void;\n    static isCompatible(url: string): boolean;\n}",
       "typeOnly": false
     },
     "LiveWindow": {
@@ -355,7 +371,11 @@
       "typeOnly": false
     },
     "resolveMediaSourceType": {
-      "signature": "declare function resolveMediaSourceType(source: MediaSource, { type, signal }?: MediaSourceOptions): Promise<MediaSourceType>;",
+      "signature": "declare function resolveMediaSourceType(source: MediaSource, { type, signal, requests }?: MediaSourceOptions): Promise<MediaSourceType>;",
+      "typeOnly": false
+    },
+    "fetchMediaResource": {
+      "signature": "declare function fetchMediaResource(request: MediaRequest, requests?: MediaRequestPolicy, init?: RequestInit): Promise<Response>;",
       "typeOnly": false
     },
     "MediaSource": {
@@ -363,11 +383,27 @@
       "typeOnly": true
     },
     "MediaSourceOptions": {
-      "signature": "interface MediaSourceOptions {\n    type?: MediaSourceType;\n    signal?: AbortSignal;\n}",
+      "signature": "interface MediaSourceOptions {\n    type?: MediaSourceType;\n    signal?: AbortSignal;\n    /** Headers and credentials for the requests of this source. */\n    requests?: MediaRequestPolicy;\n}",
       "typeOnly": true
     },
     "MediaSourceType": {
       "signature": "type MediaSourceType = 'native' | 'mkv' | 'hls' | 'dash';",
+      "typeOnly": true
+    },
+    "MediaRequestPolicy": {
+      "signature": "interface MediaRequestPolicy {\n    rules: MediaRequestRule[];\n}",
+      "typeOnly": true
+    },
+    "MediaRequestRule": {
+      "signature": "interface MediaRequestRule {\n    /** Origins the rule is for, such as `https://media.example.com`. They must match exactly. */\n    origins: string[];\n    /** Requests the rule is for. All of them when left out. */\n    kinds?: MediaRequestKind[];\n    /** Headers to add. A function runs for every request, so it can return a fresh token. */\n    headers?: Record<string, string> | ((request: MediaRequest) => Record<string, string> | Promise<Record<string, string>>);\n    /** As for `fetch`. `include` sends the cookies of another origin. */\n    credentials?: RequestCredentials;\n    /**\n     * A request with headers, or with the credentials `include`, fails when the server redirects\n     * it, since the browser would send them on. Set this if every redirect target may have them.\n     */\n    followRedirects?: boolean;\n}",
+      "typeOnly": true
+    },
+    "MediaRequest": {
+      "signature": "interface MediaRequest {\n    /** The absolute address. */\n    url: string;\n    kind: MediaRequestKind;\n    /** Aborted when the source is closed or replaced. */\n    signal?: AbortSignal;\n}",
+      "typeOnly": true
+    },
+    "MediaRequestKind": {
+      "signature": "type MediaRequestKind = 'probe' | 'media' | 'manifest' | 'segment' | 'key' | 'text';",
       "typeOnly": true
     }
   },
@@ -651,11 +687,11 @@
   },
   "@lightbird/player-react": {
     "LightBirdPlayer": {
-      "signature": "declare const LightBirdPlayer: ({ emptyStateIcon, emptyStateTitle, emptyStateDescription, emptyStateHint, hideEmptyPlaylist, sourceType: defaultSourceType, onCurrentItemChange, diagnostics, }?: LightBirdPlayerProps) => react_jsx_runtime.JSX.Element;",
+      "signature": "declare const LightBirdPlayer: ({ emptyStateIcon, emptyStateTitle, emptyStateDescription, emptyStateHint, hideEmptyPlaylist, sourceType: defaultSourceType, requests: requestPolicy, onCurrentItemChange, diagnostics, }?: LightBirdPlayerProps) => react_jsx_runtime.JSX.Element;",
       "typeOnly": false
     },
     "LightBirdPlayerProps": {
-      "signature": "interface LightBirdPlayerProps {\n    /** Decorative illustration shown before a video is loaded. */\n    emptyStateIcon?: React$1.ReactNode;\n    /** Heading shown before a video is loaded. Defaults to \"No video loaded\". */\n    emptyStateTitle?: React$1.ReactNode;\n    /**\n     * Text under the empty state heading. Defaults to \"Open a video from your\n     * device or paste a stream URL.\".\n     */\n    emptyStateDescription?: React$1.ReactNode;\n    /**\n     * Small print under the empty state buttons, shown on wider screens only.\n     * Defaults to \"You can also drop video and subtitle files here.\".\n     */\n    emptyStateHint?: React$1.ReactNode;\n    /**\n     * Keeps the playlist out of the way while no video is open. With an empty\n     * playlist the sidebar takes up no space and the compact \"Playlist\" button\n     * is not shown; \"Open URL\" still opens it. Opening a video brings the\n     * sidebar in, and closing the video folds it to its strip, which is hidden\n     * again once the last item is removed. Defaults to false.\n     */\n    hideEmptyPlaylist?: boolean;\n    /** Default routing hint for opened URLs. Playlist entries can override it. */\n    sourceType?: MediaSourceType;\n    /**\n     * Called when the current playlist item changes: a video starts loading,\n     * another one is selected, or the video is closed (`null`). Removing the\n     * current item from the playlist closes it too. Not called on mount.\n     */\n    onCurrentItemChange?: (item: PlaylistItem | null) => void;\n    /**\n     * Records how playback goes, from `@lightbird/core/diagnostics`. Each video becomes a\n     * session, and \"Video information\" shows its numbers and can save them as a file.\n     * Give every player its own, and keep the same one between renders.\n     * @experimental\n     */\n    diagnostics?: PlaybackDiagnostics;\n}",
+      "signature": "interface LightBirdPlayerProps {\n    /** Decorative illustration shown before a video is loaded. */\n    emptyStateIcon?: React$1.ReactNode;\n    /** Heading shown before a video is loaded. Defaults to \"No video loaded\". */\n    emptyStateTitle?: React$1.ReactNode;\n    /**\n     * Text under the empty state heading. Defaults to \"Open a video from your\n     * device or paste a stream URL.\".\n     */\n    emptyStateDescription?: React$1.ReactNode;\n    /**\n     * Small print under the empty state buttons, shown on wider screens only.\n     * Defaults to \"You can also drop video and subtitle files here.\".\n     */\n    emptyStateHint?: React$1.ReactNode;\n    /**\n     * Keeps the playlist out of the way while no video is open. With an empty\n     * playlist the sidebar takes up no space and the compact \"Playlist\" button\n     * is not shown; \"Open URL\" still opens it. Opening a video brings the\n     * sidebar in, and closing the video folds it to its strip, which is hidden\n     * again once the last item is removed. Defaults to false.\n     */\n    hideEmptyPlaylist?: boolean;\n    /** Default routing hint for opened URLs. Playlist entries can override it. */\n    sourceType?: MediaSourceType;\n    /**\n     * Headers and credentials for the requests of opened URLs, by origin and kind. Requests that\n     * no rule matches keep the browser's defaults. Give it from the start: a later value applies\n     * to the requests that follow, and a function in `headers` can return a fresh token each time.\n     */\n    requests?: MediaRequestPolicy;\n    /**\n     * Called when the current playlist item changes: a video starts loading,\n     * another one is selected, or the video is closed (`null`). Removing the\n     * current item from the playlist closes it too. Not called on mount.\n     */\n    onCurrentItemChange?: (item: PlaylistItem | null) => void;\n    /**\n     * Records how playback goes, from `@lightbird/core/diagnostics`. Each video becomes a\n     * session, and \"Video information\" shows its numbers and can save them as a file.\n     * Give every player its own, and keep the same one between renders.\n     * @experimental\n     */\n    diagnostics?: PlaybackDiagnostics;\n}",
       "typeOnly": true
     },
     "PlayerControls": {
@@ -709,7 +745,7 @@
   },
   "@lightbird/player": {
     "LightBirdPlayerElement": {
-      "signature": "declare class LightBirdPlayerElement extends HTMLElementBase {\n    static readonly tagName = \"lightbird-player\";\n    static get observedAttributes(): string[];\n    constructor();\n    connectedCallback(): void;\n    disconnectedCallback(): void;\n    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void;\n    /** The media URL reflected by the `src` attribute. */\n    get src(): string;\n    set src(value: string);\n    get controls(): boolean;\n    set controls(value: boolean);\n    /**\n     * When set alongside `controls`, the browser's built-in `<video>` controls\n     * are used instead of LightBird's styled bar.\n     */\n    get nativeControls(): boolean;\n    set nativeControls(value: boolean);\n    get autoplay(): boolean;\n    set autoplay(value: boolean);\n    get muted(): boolean;\n    set muted(value: boolean);\n    get poster(): string;\n    set poster(value: string);\n    get subtitles(): SubtitleSource[];\n    set subtitles(value: SubtitleSource[]);\n    /** Current playback position in seconds. Assign a value to seek. */\n    get currentTime(): number;\n    set currentTime(value: number);\n    get duration(): number;\n    get paused(): boolean;\n    get ended(): boolean;\n    get volume(): number;\n    set volume(value: number);\n    get playbackRate(): number;\n    set playbackRate(value: number);\n    /** The underlying `<video>` element living inside the shadow root. */\n    get mediaElement(): HTMLVideoElement;\n    /** Start playback, returning the browser's playback promise. */\n    play(): Promise<void>;\n    /** Pause the underlying video element. */\n    pause(): void;\n}",
+      "signature": "declare class LightBirdPlayerElement extends HTMLElementBase {\n    static readonly tagName = \"lightbird-player\";\n    static get observedAttributes(): string[];\n    constructor();\n    connectedCallback(): void;\n    disconnectedCallback(): void;\n    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void;\n    /** The media URL reflected by the `src` attribute. */\n    get src(): string;\n    set src(value: string);\n    get controls(): boolean;\n    set controls(value: boolean);\n    /**\n     * When set alongside `controls`, the browser's built-in `<video>` controls\n     * are used instead of LightBird's styled bar.\n     */\n    get nativeControls(): boolean;\n    set nativeControls(value: boolean);\n    get autoplay(): boolean;\n    set autoplay(value: boolean);\n    get muted(): boolean;\n    set muted(value: boolean);\n    get poster(): string;\n    set poster(value: string);\n    get subtitles(): SubtitleSource[];\n    set subtitles(value: SubtitleSource[]);\n    /**\n     * Headers and credentials for the requests of this player, by origin and kind. Set it before\n     * `src`: a source that is loading without one keeps the browser's defaults. A new policy\n     * applies to the requests that an HLS stream still makes, and to sources and subtitle files that\n     * are loaded after it. It is a property only, so no token shows in the page.\n     */\n    get requests(): MediaRequestPolicy | null;\n    set requests(value: MediaRequestPolicy | null);\n    /** Current playback position in seconds. Assign a value to seek. */\n    get currentTime(): number;\n    set currentTime(value: number);\n    get duration(): number;\n    get paused(): boolean;\n    get ended(): boolean;\n    get volume(): number;\n    set volume(value: number);\n    get playbackRate(): number;\n    set playbackRate(value: number);\n    /** The underlying `<video>` element living inside the shadow root. */\n    get mediaElement(): HTMLVideoElement;\n    /** Start playback, returning the browser's playback promise. */\n    play(): Promise<void>;\n    /** Pause the underlying video element. */\n    pause(): void;\n}",
       "typeOnly": false
     },
     "register": {
@@ -726,6 +762,22 @@
     },
     "PlaylistItem": {
       "signature": "interface PlaylistItem {\n    /** Media URL. */\n    src: string;\n    /** Optional override for URL discovery. */\n    type?: MediaSourceType;\n    /** Human-readable title shown in the playlist menu. */\n    title?: string;\n    /** Poster image for this entry. */\n    poster?: string;\n}",
+      "typeOnly": true
+    },
+    "MediaRequestPolicy": {
+      "signature": "interface MediaRequestPolicy {\n    rules: MediaRequestRule[];\n}",
+      "typeOnly": true
+    },
+    "MediaRequestRule": {
+      "signature": "interface MediaRequestRule {\n    /** Origins the rule is for, such as `https://media.example.com`. They must match exactly. */\n    origins: string[];\n    /** Requests the rule is for. All of them when left out. */\n    kinds?: MediaRequestKind[];\n    /** Headers to add. A function runs for every request, so it can return a fresh token. */\n    headers?: Record<string, string> | ((request: MediaRequest) => Record<string, string> | Promise<Record<string, string>>);\n    /** As for `fetch`. `include` sends the cookies of another origin. */\n    credentials?: RequestCredentials;\n    /**\n     * A request with headers, or with the credentials `include`, fails when the server redirects\n     * it, since the browser would send them on. Set this if every redirect target may have them.\n     */\n    followRedirects?: boolean;\n}",
+      "typeOnly": true
+    },
+    "MediaRequest": {
+      "signature": "interface MediaRequest {\n    /** The absolute address. */\n    url: string;\n    kind: MediaRequestKind;\n    /** Aborted when the source is closed or replaced. */\n    signal?: AbortSignal;\n}",
+      "typeOnly": true
+    },
+    "MediaRequestKind": {
+      "signature": "type MediaRequestKind = 'probe' | 'media' | 'manifest' | 'segment' | 'key' | 'text';",
       "typeOnly": true
     }
   }
