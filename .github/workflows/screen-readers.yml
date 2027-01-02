@@ -13,6 +13,7 @@ on:
       - 'packages/web-component/src/**'
       - 'packages/lightbird/src/react/**'
       - 'packages/lightbird/src/subtitles/**'
+      - 'packages/lightbird/src/captions.ts'
       - 'packages/lightbird/src/players/hls-*'
       - 'tests/accessibility/**'
       - 'tests/media-fixtures/**'

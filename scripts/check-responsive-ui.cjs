@@ -243,6 +243,13 @@ async function upload(page, count = 1) {
       name: 'captions.vtt', mimeType: 'text/vtt', buffer: Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:07.000\nResponsive captions\n'),
     });
     await page.getByText(/captions\.vtt/).waitFor();
+    await page.getByRole('radio', { name: /captions/ }).click();
+    await page.getByRole('button', { name: 'Subtitle settings' }).click();
+    await page.getByRole('slider', { name: 'Text size' }).press('End');
+    await bounded(page.getByRole('dialog', { name: 'Subtitles' }), page);
+    const caption = page.locator('.lb-captions').getByText('Responsive captions', { exact: true });
+    await bounded(caption, page);
+    await page.getByRole('button', { name: 'Reset style and position' }).click();
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.exitFullscreen());
     console.log('PASS narrow desktop embed, fullscreen menus, subtitle upload');

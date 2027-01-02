@@ -72,6 +72,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const MISTAKES = {
   'no-core': { 'core.js': { status: 404 } },
   'text-core': { 'core.js': { type: 'text/plain' } },
+  'no-captions': { 'captions.js': { status: 404 } },
   'no-worker': { 'engine-worker.js': { status: 404 } },
   'no-engine': { 'engine/engine.mjs': { status: 404 }, 'engine/engine.wasm': { status: 404 } },
   'old-engine': { 'engine/engine.wasm': { body: '\0asm of an earlier version' } },
@@ -177,6 +178,43 @@ async function main() {
       await page.close();
     });
   }
+  const showSubtitle = async page => {
+    await page.evaluate(() => {
+      const src = URL.createObjectURL(new Blob(['WEBVTT\n\n00:00.000 --> 01:00.000\nA line'], { type: 'text/vtt' }));
+      window.player.subtitles = [{ src, label: 'English', srclang: 'en' }];
+    });
+    const menu = page.getByRole('button', { name: 'Subtitles', exact: true });
+    await menu.click();
+    await page.getByRole('button', { name: 'English' }).click();
+    await page.waitForFunction(() => {
+      const [track] = window.player.mediaElement.textTracks;
+      return track.mode === 'showing' && track.cues?.length;
+    });
+    return menu;
+  };
+  for (const kind of ['script', 'module']) {
+    check(`${kind}: the subtitle settings load with the first subtitle under a strict policy`, async () => {
+      const page = await open(`/strict/captions-${kind}/${kind}`, { src: `${media.url}/clip.mp4`, controls: '' });
+      await plays(page);
+      const menu = await showSubtitle(page);
+      await page.waitForFunction(() => window.player.shadowRoot.querySelector('.lb-captions'));
+      if (!await page.getByRole('button', { name: 'Subtitle settings' }).isVisible()) await menu.click();
+      await page.getByRole('button', { name: 'Subtitle settings' }).click();
+      await page.getByRole('button', { name: 'Yellow on black' }).click();
+      await page.waitForFunction(() => window.player.shadowRoot.querySelector('.lb-captions').textContent === 'A line');
+      assert.deepEqual(asked(`captions-${kind}`).slice(1), ['captions.js']);
+      assert.deepEqual(page.violations, []);
+      await page.close();
+    });
+  }
+  check('no-captions: the browser shows the subtitles without their settings', async () => {
+    const page = await open('/open/no-captions/script', { src: `${media.url}/clip.mp4`, controls: '' });
+    await plays(page);
+    await showSubtitle(page);
+    assert(asked('no-captions').includes('captions.js'));
+    assert.equal(await page.getByRole('button', { name: 'Subtitle settings' }).count(), 0);
+    await page.close();
+  });
   for (const source of ['stream.m3u8', 'vod.mpd']) {
     check(`${source} plays from the CDN under a strict policy`, async () => {
       const page = await open('/strict/streams/script', { src: `${media.url}/${source}` });

@@ -77,6 +77,42 @@ describe('LightBirdPlayer embedded subtitles', () => {
     expect(document.querySelector('canvas.lb-styled-subtitles')).toBe(canvas);
   });
 
+  it('shows the text of styled ones when the viewer replaces their style', async () => {
+    const film = fakePlayer([STYLED]);
+    render(<LightBirdPlayer />);
+    await open('Film.mkv', film);
+    await act(async () => mockControls.onSubtitleChange('1'));
+    const { captionSettings } = mockControls;
+    expect(captionSettings.getState().track).toMatchObject({ styled: true, browserOnly: false });
+    act(() => captionSettings.update({ restyle: true }));
+    expect(film.setSubtitleCanvas).toHaveBeenLastCalledWith(null);
+    expect(mockOverlay.activeSubtitle).toBe('1');
+    expect(mockOverlay.settings).toBe(captionSettings);
+    act(() => captionSettings.reset());
+    expect(film.setSubtitleCanvas).toHaveBeenLastCalledWith(document.querySelector('canvas.lb-styled-subtitles'));
+    expect(mockOverlay.activeSubtitle).toBe('-1');
+  });
+
+  it('keeps the timing of a subtitle with its file', async () => {
+    render(<LightBirdPlayer />);
+    await open('Film.mkv', fakePlayer([PLAIN]));
+    await act(async () => mockControls.onSubtitleChange('0'));
+    const { captionSettings } = mockControls;
+    act(() => captionSettings.setOffset(2));
+    await open('Other.mkv', fakePlayer([PLAIN]));
+    await act(async () => mockControls.onSubtitleChange('0'));
+    await act(async () => mockControls.onNext());
+    const names = () => captionSettings.getState().track?.name;
+    await act(async () => mockControls.onSubtitleChange('0'));
+    expect(names()).toContain('English');
+    const offsets = [captionSettings.getState().offset];
+    jest.mocked(createVideoPlayer).mockReturnValueOnce(fakePlayer([PLAIN]) as any);
+    await act(async () => mockControls.onPrevious());
+    await act(async () => mockControls.onSubtitleChange('0'));
+    offsets.push(captionSettings.getState().offset);
+    expect(offsets.sort()).toEqual([0, 2]);
+  });
+
   it('lists subtitles that the player finds later, and only those of the open file', async () => {
     const first = fakePlayer([]);
     render(<LightBirdPlayer />);

@@ -1,4 +1,6 @@
 import type { LiveWindow } from '@lightbird/core';
+import type { Captions } from './captions';
+import { paintRange } from './range';
 
 /**
  * Styled, framework-agnostic control bar for `<lightbird-player>`.
@@ -30,6 +32,8 @@ export interface ControlBar {
     onSelect: (id: string) => void,
   ) => void;
   setStreamSubtitles: (selection: StreamSubtitleSelection | null) => void;
+  /** Adds the caption settings to the Subtitles menu. */
+  setCaptions: (added: Captions) => void;
   /**
    * Supply HLS quality renditions. The quality button + menu appear only when
    * there are two or more levels. `requestedIndex` is the user's choice (-1 =
@@ -58,8 +62,10 @@ export interface ControlBar {
 }
 
 interface StreamSubtitleSelection {
-  tracks: Array<{ id: string; name: string; forced?: boolean }>;
+  tracks: Array<{ id: string; name: string; forced?: boolean; styled?: boolean }>;
   activeId: string;
+  /** The browser draws them in a way that the caption settings cannot change. */
+  browserOnly?: boolean;
   /** `forced: false` also hides forced subtitles, which otherwise show while the stream's are off. */
   onSelect: (id: string, options?: { forced: boolean }) => void;
 }
@@ -336,16 +342,6 @@ function formatBitrate(bitsPerSecond: number): string {
   return mbps >= 10 ? `${Math.round(mbps)} Mbps` : `${Math.round(mbps * 10) / 10} Mbps`;
 }
 
-/** Paint the played portion of a range input as an accent-coloured fill. */
-function paintRange(range: HTMLInputElement, accent = 'var(--lb-accent)'): void {
-  const min = Number(range.min) || 0;
-  const max = Number(range.max) || 1;
-  const pct = max > min ? ((Number(range.value) - min) / (max - min)) * 100 : 0;
-  range.style.background =
-    `linear-gradient(to right, ${accent} 0%, ${accent} ${pct}%,` +
-    ` rgba(255,255,255,.25) ${pct}%, rgba(255,255,255,.25) 100%)`;
-}
-
 function makeButton(cls: string, label: string, icon: string): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -371,6 +367,7 @@ function pipSupported(video: HTMLVideoElement): boolean {
  * @param video     The `<video>` the controls drive.
  * @param host      The element to fullscreen (the custom element host).
  * @param features  Allow-list of features to render. Defaults to all.
+ * @param onSubtitles  Called when the Subtitles menu has something to choose, also again.
  */
 /**
  * Text tracks that a stream added to its element. They cannot be removed, and are not subtitles of the next
@@ -388,6 +385,7 @@ export function createControlBar(
   video: HTMLVideoElement,
   host: HTMLElement,
   features: Set<ControlFeature> = new Set(ALL_FEATURES),
+  onSubtitles?: () => void,
 ): ControlBar {
   const has = (f: ControlFeature): boolean => features.has(f);
 
@@ -515,8 +513,10 @@ export function createControlBar(
   const isPip = (): boolean => pipActive;
   const anyMenuOpen = (): boolean => menus.some((m) => m.dataset.open === '1');
 
+  let captions: Captions | undefined;
   const refreshShow = (): void => {
     root.dataset.show = video.paused || anyMenuOpen() ? '1' : '0';
+    if (captions) captions.layer.dataset.raised = root.dataset.show;
   };
 
   // Keep each trigger's aria-expanded in step with its menu's open state.
@@ -533,6 +533,7 @@ export function createControlBar(
     syncMenuAria();
     refreshShow();
     if (restoreFocus) triggers[active]?.focus();
+    if (captionPage) closeCaptionPage();
   };
   const toggleMenu = (menu: HTMLElement): void => {
     if (menu.dataset.open === '1') {
@@ -540,6 +541,8 @@ export function createControlBar(
       return;
     }
     closeMenus();
+    // All of it stays inside a small player, above the row of buttons.
+    if (host.clientHeight) menu.style.maxHeight = `${Math.min(260, host.clientHeight - 56)}px`;
     menu.dataset.open = '1';
     syncMenuAria();
     refreshShow();
@@ -633,6 +636,28 @@ export function createControlBar(
     pipBtn.setAttribute('aria-pressed', String(isPip()));
   };
 
+  /** The caption settings, while they stand in for the list of subtitles. */
+  let captionPage: ReturnType<Captions['createPage']> | null = null;
+  function closeCaptionPage(): void {
+    captionPage?.destroy();
+    captionPage = null;
+    syncCc();
+  }
+  const setCaptions = (added: Captions): void => {
+    captions = added;
+    refreshShow();
+    syncCc();
+  };
+  function openCaptionPage({ createPage }: Captions): void {
+    captionPage = createPage(() => {
+      closeCaptionPage();
+      menuControls(subtitleMenu).pop()?.focus();
+    });
+    subtitleMenu.replaceChildren(captionPage.element);
+    subtitleMenu.scrollTop = 0;
+    menuControls(subtitleMenu)[0]?.focus();
+  }
+
   /** Rebuild the subtitle picker from the current text-track list. */
   function syncCc(): void {
     const allTracks = Array.from(video.textTracks);
@@ -653,18 +678,32 @@ export function createControlBar(
       ...(streamSubtitles?.tracks ?? []).map(track => ({
         key: track.id,
         name: track.name + (track.forced ? ' (forced)' : ''),
+        styled: track.styled,
+        browserOnly: streamSubtitles?.browserOnly,
         select: () => { selectTrack(null); streamSubtitles?.onSelect(track.id); },
       })),
       ...tracks.map((track, index) => ({
         key: track,
         name: track.label || track.language || `Track ${index + 1}`,
+        styled: false,
+        browserOnly: false,
         select: () => { streamSubtitles?.onSelect('-1', { forced: false }); selectTrack(track); },
       })),
     ];
     ccBtn.hidden = !has('subtitles') || options.length === 0;
+    if (!ccBtn.hidden) onSubtitles?.();
     ccBtn.classList.toggle('lb-active', active !== null);
+    const chosen = options.find(({ key }) => key === active);
+    // Two subtitles can have the same name.
+    const sameName = options.filter(({ name }) => name === chosen?.name);
+    captions?.settings.setTrack(chosen ? {
+      name: `${chosen.name}\n${sameName.indexOf(chosen)}`, styled: chosen.styled, browserOnly: chosen.browserOnly,
+    } : null);
+    if (captionPage && options.length > 0) return;
 
     if (options.length === 0) {
+      captionPage?.destroy();
+      captionPage = null;
       subtitleMenu.dataset.open = '0';
       subtitleMenu.replaceChildren();
       syncMenuAria();
@@ -703,6 +742,17 @@ export function createControlBar(
         syncCc();
       });
       items.push(item);
+    }
+
+    if (captions) {
+      const divider = document.createElement('div');
+      divider.className = 'lb-menu-divider';
+      const settingsItem = document.createElement('button');
+      settingsItem.type = 'button';
+      settingsItem.className = 'lb-reset';
+      settingsItem.textContent = 'Subtitle settings';
+      settingsItem.addEventListener('click', () => { if (captions) openCaptionPage(captions); });
+      items.push(divider, settingsItem);
     }
 
     replaceMenuItems(subtitleMenu, items);
@@ -1150,8 +1200,9 @@ export function createControlBar(
     trackList.removeEventListener?.('addtrack', syncCc);
     trackList.removeEventListener?.('removetrack', syncCc);
     trackList.removeEventListener?.('change', syncCc);
+    captionPage?.destroy();
     root.remove();
   };
 
-  return { element: root, update, setLiveControls, setAudioTracks, setStreamSubtitles, setQualityLevels, setPlaylist, destroy };
+  return { element: root, update, setLiveControls, setAudioTracks, setStreamSubtitles, setCaptions, setQualityLevels, setPlaylist, destroy };
 }

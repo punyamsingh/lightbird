@@ -108,10 +108,10 @@ const BUNDLE_SIZES = [
     "Base entry: players, parsers, subtitle pipeline, utilities. Contains no FFmpeg.wasm code.",
   ],
   ["@lightbird/core/react", "~22 KB", `Optional subpath: ${hookCount} headless React hooks.`],
-  ["@lightbird/player-react", "~44 KB + 11 KB CSS", "Optional: styled drop-in components."],
+  ["@lightbird/player-react", "~47 KB + 11 KB CSS", "Optional: styled drop-in components."],
   [
     "@lightbird/player",
-    "~16 KB",
+    "~17 KB",
     "Optional: framework-agnostic <lightbird-player> Web Component. Core stays a lazy chunk.",
   ],
   [
@@ -226,6 +226,15 @@ export default function DocsPage() {
           <div id="api-search" className="mt-12">
             <ApiHeading id="api-search-heading" title="Subtitle Search" entryPoint="@lightbird/core/search" />
             <ApiEntries entryPoint="@lightbird/core/search" />
+          </div>
+
+          <div id="api-captions" className="mt-12">
+            <ApiHeading id="api-captions-heading" title="Caption Settings" entryPoint="@lightbird/core/captions" />
+            <p className={noteClasses}>
+              Experimental: it can change in a minor release. Both players already have these settings in their
+              Subtitles menu, so you only need this entry to build your own.
+            </p>
+            <ApiEntries entryPoint="@lightbird/core/captions" />
           </div>
 
           <div id="api-diagnostics" className="mt-12">

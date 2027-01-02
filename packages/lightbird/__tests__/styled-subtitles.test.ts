@@ -1,5 +1,6 @@
 import { ASSRenderer } from '../src/subtitles/ass-renderer';
 import { StyledSubtitles } from '../src/subtitles/styled-subtitles';
+import { setCaptionOffset } from '../src/subtitles/caption-clock';
 
 const HEADER = `[Script Info]
 ScriptType: v4.00+
@@ -172,6 +173,20 @@ describe('StyledSubtitles', () => {
     expect([canvas.width, canvas.height]).toEqual([640, 360]);
     expect(ctx.drawn[0]).toMatchObject({ x: 280, y: 328 });
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('draws cues later when the viewer moved them', () => {
+    const line = Object.assign(cue('Hello'), { startTime: 1, endTime: 2 });
+    events.set(line, new Set(['0,0,Default,,0,0,0,,Hello']));
+    Object.assign(track, { cues: [line] });
+    Object.defineProperty(video, 'currentTime', { value: 1.5, writable: true });
+    setCaptionOffset(video, 1);
+    nextFrame();
+    expect(texts()).toEqual([]);
+    video.currentTime = 2.5;
+    video.dispatchEvent(new Event('seeking'));
+    nextFrame();
+    expect(texts()).toEqual(['Hello']);
   });
 
   it('uses default styles when the header has none', () => {

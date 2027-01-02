@@ -81,6 +81,11 @@ Smooth Streaming does not play. Its `error` event asks for the HLS or DASH addre
 `SubtitleSource` is `{ src, label?, srclang?, default? }`. `.vtt` files are
 used directly; `.srt` files are converted to VTT automatically.
 
+**Subtitle settings** in the Subtitles menu of the styled bar changes the timing, style, size and
+position of subtitles. Viewers can also drag subtitles on the video. The timing is kept for one
+subtitle of one video, so set `media-id`, or `id` on playlist entries, when your addresses change.
+The rest is kept for every video. See [Caption settings](../../docs/public-api.md#caption-settings).
+
 The Subtitles menu of the styled bar also lists the text subtitles inside an MKV. Those in
 ASS or SSA keep their position, colours and fonts, as far as the page or the device has the
 font. Fonts attached to the file are not loaded, and animations stand still. Subtitles
@@ -107,10 +112,11 @@ the files of one version belong together.
 |---|---|
 | `lightbird-player.global.js` or `lightbird-player.js` | with the page. It is all that an MP4 or WebM needs. |
 | `core.js` and the files it names | with the first MKV, HLS or DASH source, or another feature that needs it |
+| `captions.js` | with the first subtitle that the control bar lists |
 | `engine-worker.js` and `engine/` | for the tracks inside a file, and for Dolby and DTS sound |
 | `ffmpeg-worker.js`, `ffmpeg-class-worker.js` | when the browser cannot play the picture of an MKV as it is, or the engine is missing |
 
-The first file is about 15 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
+The first file is about 16 KB with gzip. [Measured sizes and times](https://github.com/punyamsingh/lightbird/blob/release/tests/media-benchmark/results/embed.md)
 compare it with other ways to load a player.
 
 The classic script also sets `LightBird.register` and `LightBird.LightBirdPlayerElement`.

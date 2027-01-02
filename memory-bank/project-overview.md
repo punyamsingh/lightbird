@@ -486,6 +486,30 @@ report from `export()`.
   file with AC-3 sound. The media benchmark adds a "Player diagnostics" table to its summary,
   and its `local-mkv-dolby` workload plays sound that LightBird decodes.
 
+### Caption settings (issue #168)
+
+Viewers set timing, look, size and position under Subtitle settings in the Subtitles menu of both players.
+`@lightbird/core/captions` (experimental) holds it all, because the base entry has no room left. What is
+stored, and how it composes with ASS and WebVTT styles, is in [the API docs](../docs/public-api.md#caption-settings).
+Decisions that later work must keep:
+
+- **Cues are never changed.** `caption-clock.ts` puts the offset on the video element under a `Symbol.for` key
+  with an event, and `watchCues` finds what is due at `currentTime - offset`. `SubtitleFeed` and `StyledSubtitles`
+  read the same offset, so a player needs no method for it. Without an offset, `cuechange` is used as before.
+- **The browser goes on drawing until something is set.** This is so for streams in React and for everything in the
+  custom element. `CaptionView` then draws, and CSS hides the cues of the browser (`lb-captions-drawn`). The mode
+  stays `showing`, because `hls-subtitles.ts` and `dash-subtitles.ts` depend on it. Picture-in-picture and
+  `webkitbeginfullscreen` hand the cues back. The rules are in both style sheets, and the caption checks compare pixels.
+- **The element loads them with its first subtitle** (`loadCaptions`, `captions.js` in `dist/embed`), so a page with a
+  plain MP4 does not pay for them. Until then, and when the file cannot load, the browser draws.
+- **Native HLS is left alone** (`browserOnly`). Its cues may not be readable, and iOS has its own caption settings.
+- **A position is a share of the free room** (`left: x%` with `translateX(-x%)`), so text cannot leave the video.
+- **Dragging listens on the parent of the layer**, in the capture phase. The captions have no pointer events, so a
+  click or swipe on them still reaches the video unless the press moved.
+- **The timing belongs to a subtitle of a video**, under a hash in `localStorage`. Signed addresses that change need
+  `media-id` in the element. React has no such ID yet (#181).
+- **Pictures** (PGS, VobSub) come with #170. Timing and position are meant to apply to them.
+
 ### HLS subtitles (issue #134)
 
 `players/hls-subtitles.ts` lists and selects subtitles. It loads with hls.js, which keeps

@@ -283,6 +283,27 @@ import { LightBirdPlayer } from '@lightbird/player-react'
 - **Playlist** — Drag-and-drop, M3U8 import/export
 - **More** — PiP, Media Session, keyboard shortcuts, video filters, screenshots
 
+### Caption settings
+
+Both players let viewers change how subtitles look, where they sit, and when they show.
+`@lightbird/core/captions` has the same for your own player. It is experimental.
+
+```ts
+import { CaptionSettings, CaptionView } from '@lightbird/core/captions'
+
+const settings = new CaptionSettings()
+const view = new CaptionView(layer, video, settings) // `layer` is an element over the video
+settings.setMedia(file)
+settings.setTrack({ name: 'English' })
+view.show(track) // a text track with the mode 'hidden'
+
+settings.setOffset(-0.5) // half a second earlier, kept for this subtitle of this video
+settings.update({ look: 'yellow-on-black', size: 150 }) // kept for every video
+```
+
+See [Caption settings](../../docs/public-api.md#caption-settings) for what is stored and how
+the settings compose with ASS styles and WebVTT positions.
+
 ### Styled subtitles inside a file
 
 `getSubtitles()` lists the tracks inside a file. An MP4 lists them a moment after it can
