@@ -12,7 +12,6 @@ export async function captureVideoThumbnail(
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const savedTime = videoEl.currentTime;
-    const target = Math.min(atSeconds ?? 0, videoEl.duration || 0);
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 180;
@@ -56,14 +55,14 @@ export async function captureVideoThumbnail(
       return;
     }
 
+    const target = Math.min(atSeconds, videoEl.duration);
     videoEl.addEventListener("seeked", onSeeked, { once: true });
     videoEl.addEventListener("error", onError, { once: true });
 
     try {
       videoEl.currentTime = target;
     } catch {
-      cleanup();
-      resolve(null);
+      onError();
     }
   });
 }
