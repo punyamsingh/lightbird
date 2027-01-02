@@ -10,13 +10,13 @@ Bytes, measured on 2027-01-02.
 
 | Files | Raw | gzip | Brotli | Downloaded for |
 | --- | --- | --- | --- | --- |
-| Core entry with its static imports | 64,746 | 21,183 | 18,983 | every page with a player |
-| Media engine worker | 34,318 | 9,493 | 8,430 | tracks inside a file, and sound the browser cannot decode |
+| Core entry with its static imports | 64,764 | 21,120 | 18,924 | every page with a player |
+| Media engine worker | 51,777 | 14,567 | 12,868 | tracks inside a file, sound the browser cannot decode, and MKV files it does not read |
 | `engine.mjs`, `engine.wasm` | 3,454,847 | 1,453,590 | 1,129,409 | the same |
-| FFmpeg worker | 9,261 | 3,024 | 2,635 | see [Coverage](#coverage) |
+| FFmpeg worker | 9,311 | 3,050 | 2,655 | see [Coverage](#coverage) |
 | `ffmpeg-core.js`, `ffmpeg-core.wasm` 0.12.10 | 32,344,478 | 10,287,500 | 7,306,749 | the same |
 
-Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 85% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
+Before the media engine, every MKV needed the last row, even one that the browser plays. Such a file now needs the engine instead, which is 89% smaller raw and 84% smaller with Brotli. `scripts/check-consumer-playback.cjs` opens one MKV both ways, and both list the same tracks. Only the engine plays its Dolby sound.
 
 [Budgets in CI](performance-gates.md#deferred-payload-budgets) hold these sizes for the site.
 
@@ -28,11 +28,22 @@ Before the media engine, every MKV needed the last row, even one that the browse
 | Text and ASS subtitles | yes | as plain text |
 | Picture subtitles | listed, not shown | listed, not shown |
 | AC-3, E-AC-3, DTS and TrueHD sound in a file whose picture plays | yes | only after choosing a track, by converting the file |
-| A file whose picture the browser cannot play in MKV | no | converts the container to MP4, without changing the video codec |
-| Another audio track, when the browser decodes at least one of them | no | converts the file |
+| An MKV that the browser does not read, with a picture that it can decode: H.264, HEVC, AV1 or VP9 | yes, piece by piece while it plays | converts the whole file to MP4 first, without changing the video codec. Used when the piecewise route cannot start |
+| Another audio track, when the browser plays the MKV itself and decodes at least one of them | no | converts the file |
+| Another audio track, when the MKV plays piece by piece | yes | not needed |
 | Video codecs that the browser cannot decode | no | no |
 
-The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). The rows that say "no" are the work in issues #147, #152 and #159. They still need the large files.
+The formats of the engine are listed in [manifest.json](../wasm/dist/manifest.json). The rows that say "no" are the work in issues #152 and #159.
+
+### An MKV that the browser does not read
+
+LightBird asks the browser to play the file first. When it refuses, the engine puts the original video and audio in small pieces of MP4, and Media Source Extensions play them. Nothing is encoded again. About 30 seconds are kept ahead and 10 behind, so memory does not grow with the length of the file, and the first frame does not wait for the rest of it. A seek outside that range reads on from the new position.
+
+- **Sound** goes to the browser when it accepts the codec in MP4: AAC, MP3, FLAC or Opus, depending on the browser. The engine decodes the others. It also takes over when the sound starts late, has a gap of more than half a second or ends well before the picture, where the browser would stop.
+- **The whole file is converted instead** when the browser has no Media Source Extensions, refuses the codec, or shows no picture, and when the engine is not served. That needs the FFmpeg.wasm files and memory for the whole file.
+- **Remote files** are still downloaded in full before they play (#144).
+- **Not passed on:** HDR metadata of the container (#162).
+- `getPlaybackPath().engine` is `incremental` for this route and `ffmpeg-remux` for a converted file.
 
 ## Serving
 

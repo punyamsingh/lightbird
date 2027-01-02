@@ -7,6 +7,7 @@ const REFRESH_MS = 1000;
 
 const ENGINES = {
   native: "Browser",
+  incremental: "Browser, fed by LightBird",
   "ffmpeg-remux": "Browser, converted by FFmpeg",
   "hls.js": "hls.js",
   "native-hls": "Browser (HLS)",

@@ -939,10 +939,10 @@ const LightBirdPlayer = ({
     const isTorrent = playlist.currentItem.source === "torrent";
     const event = isTorrent ? "timeupdate" : "loadeddata";
     const onEvent = () => {
-      if (!isTorrent) return capture();
-      if (el.currentTime < ARTWORK_SECONDS || el.seeking) return;
+      if (isTorrent && (el.currentTime < ARTWORK_SECONDS || el.seeking)) return;
+      // Once. A file can load again while it plays, and the seek would disturb it.
       el.removeEventListener(event, onEvent);
-      capture(null);
+      capture(isTorrent ? null : undefined);
     };
     el.addEventListener(event, onEvent);
     return () => {

@@ -43,10 +43,11 @@ const BUDGETS = [
   { name: 'Renewed addresses for HLS', import: './hls-renewal', raw: 7, gzip: 3 },
   { name: 'Native playback with access options', import: './source/native-session', raw: 5, gzip: 3 },
   { name: 'Playback warnings', import: '../support/watch-playback', raw: 10, gzip: 5 },
-  { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 28, gzip: 10 },
+  { name: 'MKV tracks and sound', import: '../engine/embedded-media', raw: 35, gzip: 13 },
+  { name: 'FFmpeg stream list', import: '../parsers/stream-info', raw: 2, gzip: 1 },
   { name: 'MP4 tracks', import: '../engine/mp4-tracks', raw: 3, gzip: 2 },
   { name: 'Styled subtitles', import: '../subtitles/styled-subtitles', raw: 20, gzip: 9 },
-  { name: 'Media engine worker', worker: 'open-failed', raw: 22, gzip: 8 },
+  { name: 'Media engine worker', worker: 'open-failed', raw: 32, gzip: 12 },
   { name: 'Media engine JS', file: 'ffmpeg/*/engine.mjs', raw: 23, gzip: 8 },
   { name: 'Media engine WASM', file: 'ffmpeg/*/engine.wasm', raw: 3520, gzip: 1484 },
 ];

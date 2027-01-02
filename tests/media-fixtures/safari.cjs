@@ -2,7 +2,7 @@
 
 /**
  * Checks HLS subtitles in Safari itself, through safaridriver, on both of the player's paths:
- * hls.js, and the HLS player of the browser. It needs a running web app, and takes the directory
+ * hls.js, and the HLS player of the browser. Then an MKV file, which Safari does not read. It needs a running web app, and takes the directory
  * with the generated fixtures, so that the Mac needs no FFmpeg.
  */
 const { spawn } = require('node:child_process');
@@ -154,6 +154,10 @@ async function main(directory) {
       await inSafari(evaluate => checkSubtitles(evaluate, `${fixtures.url}/range/hls`, native));
       console.log(`HLS subtitles passed with ${native ? 'the HLS player of Safari' : 'hls.js'}`);
     }
+    // Loaded here, because that file uses this one.
+    const { checkElement } = require('./mkv-incremental.cjs');
+    await inSafari(evaluate => checkElement(evaluate, fixtures.url));
+    console.log('An MKV file passed');
   } finally {
     driver.kill();
     await fixtures.close();
@@ -167,4 +171,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkSubtitles };
+module.exports = { checkSubtitles, playerControls };

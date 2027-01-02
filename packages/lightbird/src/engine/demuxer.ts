@@ -3,6 +3,7 @@ import type { ByteCache, ByteReader, ReadPriority } from '../source/byte-cache';
 import { PlaybackError } from '../utils/playback-error';
 import type { CreateEngine, EngineModule } from './engine-module';
 import { parseMediaInfo } from './media-info';
+import { readPixelShapes } from './pixel-shape';
 import type { MediaInfo } from './protocol';
 
 /** Describes memory of the engine. Valid until the next call that waits. */
@@ -11,8 +12,11 @@ export interface Packet {
   /** Seconds. NaN when unknown, like `duration`. */
   time: number;
   duration: number;
+  /** Whether decoding can start here. */
+  key: boolean;
   data: number;
   size: number;
+  memory: Uint8Array;
 }
 
 /** Longest time the worker runs without looking at its messages. */
@@ -98,6 +102,8 @@ export class Demuxer {
         duration: module.HEAPF64[(engine + 16) >> 3],
         data: module.HEAP32[(engine + 24) >> 2],
         size: module.HEAP32[(engine + 28) >> 2],
+        key: module.HEAP32[(engine + 36) >> 2] === 1,
+        memory: module.HEAPU8,
       };
     }
   }
@@ -109,7 +115,13 @@ export class Demuxer {
     if (!this.engine) throw new Error('Out of memory.');
     if (await this.call('lb_open', this.cache.size ?? -1, 0) < 0) throw this.failure();
     this.atStart = true;
-    this.info ??= parseMediaInfo(this.module.UTF8ToString(this.module._lb_describe(this.engine)), this.module.HEAPU8);
+    if (this.info) return;
+    const describe = () => this.module.UTF8ToString(this.module._lb_describe(this.engine));
+    const shapes = describe().includes('"format":"matroska')
+      ? await readPixelShapes((offset, length) => this.reader.read(offset, length, this.signal)).catch(() => [])
+      : [];
+    if (this.signal.aborted) throw abortError();
+    this.info = parseMediaInfo(describe(), this.module.HEAPU8, shapes);
   }
 
   private close(): void {

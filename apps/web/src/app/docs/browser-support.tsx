@@ -17,7 +17,7 @@ const baseline = ["90+", "90+", "15+", "90+", "15+", "90+"] as const;
 const features = [
   ["Native MP4", ["Supported", "Supported¹", "Supported", "Supported", "Supported", "Supported"]],
   ["Native WebM", ["Supported", "Supported", "Supported", "Supported", "Supported 17.4+¹", "Supported"]],
-  ["MKV via FFmpeg.wasm", ["Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²"]],
+  ["MKV", ["Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²", "Polyfilled²"]],
   ["HLS", ["Polyfilled¹", "Polyfilled¹", "Supported³", "Polyfilled¹", "Supported³", "Polyfilled¹"]],
   ["Picture-in-Picture button", ["Supported", "Supported 153+⁴", "Supported", "Supported", "Supported", "Supported 105+⁴"]],
   ["Media Session", ["Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵", "Supported⁵"]],
@@ -99,8 +99,9 @@ export function BrowserSupport() {
           codecs for H.264 and AAC. On iOS below 17.4, use MP4 or HLS for reliable playback.
         </li>
         <li>
-          MKV first tries native playback, then loads a WebAssembly remuxer in a worker.
-          Supported output codecs and available memory still matter, especially on mobile.
+          MKV first tries native playback. If the browser does not read the file but can decode
+          its video, LightBird’s media engine feeds it the original video in small pieces. Only when
+          that fails does FFmpeg.wasm convert the whole file, which needs memory for all of it.
           If processing fails, use a browser-compatible MP4 or WebM source.
         </li>
         <li>

@@ -5,8 +5,9 @@ import { assetError } from '../utils/fetch-asset';
 import { PlaybackError } from '../utils/playback-error';
 import { Demuxer } from './demuxer';
 import { loadEngine, type CreateEngine } from './engine-module';
-import { WINDOW, type EngineRequest, type EngineResponse, type Failure, type ReadKind } from './protocol';
+import { WINDOW, type EngineRequest, type EngineResponse, type Failure, type ReadItems, type ReadKind } from './protocol';
 import { readAudio } from './read-audio';
+import { readFragments } from './read-fragments';
 import { readSubtitles } from './read-subtitles';
 
 /** The part of a worker's global scope that the host uses. */
@@ -18,7 +19,9 @@ export interface HostPort {
 /** Bytes of the file kept in memory. Enough for a few reading positions and the file's index. */
 const CACHE_BYTES = 16 * 1024 * 1024;
 
-const READERS = { audio: readAudio, subtitles: readSubtitles };
+const READERS = { audio: readAudio, subtitles: readSubtitles, fragments: readFragments, preview: readFragments };
+
+type ReadRequest = Extract<EngineRequest, { type: 'read' }>;
 
 interface Read {
   controller: AbortController;
@@ -65,7 +68,8 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
     }
   }
 
-  async function run(id: number, read: Read, before: Read | undefined, kind: ReadKind, stream: number, from: number) {
+  async function run(id: number, read: Read, before: Read | undefined, request: ReadRequest) {
+    const { kind, stream, from, audio } = request;
     const { signal } = read.controller;
     // It has been cancelled, and hands over its engine as soon as it has unwound.
     await before?.done;
@@ -78,16 +82,16 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
     let failure: Failure | undefined;
     try {
       demuxer ??= await Demuxer.create(createEngine, cache);
-      await demuxer.use(signal, kind === 'audio' ? 'playback' : 'background');
-      const items = READERS[kind](demuxer, stream, from);
+      await demuxer.use(signal, kind === 'audio' || kind === 'fragments' ? 'playback' : 'background');
+      const items = READERS[kind](demuxer, stream, from, audio);
       try {
         for (;;) {
           while (full() && !signal.aborted) await new Promise<void>((resolve) => { read.resume = resolve; });
           if (signal.aborted) break;
           const { value: item, done } = await items.next();
           if (done || signal.aborted) break;
-          waiting.push('channels' in item ? item.time : item.startTime);
-          post({ type: 'item', id, item }, 'channels' in item ? item.channels.map(({ buffer }) => buffer as ArrayBuffer) : []);
+          waiting.push('channels' in item ? item.time : 'data' in item ? item.start : item.startTime);
+          post({ type: 'item', id, item }, buffersOf(item));
         }
       } finally {
         await items.return(undefined);
@@ -110,13 +114,13 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
         remote?.receive(data.id, data.data);
         break;
       case 'read': {
-        const { id, kind, stream, from } = data;
+        const { id, kind, stream } = data;
         const key = `${kind}:${stream}`;
         const read: Read = { controller: new AbortController(), waiting: [], done: Promise.resolve() };
         const before = newest.get(key);
         reads.set(id, read);
         newest.set(key, read);
-        read.done = run(id, read, before, kind, stream, from).finally(() => {
+        read.done = run(id, read, before, data).finally(() => {
           reads.delete(id);
           if (newest.get(key) === read) newest.delete(key);
         });
@@ -136,6 +140,11 @@ export function serveEngine(port: HostPort, load: typeof loadEngine = loadEngine
       }
     }
   };
+}
+
+function buffersOf(item: ReadItems[ReadKind]): ArrayBuffer[] {
+  const arrays = 'channels' in item ? item.channels : 'data' in item ? [item.data] : [];
+  return arrays.map(({ buffer }) => buffer as ArrayBuffer);
 }
 
 function describe(error: unknown): Failure {
