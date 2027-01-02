@@ -13,7 +13,7 @@ const failures = {
   headers_unsupported: ['unsupported', 'The browser cannot send custom headers for this media. Use cookies or a signed address.', false],
   corrupt: ['decode', 'The media could not be read. Try a different copy.', false],
   unsupported: ['unsupported', 'This format is not supported by your browser.', false],
-  video_codec: ['decode', 'This MKV could not display video. Try a version encoded as H.264 MP4.', false],
+  video_codec: ['decode', 'This video could not be displayed. Try a version encoded as H.264 MP4.', false],
   audio_codec: ['decode', 'The audio codec could not be decoded. Try a different audio track or encode.', false],
   worker_asset: ['unknown', 'The media conversion engine could not load. Check that its FFmpeg assets are available.', true],
   decode: ['decode', 'The media could not be decoded. Try a different copy or encode.', false],

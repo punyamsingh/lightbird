@@ -28,6 +28,7 @@ await player.initialize(videoElement)
 
 LightBird's media engine lists the tracks of an MKV file and plays audio that the browser
 cannot decode, such as Dolby AC-3 and E-AC-3, DTS and TrueHD, in MKV, MP4 and MOV files.
+It also decodes DivX and Xvid video in MKV and AVI files, which no browser does.
 When the browser does not read MKV files but can decode the video, the engine hands it the
 original video in small pieces while it plays. FFmpeg.wasm converts the whole file to MP4
 only where that does not work. Both run in

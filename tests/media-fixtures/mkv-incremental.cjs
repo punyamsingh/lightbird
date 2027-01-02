@@ -132,7 +132,7 @@ async function checkMkvIncremental(browser, appURL, url) {
     await page.getByLabel('Open video files').setInputFiles({
       name: 'hevc.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from(await response.arrayBuffer()),
     });
-    await page.getByText('This MKV could not display video. Try a version encoded as H.264 MP4.').first().waitFor();
+    await page.getByText('This video could not be displayed. Try a version encoded as H.264 MP4.').first().waitFor();
   });
   assert.deepEqual(converted, [], 'no file should be converted');
   console.log('MKV files played piece by piece in the React player and in the element');

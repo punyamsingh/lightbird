@@ -1,6 +1,7 @@
 import type { Colours } from './colour-box';
-import { mp4Codec } from './mp4-codec';
+import { mp4Codec, type CodecSource } from './mp4-codec';
 import type { PixelShape } from './pixel-shape';
+import { RawH264 } from './raw-h264';
 import type { MediaInfo, StreamInfo } from './protocol';
 
 /** The JSON of lb_describe. Unknown values are left out. */
@@ -22,6 +23,8 @@ interface Description {
     width?: number;
     height?: number;
     frameRate?: number;
+    /** Of one pixel, as the packets or the file have it. */
+    pixelShape?: PixelShape;
     channels?: number;
     sampleRate?: number;
     decodable?: boolean;
@@ -45,7 +48,7 @@ export function parseMediaInfo(json: string, memory: Uint8Array, shapes: Array<P
     format: media.format,
     duration: media.duration,
     startTime: media.start ?? 0,
-    streams: media.streams.map((stream) => toStream({ ...stream, pixelShape: shapes[videos.indexOf(stream)] }, memory)),
+    streams: media.streams.map((stream) => toStream(stream, shapes[videos.indexOf(stream)], memory)),
     chapters: media.chapters.map(({ start = 0, end, title }, index, all) => ({
       index,
       title: title?.trim() || `Chapter ${index + 1}`,
@@ -55,9 +58,14 @@ export function parseMediaInfo(json: string, memory: Uint8Array, shapes: Array<P
   };
 }
 
-function toStream(stream: Description['streams'][number] & { pixelShape?: PixelShape }, memory: Uint8Array): StreamInfo {
+function decodedForm(stream: CodecSource & { frameRate?: number }, width: number, height: number) {
+  const raw = new RawH264(width, height);
+  return { ...mp4Codec({ ...stream, codec: 'h264' }, raw.setup)!, bytesPerSecond: raw.size * (stream.frameRate || 25) };
+}
+
+function toStream(stream: Description['streams'][number], pixelShape: PixelShape | undefined, memory: Uint8Array): StreamInfo {
   const setup = memory.slice(stream.extradata, stream.extradata + stream.extradataSize);
-  const mp4 = mp4Codec(stream, setup);
+  const mp4 = mp4Codec({ ...stream, pixelShape }, setup);
   const base = {
     index: stream.index,
     codec: stream.codec,
@@ -78,6 +86,9 @@ function toStream(stream: Description['streams'][number] & { pixelShape?: PixelS
         height: stream.height ?? 0,
         frameRate: stream.frameRate,
         attachedPicture: stream.attachedPicture,
+        ...(!mp4 && stream.decodable && stream.width && stream.height && !stream.attachedPicture && {
+          decoded: decodedForm({ ...stream, pixelShape: pixelShape ?? stream.pixelShape }, stream.width, stream.height),
+        }),
       };
     case 'audio':
       return {

@@ -599,3 +599,34 @@ it('takes the artwork of a file once, because that moves the video', async () =>
   await act(async () => { fireEvent(video(), new Event('loadeddata')); });
   expect(seek).toHaveBeenCalledTimes(2);
 });
+
+describe('LightBirdPlayer artwork', () => {
+  const softwareVideo = { codec: 'mpeg4', reason: 'unsupported_codec' };
+
+  it.each([
+    ['seeks for it in a file that the browser decodes', undefined, 5, 1],
+    ['takes it in passing from a file that LightBird decodes, because a seek starts the decoder over', softwareVideo, 5.2, 0],
+  ])('%s', async (_what, decoder, takenAt, seeks) => {
+    const drawImage = jest.fn();
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+    Object.assign(mockPlayer, { getPlaybackPath: () => ({ softwareVideo: decoder }) });
+    try {
+      render(<LightBirdPlayer />);
+      await openFile('Film.avi');
+      let time = 0;
+      const seek = jest.fn();
+      Object.defineProperty(video(), 'currentTime', { configurable: true, get: () => time, set: seek });
+      Object.defineProperty(video(), 'duration', { configurable: true, value: 60 });
+      await act(async () => { fireEvent(video(), new Event('loadeddata')); });
+      expect(seek.mock.calls).toEqual(seeks ? [[5]] : []);
+      expect(drawImage).not.toHaveBeenCalled();
+      time = takenAt;
+      for (const event of ['timeupdate', 'seeked', 'timeupdate']) {
+        await act(async () => { fireEvent(video(), new Event(event)); });
+      }
+      expect(drawImage).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(mockPlayer, { getPlaybackPath: undefined });
+    }
+  });
+});

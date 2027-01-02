@@ -26,6 +26,8 @@ export interface VideoStreamInfo extends StreamBase {
   frameRate?: number;
   /** A cover image, not a video. */
   attachedPicture: boolean;
+  /** Set when the engine decodes it, as no browser does: the form in which the browser gets the pictures. */
+  decoded?: Mp4Codec & { bytesPerSecond: number };
 }
 
 export interface AudioStreamInfo extends StreamBase {

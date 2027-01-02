@@ -32,6 +32,12 @@ export interface EngineModule {
   _lb_audio_receive(decoder: number): number;
   _lb_audio_end(decoder: number): number;
   _lb_audio_close(decoder: number): void;
+  _lb_video_open(engine: number, stream: number): number;
+  _lb_video_buffer(decoder: number, size: number): number;
+  _lb_video_send(decoder: number, pts: number, dts: number, key: number): number;
+  _lb_video_receive(decoder: number): number;
+  _lb_video_end(decoder: number): number;
+  _lb_video_close(decoder: number): void;
 }
 
 export type CreateEngine = (onRead: ReadBytes) => Promise<EngineModule>;

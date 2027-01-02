@@ -2,8 +2,8 @@
 
 A small FFmpeg build that lists the tracks and chapters of a media file, returns
 its packets, seeks, and decodes audio that browsers cannot, such as AC-3, E-AC-3,
-DTS and TrueHD. It asks JavaScript for the bytes it needs, so a file is never
-copied whole. Video is not decoded here.
+DTS and TrueHD. It also decodes the video of DivX and Xvid files. It asks JavaScript
+for the bytes it needs, so a file is never copied whole.
 
 - `engine.c`: the C functions. The comments describe the contract.
 - `build.sh`, `versions.env`: the build, with FFmpeg and the compiler pinned.
@@ -28,7 +28,7 @@ again for every change here and fails unless the result matches `dist/` exactly.
 
 ## Data layout
 
-JavaScript reads two structs by byte offset. Pointers and counts are 32-bit. When a change here or
+JavaScript reads three structs by byte offset. Pointers and counts are 32-bit. When a change here or
 to a function breaks callers, raise `ENGINE_INTERFACE` in `versions.env` and in
 `packages/lightbird/src/engine/engine-module.ts`. The package then refuses older engine files
 that an app still serves, with an error that names them.
@@ -38,6 +38,12 @@ that an app still serves, with an error that names them.
 | `pts`, `dts`, `duration`: double, seconds | 0, 8, 16 | `pts`: double, seconds | 0 |
 | `data`, `size` | 24, 28 | `samples`, `channels`, `rate` | 8, 12, 16 |
 | `stream`, `key` | 32, 36 | `planes`: up to 8 pointers | 20 |
+
+| `VideoDecoder` (picture) | Offset |
+| --- | --- |
+| `pts`: double, seconds | 0 |
+| `width`, `height` | 8, 12 |
+| `strides`: 3 integers, then `planes`: 3 pointers | 16, 28 |
 
 ## License
 

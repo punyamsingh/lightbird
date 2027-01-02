@@ -102,6 +102,9 @@ function generateFixtures(directory, { benchmark = false, remote = false } = {})
     '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-colorspace', 'smpte170m', '-write_crc32', '0'], 'colours.mkv');
   unnameColours(join(directory, 'colours.mkv'));
   encode(video(), ['-t', '4', ...mpeg4], 'legacy.avi');
+  // As most DivX and Xvid files are: with frames that depend on later ones, and with MP3.
+  encode([...video(), '-f', 'lavfi', '-i', 'sine=440:r=48000'], ['-t', '4', '-c:v', 'mpeg4', '-vtag', 'XVID', '-q:v', '3',
+    '-threads:v', '1', '-g', '48', '-bf', '2', '-c:a', 'libmp3lame', '-b:a', '128k'], 'divx.avi');
 
   writeFileSync(join(directory, 'styled.ass'), styledCaption);
   writeFileSync(join(directory, 'bitmap.sup'), bitmapCaption());

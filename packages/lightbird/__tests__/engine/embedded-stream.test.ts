@@ -68,6 +68,21 @@ it('prefers the track marked as default, and passes over tracks that nothing dec
   await expect((await open(picture)).stream()).resolves.toBe(-1);
 });
 
+it('decodes a picture for which the browser has no decoder, and then the sound as well', async () => {
+  const divx = { ...picture, codec: 'mpeg4', mp4: undefined, decoded: { ...mp4('avc1.42c01e'), bytesPerSecond: 16 * 1024 * 1024 } };
+  const media = await open(divx, sound(1, 'mp4a'));
+  expect(media.softwareVideo).toBeUndefined();
+  await expect(media.stream()).resolves.toBe(0);
+  expect(players[0]).toMatchObject({
+    source: 'fragments 0 undefined', options: { type: 'video/mp4; codecs="avc1.42c01e"', ahead: 4, behind: 1 },
+  });
+  expect(AudioOutput).toHaveBeenCalledWith(video, 'audio 1', expect.anything());
+  expect(media.softwareVideo).toEqual({ codec: 'mpeg4', reason: 'unsupported_codec' });
+  media.stopStream();
+  expect(media.softwareVideo).toBeUndefined();
+  await expect((await open(divx, sound(1, 'mp4a', { decodable: false }))).stream()).resolves.toBe(-1);
+});
+
 it('says when the picture cannot be played this way', async () => {
   await expect((await open({ ...picture, mp4: undefined })).stream()).resolves.toBeUndefined();
   await expect((await open({ ...picture, mp4: mp4('unplayable') })).stream()).resolves.toBeUndefined();

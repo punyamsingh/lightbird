@@ -69,6 +69,12 @@ describe('PlaybackHealth speed', () => {
     expect(play({}, [3, smooth], [20, starved])).toBeNull();
   });
 
+  it('blames LightBird\'s own decoder when a local file runs dry, but not before the network', () => {
+    expect(play({ software: true }, [3, smooth], [5, starved])).toBe('decoder_slow');
+    expect(play({ software: true }, [3, smooth], [4, starved], [10, smooth])).toBeNull();
+    expect(play({ software: true, network: true }, [3, smooth], [5, starved])).toBe('network_slow');
+  });
+
   it('ignores a short stall while playing, and the wait at startup and after a seek', () => {
     expect(play({ network: true }, [3, smooth], [4, starved], [10, smooth])).toBeNull();
     expect(play({ network: true }, [9, starting], [10, smooth])).toBeNull();

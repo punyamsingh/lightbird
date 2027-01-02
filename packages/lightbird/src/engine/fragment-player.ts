@@ -29,6 +29,7 @@ export interface FragmentPlayerOptions {
   /** Where to start. */
   from?: number;
   ahead?: number;
+  behind?: number;
   /** Reading has failed. Without this, or when it returns false, the element reports an error. */
   onError?: (error: unknown) => boolean;
 }
@@ -174,7 +175,7 @@ export class FragmentPlayer {
   }
 
   private async append({ data }: Fragment, signal: AbortSignal): Promise<void> {
-    await this.forget(BEHIND);
+    await this.forget(this.options.behind ?? BEHIND);
     for (;;) {
       if (signal.aborted) return;
       try {

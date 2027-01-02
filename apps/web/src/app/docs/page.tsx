@@ -118,7 +118,7 @@ const BUNDLE_SIZES = [
   [
     "Media engine (deferred)",
     "~1.5 MB",
-    "Fetched for the tracks inside a file, for sound the browser cannot decode, and for MKV files it does not read.",
+    "Fetched for the tracks inside a file, for sound the browser cannot decode, for AVI files, and for MKV files it does not read.",
   ],
   [
     "FFmpeg.wasm (deferred)",

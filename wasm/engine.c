@@ -1,4 +1,4 @@
-// Reads media packets and decodes audio with FFmpeg. JavaScript supplies the bytes
+// Reads media packets and decodes audio and some video with FFmpeg. JavaScript supplies the bytes
 // through onRead, so a file is never copied whole.
 //
 // Functions marked ASYNC can wait for onRead. Asyncify allows one of them at a time
@@ -54,6 +54,21 @@ typedef struct AudioDecoder {
   int capacity;
   uint8_t **planes;
 } AudioDecoder;
+
+// Read by offset, like PacketInfo.
+typedef struct VideoInfo {
+  double pts;  // seconds, NaN when unknown
+  int32_t width, height;
+  int32_t strides[3];
+  uint8_t *planes[3];
+} VideoInfo;
+
+typedef struct VideoDecoder {
+  VideoInfo info;
+  AVCodecContext *codec;
+  AVPacket *packet;
+  AVFrame *frame;
+} VideoDecoder;
 
 // Resolves to the number of bytes written, 0 at the end, or a negative number on failure.
 EM_ASYNC_JS(int, js_read, (int id, uint8_t *to, double offset, int size), {
@@ -212,8 +227,11 @@ EMSCRIPTEN_KEEPALIVE const char *lb_describe(Engine *engine) {
                stream->disposition & AV_DISPOSITION_ATTACHED_PIC ? "true" : "false");
     if (codec->codec_type == AVMEDIA_TYPE_VIDEO) {
       AVRational rate = stream->avg_frame_rate.num ? stream->avg_frame_rate : stream->r_frame_rate;
-      av_bprintf(out, ",\"width\":%d,\"height\":%d", codec->width, codec->height);
+      av_bprintf(out, ",\"width\":%d,\"height\":%d,\"decodable\":%s", codec->width, codec->height,
+                 avcodec_find_decoder(codec->codec_id) ? "true" : "false");
       if (rate.num && rate.den) write_time(out, "frameRate", av_q2d(rate));
+      AVRational shape = av_guess_sample_aspect_ratio(format, stream, NULL);
+      if (shape.num > 0 && shape.den > 0) av_bprintf(out, ",\"pixelShape\":[%d,%d]", shape.num, shape.den);
       write_field(out, "pixelFormat", av_get_pix_fmt_name(codec->format));
       write_field(out, "primaries", av_color_primaries_name(codec->color_primaries));
       write_field(out, "transfer", av_color_transfer_name(codec->color_trc));
@@ -423,6 +441,85 @@ EMSCRIPTEN_KEEPALIVE void lb_audio_flush(AudioDecoder *decoder) {
   avcodec_flush_buffers(decoder->codec);
   av_packet_unref(decoder->packet);
   swr_free(&decoder->mixer);
+}
+
+EMSCRIPTEN_KEEPALIVE void lb_video_close(VideoDecoder *decoder) {
+  if (!decoder) return;
+  avcodec_free_context(&decoder->codec);
+  av_packet_free(&decoder->packet);
+  av_frame_free(&decoder->frame);
+  av_free(decoder);
+}
+
+// NULL when the codec is not in this build or its parameters are broken. The decoder can
+// outlive the engine.
+EMSCRIPTEN_KEEPALIVE VideoDecoder *lb_video_open(Engine *engine, int index) {
+  if (!engine->format || index < 0 || index >= (int)engine->format->nb_streams) return NULL;
+  AVStream *stream = engine->format->streams[index];
+  if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) return NULL;
+  const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
+  VideoDecoder *decoder = codec ? av_mallocz(sizeof *decoder) : NULL;
+  if (!decoder) return NULL;
+  decoder->codec = avcodec_alloc_context3(codec);
+  decoder->packet = av_packet_alloc();
+  decoder->frame = av_frame_alloc();
+  if (decoder->codec && decoder->packet && decoder->frame &&
+      avcodec_parameters_to_context(decoder->codec, stream->codecpar) >= 0) {
+    // Input and output times are in microseconds, see lb_video_send.
+    decoder->codec->pkt_timebase = AV_TIME_BASE_Q;
+    if (avcodec_open2(decoder->codec, codec, NULL) >= 0) return decoder;
+  }
+  lb_video_close(decoder);
+  return NULL;
+}
+
+// Returns where to copy a packet of this size before lb_video_send.
+EMSCRIPTEN_KEEPALIVE uint8_t *lb_video_buffer(VideoDecoder *decoder, int size) {
+  av_packet_unref(decoder->packet);
+  return size > 0 && av_new_packet(decoder->packet, size) >= 0 ? decoder->packet->data : NULL;
+}
+
+static int64_t microseconds(double value) {
+  return isfinite(value) ? llrint(value * AV_TIME_BASE) : AV_NOPTS_VALUE;
+}
+
+// Sends the packet in lb_video_buffer. Call lb_video_receive until it returns 0 first.
+EMSCRIPTEN_KEEPALIVE int lb_video_send(VideoDecoder *decoder, double pts, double dts, int key) {
+  if (!decoder->packet->size) return AVERROR(EINVAL);
+  decoder->packet->pts = microseconds(pts);
+  decoder->packet->dts = microseconds(dts);
+  if (key) decoder->packet->flags |= AV_PKT_FLAG_KEY;
+  int error = avcodec_send_packet(decoder->codec, decoder->packet);
+  av_packet_unref(decoder->packet);
+  return error;
+}
+
+// Tells the decoder that no packets follow, so that it returns what it holds.
+EMSCRIPTEN_KEEPALIVE int lb_video_end(VideoDecoder *decoder) {
+  return avcodec_send_packet(decoder->codec, NULL);
+}
+
+// 1 for a picture, described by the decoder's VideoInfo until the next call. 0 means send
+// another packet, AVERROR_EOF that all pictures are out. Pictures are YUV 4:2:0 with 8 bits,
+// and others fail with AVERROR_PATCHWELCOME.
+EMSCRIPTEN_KEEPALIVE int lb_video_receive(VideoDecoder *decoder) {
+  AVFrame *frame = decoder->frame;
+  int error = avcodec_receive_frame(decoder->codec, frame);
+  if (error == AVERROR(EAGAIN)) return 0;
+  if (error < 0) return error;
+  if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P) {
+    av_frame_unref(frame);
+    return AVERROR_PATCHWELCOME;
+  }
+  VideoInfo *info = &decoder->info;
+  info->pts = seconds(frame->best_effort_timestamp, AV_TIME_BASE_Q);
+  info->width = frame->width;
+  info->height = frame->height;
+  for (int i = 0; i < 3; i++) {
+    info->strides[i] = frame->linesize[i];
+    info->planes[i] = frame->data[i];
+  }
+  return 1;
 }
 
 // The message stays valid until the next call.

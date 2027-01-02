@@ -157,7 +157,7 @@ it('says what plays the file as that changes', async () => {
   const media = fakeMedia([stream('ac3'), stream('ac4', { decodable: false })], ['unsupported', 'unsupported']);
   expect(player.getPlaybackPath()).toBeNull();
   await openNative(media);
-  expect(player.getPlaybackPath()).toEqual({ engine: 'native', audioDecoder: 'media-engine' });
+  expect(player.getPlaybackPath()).toStrictEqual({ engine: 'native', audioDecoder: 'media-engine' });
   const switching = player.switchAudioTrack('1');
   const { id } = worker.postMessage.mock.calls[0][0];
   worker.onmessage?.({ data: { id, type: 'REMUX_DONE', data: new Uint8Array(1), logs: '' } });
@@ -181,7 +181,7 @@ describe('when the sound fails or is missing', () => {
     expect(media.stop).toHaveBeenCalled();
     await startPlaying();
     const [, given, , report] = mockWatch.mock.calls.at(-1)!;
-    expect(given).toEqual({ streams: media.descriptions });
+    expect(given).toEqual({ streams: media.descriptions, software: false });
     report(silent);
     expect(warned).toHaveBeenLastCalledWith(silent);
   });
@@ -274,6 +274,17 @@ describe('a file that the browser does not read', () => {
   }
 
   beforeEach(() => { jest.spyOn(MKVPlayer, '_canPlayNatively').mockResolvedValue(false); });
+
+  it('can be too slow for a picture that it decodes itself', async () => {
+    const softwareVideo = { codec: 'mpeg4', reason: 'unsupported_codec' };
+    serve(Object.assign(streamable([stream('aac')]), { softwareVideo }));
+    player.onPlaybackWarning(jest.fn());
+    await player.initialize(video);
+    video.dispatchEvent(new Event('timeupdate'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(mockWatch.mock.calls.at(-1)![1]).toMatchObject({ software: true });
+    expect(player.getPlaybackPath()).toMatchObject({ engine: 'incremental', softwareVideo });
+  });
 
   it('plays piece by piece, without FFmpeg', async () => {
     const progress = jest.fn();

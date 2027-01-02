@@ -44,12 +44,12 @@ function describe(code: PlaybackWarningCode, audio: TrackSupport[], playbackRate
 
 export async function watchPlayback(
   video: HTMLVideoElement,
-  { logs, streams, network, started }: WatchOptions,
+  { logs, streams, network, software, started }: WatchOptions,
   signal: AbortSignal,
   onChange: (warning: PlaybackWarning | null) => void,
 ): Promise<void> {
   const source = streams ?? logs;
   const audio = source ? (await assessDecodeSupport(source, { videoPresented: true })).audio : [];
-  watchHealth(video, { audio: overallStatus(audio), network, started }, signal, code =>
+  watchHealth(video, { audio: overallStatus(audio), network, software, started }, signal, code =>
     onChange(code && describe(code, audio, video.playbackRate)));
 }

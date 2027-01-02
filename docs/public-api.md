@@ -268,7 +268,8 @@ The custom element has no such option yet.
   the position to recover. That belongs to the stall and is not a seek.
 - **Seeks** run from `seeking` to `seeked`. Seeks before playback begins are marked `startup`
   and left out of the percentiles: they restore a position or capture a picture.
-- **Path** names the engine and what decodes the sound. `audioDecoder` is `null` for a player
+- **Path** names the engine and what decodes the sound. `softwareVideo` is set while LightBird
+  decodes the picture as well, with the codec and the reason. `audioDecoder` is `null` for a player
   of your own that does not report it with `getPlaybackPath()`.
 - **A missing value is `null`**, with the reason in `unavailable`. Firefox before version 132 has
   no frame callback, for example, so it has no startup time.

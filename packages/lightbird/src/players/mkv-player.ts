@@ -433,7 +433,9 @@ export class MKVPlayer {
   }
 
   protected watchStream(media: EmbeddedMedia, network?: boolean): void {
-    this.warnings.watch(this.videoElement!, { network, streams: media.isPlaying ? undefined : media.descriptions });
+    this.warnings.watch(this.videoElement!, {
+      network, software: !!media.softwareVideo, streams: media.isPlaying ? undefined : media.descriptions,
+    });
   }
 
   private _playEmbeddedAudio(track: number): void {
@@ -651,9 +653,11 @@ export class MKVPlayer {
 
   getPlaybackPath(): PlaybackPath | null {
     const { videoUrl } = this.playerFile;
+    const softwareVideo = this.media?.softwareVideo;
     return videoUrl ? {
       engine: videoUrl === this.nativeUrl ? 'native' : this.isStreaming ? 'incremental' : 'ffmpeg-remux',
       audioDecoder: this.media?.isPlaying ? 'media-engine' : 'browser',
+      ...(softwareVideo && { softwareVideo }),
     } : null;
   }
 
