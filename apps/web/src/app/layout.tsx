@@ -10,6 +10,7 @@ import { BackgroundScene } from "@/components/background-scene";
 import { CardSpotlight } from "@/components/card-spotlight";
 import { FileDropGuard } from "@/components/file-drop-guard";
 import { HistorySync } from "@/components/history-sync";
+import { PlayerAssets } from "@/components/player-assets";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { StructuredData } from "@/components/structured-data";
@@ -66,6 +67,7 @@ export default function RootLayout({
           <CardSpotlight />
           <FileDropGuard />
           <HistorySync />
+          <PlayerAssets />
           <Toaster />
         </FeatureFlagsProvider>
       </body>

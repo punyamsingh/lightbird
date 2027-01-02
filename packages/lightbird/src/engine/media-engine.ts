@@ -1,15 +1,14 @@
+import { getAssetBase } from '../config';
 import type { ByteSource } from '../source/byte-source';
+import { assetError } from '../utils/fetch-asset';
 import { PlaybackError } from '../utils/playback-error';
 import { createEngineWorker } from '../workers/create-engine-worker';
-import { assetError } from './engine-module';
 import type { PcmSource } from './pcm';
 import type { EmbeddedCue, EngineRequest, EngineResponse, Failure, MediaInfo, ReadItems, ReadKind } from './protocol';
 
 export interface MediaEngineOptions {
   /** Stops the opening. Later on, use close(). */
   signal?: AbortSignal;
-  /** Folder with engine.mjs and engine.wasm. Default `/ffmpeg`. */
-  baseURL?: string;
 }
 
 export interface SubtitleSource {
@@ -56,7 +55,7 @@ export class MediaEngine {
   }
 
   /** A source is read in this thread, and closed with the engine. */
-  static async open(file: Blob | ByteSource, { signal, baseURL = '/ffmpeg' }: MediaEngineOptions = {}): Promise<MediaEngine> {
+  static async open(file: Blob | ByteSource, { signal }: MediaEngineOptions = {}): Promise<MediaEngine> {
     if (signal?.aborted) throw aborted();
     const source = file instanceof Blob ? undefined : file;
     const engine = new MediaEngine(source);
@@ -65,9 +64,7 @@ export class MediaEngine {
     try {
       await new Promise<void>((resolve, reject) => {
         engine.opening = { resolve, reject };
-        // The worker's own address can be a blob, which nothing can be relative to.
-        const base = new URL(baseURL, document.baseURI).href.replace(/\/+$/, '');
-        engine.send({ type: 'open', file: source ? { size: source.size! } : file as Blob, baseURL: base });
+        engine.send({ type: 'open', file: source ? { size: source.size! } : file as Blob, baseURL: getAssetBase() });
       });
     } catch (error) {
       engine.close();
@@ -219,8 +216,8 @@ class Read<T> {
   }
 }
 
-function toError({ code, stage }: Failure): PlaybackError {
-  return new PlaybackError(code, stage, 'mkv');
+function toError({ code, stage, asset }: Failure): PlaybackError {
+  return new PlaybackError(code, stage, 'mkv', undefined, asset);
 }
 
 /** Has the name that callers of abortable functions look for, and a code like any other error here. */

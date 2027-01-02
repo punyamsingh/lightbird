@@ -1,14 +1,20 @@
 /// <reference lib="webworker" />
 
 import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg';
-import { toBlobURL, fetchFile } from '@ffmpeg/util';
-import { PlaybackError, type PlaybackErrorCode } from '../utils/playback-error';
+import { fetchFile } from '@ffmpeg/util';
+import { assetError, fetchAsset, fileError } from '../utils/fetch-asset';
+import { PlaybackError, type PlaybackAsset, type PlaybackErrorCode } from '../utils/playback-error';
 import { streamHeader } from '../parsers/ffmpeg-log';
 
 // ─── Message Protocol ────────────────────────────────────────────────────────
 
 // Messages sent FROM main thread TO worker
-export type WorkerInbound =
+export type WorkerInbound = WorkerRequest & {
+  /** Absolute URL of the folder with the FFmpeg core. */
+  baseURL: string;
+};
+
+export type WorkerRequest =
   | {
       id: string;
       type: 'REMUX';
@@ -41,27 +47,51 @@ export type WorkerOutbound =
   | { id: string; type: 'REMUX_DONE'; data: Uint8Array; logs: string }
   | { id: string; type: 'PROBE_DONE'; logs: string }
   | { id: string; type: 'EXTRACT_SUBTITLE_DONE'; srtText: string }
-  | { id: string; type: 'ERROR'; error: string; code?: 'INVALID_AUDIO_TRACK' | PlaybackErrorCode };
+  | { id: string; type: 'ERROR'; error: string; code?: 'INVALID_AUDIO_TRACK' | PlaybackErrorCode; asset?: PlaybackAsset };
 
 // ─── FFmpeg Instance (worker-local, not the main-thread singleton) ───────────
 
 let ffmpeg: FFmpeg | null = null;
 let assets: { coreURL: string; wasmURL: string } | undefined;
 
-async function getWorkerFFmpeg(): Promise<FFmpeg> {
+async function getWorkerFFmpeg(baseURL: string): Promise<FFmpeg> {
   if (ffmpeg) return ffmpeg;
 
   const instance = new FFmpeg();
-  // Load from our own origin (public/ffmpeg/) — avoids COEP restrictions on
-  // cross-origin fetches that would block unpkg.com at runtime.
-  const baseURL = '/ffmpeg';
-  assets ??= {
-    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-  };
-  await instance.load(assets);
+  assets ??= await fetchCore(baseURL);
+  try {
+    await instance.load(assets);
+  } catch (error) {
+    instance.terminate();
+    Object.values(assets).forEach(url => URL.revokeObjectURL(url));
+    assets = undefined;
+    throw describeLoadFailure(error);
+  }
   ffmpeg = instance;
   return ffmpeg;
+}
+
+async function fetchCore(baseURL: string): Promise<{ coreURL: string; wasmURL: string }> {
+  const [script, binary] = await Promise.all([
+    fetchAsset(baseURL, 'ffmpeg-core.js'),
+    fetchAsset(baseURL, 'ffmpeg-core.wasm'),
+  ]);
+  // Blobs, because the worker of @ffmpeg/ffmpeg cannot import a script from another origin.
+  return {
+    coreURL: URL.createObjectURL(new Blob([script], { type: 'text/javascript' })),
+    wasmURL: URL.createObjectURL(new Blob([binary], { type: 'application/wasm' })),
+  };
+}
+
+/** The core has no manifest to check, but it says what it could not start with. */
+function describeLoadFailure(error: unknown): PlaybackError {
+  const text = String(error);
+  // The `umd` build in an app that needs the `esm` build, or the other way round.
+  // Webpack replaces the import() in that worker by one that finds no module.
+  if (/failed to import|Cannot find module/.test(text)) return fileError('ffmpeg-core.js', 'mismatched');
+  // A WASM file of another build lacks functions that the script links or calls at once.
+  if (/(Link|Compile|Runtime|Type)Error/.test(text) && !/memory/i.test(text)) return fileError('ffmpeg-core.wasm', 'mismatched');
+  return assetError();
 }
 
 async function probeMountedFile(ff: FFmpeg, file: File): Promise<string[]> {
@@ -76,7 +106,7 @@ async function probeMountedFile(ff: FFmpeg, file: File): Promise<string[]> {
     // WORKERFS serves seekable Blob slices. Matroska can follow SeekHead
     // offsets to find chapters and other metadata outside the header.
     mounted = await ff.mount(FFFSType.WORKERFS, { blobs: [{ name, data: file }] }, directory);
-    if (!mounted) throw new PlaybackError('worker_asset', 'worker', 'mkv');
+    if (!mounted) throw assetError();
     // With no output specified, FFmpeg lists the input and returns nonzero.
     await ff.exec(['-hide_banner', '-i', `${directory}/${name}`]);
   } finally {
@@ -96,11 +126,11 @@ let processingChain: Promise<void> = Promise.resolve();
 // ─── Message Handler ─────────────────────────────────────────────────────────
 
 async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> {
-  const { id, type, payload } = event.data;
+  const { id, type, payload, baseURL } = event.data;
 
   try {
-    const ff = await getWorkerFFmpeg().catch(() => {
-      throw new PlaybackError('worker_asset', 'worker', 'mkv');
+    const ff = await getWorkerFFmpeg(baseURL).catch(error => {
+      throw error instanceof PlaybackError ? error : assetError();
     });
 
     if (type === 'PROBE') {
@@ -209,6 +239,7 @@ async function handleMessage(event: MessageEvent<WorkerInbound>): Promise<void> 
       type: 'ERROR',
       code: error instanceof PlaybackError ? error.detail.code : 'unknown',
       error: error instanceof PlaybackError ? error.message : 'Media processing failed.',
+      asset: error instanceof PlaybackError ? error.detail.asset : undefined,
     } satisfies WorkerOutbound);
   }
 }

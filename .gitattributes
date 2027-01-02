@@ -1,4 +1,5 @@
 *.sh text eol=lf
 wasm/versions.env text eol=lf
+wasm/THIRD_PARTY_NOTICES.txt text eol=lf
 # Compared byte for byte with a fresh build in CI.
 wasm/dist/** -text linguist-generated

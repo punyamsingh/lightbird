@@ -22,25 +22,40 @@ const failures = {
 
 export type PlaybackErrorCode = keyof typeof failures;
 
+/** A file of the asset folder that kept the media engine or FFmpeg from starting. */
+export interface PlaybackAsset {
+  file: 'engine.mjs' | 'engine.wasm' | 'ffmpeg-core.js' | 'ffmpeg-core.wasm';
+  /**
+   * `missing`: it could not be downloaded. `mismatched`: it does not fit the other files or
+   * this version of the package.
+   */
+  problem: 'missing' | 'mismatched';
+  /** What to do about it. */
+  message: string;
+}
+
 /** Safe to serialize. Contains only fixed messages and allowlisted metadata. */
 export interface PlaybackErrorDetail extends ParsedMediaError {
   code: PlaybackErrorCode;
   stage: PlaybackStage;
   backend: PlaybackBackend;
   httpStatus?: number;
+  /** Set for a `worker_asset` error when the file is known. */
+  asset?: PlaybackAsset;
 }
 
 export class PlaybackError extends Error {
   readonly detail: PlaybackErrorDetail;
 
-  constructor(code: PlaybackErrorCode, stage: PlaybackStage, backend: PlaybackBackend, status?: number) {
-    const [type, message, retryable] = failures[code];
+  constructor(code: PlaybackErrorCode, stage: PlaybackStage, backend: PlaybackBackend, status?: number, asset?: PlaybackAsset) {
+    const [type, text, retryable] = failures[code];
+    const message = asset?.message ?? text;
     const httpStatus = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
       ? status : undefined;
     super(httpStatus === undefined ? message : `${message} (HTTP ${httpStatus})`);
     this.name = 'PlaybackError';
     this.detail = { code, stage, backend, message: this.message, type, retryable,
-      recoverable: retryable || code === 'aborted', httpStatus };
+      recoverable: retryable || code === 'aborted', httpStatus, asset };
   }
 }
 

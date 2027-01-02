@@ -1,5 +1,5 @@
 import type { FFmpeg } from '@ffmpeg/ffmpeg';
-import { getConfig } from '../config';
+import { getAssetBase, getConfig } from '../config';
 
 let instance: FFmpeg | null = null;
 let loading: Promise<FFmpeg> | null = null;
@@ -24,7 +24,8 @@ export async function getFFmpeg(): Promise<FFmpeg> {
       import('@ffmpeg/util'),
     ]);
     const ffmpeg = new FFmpeg();
-    const baseURL = getConfig().ffmpegCDN || defaultCDN;
+    const { ffmpegCDN, assetBase } = getConfig();
+    const baseURL = ffmpegCDN || (assetBase ? getAssetBase() : defaultCDN);
     await ffmpeg.load({
       coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
       wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),

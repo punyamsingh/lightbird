@@ -14,7 +14,9 @@ jest.mock('@ffmpeg/util', () => ({
 }));
 
 import { getFFmpeg, resetFFmpeg } from '../src/utils/ffmpeg-singleton';
+import { configureLightBird } from '../src/config';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { toBlobURL } from '@ffmpeg/util';
 
 const MockFFmpeg = FFmpeg as jest.MockedClass<typeof FFmpeg>;
 
@@ -51,6 +53,17 @@ describe('ffmpeg-singleton', () => {
     const [a, b] = await Promise.all([getFFmpeg(), getFFmpeg()]);
     expect(a).toBe(b);
     expect(MockFFmpeg).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{}, 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'],
+    [{ assetBase: '/player/' }, 'http://localhost/player'],
+    [{ assetBase: '/player', ffmpegCDN: 'https://cdn.example' }, 'https://cdn.example'],
+  ])('with %j loads from %s', async (config, folder) => {
+    configureLightBird(config);
+    await getFFmpeg();
+    configureLightBird({ assetBase: undefined, ffmpegCDN: undefined });
+    expect(toBlobURL).toHaveBeenCalledWith(`${folder}/ffmpeg-core.wasm`, 'application/wasm');
   });
 
   it('does not construct FFmpeg until getFFmpeg() is called (lazy — issue #54)', async () => {

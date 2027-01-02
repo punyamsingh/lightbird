@@ -1,3 +1,4 @@
+import { configureLightBird } from '../../src/config';
 import { serveEngine, type HostPort } from '../../src/engine/engine-host';
 import { MediaEngine } from '../../src/engine/media-engine';
 import type { EngineModule, ReadBytes } from '../../src/engine/engine-module';
@@ -7,6 +8,7 @@ import { abortError } from '../../src/source/byte-source';
 import { BlobSource } from '../../src/source/blob-source';
 import type { ByteSource } from '../../src/source/byte-source';
 import { TorrentSource } from '../../src/source/torrent-source';
+import { fileError } from '../../src/utils/fetch-asset';
 import { createEngineWorker } from '../../src/workers/create-engine-worker';
 
 jest.mock('../../src/workers/create-engine-worker', () => ({ createEngineWorker: jest.fn() }));
@@ -350,10 +352,12 @@ describe('opening', () => {
     ]);
   });
 
-  it('looks for the engine in /ffmpeg, or in the given folder', async () => {
+  it('looks for the engine in /ffmpeg, or in the configured folder', async () => {
     await open(stereo());
     expect(baseURL).toBe('http://localhost/ffmpeg');
-    await open(stereo(), { baseURL: 'https://cdn.example/engine/' });
+    configureLightBird({ assetBase: 'https://cdn.example/engine/' });
+    await open(stereo());
+    configureLightBird({ assetBase: undefined });
     expect(baseURL).toBe('https://cdn.example/engine');
   });
 
@@ -368,6 +372,14 @@ describe('opening', () => {
   ])('reports %s', async (_, prepare, code) => {
     await expect(MediaEngine.open(prepare())).rejects.toMatchObject({ name: 'PlaybackError', detail: { code } });
     expect(worker.terminated).toBe(true);
+  });
+
+  it('names the file that is missing or does not fit', async () => {
+    const error = fileError('engine.wasm', 'mismatched');
+    await expect(MediaEngine.open(serve(stereo(), () => Promise.reject(error)))).rejects.toMatchObject({
+      message: expect.stringContaining('engine.wasm'),
+      detail: { code: 'worker_asset', asset: { file: 'engine.wasm', problem: 'mismatched' } },
+    });
   });
 
   it('reports a worker that does not start', async () => {

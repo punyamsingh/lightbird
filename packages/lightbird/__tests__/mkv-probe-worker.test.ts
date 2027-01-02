@@ -6,7 +6,7 @@ jest.mock('@ffmpeg/ffmpeg', () => ({
   FFFSType: { WORKERFS: 'WORKERFS' },
   FFmpeg: jest.fn(),
 }));
-jest.mock('@ffmpeg/util', () => ({ toBlobURL: jest.fn(), fetchFile: jest.fn() }));
+jest.mock('@ffmpeg/util', () => ({ fetchFile: jest.fn() }));
 
 const stream = '  Stream #0:0: Video: h264';
 let onLog: (event: { message: string }) => void;
@@ -22,7 +22,14 @@ const ffmpeg = {
   exec: jest.fn(),
 };
 
+const serve = jest.fn();
+const answer = (ok: boolean, type = 'application/wasm') =>
+  ({ ok, headers: new Headers({ 'content-type': type }), arrayBuffer: async () => new ArrayBuffer(1) });
+
 beforeAll(async () => {
+  globalThis.fetch = serve;
+  URL.createObjectURL = jest.fn(() => 'blob:core');
+  URL.revokeObjectURL = jest.fn();
   jest.mocked(FFmpeg).mockImplementation(() => ffmpeg as unknown as FFmpeg);
   await import('../src/workers/ffmpeg-worker');
 });
@@ -31,6 +38,7 @@ afterAll(() => { self.onmessage = null; });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  serve.mockResolvedValue(answer(true));
   ffmpeg.mount.mockResolvedValue(true);
   ffmpeg.exec.mockImplementation(async () => {
     onLog({ message: stream });
@@ -44,10 +52,42 @@ function probe(file: File): Promise<unknown> {
       reply.mockRestore();
       resolve(message);
     });
-    const data: WorkerInbound = { id: 'metadata', type: 'PROBE', payload: { file } };
+    const data: WorkerInbound = { id: 'metadata', type: 'PROBE', payload: { file }, baseURL: 'https://cdn.example/player' };
     self.dispatchEvent(new MessageEvent('message', { data }));
   });
 }
+
+describe('without a working FFmpeg core', () => {
+  const mkv = () => new File([], 'example.mkv');
+
+  it.each([
+    ['is not there', () => answer(false)],
+    ['is answered with a page', () => answer(true, 'text/html; charset=utf-8')],
+    ['cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('names a file that %s', async (_, reply) => {
+    serve.mockImplementation(async (url: string) => (url.endsWith('.wasm') ? reply() : answer(true)));
+    await expect(probe(mkv())).resolves.toMatchObject({
+      type: 'ERROR', code: 'worker_asset', asset: { file: 'ffmpeg-core.wasm', problem: 'missing' },
+    });
+    expect(serve).toHaveBeenCalledWith('https://cdn.example/player/ffmpeg-core.wasm', expect.anything());
+    expect(ffmpeg.load).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Error: failed to import ffmpeg-core.js', { file: 'ffmpeg-core.js', problem: 'mismatched' }],
+    ["Error: Cannot find module 'blob:core'", { file: 'ffmpeg-core.js', problem: 'mismatched' }],
+    ['RuntimeError: Aborted(LinkError: WebAssembly.instantiate())', { file: 'ffmpeg-core.wasm', problem: 'mismatched' }],
+    ['RuntimeError: null function', { file: 'ffmpeg-core.wasm', problem: 'mismatched' }],
+    ['RuntimeError: Aborted(RangeError: WebAssembly.Memory(): could not allocate memory)', undefined],
+  ])('explains "%s" and downloads the files again next time', async (reason, asset) => {
+    ffmpeg.load.mockRejectedValueOnce(reason);
+    const reply = await probe(mkv()) as { code: string; asset?: object };
+    expect(reply.code).toBe('worker_asset');
+    if (asset) expect(reply.asset).toMatchObject(asset);
+    else expect(reply.asset).toBeUndefined();
+    expect(serve).toHaveBeenCalledTimes(2);
+  });
+});
 
 it('mounts the original File read-only and returns the input log without fetching the file', async () => {
   const file = new File([], 'example.mkv');

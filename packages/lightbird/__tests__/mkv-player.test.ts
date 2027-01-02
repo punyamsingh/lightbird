@@ -512,6 +512,17 @@ describe('MKVPlayer rejected input', () => {
     expect(videoEl.hasAttribute('src')).toBe(false);
   });
 
+  it('passes on which FFmpeg file is missing', async () => {
+    const initPromise = new MKVPlayer(makeFile()).initialize(document.createElement('video'));
+    const asset = { file: 'ffmpeg-core.wasm', problem: 'missing', message: 'No ffmpeg-core.wasm.' };
+    const failure = expect(initPromise).rejects.toMatchObject({ message: asset.message, detail: { code: 'worker_asset', asset } });
+    await Promise.resolve();
+    const { id, baseURL } = mockWorkerInstance.postMessage.mock.calls[0][0];
+    expect(baseURL).toBe('http://localhost/ffmpeg');
+    simulateWorkerMessage({ id, type: 'ERROR', code: 'worker_asset', error: asset.message, asset });
+    await failure;
+  });
+
   it('does not accept an MKV as audio-only when a video header has a regional language tag', async () => {
     const probe = jest.spyOn(MKVPlayer, '_canPlayNatively');
     probe.mockImplementationOnce(async (_url, _timeout, _signal, confirmAudioOnly) => confirmAudioOnly!());

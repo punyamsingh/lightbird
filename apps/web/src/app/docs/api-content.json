@@ -1,8 +1,8 @@
 {
   "@lightbird/core": {
     "configureLightBird": [
-      "Set the CDN used to load FFmpeg assets.",
-      "configureLightBird({ ffmpegCDN: '/ffmpeg' });"
+      "Sets the folder that the media engine and FFmpeg files are served from. Call it before a video is opened.",
+      "configureLightBird({ assetBase: '/player-files/3.18.0' });"
     ],
     "LightBirdConfig": [
       "Configuration passed to configureLightBird."
@@ -233,6 +233,9 @@
     ],
     "PlaybackErrorCode": [
       "Identifies the playback failure and the action it supports."
+    ],
+    "PlaybackAsset": [
+      "The media engine or FFmpeg file that is missing or does not fit, in the detail of a worker_asset error."
     ],
     "PlaybackErrorDetail": [
       "Serializable error details containing a code, stage, backend, and optional HTTP status."

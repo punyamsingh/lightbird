@@ -16,7 +16,7 @@ async function inPlayer(browser, url, useStream, check, { failure, pausedFrame, 
   page.setDefaultTimeout(15000);
   let ffmpegLoaded = false;
   page.on('response', response => {
-    if (response.ok() && response.url().endsWith('/ffmpeg/ffmpeg-core.wasm')) ffmpegLoaded = true;
+    if (response.ok() && response.url().endsWith('/ffmpeg-core.wasm')) ffmpegLoaded = true;
   });
   try {
     await setup?.(page);

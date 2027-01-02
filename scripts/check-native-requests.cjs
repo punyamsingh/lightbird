@@ -140,6 +140,12 @@ async function main() {
   }
   assert(served, `Start the production web server at ${baseURL} before running this check`);
 
+  for (const path of deferred.keys()) {
+    if (!path.startsWith('/ffmpeg/')) continue;
+    const { ok, headers } = await fetch(new URL(path, baseURL), { method: 'HEAD' });
+    assert(ok && /immutable/.test(headers.get('cache-control')), `${path} is not served for browsers to keep`);
+  }
+
   const browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],

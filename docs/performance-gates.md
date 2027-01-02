@@ -6,6 +6,7 @@ Checks that give the same answer on every run hold back pull requests. Timing on
 | --- | --- | --- |
 | Base entry size | Test workflow | `node scripts/check-core-bundle.js` |
 | Deferred payload budgets | Test workflow | `pnpm test:payloads` |
+| Playback in apps built with webpack and Vite | Test workflow | `node scripts/check-consumer-builds.js` |
 | Native playback requests | Test workflow | `pnpm test:native-requests` |
 | First frame, seek and dropped frames | Playback timing workflow, Mondays or by hand | `pnpm benchmark:media`, then `pnpm benchmark:compare` |
 
@@ -17,7 +18,7 @@ Checks that give the same answer on every run hold back pull requests. Timing on
 - is missing, or was merged into another chunk, which is what a static import does.
 - has no budget. A new demuxer or decoder needs one.
 
-Each budget is the size measured on 2026-12-31 plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks.
+Each budget is the size measured on 2026-12-31 plus about 5%, rounded up to a whole KiB. The FFmpeg WASM core is a pinned binary, so its budget is only the next whole MiB. Raise a budget in the pull request that needs it and explain why there. Lower it when an asset shrinks. [Media engine files](media-assets.md) compares the two engines.
 
 ```sh
 pnpm --filter web build

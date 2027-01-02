@@ -1,3 +1,4 @@
+import { getAssetBase } from '../config';
 import { PlaybackError } from '../utils/playback-error';
 import type { AudioTrack, Subtitle, Chapter, PlaybackPath } from "../types";
 import { SubtitleConverter } from "../subtitles/subtitle-converter";
@@ -6,7 +7,7 @@ import { firstInputDescription, streamHeader } from "../parsers/ffmpeg-log";
 import { buildAudioTracks, buildSubtitleTracks, toTrackInfo, type TrackInfo } from "../utils/track-lists";
 import { PlaybackWarnings, type PlaybackWarning } from "../utils/playback-warnings";
 import { createFFmpegWorker } from "../workers/create-ffmpeg-worker";
-import type { WorkerInbound, WorkerOutbound } from "../workers/ffmpeg-worker";
+import type { WorkerInbound, WorkerOutbound, WorkerRequest } from "../workers/ffmpeg-worker";
 import type { EmbeddedMedia, EmbeddedMediaOptions } from "../engine/embedded-media";
 
 /**
@@ -313,20 +314,20 @@ export class MKVPlayer {
     this.pendingOperations.delete(id);
 
     if (type === 'ERROR') {
-      pending.reject(msg.code === 'INVALID_AUDIO_TRACK' ? new RangeError(msg.error) : new PlaybackError(msg.code ?? 'unknown', msg.code === 'worker_asset' ? 'worker' : 'decode', 'mkv'));
+      pending.reject(msg.code === 'INVALID_AUDIO_TRACK' ? new RangeError(msg.error) : new PlaybackError(msg.code ?? 'unknown', msg.code === 'worker_asset' ? 'worker' : 'decode', 'mkv', undefined, msg.asset));
     } else {
       pending.resolve(msg);
     }
   }
 
-  private sendToWorker<T>(message: WorkerInbound): Promise<T> {
+  private sendToWorker<T>(message: WorkerRequest): Promise<T> {
     return new Promise((resolve, reject) => {
       this.pendingOperations.set(message.id, {
         resolve: resolve as (value: unknown) => void,
         reject,
       });
       try {
-        this.getWorker().postMessage(message);
+        this.getWorker().postMessage({ ...message, baseURL: getAssetBase() } satisfies WorkerInbound);
       } catch (error) {
         this.pendingOperations.delete(message.id);
         reject(error);

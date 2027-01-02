@@ -1,4 +1,5 @@
 {
+  "interface": 1,
   "ffmpeg": {
     "tag": "n9.1",
     "commit": "74e4393595cf2b5857f0da925c4e0dd74ea306e5",
@@ -6,6 +7,28 @@
   },
   "emscripten": "7.0.5",
   "image": "emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1",
+  "components": [
+    {
+      "name": "Emscripten runtime",
+      "version": "7.0.5",
+      "license": "MIT OR NCSA"
+    },
+    {
+      "name": "musl",
+      "version": "Emscripten 7.0.5",
+      "license": "MIT"
+    },
+    {
+      "name": "compiler-rt",
+      "version": "Emscripten 7.0.5",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "name": "zlib",
+      "version": "1.4",
+      "license": "Zlib"
+    }
+  ],
   "demuxers": [
     "matroska",
     "mov",

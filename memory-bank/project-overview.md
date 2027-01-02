@@ -1,6 +1,6 @@
 # LightBird — Project Overview
 
-> **Last updated:** 2027-01-01
+> **Last updated:** 2027-01-02
 > **Branch context:** Plans 01–12 implemented. Project is now a pnpm monorepo publishing three npm packages: `@lightbird/core` (core), `@lightbird/player-react` (styled React components), and `@lightbird/player` (framework-agnostic Web Component). Docs page refactored into a server component with client islands (issue #35). FFmpeg.wasm lazy loading is now guaranteed zero-cost for HTML5-native playback and protected by a CI bundle-size budget (issue #54). Player UX polish added seek-hover thumbnail previews, A-B loop, and mobile touch gestures (issue #57). Online subtitle download (VLSub-style hash matching) added via a new `@lightbird/core/search` entry point plus the repo's first API routes in `apps/web` (issue #79). The React player gained drag and drop, a "Now playing" top bar with Close video, and empty-state options, and the web app was redesigned around them (December 2026).
 
 ---
@@ -293,8 +293,25 @@ and a 16 MiB `ByteCache`, never whole. An engine instance can wait for only one 
 read, so each simultaneous read has its own instance of about 16 MiB. A newer read of
 a stream replaces the older one.
 
-The engine files ship in `dist/engine` of `@lightbird/core`. Apps serve them from
-`/ffmpeg`, and a missing file gives the `worker_asset` error.
+#### Asset folder (issue #146)
+
+The engine files ship in `dist/engine` of `@lightbird/core`. Apps serve them and the FFmpeg
+core from one folder: `/ffmpeg`, or `configureLightBird({ assetBase })`. See
+[docs/media-assets.md](../docs/media-assets.md) for sizes, coverage, serving and licenses.
+
+- `config.ts` keeps the options on `globalThis`, because each entry point of the package is
+  built with its own copy of the module.
+- The main thread resolves the folder and sends it to both workers, which read files with
+  `utils/fetch-asset.ts`. A `worker_asset` error names the file in `detail.asset`, as
+  `missing` or `mismatched`. The texts are in the workers: the base entry has about 0.1 KB
+  left of its budget.
+- `fetchEngine` checks the engine against the `manifest.json` served next to it, not against
+  fixed checksums, so that a modified FFmpeg can be used, as the LGPL asks. `ENGINE_INTERFACE`
+  (`wasm/versions.env` and `engine-module.ts`) goes up when older engine files stop working.
+- The site serves `/ffmpeg/<hash>/` as immutable (`apps/web/scripts/asset-version.js`).
+- `packages/lightbird/asset-manifest.mjs` writes `dist/assets.json` with the sizes of the core
+  entry, the workers and the engine.
+- The 32 MB `@ffmpeg/core` stays for what the engine does not cover (#147, #152, #159).
 
 ### Performance gates (issue #131)
 
@@ -703,7 +720,7 @@ file. The web app did not show it, because it compiles the packages from source.
 - `scripts/check-package-files.js` fails when a built file of any of the three packages
   points at a file that is not published. CI runs it after the build, and
   `packages/lightbird/__tests__/package-files.test.ts` covers the core package.
-- Apps serve the FFmpeg core at `/ffmpeg/`: the `umd` build with webpack, the `esm`
+- Apps serve the FFmpeg core in the asset folder: the `umd` build with webpack, the `esm`
   build with Vite. The Vite 5 to 7 dev server also needs `@lightbird/core` in
   `optimizeDeps.exclude`. The package README has the steps.
 
@@ -713,8 +730,10 @@ The web app compiles the packages from source with its own webpack settings, so 
 does not show when the published package needs configuration that its users do not have.
 `scripts/check-consumer-builds.js` packs `@lightbird/core`, installs it in a temporary
 app and builds the main and `react` entries with webpack 5 (`import` and `require`) and
-Vite 5, 7 and 8, all on default settings. CI runs it after the package build. It checks
-that the builds succeed, not that the result runs. `KEEP_CONSUMER_APP=1` keeps the app.
+Vite 5, 7 and 8, all on default settings. CI runs it after the package build. The webpack
+and Vite 8 builds then play an MKV in Chromium without cross-origin isolation, with the asset
+folder in another place, and with missing and mismatched files
+(`scripts/check-consumer-playback.cjs`). `KEEP_CONSUMER_APP=1` keeps the app.
 
 Features that would push the base entry over budget get their own entry point
 instead. `@lightbird/core/search` (online subtitle search) was split out for

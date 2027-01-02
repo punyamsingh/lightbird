@@ -7,7 +7,8 @@ copied whole. Video is not decoded here.
 
 - `engine.c`: the C functions. The comments describe the contract.
 - `build.sh`, `versions.env`: the build, with FFmpeg and the compiler pinned.
-- `dist/`: the committed build. `manifest.json` lists versions, formats and sizes.
+- `dist/`: the committed build. `manifest.json` lists versions, formats, sizes and licenses.
+- `THIRD_PARTY_NOTICES.txt`: the licenses of what is linked in besides FFmpeg.
 - `engine.test.mjs`: how to call the engine from JavaScript, and what it promises.
 
 ## Change it
@@ -27,7 +28,10 @@ again for every change here and fails unless the result matches `dist/` exactly.
 
 ## Data layout
 
-JavaScript reads two structs by byte offset. Pointers and counts are 32-bit.
+JavaScript reads two structs by byte offset. Pointers and counts are 32-bit. When a change here or
+to a function breaks callers, raise `ENGINE_INTERFACE` in `versions.env` and in
+`packages/lightbird/src/engine/engine-module.ts`. The package then refuses older engine files
+that an app still serves, with an error that names them.
 
 | `Engine` (packet) | Offset | `AudioDecoder` (samples) | Offset |
 | --- | --- | --- | --- |
@@ -39,4 +43,6 @@ JavaScript reads two structs by byte offset. Pointers and counts are 32-bit.
 
 FFmpeg is used under the LGPL 2.1 or later (`dist/COPYING.LGPLv2.1`). The build
 enables no GPL or nonfree parts, and `build.sh` stops if that changes. To use a
-modified FFmpeg, change `versions.env` or the sources and build again.
+modified FFmpeg, change `versions.env` or the sources and build again. Serve the new
+`manifest.json` with it: the player checks the files against the manifest next to them.
+The other parts are listed in `dist/THIRD_PARTY_NOTICES.txt`.
